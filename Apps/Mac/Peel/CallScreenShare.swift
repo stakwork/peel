@@ -47,13 +47,13 @@ final class ScreenShare {
 
     let content: Content
     /// Whether Peel's own windows are part of the capture.
-    let includesPeel: Bool
+    private(set) var includesPeel: Bool
     /// The screen share track, publishable once the first frame is in.
     let track: LocalVideoTrack
     private let stream: SCStream
     private let output: ShareOutput
     /// Peel's windows hidden for this share, until it ends.
-    private let cloak: WindowCloak.Hold?
+    private var cloak: WindowCloak.Hold?
 
     private init(content: Content, includesPeel: Bool, track: LocalVideoTrack, stream: SCStream, output: ShareOutput, cloak: WindowCloak.Hold?) {
         self.content = content
@@ -138,6 +138,22 @@ final class ScreenShare {
 
     /// macOS ended the capture on its own.
     var ended: Bool { output.ended }
+
+    /// Brings Peel's windows into a running display share, or takes them out,
+    /// without restarting it. A window or app share never shows Peel's other
+    /// windows, so it is left as it is. Returns whether the share changed.
+    @discardableResult
+    func setIncludesPeel(_ include: Bool) -> Bool {
+        guard content == .display, include != includesPeel, !output.ended else { return false }
+        includesPeel = include
+        if include {
+            cloak?.release()
+            cloak = nil
+        } else {
+            cloak = WindowCloak.hold()
+        }
+        return true
+    }
 
     /// Stops the capture and lets Peel's windows be captured again.
     func stop() async {

@@ -673,7 +673,7 @@ private struct CallControls: View {
             .button("A window", systemImage: "macwindow") { call.startScreenShare(.window) },
             .button("An app", systemImage: "app") { call.startScreenShare(.application) },
             .divider,
-            .button("Include Peel windows", systemImage: "macwindow.on.rectangle", checked: call.includePeelWindows) { call.includePeelWindows.toggle() },
+            .button("Include Peel windows", systemImage: "macwindow.on.rectangle", checked: call.includePeelWindows) { call.setIncludePeelWindows(!call.includePeelWindows) },
         ]
         presenter?.show(entries, at: anchor, source: "call-share", minWidth: 200)
     }

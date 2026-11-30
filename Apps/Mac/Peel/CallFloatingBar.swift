@@ -86,7 +86,10 @@ final class CallFloatingBar {
         if !panel.isVisible {
             let bar = CallFloatingBarView(call: call, returnToCall: { [weak window] in
                 guard let window else { return }
-                NSApplication.shared.activate()
+                // The bar is a non-activating panel, so Peel is not the active
+                // app; the cooperative `activate()` is refused then and the
+                // window never came forward.
+                NSApp.activate(ignoringOtherApps: true)
                 if window.isMiniaturized { window.deminiaturize(nil) }
                 window.makeKeyAndOrderFront(nil)
             }, leave: leave, panel: { [weak panel] in panel }, moved: { Self.remembered = $0 })
@@ -180,6 +183,7 @@ private struct CallFloatingBarView: View {
             }
             .disabled(call.cameraAccess == .refused)
             share
+            if call.sharing == nil || call.sharing == .display { includePeelToggle }
             IconButton("arrow.up.forward.square", help: String(localized: "Return to call"), variant: .outline, action: returnToCall)
             Button(action: leave) {
                 HStack(spacing: 6) {
@@ -253,12 +257,13 @@ private struct CallFloatingBarView: View {
             .accessibilityLabel("Move call bar")
     }
 
-    /// Shared with the call window's share menu via `call.includePeelWindows`.
+    /// Whether Peel's own windows are in the share: on while they are shown.
+    /// Applies at once to a screen share under way, else to the next one.
     @ViewBuilder private var includePeelToggle: some View {
-        Toggle(String(localized: "Include Peel windows"), isOn: Binding(
-            get: { call.includePeelWindows },
-            set: { call.includePeelWindows = $0 }
-        ))
+        let on = call.includePeelWindows
+        IconButton("macwindow.on.rectangle", help: on ? String(localized: "Peel windows are in the share. Click to leave them out") : String(localized: "Peel windows are left out of the share. Click to include them"), variant: .outline, lit: on, tint: on ? Theme.callShare : nil) {
+            call.setIncludePeelWindows(!on)
+        }
     }
 
     /// Share the entire screen, or stop sharing.
@@ -269,10 +274,6 @@ private struct CallFloatingBarView: View {
             HStack(spacing: 2) {
                 IconButton("rectangle.inset.filled.and.person.filled", help: String(localized: "Stop sharing"), variant: .outline, tint: Theme.callShare) {
                     call.stopScreenShare()
-                }
-                .contextMenu {
-                    Text("Applies to the next share")
-                    includePeelToggle
                 }
                 IconButton(call.sharePaused ? "play.fill" : "pause.fill", help: call.sharePaused ? String(localized: "Resume sharing") : String(localized: "Pause sharing"), variant: .outline, tint: Theme.callShare) {
                     call.toggleScreenSharePause()
@@ -287,7 +288,6 @@ private struct CallFloatingBarView: View {
                 call.startScreenShare(.display)
             }
             .disabled(call.state != .connected)
-            .contextMenu { includePeelToggle }
         }
     }
 }

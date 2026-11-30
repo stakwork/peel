@@ -102,6 +102,12 @@ A box's own Jamie answers in the tribes its people add there as places:
 the tribe's Jamie row offers each linked box beside Stadeum's orgs
 (`docs/hive-tribes.md`, "From a box"), and the deliverables in its replies
 open on the box as the member, from the box linked at that address only.
+The proposals its Jamie posts there are filled from the box and decided on
+it as the member, by the person strut's record names
+(`Boxes.proposals(on:_:)` over PeelCore's `StrutProposalClient`, which a
+Hive workspace's proposals share; `docs/box-proposals.md`), and on the Mac
+the person's own pending ones there join the workspaces' at the end of the
+agent chat.
 
 ## Decided
 

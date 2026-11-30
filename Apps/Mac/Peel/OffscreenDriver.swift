@@ -920,8 +920,10 @@ final class OffscreenDriver {
     #endif
 
     /// `{"proposal": "tribe-accept"}` (or `tribe-reject`) answers the first
-    /// waiting proposal card under a post in the open tribe, as the owner's
-    /// click does (a reply to the post goes out).
+    /// waiting proposal card under a post in the open tribe, as the click of
+    /// the one who decides it does (a reply to the post goes out; a box's is
+    /// decided on the box). `"tribe-open"` opens every card under a post in
+    /// the open tribe, as a click on each title does.
     /// `{"proposal": "stub"}` pairs the account with a stand-in workspace,
     /// Acme, whose strut is a stub on this Mac holding the fixture
     /// proposals, and reads them now (as Peel coming to the front does);
@@ -958,6 +960,13 @@ final class OffscreenDriver {
             Offscreen.log("drive: \(what)ed \(card.kept.record.id): now \(card.key.id) "
                 + "\(model.proposals.kept[card.key]?.record.status.rawValue ?? "?")"
                 + (model.proposals.notes[card.key].map { " · \($0)" } ?? ""))
+        case "tribe-open":
+            // As a click on the title of every card under a post in the open tribe.
+            for row in model.chatRows {
+                for record in row.strutProposals?.proposed ?? [] {
+                    AgentDisclosures(rowID: row.id, rows: model.agentOpenRows).open("card-\(record.id)").set(true)
+                }
+            }
         case "tribe-accept", "tribe-reject":
             // As a click on the first waiting card under a post in the open tribe.
             let waiting = model.proposals.kept.values

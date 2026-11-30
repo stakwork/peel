@@ -1,7 +1,16 @@
 # A linked box's proposals in Peel
 
-Status (2026-11-30): **decided, not built.** Evan took every default at
-the end (D1–D8). Mac, iPhone and Android.
+Status (2026-11-30): **decided; Peel's Mac and iPhone side built** (work
+item 3, stakwork/peel `feature/box-proposals`). Evan took every default at
+the end (D1–D8). Items 1 (strut), 2 (the daemon) and 4 (Android) are their
+own PRs. What item 3 built is in [hive-tribes.md](hive-tribes.md), "From a
+box", "Proposals".
+
+Built beyond the plan's words: the post's `conversation` must be a host's
+own (`host/<host>/…`), so a post naming the person's own Jamie app chat
+reads as none; a proposal the Mac's list gave never becomes a post's card;
+and Peel decides a box's tribe card only for the reader the record names,
+whatever asks.
 
 ## Why
 

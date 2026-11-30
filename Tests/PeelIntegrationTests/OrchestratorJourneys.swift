@@ -861,7 +861,7 @@ extension Journeys {
             }
             let grant = try await propose("Grant the todo app", with: token, actor: person)
             let secret = try await propose("Someone else's install", with: kates, actor: "kate-x1")
-            let (listed, others) = try await peer.pendingProposals(actor: person)
+            let (listed, others) = try await peer.proposals.pending(actor: person)
             #expect(listed.map(\.id) == [grant] && listed.first?.by.actor == person, "\(listed.map(\.id))")
             #expect(others == 0, "a strut at the pin shows a person token only their own")
             let grantCard = try #require(listed.first?.card)
@@ -877,11 +877,11 @@ extension Journeys {
             #expect(decided.record.status.isFinal && decided.isOver, "\(decided.record.status)")
             #expect(try await Self.strutCall("GET", "proposals/\(grant)", on: central)["decision"]?["by"]?.string == person)
             // Another person's: read by its id (strut#407: whoever was shown it), never listed (above) or decided.
-            guard case .record(let read) = try await peer.proposal(secret) else { Issue.record("another's proposal by id"); return }
+            guard case .record(let read) = try await peer.proposals.proposal(secret) else { Issue.record("another's proposal by id"); return }
             #expect(read.id == secret)
-            #expect(try await peer.decide(secret, accept: true) == .notYours("forbidden: proposal \"\(secret)\" is not yours to decide"))
+            #expect(try await peer.proposals.decide(secret, accept: true) == .notYours("forbidden: proposal \"\(secret)\" is not yours to decide"))
             let katesPeer = HivePeer(id: "acme", baseUrl: central.base.absoluteString, token: kates, label: "Acme")
-            #expect(try await katesPeer.pendingProposals(actor: "kate-x1").mine.map(\.id) == [secret])
+            #expect(try await katesPeer.proposals.pending(actor: "kate-x1").mine.map(\.id) == [secret])
             for person in [alice, other] { await person.close() }
         }
 

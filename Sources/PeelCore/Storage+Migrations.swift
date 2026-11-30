@@ -725,6 +725,12 @@ extension Storage {
                 )
             }
         }
+        migrator.registerMigration("v41") { db in
+            // In a tribe, on a box: the host conversation the proposal's post
+            // names (`TribePost.conversation`), which strut's record must name
+            // for it to be the card (docs/box-proposals.md). NULL: a workspace's.
+            try db.execute(sql: "ALTER TABLE proposal ADD COLUMN conversation TEXT")
+        }
         return migrator
     }
 }

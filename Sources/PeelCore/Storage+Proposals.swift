@@ -126,6 +126,13 @@ public struct KeptProposal: Sendable, Equatable {
     /// stub) is drawn as it is and never read.
     public var cardFromStrut: Bool { post != nil && (record.isStub || record.isStrutsRecord) }
 
+    /// Whether strut's `record` may be what this card shows: on a tribe's
+    /// post, only the one that post's conversation made (`TribePost.carries`);
+    /// a card of a list, any.
+    public func carries(_ record: ProposalRecord) -> Bool {
+        post.map { $0.carries(record, from: source) } ?? true
+    }
+
     /// The post in a tribe that made it (`carrier`), dated as the post is:
     /// its card and words, and where its card is. The status stays the
     /// latest word's (a copy of the post coming round again never reopens a
@@ -137,14 +144,22 @@ public struct KeptProposal: Sendable, Equatable {
         if self.post == nil {
             self.post = post
             readAt = date
-        } else if self.post?.uuid == post.uuid, self.post?.thread == nil {
-            // The same post, kept before Peel recorded its thread.
-            self.post?.thread = post.thread
+        } else if self.post?.uuid == post.uuid {
+            // The same post, kept before Peel recorded its thread, or known before by its outcome alone.
+            if self.post?.thread == nil { self.post?.thread = post.thread }
+            if self.post?.conversation == nil { self.post?.conversation = post.conversation }
         }
         var known = record
         known.status = self.record.status
         known.decision = self.record.decision ?? record.decision
         known.result = self.record.result ?? record.result
+        // Who may accept it is strut's record's to say; a post never carries it.
+        known.approver = self.record.approver
+        // A stub coming round again after strut's record was read: strut's words stand, not the post's.
+        if record.isStub, self.record.isStrutsRecord {
+            known.title = self.record.title
+            known.step = self.record.step
+        }
         if record.input == nil, !record.inputCut {
             known.input = self.record.input
             known.inputCut = self.record.inputCut
@@ -233,6 +248,8 @@ struct ProposalRow: Codable, FetchableRecord, PersistableRecord {
     var poster: String?
     /// In a tribe: the thread the post is in when it is not its own (v31).
     var thread: String?
+    /// In a tribe, on a box: the host conversation the post names (v41).
+    var conversation: String?
     /// In a tribe: the owner's answer sent here.
     var answer: Bool?
 
@@ -250,6 +267,7 @@ struct ProposalRow: Codable, FetchableRecord, PersistableRecord {
         post = kept.post?.uuid
         poster = kept.post?.poster
         thread = kept.post?.thread
+        conversation = kept.post?.conversation
         answer = kept.answer
     }
 
@@ -259,7 +277,7 @@ struct ProposalRow: Codable, FetchableRecord, PersistableRecord {
         var over: KeptProposal.Ending?
         if let ending, let endedAt { over = KeptProposal.Ending(word: ending, at: Date(millisecondsSince1970: endedAt)) }
         var on: TribePost?
-        if let tribe, let post { on = TribePost(tribe: tribe, uuid: post, poster: poster, thread: thread) }
+        if let tribe, let post { on = TribePost(tribe: tribe, uuid: post, poster: poster, thread: thread, conversation: conversation) }
         return KeptProposal(source: ProposalSource(rawValue: source), record: record, request: request, notAfter: notAfter,
                             readAt: Date(millisecondsSince1970: readAt), answeredAt: answeredAt.map(Date.init(millisecondsSince1970:)),
                             ending: over, post: on, answer: answer)
@@ -302,8 +320,10 @@ extension Storage {
     /// every stored row again. "2": the first watch opened before the
     /// account listed its tribes and took none of the posts it read. "3":
     /// a post's thread was not kept (v31), so an outcome in the mention's
-    /// thread never ended its card; the posts again give it, and the outcomes end it.
-    static let proposalPostsVersion = "3"
+    /// thread never ended its card; the posts again give it, and the outcomes end it. "4": a box's
+    /// Jamie's posts (`box`, docs/box-proposals.md) read as none before this
+    /// build, which moved the mark past them; read again, they give their cards.
+    static let proposalPostsVersion = "4"
 
     /// Where the last `proposalPosts(after:)` got to; 0 when another
     /// `proposalPostsVersion` made it.
@@ -317,9 +337,9 @@ extension Storage {
         try set(Self.proposalPostsVersion, for: .proposalPostsScanVersion)
     }
 
-    /// Forgets a workspace's proposals over since before `date`: their
-    /// cards have no line in a chat to stay on. Peel's own strut's are kept
-    /// with their lines, and a tribe's with their posts.
+    /// Forgets a workspace's or a box's proposals over since before `date`:
+    /// their cards have no line in a chat to stay on. Peel's own strut's are
+    /// kept with their lines, and a tribe's with their posts.
     public func forgetOrgProposals(endedBefore date: Date) throws {
         try pool.write { db in
             try db.execute(sql: "DELETE FROM proposal WHERE source != '' AND tribe IS NULL AND endedAt IS NOT NULL AND endedAt < ?",
@@ -333,7 +353,9 @@ extension Storage {
 /// names (`ProposalRecord.By.actor`, read with the person's own token),
 /// since Hive decides a reply only from them; with no record of strut's
 /// read, the tribe's owner, as Hive decides a turn that ran as the person
-/// who linked the tribe.
+/// who linked the tribe. On a box (docs/box-proposals.md), only the person
+/// strut's record names: the owner holds no token that decides another
+/// person's proposal there.
 public enum TribeDecider: Sendable, Equatable {
     /// strut's record names this person: theirs, whoever owns the tribe.
     case you
@@ -342,18 +364,22 @@ public enum TribeDecider: Sendable, Equatable {
     case owner
     /// strut's record names someone else: their name, when their actor has one.
     case someone(String?)
+    /// On a box, not this viewer's, or its record not read here: no one
+    /// here answers it, and the post's own words say who does.
+    case notHere
 
     /// Whether the buttons are this viewer's (`isOwner`: they own the tribe).
     public func answers(isOwner: Bool) -> Bool {
         self == .you || (isOwner && self == .owner)
     }
 
-    /// The line under the card for everyone it is not.
-    public var line: String {
+    /// The line under the card for everyone it is not; none on a box, whose post says who.
+    public var line: String? {
         switch self {
         case .you, .owner: String(localized: "The tribe's owner decides this.", table: "Shared")
         case .someone(let name?): String(localized: "\(name)'s to decide.", table: "Shared")
         case .someone(nil): String(localized: "The person who asked decides this.", table: "Shared")
+        case .notHere: nil
         }
     }
 }
@@ -366,6 +392,14 @@ extension KeptProposal {
         guard record.isStrutsRecord, let by = record.by.actor, !by.isEmpty else { return .owner }
         if let actor, by == actor { return .you }
         return .someone(Self.person(ofActor: by))
+    }
+
+    /// The same on a box, for a viewer linked there as `actor`
+    /// (`BoxLink.actor`; nil, not linked): only the person strut's record,
+    /// read with their own token, names.
+    public func boxDecider(actor: String?) -> TribeDecider {
+        guard record.isStrutsRecord, let by = record.by.actor, !by.isEmpty, let actor, by == actor else { return .notHere }
+        return .you
     }
 
     /// The person a Hive actor names: the GitHub login before its user id

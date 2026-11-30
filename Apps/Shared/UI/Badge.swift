@@ -1,3 +1,4 @@
+import PeelUI
 import SwiftUI
 
 /// A badge: shadcn's `Badge`, a short word or count in a capsule, never
@@ -239,5 +240,17 @@ struct ChipFlow: Layout {
             lineHeight = max(lineHeight, size.height)
         }
         return frames
+    }
+}
+
+extension ProposalCardState {
+    /// A proposal card's badge (the Mac's and the iPhone's): green for done,
+    /// amber for a step that failed (nothing was lost), a plain outline for the rest.
+    var badge: Badge.Style {
+        switch self {
+        case .applied: .success
+        case .failed: .attention
+        default: .outline
+        }
     }
 }

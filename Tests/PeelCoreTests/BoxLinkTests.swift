@@ -140,7 +140,8 @@ struct BoxLinkTests {
         try BoxLink.write(boxes, to: profile.boxes)
         try profile.delete()
         #expect(try profile.boxes.read() == nil)
-        #expect(hive.value == Data("hive pairing".utf8))
+        // Forgetting the account removes Hive's pairing too.
+        #expect(hive.value == nil)
     }
 
     /// A box link is never described with its token.

@@ -220,7 +220,7 @@ path box-tribe cards use; Android's `BoxesModel.page`).
 
 ## With the sibling plans
 
-- **A server's apps** (docs/box-apps.md, ruled): read from the server
+- **A server's apps** (docs/box-apps.md, built): read from the server
   directly, keyed `box:<url>#<name>`, the source its short name. A server
   on Peel's strut could also serve its apps through the read-through, but
   that plan chose not to, so it works on the iPhone and while strut is

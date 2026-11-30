@@ -366,7 +366,7 @@ public final class Boxes {
     /// What `box`'s places, calls and apps said, and their reads, let go; every box's with nil.
     private func forgetReads(of box: URL?) {
         let gone = box.map { [$0] } ?? Array(Set(places.keys).union(placesProblems.keys).union(placesReading.keys).union(added.keys)
-            .union(calls.keys).union(callsReading.keys).union(apps.keys).union(appsReading.keys))
+            .union(calls.keys).union(callsReading.keys).union(apps.keys).union(appsReading.keys).union(unreadApps))
         for box in gone {
             appsReading[box]?.cancel()
             apps[box] = nil
@@ -412,8 +412,10 @@ public final class Boxes {
     private func readApps(of box: BoxLink) -> Task<Void, Never> {
         if let reading = appsReading[box.url] { return reading }
         let generation = generation
-        let reading = Task {
-            defer { if generation == self.generation { appsReading[box.url] = nil } }
+        var reading: Task<Void, Never>?
+        reading = Task {
+            // Only this read's slot: one begun after a Forget and a new link keeps its own.
+            defer { if generation == self.generation, appsReading[box.url] == reading { appsReading[box.url] = nil } }
             let read: Result<[WorkspaceApp], AppsReadFailure>
             do {
                 read = .success(try await asMember(box) { try await BoxClient(box: $0.url).apps($0) })
@@ -437,7 +439,7 @@ public final class Boxes {
             unreadApps.removeAll { $0 == box.url }
         }
         appsReading[box.url] = reading
-        return reading
+        return reading ?? Task {}
     }
 
     // MARK: - Jamie in calls

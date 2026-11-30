@@ -22,6 +22,8 @@ struct AppsScreen: View {
     @State private var source: String?
     /// Why a server's app did not open, in words.
     @State private var openProblem: String?
+    /// A server's app being opened: another tap waits for it.
+    @State private var opening: String?
 
     var body: some View {
         let stadeum = model.stadeum
@@ -204,8 +206,10 @@ struct AppsScreen: View {
             router.openInApps(page)
             return
         }
-        guard let link = model.boxes.links.first(where: { $0.url == box }) else { return }
+        guard opening == nil, let link = model.boxes.links.first(where: { $0.url == box }) else { return }
+        opening = app.id
         Task {
+            defer { opening = nil }
             do {
                 let page = try await model.boxes.page(of: link, app: app.name, title: app.title)
                 model.noteOpenedApp(app.id)

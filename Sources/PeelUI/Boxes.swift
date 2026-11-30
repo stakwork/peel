@@ -11,7 +11,8 @@ import PeelDiagnostics
 /// token renewed by signing again about daily while the account is open.
 /// A box whose member removed the link (`403 not_linked`) is let go and
 /// said once. Opening one shows its own strut UI as the member, where its
-/// apps are listed and opened (`home(of:)`). A box's own Jamie answers in
+/// apps are listed and opened (`home(of:)`), as does a deliverable its
+/// Jamie posts in a tribe (`page(showing:title:)`). A box's own Jamie answers in
 /// the tribes the person adds there (`places`, `addJamie`, `removeJamie`;
 /// docs/hive-tribes.md, "From a box"), and joins group calls the person
 /// starts with it, encrypted (`calls`, `startCall`, `callTicket`;
@@ -222,13 +223,24 @@ public final class Boxes {
         let generation = generation
         do {
             let page = try await home(of: box)
-            // Closed meanwhile: its token is not handed on.
-            return generation == self.generation ? page : nil
+            // Closed, or the box forgotten, meanwhile: its token is not handed on.
+            return generation == self.generation && links.contains(where: { $0.url == box.url }) ? page : nil
         } catch {
             guard generation == self.generation, !(error is CancellationError) else { return nil }
             if links.contains(where: { $0.url == box.url }) { problem = PeelError.noted(error, couldNot: String(localized: "open \(box.title)", table: "Shared")) }
             return nil
         }
+    }
+
+    /// A deliverable from a box's Jamie in a tribe (docs/hive-tribes.md,
+    /// "From a box"): strut's UI on the box its post named showing it
+    /// alone, as that box's member, the token checked first as Open checks
+    /// it (`page(of:)`). Nil at once for a box not linked here at that
+    /// address (`AgentArtifact.Handle.link(in:)`), which is never sent the
+    /// token; else nil with why in `problem` (or `notice`), as Open.
+    public func page(showing handle: AgentArtifact.Handle, title: String) async -> OrgPageRequest? {
+        guard let box = handle.link(in: links) else { return nil }
+        return await page(of: box)?.showing(handle.shown, title: title)
     }
 
     /// Whether `page` is a box's this account is linked to: it stays open

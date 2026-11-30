@@ -100,7 +100,8 @@ its box goes.
 
 A box's own Jamie answers in the tribes its people add there as places:
 the tribe's Jamie row offers each linked box beside Stadeum's orgs
-(`docs/hive-tribes.md`, "From a box").
+(`docs/hive-tribes.md`, "From a box"), and the deliverables in its replies
+open on the box as the member, from the box linked at that address only.
 
 ## Decided
 

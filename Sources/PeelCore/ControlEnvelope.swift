@@ -204,12 +204,13 @@ extension Message {
     }
 
     /// What a message points to from strut's own entries in its metadata,
-    /// `metadata.strut` (`{ workspace, artifacts }`): Jamie's replies in a
-    /// tribe carry them (docs/hive-tribes.md), and each is resolved against
-    /// that workspace as a call's chat resolves Jamie's
-    /// (`AgentArtifact(strutEntry:workspace:)`). Whoever sent the message
-    /// wrote them, and in a tribe that is anyone: an entry opens only
-    /// against the reader's own pairing with that workspace, never by itself.
+    /// `metadata.strut` (`{ workspace, artifacts }`, or `{ box, artifacts }`
+    /// from a box's Jamie): Jamie's replies in a tribe carry them
+    /// (docs/hive-tribes.md), and each is resolved against that workspace,
+    /// or on that box, as a call's chat resolves Jamie's
+    /// (`CallChatWire.artifacts`). Whoever sent the message wrote them, and
+    /// in a tribe that is anyone: an entry opens only against the reader's
+    /// own pairing with that workspace, or link to that box, never by itself.
     public var strutArtifacts: [AgentArtifact] { strutEntries?.artifacts ?? [] }
 
     /// strut's proposals on a post in a tribe (`metadata.strut.proposals`,
@@ -272,10 +273,11 @@ public struct AgentJob: Sendable, Equatable {
 /// (`path` or `app`, stakwork/sphinx#391): shown by its title; opened by an
 /// https link, or on Peel's own strut by its handle.
 /// strut's own entries in a message's metadata, `metadata.strut`
-/// (`{ workspace, artifacts, proposals }`), as Jamie's posts in a tribe
-/// carry them: the deliverables (`AgentArtifact`, each resolved against the
-/// workspace) and the proposals (`StrutProposals`). Read once per message
-/// (`Message.strutEntries`); nil when there is neither.
+/// (`{ workspace, artifacts, proposals }`, or from a box's Jamie `{ box,
+/// artifacts }`), as Jamie's posts in a tribe carry them: the deliverables
+/// (`AgentArtifact`, each resolved against the workspace, or on the box,
+/// which each one's handle keeps) and the proposals (`StrutProposals`).
+/// Read once per message (`Message.strutEntries`); nil when there is neither.
 public struct StrutEntries: Sendable, Equatable {
     public let artifacts: [AgentArtifact]
     public let proposals: StrutProposals?
@@ -286,7 +288,7 @@ public struct StrutEntries: Sendable, Equatable {
     }
 
     init?(strut: JSONValue?) {
-        let artifacts = CallChatWire.artifacts(strut)
+        let artifacts = CallChatWire.artifacts(strut, box: true)
         let proposals = StrutProposals(strut: strut)
         guard !artifacts.isEmpty || proposals != nil else { return nil }
         self.init(artifacts: artifacts, proposals: proposals)
@@ -354,9 +356,14 @@ extension AgentArtifact {
         /// An app: `<name>`, or `@<id>/<name>` for an org's, with `@vN`
         /// after it to show that version rather than the live one.
         case app(String)
+        /// A file or app on a strut box, as the box's own UI shows it: the
+        /// box's address as the post names it (`metadata.strut.box`, no `/`
+        /// at its end; docs/hive-tribes.md, "From a box"). It opens only on
+        /// the box linked at exactly that address (`link(in:)`).
+        indirect case box(URL, Handle)
 
         /// The org it lives on, which the person reads as `@<id>`: the first
-        /// hop; nil for one of this strut's own.
+        /// hop; nil for one of this strut's own, or a box's.
         public var peer: String? {
             switch self {
             case .file(let path):
@@ -365,11 +372,25 @@ extension AgentArtifact {
             case .app(let app):
                 guard app.hasPrefix("@"), let slash = app.firstIndex(of: "/") else { return nil }
                 return String(app[app.index(after: app.startIndex)..<slash])
+            case .box:
+                return nil
             }
         }
 
+        /// The box it is on, as its post names it; nil for any other.
+        public var box: URL? {
+            if case .box(let box, _) = self { box } else { nil }
+        }
+
+        /// What it opens: on a box, the file or app the box's UI shows;
+        /// any other, itself.
+        public var shown: Handle {
+            if case .box(_, let shown) = self { shown } else { self }
+        }
+
         /// An app's name on its strut and the version it names, if any
-        /// (`@acme/board@v3` is `board`, `v3`); nil for a file.
+        /// (`@acme/board@v3` is `board`, `v3`); nil for a file, and for one
+        /// on a box, which no strut of Peel's or an org's opens (`shown.app`).
         public var app: (name: String, version: String?)? {
             guard case .app(let app) = self else { return nil }
             var name = Substring(app)
@@ -425,7 +446,7 @@ extension AgentArtifact {
                 name = app[app.index(after: slash)...]
             }
             if let at = name.lastIndex(of: "@") {
-                guard name[name.index(after: at)...].range(of: #"^v[0-9]+$"#, options: .regularExpression) != nil else { return nil }
+                guard name[name.index(after: at)...].range(of: #"^v[0-9]+\z"#, options: .regularExpression) != nil else { return nil }
                 name = name[..<at]
             }
             guard Self.isAppName(String(name)) else { return nil }
@@ -438,9 +459,10 @@ extension AgentArtifact {
             charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&'()*+,;=:@%/")
 
         /// strut's peer ids: letters, digits, `.`, `_` and `-`, a letter or
-        /// digit first, at most 64 (the person reads one as `@<id>`).
+        /// digit first, at most 64 (the person reads one as `@<id>`). These
+        /// patterns end in `\z`: a `$` would also take a name ending in a newline.
         public static func isPeerID(_ id: String) -> Bool {
-            id.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"#, options: .regularExpression) != nil
+            id.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z"#, options: .regularExpression) != nil
         }
 
         /// strut's app names (`validateAppName`): `/`-separated segments of
@@ -449,15 +471,15 @@ extension AgentArtifact {
         /// as a version (`v2`) or is the app's database (`data.db`).
         public static func isAppName(_ name: String) -> Bool {
             name.count <= 120
-                && name.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*$"#, options: .regularExpression) != nil
-                && !name.split(separator: "/").contains { $0 == "data.db" || $0.range(of: #"^v[0-9]+$"#, options: .regularExpression) != nil }
+                && name.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*\z"#, options: .regularExpression) != nil
+                && !name.split(separator: "/").contains { $0 == "data.db" || $0.range(of: #"^v[0-9]+\z"#, options: .regularExpression) != nil }
         }
 
         /// strut's job and run ids: `/`-separated segments of letters,
         /// digits, `.`, `_` and `-`, a letter or digit at each end, at most 120.
         static func isID(_ id: String) -> Bool {
             let segment = #"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?"#
-            return id.count <= 120 && id.range(of: "^\(segment)(/\(segment))*$", options: .regularExpression) != nil
+            return id.count <= 120 && id.range(of: "^\(segment)(/\(segment))*\\z", options: .regularExpression) != nil
         }
     }
 }

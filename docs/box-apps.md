@@ -1,9 +1,55 @@
 # A linked box's apps in Apps
 
-Status (2026-11-30): **decided, being built** (stakwork/peel#638, Mac
-and iPhone). Evan took every default below (D1–D6) and ruled that the word
-"box" never appears in what a person reads: the general word is Stadeum
-(as in Stadeum servers), and a server's own name is its short name.
+Status (2026-11-30): **built** on the Mac and the iPhone; the plan is
+stakwork/peel#638. Evan took every default below (D1–D6) and ruled that
+the word "box" never appears in what a person reads: the general word is
+Stadeum (as in Stadeum servers), and a server's own name is its short
+name. Built in stakwork/peel#642; Android, work item 2, is
+stakwork/peel-android#158.
+
+## Built
+
+- **PeelCore.** `WorkspaceApp.box`, `isOwn` (in place of each `peer ==
+  nil` that meant the person's own: `builtIn`, `waiting`, `hasVersions`,
+  `ownFirst`, `sources`), `id(box:name:)` (`box:<box>#<name>`),
+  `listing(_:box:)` (every entry but `strut/views`, none built in);
+  `BoxClient.apps` (`GET /apps` as the member, the read `accepts` makes:
+  401 `TokenRefused`, any other refusal `AppsReadFailure`).
+- **PeelUI.** `Boxes.apps`, `unreadApps`, `listedApps`, `app(on:name:)`,
+  `readApps` (as the member through `asMember`; on linking too) and
+  `page(of:app:title:)` (throws why; the token checked first, as Open);
+  a box forgotten, let go or closed takes its apps (`forgetReads`).
+  `AppModel.apps` (`stadeum.apps` and the boxes', `ownFirst`) is what
+  Favorites, Recent and both apps' lists read; `Destination.boxApp` and
+  `Destination.showing(_:)`, the one way a listed app becomes a
+  destination; `noteOpenedApp(_:)` by key.
+- **Mac.** `BoxAppView` (title, caption, star, Reload over `BoxPageView`;
+  a page that fails says "<app> didn't load."); All apps, Apps' column and
+  `MainView` on `AppModel.apps`; `refreshApps` reads the boxes first, never
+  waiting on Peel's strut; the rail reads again when the boxes change.
+- **iPhone.** Apps lists the boxes' apps with the workspaces', reads both
+  on opening, Refresh and a pull, and opens a box's in Apps' stack as a
+  workspace's opens (`router.openInApps`), its wallet `org:box:<url>`; one
+  that does not open says why ("Couldn't open it").
+- Opening uses `StrutUI.page` directly, not stakwork/peel#637's
+  `OrgPageRequest.showing(_:title:)`, so it needs nothing unmerged.
+
+## Checked
+
+- `BoxesTests.aBoxsAppsAreListedAndOpenedAsItsMember` (a stand-in box:
+  listed as the member after a 401 renewed once, an unpinned app kept,
+  `strut/views` dropped, the page's address and bearer, a 503 kept and
+  named, a 403 none, Forget) and
+  `OrgPageRulesTests.aServersAppIsNeitherYoursNorAWorkspaces`.
+- The Mac offscreen (`scripts/check-app.sh`, a development profile, a
+  stand-in box on 127.0.0.1): link, All apps listed the box's two apps
+  under its name, the canvas opened, starred into Favorites, Forget took
+  it out and the page said it is no longer listed. The box saw `POST
+  /people/link`, `GET /apps` as the member, then `GET
+  /?app=canvas&solo=1` with the bearer; the token never in an address.
+  The snapshot leaves web views blank, so the page itself was not seen.
+  Idle on the open app: 0% CPU.
+- The iPhone app builds for the simulator; it was not run on a device.
 
 ## Why
 

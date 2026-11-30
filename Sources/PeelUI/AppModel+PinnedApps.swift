@@ -8,7 +8,8 @@ import PeelCore
 /// back as favorites. Each one's id, name, title, icon and version are
 /// also kept in the account's encrypted settings (`PinnedAppRecord`, wiped
 /// with Stadeum's disconnect and the account), so Favorites shows at launch
-/// before any workspace answers.
+/// before any workspace answers. A linked Stadeum server's keep no record:
+/// it is read directly, and its favorites show once it answers.
 extension AppModel {
     /// Whether `app` is one of the person's favorites.
     public func isPinned(_ app: WorkspaceApp) -> Bool {
@@ -28,7 +29,14 @@ extension AppModel {
     /// The favorites still listed, A–Z by title, as the lists beside them
     /// are (Tom, 2026-11-27).
     public var favoriteApps: [WorkspaceApp] {
-        WorkspaceApp.byTitle(sidebarLayout.pinned(stadeum.apps))
+        WorkspaceApp.byTitle(sidebarLayout.pinned(apps))
+    }
+
+    /// Every app listed: the person's own and the workspaces' (`stadeum.apps`),
+    /// then the linked Stadeum servers' (`boxes`, never in Stadeum:
+    /// docs/box-apps.md), each A–Z.
+    public var apps: [WorkspaceApp] {
+        WorkspaceApp.ownFirst(stadeum.apps + boxes.listedApps)
     }
 }
 
@@ -38,15 +46,15 @@ extension AppModel {
     /// The apps opened last that are still listed, newest first: Recent in
     /// Apps' column.
     public var recentApps: [WorkspaceApp] {
-        let listed = Dictionary(stadeum.apps.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let listed = Dictionary(apps.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return sidebarLayout.recentApps.compactMap { listed[$0] }
     }
 
-    /// The app `name` (of the workspace `peer`, nil for the person's own)
-    /// was opened, kept with the account's sidebar layout for Recent.
-    public func noteOpenedApp(peer: String?, name: String) {
+    /// The app with key `id` (`WorkspaceApp.id`) was opened, kept with the
+    /// account's sidebar layout for Recent.
+    public func noteOpenedApp(_ id: String) {
         var layout = sidebarLayout
-        layout.noteOpened(WorkspaceApp.id(peer: peer, name: name))
+        layout.noteOpened(id)
         if layout != sidebarLayout { sidebarLayout = layout }
     }
 

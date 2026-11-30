@@ -12,7 +12,9 @@ import PeelDiagnostics
 /// A box whose member removed the link (`403 not_linked`) is let go and
 /// said once. Opening one shows its own strut UI as the member, where its
 /// apps are listed and opened (`home(of:)`), as does a deliverable its
-/// Jamie posts in a tribe (`page(showing:title:)`). A box's own Jamie answers in
+/// Jamie posts in a tribe (`page(showing:title:)`); Apps lists them too,
+/// beside the workspaces', each opened alone as the member (`apps`,
+/// `readApps`, `page(of:app:title:)`; docs/box-apps.md). A box's own Jamie answers in
 /// the tribes the person adds there (`places`, `addJamie`, `removeJamie`;
 /// docs/hive-tribes.md, "From a box"), and joins group calls the person
 /// starts with it, encrypted (`calls`, `startCall`, `callTicket`;
@@ -50,6 +52,13 @@ public final class Boxes {
     public private(set) var calls: [URL: BoxCalls] = [:]
     @ObservationIgnored private var callsReadAt: [URL: Date] = [:]
     @ObservationIgnored private var callsReading: [URL: Task<Void, Never>] = [:]
+    /// What each box last listed to its member (`readApps`), by its
+    /// address: absent until read. Never kept on disk.
+    public private(set) var apps: [URL: [WorkspaceApp]] = [:]
+    /// The boxes whose last read of their apps got no answer (offline, a
+    /// timeout, a 5xx), by address: what they listed before is kept.
+    public private(set) var unreadApps: [URL] = []
+    @ObservationIgnored private var appsReading: [URL: Task<Void, Never>] = [:]
     /// The box whose Jamie is in each call, as this device knows it: the
     /// box it asked in (`startCall`), or the one that gave the person's
     /// ticket (`callTicket`); and Jamie's LiveKit identity there, when the
@@ -102,7 +111,7 @@ public final class Boxes {
         unreadable = false
         links = []
         renewals = [:]
-        forgetPlaces(of: nil)
+        forgetReads(of: nil)
         inCall = [:]
         linking = nil
         problem = nil
@@ -167,6 +176,8 @@ public final class Boxes {
                 let link = try await BoxClient(box: offer.box).link(offer.challenge, signed: signed, name: name)
                 guard generation == self.generation else { return }
                 try keep(link)
+                // Its apps in Apps, as the member it is now linked as.
+                readApps(of: link)
             } catch {
                 guard generation == self.generation else { return }
                 problem = PeelError.noted(error, couldNot: String(localized: "link Peel to \(offer.host)", table: "Shared"))
@@ -182,7 +193,7 @@ public final class Boxes {
         do {
             try BoxLink.write(kept, to: profile.boxes)
             links = kept
-            forgetPlaces(of: box.url)
+            forgetReads(of: box.url)
             problem = nil
         } catch {
             problem = PeelError.noted(error, couldNot: String(localized: "forget \(box.title)", table: "Shared"))
@@ -241,6 +252,20 @@ public final class Boxes {
     public func page(showing handle: AgentArtifact.Handle, title: String) async -> OrgPageRequest? {
         guard let box = handle.link(in: links) else { return nil }
         return await page(of: box)?.showing(handle.shown, title: title)
+    }
+
+    /// The app `name` alone on `box`'s own strut UI, as its member
+    /// (`?app=<name>&solo=1`), named `title`, for Apps (docs/box-apps.md):
+    /// the token checked first as Open checks it (`home(of:)`). Throws why it
+    /// does not open, in words; `CancellationError` when Peel closed or let
+    /// the box go meanwhile, whose token is then not handed on.
+    public func page(of box: BoxLink, app name: String, title: String) async throws -> OrgPageRequest {
+        guard AgentArtifact.Handle.isAppName(name) else { throw PeelError(String(localized: "That app's name can't be opened.", table: "Shared")) }
+        let generation = generation
+        let home = try await home(of: box)
+        guard generation == self.generation, links.contains(where: { $0.url == box.url }) else { throw CancellationError() }
+        guard let page = home.showing(.app(name), title: title) else { throw PeelError(String(localized: "\(box.title)'s address can't be read.", table: "Shared")) }
+        return page
     }
 
     /// Whether `page` is a box's this account is linked to: it stays open
@@ -338,11 +363,15 @@ public final class Boxes {
         }
     }
 
-    /// What `box`'s places and calls said, and their reads, let go; every box's with nil.
-    private func forgetPlaces(of box: URL?) {
+    /// What `box`'s places, calls and apps said, and their reads, let go; every box's with nil.
+    private func forgetReads(of box: URL?) {
         let gone = box.map { [$0] } ?? Array(Set(places.keys).union(placesProblems.keys).union(placesReading.keys).union(added.keys)
-            .union(calls.keys).union(callsReading.keys))
+            .union(calls.keys).union(callsReading.keys).union(apps.keys).union(appsReading.keys).union(unreadApps))
         for box in gone {
+            appsReading[box]?.cancel()
+            apps[box] = nil
+            appsReading[box] = nil
+            unreadApps.removeAll { $0 == box }
             placesReading[box]?.cancel()
             places[box] = nil
             placesProblems[box] = nil
@@ -355,6 +384,62 @@ public final class Boxes {
             callsReadAt[box] = nil
             callsReading[box] = nil
         }
+    }
+
+    // MARK: - Apps
+
+    /// Every linked box's apps, in the order the boxes were linked.
+    public var listedApps: [WorkspaceApp] { links.flatMap { apps[$0.url] ?? [] } }
+
+    /// The app `name` that `box` lists, while it is linked.
+    public func app(on box: URL, name: String) -> WorkspaceApp? {
+        guard links.contains(where: { $0.url == box }) else { return nil }
+        return apps[box]?.first { $0.name == name }
+    }
+
+    /// Reads every box's apps as its member (`BoxClient.apps`), the boxes
+    /// side by side, one read per box at a time (joined). One that does not
+    /// answer keeps what it listed (`unreadApps`); one that refuses (403,
+    /// 404) lists none; one let go takes its apps with it. The reads, for a
+    /// caller that waits (a pull to refresh).
+    @discardableResult
+    public func readApps() -> Task<Void, Never> {
+        let reads = links.map { readApps(of: $0) }
+        return Task { for read in reads { await read.value } }
+    }
+
+    @discardableResult
+    private func readApps(of box: BoxLink) -> Task<Void, Never> {
+        if let reading = appsReading[box.url] { return reading }
+        let generation = generation
+        var reading: Task<Void, Never>?
+        reading = Task {
+            // Only this read's slot: one begun after a Forget and a new link keeps its own.
+            defer { if generation == self.generation, appsReading[box.url] == reading { appsReading[box.url] = nil } }
+            let read: Result<[WorkspaceApp], AppsReadFailure>
+            do {
+                read = .success(try await asMember(box) { try await BoxClient(box: $0.url).apps($0) })
+            } catch is CancellationError {
+                return
+            } catch {
+                Diagnostics.note(error: error)
+                read = .failure(AppsReadFailure(error))
+            }
+            // Closed, or the box forgotten or let go, meanwhile: nothing of it is kept.
+            guard generation == self.generation, links.contains(where: { $0.url == box.url }) else { return }
+            switch read {
+            case .success(let listed):
+                if apps[box.url] != listed { apps[box.url] = listed }
+            case .failure(let failure) where failure.lostAccess:
+                if apps[box.url] != [] { apps[box.url] = [] }
+            case .failure:
+                if !unreadApps.contains(box.url) { unreadApps.append(box.url) }
+                return
+            }
+            unreadApps.removeAll { $0 == box.url }
+        }
+        appsReading[box.url] = reading
+        return reading ?? Task {}
     }
 
     // MARK: - Jamie in calls
@@ -559,7 +644,7 @@ public final class Boxes {
         let kept = links.filter { $0.url != box.url }
         try? BoxLink.write(kept, to: profile.boxes)
         links = kept
-        forgetPlaces(of: box.url)
+        forgetReads(of: box.url)
         notice = Self.unlinked(box)
     }
 

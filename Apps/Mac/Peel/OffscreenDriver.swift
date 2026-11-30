@@ -305,9 +305,10 @@ final class OffscreenDriver {
             Offscreen.log("drive: selected the agent chat")
             return
         }
-        if let model = model(), let app = model.stadeum.apps.first(where: { $0.id == name }) {
-            // An app in Apps: a workspace's by `@<workspace>/<name>`, one of yours by its name.
-            model.destination = .app(peer: app.peer, name: app.name)
+        if let model = model(), let app = model.apps.first(where: { $0.id == name }) {
+            // An app in Apps: a workspace's by `@<workspace>/<name>`, one of yours by its name,
+            // a linked Stadeum server's by `box:<server>#<name>`.
+            model.destination = .showing(app)
             Offscreen.log("drive: selected the app \(app.id)")
             return
         }
@@ -487,10 +488,13 @@ final class OffscreenDriver {
                 }
             }
         case "favorite":
-            // The open app's star, in its header.
-            guard case .app(let peer, let name) = model.destination,
-                  let app = model.app(peer: peer, name: name)
-            else { throw Failure(description: "no app open") }
+            // The open app's star, in its header: a workspace's, yours or a linked Stadeum server's.
+            let shown: WorkspaceApp? = switch model.destination {
+            case .app(let peer, let name)?: model.app(peer: peer, name: name)
+            case .boxApp(let box, let name)?: model.boxes.app(on: box, name: name)
+            default: nil
+            }
+            guard let app = shown else { throw Failure(description: "no app open") }
             model.setPinned(app, !model.isPinned(app))
         case "automations-setup":
             // The Automations page's Set up, while no model is connected.

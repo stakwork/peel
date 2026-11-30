@@ -88,6 +88,27 @@ struct OrgPageRulesTests {
         #expect(WorkspaceApp.sources(of: []) == [])
     }
 
+    /// A linked Stadeum server's app (docs/box-apps.md) is never taken for
+    /// one of the person's own or a workspace's: not built in, no versions
+    /// to manage on Peel's strut, no Hive link, its own key and destination,
+    /// and listed after both under the server's name.
+    @Test func aServersAppIsNeitherYoursNorAWorkspaces() throws {
+        let server = try #require(URL(string: "https://peel.stakwork.ai"))
+        let listing = #"{"apps":[{"name":"board","title":"Board","publisher":"strut","activeVersion":"v7","versions":["v7","v9"],"live":"r3"},"#
+            + #"{"name":"strut/views","title":"Views","publisher":"strut"}]}"#
+        let theirs = try #require(try WorkspaceApp.listing(Data(listing.utf8), box: server).first)
+        #expect(try WorkspaceApp.listing(Data(listing.utf8), box: server).count == 1)
+        #expect(!theirs.isOwn && !theirs.builtIn && !theirs.hasVersions && theirs.waiting == nil && theirs.shareLink() == nil)
+        #expect(theirs.source == "peel")
+        let hives = WorkspaceApp(peer: "hive", name: "board", title: "Board", about: nil)
+        let mine = WorkspaceApp(peer: nil, name: "board", title: "Board", about: nil)
+        #expect(Set([theirs.id, hives.id, mine.id]).count == 3)
+        #expect(WorkspaceApp.ownFirst([theirs, hives, mine]).map(\.source) == ["Yours", "@hive", "peel"])
+        #expect(WorkspaceApp.sources(of: [theirs, hives, mine]) == ["Yours", "@hive", "peel"])
+        #expect(AppModel.Destination.showing(theirs) == .boxApp(box: server, name: "board"))
+        #expect(AppModel.Destination.showing(hives) == .app(peer: "hive", name: "board"))
+    }
+
     @Test func appsAreFilteredByQueryAndBySource() {
         #expect(WorkspaceApp.filter(apps, query: "", source: nil).map(\.name) == ["board", "mine", "ledger", "notes"])
         // Title, what it is for, and where it comes from.

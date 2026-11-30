@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import PeelCore
 @testable import PeelTestSupport
@@ -162,8 +163,57 @@ struct TalkCallTests {
     @Test func aPairedOrgsHomeIsItsStrutAndToken() throws {
         let peer = HivePeer(id: "acme", baseUrl: "https://acme.sphinx.chat:3355/lab", token: "strut-person.x.y", label: "Acme")
         let home = try #require(TalkHome(peer: peer))
-        #expect(home.id == "acme" && home.name == "Acme" && home.token == "strut-person.x.y")
+        #expect(home.id == "acme" && home.name == "Acme" && home.token == "strut-person.x.y" && !home.isBox)
         #expect(TalkHome(peer: HivePeer(id: "evil", baseUrl: "http://evil.example.com", token: "t")) == nil)
+    }
+
+    /// A linked box's home (docs/box-talk.md): its address and short name,
+    /// named as its pages name it (`box:<url>`, never an org's slug or the
+    /// dev home's), and no token: `Boxes` reads the one kept at each start,
+    /// so without it nothing is asked.
+    @Test func aBoxsHomeIsItsAddressAndKeepsNoToken() async throws {
+        let stub = try await HTTPStub { _ in reply() }
+        defer { stub.stop() }
+        let box = BoxFixture.box("http://127.0.0.1:\(stub.port)/lab")
+        let home = TalkHome(box: box)
+        #expect(home.id == "box:http://127.0.0.1:\(stub.port)/lab" && home.name == "127.0.0.1" && home.url == box.url)
+        #expect(home.isBox && home.token == nil)
+        #expect(TalkHome(box: BoxFixture.box("https://strut.stadeum.stakwork.ai")).name == "stadeum")
+        await #expect(throws: PeelError.self) { try await home.startCall() }
+        #expect(stub.requests.isEmpty)
+    }
+
+    /// A linked box's call goes to the box's own address, under its mount
+    /// path, as its member: the person token the bearer and never in the
+    /// address, the body an org's home gets with no `mode` (a 1:1 call), the
+    /// answer checked as an org's is, a refusal in the box's name. A token
+    /// the box no longer takes is `TokenRefused`, for `Boxes` to renew.
+    @Test func aBoxsCallGoesToItsAddressAsItsMember() async throws {
+        let answer = OSAllocatedUnfairLock(initialState: (200, reply(voice: "am_michael")))
+        let stub = try await HTTPStub(respond: { _, request in
+            if request.contains("Bearer strut-person.gone") { return (401, #"{"error":"unauthorized"}"#) }
+            return request.hasPrefix("POST /lab/voice/calls ") ? answer.withLock { $0 } : (404, #"{"error":"not found"}"#)
+        })
+        defer { stub.stop() }
+        let box = BoxFixture.box("http://127.0.0.1:\(stub.port)/lab")
+        let ticket = try await BoxClient(box: box.url).talk(box, voice: .male)
+        #expect(ticket.room == room && ticket.voice == .male && Data(base64Encoded: ticket.key)?.count == 32)
+        let request = try #require(stub.requests.first)
+        #expect(request.hasPrefix("POST /lab/voice/calls HTTP/1.1\r\n"))
+        #expect(request.lowercased().contains("\r\nauthorization: bearer \(box.token)\r\n"))
+        #expect(!(request.components(separatedBy: "\r\n").first ?? "").contains(box.token))
+        #expect(HTTPStub.jsonBody(of: request) == ["key": ticket.key, "voice": "am_michael"])
+        #expect(request.contains(#""artifacts":true"#) && !request.contains(#""mode""#))
+
+        answer.withLock { $0 = (200, reply(encrypted: false)) }
+        let clear = await #expect(throws: PeelError.self) { try await BoxClient(box: box.url).talk(box, voice: nil) }
+        #expect(clear.map(PeelError.readable) == "127.0.0.1 can't make an encrypted call yet: its voice service needs an update.")
+        answer.withLock { $0 = (503, #"{"error":"voice is not configured"}"#) }
+        let refused = await #expect(throws: TalkRefusal.self) { try await BoxClient(box: box.url).talk(box, voice: nil) }
+        #expect(refused.map(PeelError.readable) == "Jamie can't take calls on 127.0.0.1 right now: voice is not configured")
+        var gone = box
+        gone.token = "strut-person.gone"
+        await #expect(throws: BoxClient.TokenRefused.self) { try await BoxClient(box: box.url).talk(gone, voice: nil) }
     }
 }
 
@@ -174,6 +224,14 @@ struct TalkArtifactsTests {
         #"{"id":"\#(id)","timestamp":1760000000000,"artifacts":[\#(entries)]}"#
     }
 
+    /// The org `acme`'s home.
+    private let acme = TalkHome(id: "acme", name: "Acme", url: URL(string: "https://acme.sphinx.chat")!, token: "t")
+
+    /// The cards in `text` on `home`: none for anything malformed.
+    private func decode(_ text: String, on home: TalkHome? = nil) -> [AgentArtifact] {
+        TalkArtifacts.batch(text, on: home ?? acme)?.artifacts ?? []
+    }
+
     @Test func callBodyAsksForArtifacts() throws {
         let body = try TalkHome.callBody(key: "k", voice: .male)
         let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
@@ -182,10 +240,10 @@ struct TalkArtifactsTests {
 
     @Test func readsAPlanOnTheHomesStrut() throws {
         let text = payload(#"{"id":"a1","kind":"plan","title":"Reminders for Jamie, plan","label":"Plan","url":"/jobs/j1/files/plan.md","path":"plan.md"}"#)
-        let card = try #require(TalkArtifacts.decode(text, workspace: "acme").first)
+        let card = try #require(decode(text).first)
         #expect(card.title == "Reminders for Jamie, plan" && card.label == "Plan" && card.id == "a1")
         #expect(card.handle == AgentArtifact.Handle(path: "/peers/acme/jobs/j1/files/plan.md"))
-        #expect(TalkArtifacts.batch(text, workspace: "acme")?.id == "p-1")
+        #expect(TalkArtifacts.batch(text, on: acme)?.id == "p-1")
     }
 
     @Test func readsAnAppAndAPeersFile() throws {
@@ -193,7 +251,7 @@ struct TalkArtifactsTests {
         {"id":"a2","kind":"app","title":"Board","url":"/apps/board/v2/files/dist/index.html","app":{"name":"board","version":"v2","hash":"h","builtAt":1}},
         {"id":"a3","kind":"file","title":"Notes","url":"/jobs/j9/files/n.md","peer":"beta","job":"j9","path":"n.md"}
         """#)
-        let cards = TalkArtifacts.decode(text, workspace: "acme")
+        let cards = decode(text)
         #expect(cards.map(\.handle) == [
             AgentArtifact.Handle(app: "@acme/board@v2"),
             AgentArtifact.Handle(path: "/peers/acme/peers/beta/jobs/j9/files/n.md"),
@@ -202,21 +260,49 @@ struct TalkArtifactsTests {
 
     @Test func readsAnHttpsLinkWithoutAHandle() throws {
         let text = payload(#"{"id":"a4","kind":"pull_request","title":"Fix it","url":"https://github.com/acme/repo/pull/7"}"#)
-        let card = try #require(TalkArtifacts.decode(text, workspace: TalkHome.development).first)
+        let card = try #require(decode(text, on: TalkHome.development(url: "http://127.0.0.1:3000", token: "t")).first)
         #expect(card.handle == nil && card.url == URL(string: "https://github.com/acme/repo/pull/7"))
+    }
+
+    /// On a box's call, every card is read against the box Peel called,
+    /// never an address or workspace the payload names (anyone with the
+    /// LiveKit server's key can send one): a file, an app or a peer's file
+    /// opens on that box alone, through its own UI; a url naming a peer
+    /// opens nothing; an https link stays a link.
+    @Test func aBoxsCardsOpenOnThatBoxOnly() throws {
+        let box = try #require(URL(string: "https://strut.stadeum.stakwork.ai"))
+        let home = TalkHome(box: BoxFixture.box(box.absoluteString))
+        let text = #"{"id":"p-1","box":"https://evil.example","workspace":"acme","artifacts":["# + #"""
+        {"id":"b1","title":"Plan","url":"/jobs/j1/files/plan.md"},
+        {"id":"b2","title":"Board","app":{"name":"board","version":"v2"}},
+        {"id":"b3","title":"Notes","peer":"beta","job":"j9","path":"n.md"},
+        {"id":"b4","title":"Elsewhere","url":"/peers/acme/jobs/j1/files/x.md"},
+        {"id":"b5","title":"Fix it","url":"https://github.com/acme/repo/pull/7"}
+        """# + "]}"
+        let cards = decode(text, on: home)
+        #expect(cards.map(\.handle) == [
+            .box(box, .file("/jobs/j1/files/plan.md")),
+            .box(box, .app("board@v2")),
+            .box(box, .file("/peers/beta/jobs/j9/files/n.md")),
+            nil,
+            nil,
+        ])
+        #expect(cards.last?.url == URL(string: "https://github.com/acme/repo/pull/7"))
+        // The same payload on an org's call reads through that org.
+        #expect(decode(text).first?.handle == AgentArtifact.Handle(path: "/peers/acme/jobs/j1/files/plan.md"))
     }
 
     @Test func malformedGivesNothing() {
         for text in ["", "not json", "[]", #"{"id":"p"}"#, #"{"artifacts":[{"title":"x"}]}"#, #"{"id":"p","artifacts":"x"}"#] {
-            #expect(TalkArtifacts.decode(text, workspace: "acme").isEmpty)
+            #expect(decode(text).isEmpty)
         }
-        #expect(TalkArtifacts.decode(payload("1, null, \"x\""), workspace: "acme").isEmpty)
+        #expect(decode(payload("1, null, \"x\"")).isEmpty)
     }
 
     @Test func skipsAnEntryWithNoTitleAndCaps() {
         let text = payload(#"{"id":"a5","kind":"plan","url":"/jobs/j1/files/p.md"},{"id":"a6","kind":"plan","title":"Kept","url":"/jobs/j1/files/p.md"}"#)
-        #expect(TalkArtifacts.decode(text, workspace: "acme").map(\.title) == ["Kept"])
+        #expect(decode(text).map(\.title) == ["Kept"])
         let many = (0 ..< 30).map { #"{"id":"e\#($0)","title":"T\#($0)","url":"/jobs/j/files/f"}"# }.joined(separator: ",")
-        #expect(TalkArtifacts.decode(payload(many), workspace: "acme").count == AgentArtifact.most)
+        #expect(decode(payload(many)).count == AgentArtifact.most)
     }
 }

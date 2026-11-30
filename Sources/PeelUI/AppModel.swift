@@ -566,6 +566,12 @@ public final class AppModel {
         // One call at a time: Talk and a group call each wait for the other.
         talk.otherCall = { [weak self] in self?.calls.call?.title }
         talk.groupCallsLeft = { [weak self] in await self?.calls.leaving?.value }
+        // A box's Talk call starts as its member, with the token `Boxes` keeps (docs/box-talk.md).
+        talk.start = { [weak self] home, voice in
+            guard home.isBox else { return try await home.startCall(voice: voice) }
+            guard let self else { throw PeelError(String(localized: "Peel is closing.", table: "Shared")) }
+            return try await boxes.talk(home, voice: voice)
+        }
         calls.busy = { [weak self] in self?.talk.isOn == true ? String(localized: "Hang up the call with Jamie first.", table: "Shared") : nil }
         // The dev setting's `-talkAtLaunch YES`: the call starts as Peel opens,
         // with or without an account (docs/talk.md).

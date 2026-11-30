@@ -3,7 +3,8 @@ import PeelUI
 import SwiftUI
 import UIKit
 
-/// Apps, the tab between Payments and You: Talk to Jamie on each workspace (docs/talk.md),
+/// Apps, the tab between Payments and You: Talk to Jamie on each workspace
+/// and each linked box that takes calls (docs/talk.md, docs/box-talk.md),
 /// the apps opened last (Recent, as on the Mac: one tap each, no pins; Tom,
 /// 2026-11-26), then the apps the Stadeum workspaces pinned as tabs, A–Z, each read and
 /// opened on its workspace's own strut with the person's token
@@ -189,6 +190,8 @@ struct AppsScreen: View {
         } message: {
             Text(openProblem ?? "")
         }
+        // Which linked boxes take a Talk call, unless read in the last minute.
+        .task(id: model.boxes.links.map(\.url)) { await model.boxes.readCalls(ifOlderThan: 60) }
         .navigationDestination(item: $historyHome) { home in
             TalkHistoryScreen(home: home)
         }
@@ -353,7 +356,8 @@ private struct UnreadNote: View {
     }
 }
 
-/// A workspace to talk to Jamie on: its name, its handle, and a mic.
+/// A workspace or box to talk to Jamie on: its name, under it its handle
+/// (a box's host), and a mic.
 private struct TalkRow: View {
     let home: TalkHome
 
@@ -369,7 +373,7 @@ private struct TalkRow: View {
                     .phoneFont(.row)
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
-                Text(home.id == TalkHome.development ? home.url.absoluteString : "@" + home.id)
+                Text(home.isBox ? BoxLink.host(of: home.url) : home.id == TalkHome.development ? home.url.absoluteString : "@" + home.id)
                     .phoneFont(.secondary)
                     .foregroundStyle(Theme.tertiaryText)
                     .lineLimit(1)

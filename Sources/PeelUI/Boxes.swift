@@ -16,10 +16,11 @@ import PeelDiagnostics
 /// beside the workspaces', each opened alone as the member (`apps`,
 /// `readApps`, `page(of:app:title:)`; docs/box-apps.md). A box's own Jamie answers in
 /// the tribes the person adds there (`places`, `addJamie`, `removeJamie`;
-/// docs/hive-tribes.md, "From a box"), and joins group calls the person
+/// docs/hive-tribes.md, "From a box"), joins group calls the person
 /// starts with it, encrypted (`calls`, `startCall`, `callTicket`;
-/// docs/hive-calls.md, "From a box"). A token the box no longer takes is
-/// renewed once before any of these gives up (`asMember`).
+/// docs/hive-calls.md, "From a box"), and takes Talk calls (`talkHomes`,
+/// `talk`; docs/box-talk.md). A token the box no longer takes is renewed
+/// once before any of these gives up (`asMember`).
 @MainActor @Observable
 public final class Boxes {
     /// The boxes linked, in the order they were linked.
@@ -178,6 +179,8 @@ public final class Boxes {
                 try keep(link)
                 // Its apps in Apps, as the member it is now linked as.
                 readApps(of: link)
+                // Whether its Jamie takes calls, read once: its Talk row shows without waiting for a screen to ask.
+                _ = readCalls(of: link, ifOlderThan: 0)
             } catch {
                 guard generation == self.generation else { return }
                 problem = PeelError.noted(error, couldNot: String(localized: "link Peel to \(offer.host)", table: "Shared"))
@@ -444,7 +447,7 @@ public final class Boxes {
 
     // MARK: - Jamie in calls
 
-    /// Reads what every box says of its group calls (`BoxClient.groupCalls`),
+    /// Reads what every box says of its calls (`BoxClient.groupCalls`),
     /// each unless read in the last `age` seconds; one read per box at a
     /// time, the boxes side by side. A read that fails keeps what was read
     /// before: a box down at that moment is said when a call asks it in.
@@ -501,6 +504,31 @@ public final class Boxes {
     /// last said (`BoxCalls.records`); true until it says.
     public func records(on box: BoxLink) -> Bool {
         calls[box.url]?.records != false
+    }
+
+    // MARK: - Talk
+
+    /// `box`'s Talk home (docs/box-talk.md), when it last said its Jamie
+    /// takes calls (`BoxCalls.talk`); nil for one not read yet, so no row
+    /// shows and then goes.
+    public func talkHome(of box: BoxLink) -> TalkHome? {
+        calls[box.url]?.talk == true ? TalkHome(box: box) : nil
+    }
+
+    /// The boxes whose Jamie takes Talk calls, in the order they were linked.
+    public var talkHomes: [TalkHome] {
+        links.compactMap(talkHome(of:))
+    }
+
+    /// A Talk call with the Jamie of the box `home` is (`BoxClient.talk`),
+    /// as its member with the token kept now (`asMember`: one the box no
+    /// longer takes renewed once). A box no longer linked here is never
+    /// asked; throws why not in words.
+    public func talk(_ home: TalkHome, voice: TalkVoice?) async throws -> TalkTicket {
+        guard home.isBox, let box = links.first(where: { $0.url == home.url }) else {
+            throw PeelError(String(localized: "Peel is no longer linked to \(home.name).", table: "Shared"))
+        }
+        return try await asMember(box) { try await BoxClient(box: $0.url).talk($0, voice: voice) }
     }
 
     // MARK: - Jamie's screen
@@ -651,6 +679,14 @@ public final class Boxes {
     /// What is said of a box that no longer links the key.
     static func unlinked(_ box: BoxLink) -> String {
         String(localized: "\(box.title) removed Peel's link, so Peel let it go. Link it again from Connect there.", table: "Shared")
+    }
+}
+
+extension AppModel {
+    /// Whether `page` is on a Stadeum workspace still in use or a box still
+    /// linked: a page open on anything else, and its token, go.
+    public func stillShows(_ page: OrgPageRequest) -> Bool {
+        stadeum.live.contains { $0.id == page.peer } || boxes.shows(page)
     }
 }
 

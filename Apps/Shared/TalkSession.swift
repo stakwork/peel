@@ -8,7 +8,8 @@ import PeelUI
 import Synchronization
 
 /// A Talk call's room (docs/talk.md), on the phone and the Mac: the LiveKit
-/// room an org's home named for a call with its agent, the microphone, and
+/// room an org's home, or a linked box (docs/box-talk.md), named for a call
+/// with its agent, the microphone, and
 /// what the call screen shows of it, the agent's state and the live text
 /// (`TalkPhase`, `TalkTranscript`). The ticket's token and key go to LiveKit
 /// and are not kept.
@@ -160,7 +161,7 @@ final class TalkSession: TalkMedia {
     /// One turn's artifacts, each a card anchored in the transcript so far.
     /// A payload seen before (by its id) adds nothing.
     private func receivedArtifacts(_ text: String) {
-        guard !leaving, text.utf8.count <= 256 * 1024, let batch = TalkArtifacts.batch(text, workspace: home.id),
+        guard !leaving, text.utf8.count <= 256 * 1024, let batch = TalkArtifacts.batch(text, on: home),
               seenArtifacts.insert(batch.id).inserted else { return }
         let anchor = TalkCardAnchor(transcript)
         for (index, artifact) in batch.artifacts.enumerated() {

@@ -244,8 +244,6 @@ extension AgentArtifact.Handle {
     /// What a card on a box not linked here says, by its host:
     /// "strut.acme.com isn't linked here". Nil for one on no box.
     public var notLinked: String? {
-        guard let box else { return nil }
-        let host = TextLine.clean(Seller.host(of: box) ?? box.absoluteString, max: 80)
-        return String(localized: "\(host) isn't linked here", table: "Shared")
+        box.map(BoxLink.notLinked)
     }
 }

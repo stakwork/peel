@@ -424,8 +424,9 @@ public final class AppModel {
     public let stadeum = Stadeum()
     /// The strut boxes this account is linked to, beside Stadeum (`Boxes`).
     public let boxes = Boxes()
-    /// The proposals shown as cards in the agent chat: Peel's own strut's
-    /// and the person's on each workspace, as last read (`ProposalWatch`).
+    /// The proposals shown as cards: in the agent chat, Peel's own strut's
+    /// and the person's on each workspace and box; in a tribe, under Jamie's
+    /// post; as last read (`ProposalWatch`).
     public let proposals = ProposalWatch()
     /// What the app supplies: panels, the clipboard, playback, calls, presence.
     @ObservationIgnored public let platform: Platform
@@ -576,6 +577,7 @@ public final class AppModel {
         if let home = talk.developmentHome, UserDefaults.standard.bool(forKey: "talkAtLaunch") { talk.talk(to: home) }
         notifier.model = self
         proposals.orgs = { [weak self] in (self?.stadeum.live ?? [], self?.stadeum.link?.actor) }
+        proposals.boxes = boxes
         stadeum.sphinxProof = { [weak self] in try await self?.engine?.sphinxProof() }
         stadeum.opened = { [weak self] in self?.markLinkedJamies() }
         proposals.inFront = { [weak self] in self?.platform.presence.isFrontmost ?? false }
@@ -1907,9 +1909,10 @@ public final class AppModel {
         // With no agent here (the phone), the agent's DM is still the agent
         // chat: the agent is this account's own, from the same words.
         if agentHost == nil, let agent = try? await engine.agentPubkey(), self.engine === engine { agentContact = agent }
-        // The proposals' watch before the device requests, whose cards it keeps; only
-        // where their cards are drawn (the Mac: the phone has none yet, and would only poll).
-        if agentHost != nil { await proposals.open(storage) }
+        // The proposals' watch before the device requests, whose cards it keeps. The
+        // phone draws a tribe's cards alone: no lists to poll (docs/box-proposals.md, D6).
+        proposals.listsPending = agentHost != nil
+        await proposals.open(storage)
         // A tribe's owner answers a proposal on Jamie's post by a reply to it (docs/hive-tribes.md).
         proposals.sendReply = { [weak self] text, tribe, post in try await self?.sendText(text, to: tribe, replyTo: post) }
         proposals.isTribe = { [weak self] chat in self?.tribes[chat] != nil }

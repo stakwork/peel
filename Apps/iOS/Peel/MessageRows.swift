@@ -33,6 +33,7 @@ struct ConversationRow: View, Equatable {
                 if !row.agentTools.isEmpty { AgentToolLines(tools: row.agentTools) }
                 MessageRowView(row: row, composer: composer, flashed: flashed)
                 if !row.agentArtifacts.isEmpty { AgentArtifactLines(artifacts: row.agentArtifacts, inTribe: row.inTribe) }
+                if row.strutProposals != nil { TribeProposalCards(row: row) }
             }
         case .payment:
             PaymentRowView(row: row, composer: composer, flashed: flashed)

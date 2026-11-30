@@ -145,15 +145,17 @@ is a short plan. Update the status and the journal when you finish something.
     `finish` (only one run does it; a send's `sending` mark is in
     `Storage.apply`), the owed ones, forgetting expired ones
   - `Storage+Proposals.swift` — the proposals as last read (`KeptProposal`,
-    the `proposal` table, v30, the post's thread v31): strut's record, where it is (Peel's own
-    strut, or a workspace by its peer id), for Peel's own strut's the
+    the `proposal` table, v30, the post's thread v31, a box's post's
+    conversation v41): strut's record, where it is (Peel's own
+    strut, a workspace by its peer id, or a box by its address), for Peel's own strut's the
     device request whose card it is and that card's expiry, when it was
     read and answered here, and how it ended for Peel (`Ending`: final,
     gone, forbidden, unreadable, each at a time), and in a tribe the post
     whose card it is (`TribePost`) and the owner's answer (`fromStrut`,
     where its truth comes from; `take(carrier:on:at:)` and
     `take(outcome:at:)`, what the tribe's posts say of it in any order;
-    `answerStaleAt`); `keepProposal`, `proposals`,
+    `answerStaleAt`; `TribeDecider`, whose buttons, and `boxDecider` on a
+    box, the reader the record names and no owner); `keepProposal`, `proposals`,
     `forgetOrgProposals(endedBefore:)`, and `proposalPosts(after:)`, the
     tribes' posts naming a proposal since the last look
     (`Setting.proposalPostsScan`, read again from the start when
@@ -481,15 +483,22 @@ is a short plan. Update the status and the journal when you finish something.
     refused), `ProposalCard` (version 1: title, summary, up to twelve
     fields with kind and `danger`, the two buttons' words, `full`; and
     `generic`, the card built from the input for a record from before
-    strut#404), `ProposalSource` and `ProposalKey` (Peel's own strut, or a
-    workspace), a workspace's strut asked with the person's token
-    (`HivePeer.pendingProposals(actor:)`, filtered by actor so another
-    person's is never shown; `proposal(_:)`, `ProposalRead`; `decide`,
-    `ProposalDecided`: 200, 409, 403, 400, 404 each their own), and
+    strut#404), who may accept it (`approver`, `onlyAdminAccepts`) and the
+    thread it was made in (`by.conversation`, `isConversation`,
+    `isHostConversation`), `ProposalSource` and `ProposalKey` (Peel's own
+    strut, a workspace, or a box linked here, `box:<address>`),
+    `StrutProposalClient`, strut's proposals as one person with their token
+    (`pending(actor:)`, filtered by actor so another person's is never
+    shown; `proposal(_:)`, `ProposalRead`; `decide`, `ProposalDecided`:
+    200, 409, 403 (`admin_required:` its own), 400, 404 each their own),
+    which a workspace (`HivePeer.proposals`) and a box
+    (`BoxClient.proposals`, a 401 `TokenRefused`) share, and
     `StrutProposals`, what Jamie's post in a tribe says of them
     (`metadata.strut.proposals`, read by `Message.strutProposals`: those
     the post made, each a card under it, and how a reply says each ended;
-    docs/hive-tribes.md, "Proposals in a tribe")
+    a workspace's, or a box's by `box` and its host `conversation`,
+    `TribePost.carries`; docs/hive-tribes.md, "Proposals in a tribe" and
+    "From a box", docs/box-proposals.md)
   - `BiometricUnlock.swift` — Face ID in place of the PIN, opt-in: the
     PIN kept in a Keychain item behind `.biometryCurrentSet` (this device,
     a passcode set), released by a face and then used as a typed PIN;
@@ -559,24 +568,31 @@ is a short plan. Update the status and the journal when you finish something.
   times, the zone setting, sharing it per chat) and `AppModel+Search` (`ChatSearch`, ⌘F's
   matches, stepping through them with `focus(on:inThread:)`; `historyNote` while history still syncs; `closeSearch(refocusComposer:)`, false on the iPhone);
   `ProposalWatch` (`AppModel.proposals`: the proposals shown as cards,
-  Peel's own strut's and the person's on each workspace, kept as last read
+  Peel's own strut's and the person's on each workspace and linked box
+  (`boxes`, read and decided there as the member), kept as last read
   (`Storage.keepProposal`) so a restart draws them before the next read;
-  the polls, since nothing pushes: the workspaces' pending lists while
-  Peel is in front, on coming to the front and after a hand-off went
+  the polls, since nothing pushes: the workspaces' and boxes' pending lists while
+  Peel is in front (the Mac only, `listsPending`), on coming to the front and after a hand-off went
   through, every open record after an answer until it is over, Peel's own
   strut's through `readLocal`, which the Mac installs; `decide` on a
   workspace with the person's token, and its `notes` (not yours, gone,
   waits on another, an older strut), `deciding`, `unreachable` and
   `refused` (the token no longer taken); `orgCards`, each paired
-  workspace's open and lately over ones as `OrgCard` (the record, the
-  workspace's name, deciding, its note) for the end of the agent chat;
+  workspace's and linked box's open and lately over ones as `OrgCard` (the record, the
+  workspace's or box's name, deciding, its note) for the end of the agent chat;
+  `onlyAdminAccepts`, Reject alone where Peel decides with the person's token;
   `kept(request:)` for a card on its request's line; in a tribe
   (`isTribe`), `noticed`, what a post says of them (kept from the post,
   ended only by the same member's reply in its thread, in any order),
   `answered(byOwn:)`, your own reply in the post's thread with a card's
   word as your answer, and `answerInTribe`, the owner's reply to the post
-  through `sendReply`; opened on the Mac only, and its writes go off the
-  main actor);
+  through `sendReply`, or for a box's card `decide` on the box by the
+  reader its record names (`tribeDecider`), never a reply,
+  docs/box-proposals.md; opened on the Mac and the iPhone, the iPhone for
+  a tribe's cards alone, and its writes go off the main actor);
+  `ProposalCardState` and `ProposalStance` (how a proposal's card stands
+  and its words: the badge's, the line under it; the Mac's card and the
+  iPhone's share them);
   `Boxes` (`AppModel.boxes`, the strut boxes this account is linked to,
   docs/box-link.md: a link held for the person's yes (`take`, `accept`,
   `decline`), renewed when due while the account is open, let go on `403
@@ -588,7 +604,8 @@ is a short plan. Update the status and the journal when you finish something.
   after a link is kept, renewed, let go or forgotten), and
   `page(on:showing:title:)`, a deliverable from a box's Jamie in the
   agent's DM on that box (`AppModel.server(of:)`, docs/box-agent-peer.md);
-  a box's places,
+  its proposals as its member, at the kept link's own address only
+  (`link(at:)`, `proposals(on:_:)`, docs/box-proposals.md); a box's places,
   the tribes its own Jamie answers in (`places`, `readPlaces`, `addJamie`,
   `removeJamie`); a box's Jamie in calls (`calls`, `readCalls`,
   `startCall`, `records(on:)`, and `callTicket`, every box asked at once for the person's
@@ -826,11 +843,11 @@ is a short plan. Update the status and the journal when you finish something.
   shared with `AgentApprovalCard`: Return accepts a card read whole with
   nothing to lose while it has the keys, Escape rejects) or how it stands
   as a badge (Accepting…, Running…, Applied, Rejected, Failed, Expired,
-  Gone, Not yours); `OrgProposalRow`, a workspace's at the end of the
+  Gone, Not yours; Reject alone, `adminOnly`); `OrgProposalRow`, a workspace's or a box's at the end of the
   agent chat, decided there with the person's token; `TribeProposalCards`,
   those Jamie's post in a tribe made, under the post, shut to its title
-  until a click (`details`), with the buttons for the tribe's owner alone,
-  whose click is a reply to the post), `AgentTable` (the agent chat's
+  until a click (`details`), with the buttons for the one who decides it,
+  whose click is a reply to the post, or on a box a decision there), `AgentTable` (the agent chat's
   rows for `MessageTable`, `AgentListRow` (a workspace's proposal among
   its kinds), `AgentDMRows` (the agent's DM
   as the chat draws it: its rows as a chat's with tool rows above a reply,
@@ -1029,7 +1046,11 @@ is a short plan. Update the status and the journal when you finish something.
   (`ChatDetailsScreen`: a contact's or a tribe's, a tribe's Jamie for its
   owner, how you appear in a tribe, the time zone switch; `TribeMembersScreen`),
   `ChatsLists` (Threads, Mentions, and Automations' "on your Mac for
-  now"),
+  now"), `TribeProposalCards` (the proposals Jamie's post in a tribe
+  made, a card each under the post in `MessageRows`: title, where from,
+  how it stands; a tap opens a sheet with the facts and, for the one who
+  decides it, the card's own buttons; a workspace's answered by a reply,
+  a box's on the box; docs/box-proposals.md),
   `ChatSearch` (`PhoneChatSearchBar`: the search under a chat's header, from More › Search, in place of the composer; `PhoneSearchResultsSheet`, the matches as a list; over PeelUI's `ChatSearch`, main chat only), `ConversationScreen` (the header with Call and More in one capsule, the
   rows, the composer on `.floatingBar`, the thread sheet on
   `router.thread`), `MessageList` (the list's SwiftUI side: the table, the
@@ -1335,7 +1356,10 @@ is a short plan. Update the status and the journal when you finish something.
   matched to a linked box's own app, and Talk on any 200),
   `ProposalTests` (strut's record and card read, each status, a record
   without a card, the words cleaned, the store, a workspace's strut asked
-  with the person's token, a tribe post's proposals and outcomes);
+  with the person's token, a tribe post's proposals and outcomes; a box's
+  post by its address and host conversation, a forged or unreadable one
+  none, the record the card only from that conversation, `approver`, a
+  box's 401 `TokenRefused`);
   `WalletProtocolTests` (strut's wallet vectors, `WalletVectors/vectors.json`,
   a copy from the strut commit docs/app-wallet.md names),
   `WalletHostTests` (the ten scenarios against a scripted wallet and
@@ -1366,7 +1390,11 @@ is a short plan. Update the status and the journal when you finish something.
   `ChatSearchTests` (Return before a search's
   matches waits for the first of them), `ProposalWatchTests` (what the
   watch keeps, reads again and decides, on a stand-in strut; a proposal on
-  Jamie's post in a tribe, answered by a reply) and `DictationTests` (the hotkey's
+  Jamie's post in a tribe, answered by a reply; on a stand-in box with a
+  real `Boxes`: filled and decided as the member, a 401 renewed once,
+  nothing sent to a box not linked here, the decider by actor, another
+  thread's record never the card, Reject alone for an admin's, the
+  outcome ending it, the Mac's list and none on the iPhone) and `DictationTests` (the hotkey's
   state machine, the hotkey's encoding, the WAV writer,
   where dictated text goes) and `LingoTests` (reading strut's lexicon, what a
   correction learned and the dictation models; `DictationEditTests`, when

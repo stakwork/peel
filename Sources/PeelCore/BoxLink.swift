@@ -177,6 +177,12 @@ public struct BoxLink: Codable, Sendable, Equatable, Identifiable, CustomStringC
         if labels.count > 1, labels.first == "strut" { labels.removeFirst() }
         return labels.first.map(String.init) ?? host
     }
+    /// What a card from the box at `url`, not linked here, says by its
+    /// host (a deliverable's, a proposal's): "strut.acme.com isn't linked here".
+    public static func notLinked(_ url: URL) -> String {
+        let host = TextLine.clean(Seller.host(of: url) ?? url.absoluteString, max: 80)
+        return String(localized: "\(host) isn't linked here", table: "Shared")
+    }
     /// Who Peel is linked as there: their name, else their actor.
     public var person: String { Self.person(name: name, actor: actor) ?? "" }
 

@@ -20,8 +20,11 @@ final class MacStadeumHost: StadeumHost {
     var peerSyncWaiting: (id: UUID, server: MemoryServer, task: Task<Void, Never>)?
     /// The linked servers the last sync that went through put on strut: a
     /// hand-off is carded as one's only while it is still that member there
-    /// (`askableServers`).
+    /// (`askableServers`), and only these go to runner (`handPeersToBridge`).
     var syncedServers: [BoxLink] = []
+    /// The workspaces that sync put there: runner gets a workspace's token
+    /// only while strut holds its record at that address.
+    var syncedWorkspaces: [HivePeer] = []
 
     func stadeum(willKeep link: HiveLink, replacing kept: HiveLink?) throws {
         // An Always for a workspace holds only while it is the same account's same org:
@@ -52,13 +55,11 @@ final class MacStadeumHost: StadeumHost {
     /// may still work for days) and stay listed until paired again.
     func stadeumRevoked() {
         guard let model else { return }
+        // With strut away the bridge is stopped too, and its next start hands over the whole set.
+        guard let server = model.memoryServer else { return }
         Task {
-            if let server = model.memoryServer {
-                await model.syncPeers(on: server)
-                model.refreshApps()
-            } else {
-                await model.handPeersToBridge()
-            }
+            await model.syncPeers(on: server)
+            model.refreshApps()
         }
     }
 
@@ -96,6 +97,7 @@ extension AppModel {
         let host = macAgent.stadeumHost
         // What strut took is the closed account's.
         host.syncedServers = []
+        host.syncedWorkspaces = []
         host.peerSync = nil
         host.peerSyncWaiting = nil
     }
@@ -169,22 +171,35 @@ extension AppModel {
     /// Hands the running bridge the person tokens for the peers strut holds
     /// (strut never returns one), for its rooms on their struts, so a job
     /// that ends there reaches the DM: the workspaces' under the Hive actor,
-    /// and the linked servers' strut last took (`syncedServers`), each under
-    /// the member's actor there (docs/box-agent-peer.md). The whole set each
-    /// time, so one let go leaves runner too. Said in Account if it fails.
+    /// and the linked servers', each under the member's actor there
+    /// (docs/box-agent-peer.md). Only what the last sync that went through
+    /// put on strut, at the same address, so a token never meets a record
+    /// strut holds for another peer under that id; none after a failed one.
+    /// The whole set each time, so one let go leaves runner too. Said in
+    /// Account if it fails.
     func handPeersToBridge() async {
         guard let bridge = agentBridge.bridge, bridge.server != nil else { return }
-        let servers = macAgent.stadeumHost.syncedServers
-        var tokens = Dictionary(stadeum.live.map { ($0.id, $0.token) }) { _, last in last }
-        for server in servers { tokens[server.peerID] = server.token }
+        let host = macAgent.stadeumHost
+        let workspaces = stadeum.live.filter { live in host.syncedWorkspaces.contains { $0.id == live.id && $0.baseUrl == live.baseUrl } }
+        // Never a server under an id a workspace now has: the workspace's record is strut's.
+        let servers = host.syncedServers.filter { server in !workspaces.contains { $0.id == server.peerID } }
+        // The same records strut was given, by id.
+        let records = workspaces + servers.map(\.strutRecord)
         do {
-            try await bridge.usePeers(actor: stadeum.link?.actor, tokens: tokens,
+            try await bridge.usePeers(actor: stadeum.link?.actor,
+                                      tokens: Dictionary(records.map { ($0.id, $0.token) }) { _, last in last },
                                       actors: Dictionary(servers.map { ($0.peerID, $0.actor) }) { _, last in last })
         } catch {
-            let problem = PeelError.noted(error, couldNot: String(localized: "give the agent your Hive workspaces and Stadeum servers"))
-            stadeum.problem = problem
-            if !servers.isEmpty { boxes.problem = problem }
+            sayPeersProblem(error, servers: servers)
         }
+    }
+
+    /// Why the workspaces and servers could not reach the agent, said with
+    /// the workspaces, and with the servers when there are any.
+    func sayPeersProblem(_ error: any Error, servers: [BoxLink]) {
+        let problem = PeelError.noted(error, couldNot: String(localized: "give the agent your Hive workspaces and Stadeum servers"))
+        stadeum.problem = problem
+        if !servers.isEmpty { boxes.problem = problem }
     }
 
     /// Strut's peers made the kept workspaces and the linked servers that go
@@ -206,18 +221,22 @@ extension AppModel {
             if host.peerSyncWaiting?.id == id { host.peerSyncWaiting = nil }
             // Strut started again, or another account opened, meanwhile: not this one's to change.
             guard let self, memoryServer == server else { return }
+            let workspaces = stadeum.live
             let servers = serverPeers
+            let failure: (any Error)?
             do {
-                try await AutomationsClient(server: server).syncPeers(stadeum.live + servers.map(\.strutRecord))
-                host.syncedServers = servers
-                revokeServerRules()
+                try await AutomationsClient(server: server).syncPeers(workspaces + servers.map(\.strutRecord))
+                failure = nil
             } catch {
-                // Some records may be from before: until one goes through, no server is carded.
+                failure = error
+            }
+            // Closed, or strut started again, while it ran: what it did is not this strut's.
+            guard memoryServer == server else { return }
+            if let failure {
+                // Some records may be from before: until one goes through, none is carded or handed to runner.
+                host.syncedWorkspaces = []
                 host.syncedServers = []
-                let problem = PeelError.noted(error, couldNot: String(localized: "give the agent your Hive workspaces and Stadeum servers"))
-                // Said where the person looks: with the workspaces, and with the servers when there are any.
-                stadeum.problem = problem
-                if !servers.isEmpty { boxes.problem = problem }
+                sayPeersProblem(failure, servers: servers)
                 // Tried again once, a minute on.
                 if !retrying {
                     Task {
@@ -225,6 +244,10 @@ extension AppModel {
                         await self.syncPeers(on: server, retrying: true)
                     }
                 }
+            } else {
+                host.syncedWorkspaces = workspaces
+                host.syncedServers = servers
+                revokeServerRules()
             }
             // Runner's rooms follow what strut holds now.
             await handPeersToBridge()

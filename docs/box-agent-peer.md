@@ -327,12 +327,17 @@ agent's DM: in a tribe anyone could have named the server.
   runner's `PUT /peers { actor?, tokens, actors }`. The Mac's
   `handPeersToBridge` (was `handHiveToBridge`) hands over the whole set
   each time: the workspaces' tokens under the Hive actor (none without a
-  pairing), and the servers strut last took (`syncedServers`), each under
-  its member's actor. So `MacStadeumHost.unpaired` is gone: a hand-over
-  after a disconnect simply holds no workspaces. `syncPeers` hands over at
-  the end of every sync, so a link, renewal, Forget or let-go (the `Boxes`
-  hook) reaches runner too; the bridge's start still hands over once it
-  runs.
+  pairing), and the linked servers', each under its member's actor. Only
+  what the last sync that went through put on strut, at the same address
+  (`syncedWorkspaces`, `syncedServers`), and none after a failed one, so a
+  token never meets a record strut holds for another peer under its id; a
+  workspace's id wins over a server's. So `MacStadeumHost.unpaired` is
+  gone: a hand-over after a disconnect simply holds no workspaces.
+  `syncPeers` hands over at the end of every sync, so a link, renewal,
+  Forget or let-go (the `Boxes` hook) reaches runner too, and drops what it
+  did if strut started again or the account closed while it ran; the
+  bridge's start still hands over once it runs. A failed sync is tried
+  once more a minute on; until one goes through, runner holds no rooms.
 - **Tests.** `BundledBridgeTests.theStagedRunnerTakesEachPeersActor` (with
   `PEEL_BRIDGE_STAGE` at the new stage: a Hive actor or none, a server's
   own, none clearing, a bad actor refused). The journey
@@ -341,6 +346,15 @@ agent's DM: in a tribe anyone could have named the server.
   the server's; its Jamie starts a job; the job's end reaches her room
   there, which runner holds under her member's actor, and the DM wakes with
   its result.
+- **Left, from the reviews.** Runner matches a token to a strut by peer
+  id alone, and keeps what it was last handed across a restart. When an id
+  changes hands between launches (a server's short name taken by a Hive
+  workspace, which needs both a clash and a restart), runner's first rooms
+  after the restart use the stored token against the new record for a few
+  seconds, until Peel's hand-over replaces it. The fix is runner's: take
+  each token's base URL beside it and open a room only where strut's
+  record has that address. `handPeersToBridge` itself is checked by the
+  journey's runner half and by reading, not by a test of its own.
 - **A server that moves.** Runner's room uses the address strut's record
   holds, which is the one Peel linked. A server reached at a new address
   keeps working there while its old address still answers. Linked again at

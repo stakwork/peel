@@ -1,8 +1,9 @@
 # Talk to Jamie on a linked box
 
-Status (2026-11-30): **planned**, nothing built. Evan took every default
-on 2026-11-30 ("Decided", at the end). stakwork/peel#637 merged the same
-day, so both work items can start.
+Status (2026-11-30): work item 1 (Mac and iPhone) **built** on
+`feature/box-talk` and checked offscreen against strut `main` ("Built",
+below); work item 2 (Android) planned. Evan took every default on
+2026-11-30 ("Decided", at the end). stakwork/peel#637 merged the same day.
 
 ## Why
 
@@ -230,6 +231,64 @@ Not in this plan: payments for Talk on a box (step 3's 402 is said as
 today if a box ever answers it), sealing the key to an attested box
 (private-voice.md, step 4), Talk from anywhere else (the agent DM, a
 chat), or a box in `Stadeum.live`.
+
+## Built: work item 1 (2026-11-30)
+
+As planned, with these choices made while building:
+
+- **One request for both homes.** `TalkHome.call` makes the key, sends the
+  body and checks the answer; an org's `startCall` and a box's
+  `BoxClient.talk` each only say how the body is posted. A box's
+  `TalkHome` has no token (`isBox`), and `startCall` on one refuses
+  without asking.
+- **`TalkStore.start`** is the hook: an org's home through its token, a
+  box's through `Boxes.talk`, which `AppModel` sets.
+- **Read once after linking** inside `Boxes.accept`, so the row shows on
+  either device without a screen asking first.
+- **`TalkArtifacts.batch(_:on:)`** replaces `batch(_:workspace:)`; the
+  `decode` wrapper, which only the tests called, is gone.
+- **The iPhone's Talk sheet** closed a page when the workspaces changed
+  and never when a box went: it now closes one whose workspace or box is
+  gone (`AppModel.stillShows`, which `MainTabs` uses too). The call stays.
+- **Talk history** is kept per home id in a file named by the id made
+  safe, so two ids could share a prefix (`box:https://a.example` and
+  `box:https://a.example/lab`): a session is now read only for its own id.
+- **The Mac's `TalkButton`** is its own file, on both rows.
+- **Words:** none new.
+
+Tests: `BoxCallsTests` (a 200 talks, ready or not; 503, 404 and 405 don't),
+`TalkCallTests` (a box's home has no token and asks nothing alone; a box's
+call goes to its address under its mount path with the bearer, the same
+body with no `mode`, the same checks, refusals in its name, a 401
+`TokenRefused`), `TalkArtifactsTests` (a box's cards open on that box only,
+whatever the payload names), `BoxesTests` on stand-in boxes (a row once a
+box says it takes calls, read as it is linked, in link order, none for one
+with no voice service, gone with it; the call as the member, a 401 renewed
+once and asked again with the new token, never to a box forgotten or let
+go). The read after linking was checked to fail its test when taken out.
+
+Checked offscreen (`scripts/check-app.sh`, development profile `boxtalk`,
+its server unreachable) against strut `main` (40ff08b3) from source on
+loopback, `STRUT_VOICE_URL` pointing at a stand-in for the voice service
+(GET `/calls` 200 `{ group: false }`; POST `/calls` a ticket for a LiveKit
+address nobody listens on, so no microphone is asked and nothing plays):
+
+1. The box's `peel://strut/link` (a challenge minted for `alice`) and Link:
+   `POST /people/link 200`, then Peel's own read, `GET /voice/calls 200`.
+   Account › Connections › Stadeum servers showed "127.0.0.1, As Box Talk"
+   with **Talk to Jamie**, Open and Forget.
+2. Talk to Jamie (the drive's `box-talk`, what the button does):
+   `POST /voice/calls 200` through strut. The voice service got the person
+   (`alice`, from the box's token), strut's shared secret, and Talk's body
+   (`key` of 32 bytes, `voice: af_heart`, `artifacts: true`, no `mode`).
+   Peel took the ticket and joined: "Could not connect to the call", as
+   the stand-in meant.
+3. A second run opened Connections (its read made the row), started the
+   call, then forgot the box: the call stayed on, and the row went.
+
+Not checked: audio with a real voice service and LiveKit (needs Tom at the
+Mac), Jamie's cards on a live call, the iPhone app (built for the
+simulator, not run).
 
 ## Decided (Evan, 2026-11-30: "go with all the defaults")
 

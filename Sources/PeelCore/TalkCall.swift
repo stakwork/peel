@@ -4,10 +4,11 @@ import Foundation
 // live voice call with an org's agent. Peel asks the org's own strut, its
 // home, with the person's token (`POST /voice/calls`), and joins the LiveKit
 // room the home names. A Stadeum box Peel is linked to is a home too
-// (docs/box-talk.md), asked as the box's member (`BoxClient.talk`). Not a call link: no call server, no chat message, no
-// `CallLink`, and none of `CallServer`'s rule that media sits on the call
-// server's own host, since the home named it in answer to the person's own
-// authenticated request. The media stays in the apps (`TalkSession`).
+// (docs/box-talk.md), asked as the box's member (`BoxClient.talk`). Not a
+// call link: no call server, no chat message, no `CallLink`, and none of
+// `CallServer`'s rule that media sits on the call server's own host, since
+// the home named it in answer to the person's own authenticated request.
+// The media stays in the apps (`TalkSession`).
 //
 // Every call is end-to-end encrypted (step 2): Peel makes a fresh key for it,
 // sends it to the home with the call, and joins the room with it, as the

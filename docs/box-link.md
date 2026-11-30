@@ -132,6 +132,10 @@ open on the box as the member, from the box linked at that address only.
 - **Forget is local.** Peel has no route to remove its own link (strut's
   `account/unlink` is for the box's own app); the words say to remove it in
   Connect there too.
+- **Talk reaches a box** (2026-11-30, [box-talk.md](box-talk.md)): a box
+  whose voice service answers gets a Talk to Jamie row, its home built by
+  `Boxes` (`TalkHome(box:)`, `Boxes.talkHomes`) and started there as the
+  member. Still never through `Stadeum.live`: a box stays beside Stadeum.
 - **No app wallet on a box's page on the Mac**: the Mac's wallet handler is
   for Peel's own strut's pages (`StrutWalletBridge`). On the iPhone a box's
   page gets the wallet keyed `org:box:<url>`, as an org's page does.

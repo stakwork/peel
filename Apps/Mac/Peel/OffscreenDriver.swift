@@ -26,8 +26,9 @@ import PeelUI
 /// the first in the Threads list as its card does (`{"open": "threads"}`
 /// shows that list), `{"close": "thread"}` closes it as its X does;
 /// `{"note": "thread"}` (or `"focus"`, `"talk"`) logs the thread open (or
-/// where the keys go, or the Talk call's home and where it stands); `{"reveal": "replies"}` scrolls the chat up until its
-/// middle "N replies" row is in view, a few rows below the top;
+/// where the keys go, or the Talk call's home and where it stands);
+/// `{"reveal": "replies"}` scrolls the chat up until its middle "N
+/// replies" row is in view, a few rows below the top;
 /// `{"appearance": "light"}` (or `"dark"`) sets the app's appearance;
 /// `{"scroll": 600}` scrolls the chat's list up 600 points as a live scroll
 /// by hand (`"in": "thread"` for the thread's, negative for down; `"steps":

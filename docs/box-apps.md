@@ -4,7 +4,8 @@ Status (2026-11-30): **built** on the Mac and the iPhone; the plan is
 stakwork/peel#638. Evan took every default below (D1–D6) and ruled that
 the word "box" never appears in what a person reads: the general word is
 Stadeum (as in Stadeum servers), and a server's own name is its short
-name. Android is work item 2, in peel-android.
+name. Built in stakwork/peel#642; Android, work item 2, is
+stakwork/peel-android#158.
 
 ## Built
 

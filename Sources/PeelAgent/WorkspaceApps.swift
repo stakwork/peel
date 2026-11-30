@@ -63,11 +63,13 @@ extension MemoryServer {
     /// strut's UI showing a deliverable from the agent's DM alone, as for an
     /// app: a file through its viewer (`?artifact=`, stakwork/strut#314),
     /// an app's page (`?app=`, at the view `input`). An org's is read
-    /// through to it with the person's token, as an app is.
+    /// through to it with the person's token, as an app is. Nil for one on
+    /// a box, which opens there (`Boxes.page(showing:title:)`).
     public func page(showing handle: AgentArtifact.Handle, input: String? = nil) -> URL? {
         switch handle {
         case .file(let path): page("artifact", path)
         case .app(let app): page("app", app, input: input)
+        case .box: nil
         }
     }
 

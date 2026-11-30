@@ -302,11 +302,26 @@ public struct BoxClient: Sendable {
     /// (`GET /apps`). False for a 401, which is the token no longer held
     /// (expired, or the link removed); throws for anything else.
     public func accepts(_ link: BoxLink) async throws -> Bool {
-        let (status, data) = try await Web.requestStrut("GET", box.appending(path: "apps"), bearer: link.token,
-                                                        limit: 4 * 1024 * 1024, what: title, timeout: 20)
+        let (status, data) = try await appList(link)
         if status == 401 { return false }
         guard status == 200 else { throw failure(status, data, linking: false) }
         return true
+    }
+
+    /// The apps the box lists to `link`'s member (`GET /apps`, the read
+    /// `accepts` makes), for Apps (docs/box-apps.md): every one strut shows a
+    /// member, pinned as a tab or not, but a library. A 401 is
+    /// `TokenRefused`; any other refusal an `AppsReadFailure` with its status.
+    public func apps(_ link: BoxLink) async throws -> [WorkspaceApp] {
+        let (status, data) = try await appList(link)
+        if status == 401 { throw TokenRefused() }
+        guard status == 200 else { throw AppsReadFailure(status: status) }
+        return try WorkspaceApp.listing(data, box: box)
+    }
+
+    private func appList(_ link: BoxLink) async throws -> (Int, Data) {
+        try await Web.requestStrut("GET", box.appending(path: "apps"), bearer: link.token,
+                                   limit: 4 * 1024 * 1024, what: title, timeout: 20)
     }
 
     private func request(_ method: String, _ path: String, _ body: [String: String]?, naming what: String) async throws -> (Int, Data) {

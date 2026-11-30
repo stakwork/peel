@@ -222,7 +222,8 @@ is a short plan. Update the status and the journal when you finish something.
     `Profile.hive` and never in it: the box, the member, their token; due
     daily; never described with its token) and `BoxClient` (`POST
     /people/link`, the renewal's challenge and `POST /people/token`, a
-    token's check on use; refusals in words); the engine signs with
+    token's check on use, `apps`, the box's app list as its member for
+    Apps, docs/box-apps.md; refusals in words); the engine signs with
     `signBoxLink`, the visitor `.root` path (Engine+Wallet.swift)
   - `BoxPlaces.swift` — a box's own Jamie in tribes (docs/hive-tribes.md,
     "From a box"; strut's specs/API.md §13.6, "Places"): `BoxPlaces` (the
@@ -378,8 +379,8 @@ is a short plan. Update the status and the journal when you finish something.
     the bridge adds, `AgentArtifact.Handle`, a file strut serves or an app,
     only in those shapes, with strut's peer id and app name rules that
     `Hive` and `WorkspaceApp` use too), `Message.strutArtifacts` (strut's
-    entries in `metadata.strut`: Jamie's deliverables in a tribe,
-    docs/hive-tribes.md) and `AgentDM` (your
+    entries in `metadata.strut`: Jamie's deliverables in a tribe, on a
+    Hive org or a box, `Handle.box`; docs/hive-tribes.md) and `AgentDM` (your
     message the agent is still answering in its DM); `StrutEntries`,
     strut's own entries in a message's metadata read once
     (`Message.strutEntries`: the deliverables, `strutArtifacts`, and the
@@ -420,8 +421,11 @@ is a short plan. Update the status and the journal when you finish something.
     who a call in a chat brings Jamie from), and the Hive a profile
     pairs with (`HiveClient(for:)`: a development profile's `-hiveURL`)
   - `WorkspaceApps.swift` — `WorkspaceApp`, an app a Stadeum workspace
-    pinned as a tab or one of the person's own: read from strut's `GET
-    /apps` (`listing`, `init(peer:entry:)`), on a workspace's own strut
+    pinned as a tab, one of the person's own, or one a linked box lists
+    (`box`, every app it lists to its member, keyed `box:<box>#<name>`;
+    `isOwn`, neither a workspace's nor a box's; docs/box-apps.md): read
+    from strut's `GET /apps` (`listing`, `init(peer:entry:)`,
+    `listing(_:box:)`), on a workspace's own strut
     with the person's token for the iPhone (`pinned(on:)`), and A–Z
     (`byTitle`), and the version a held app of the person's own has
     waiting (`waiting`); its words for the person are PeelUI's
@@ -444,7 +448,10 @@ is a short plan. Update the status and the journal when you finish something.
     `AppVersionsTests`)
   - `OrgPage.swift` — a deliverable from the agent's DM on its org's own
     strut, as the iPhone opens it (`AgentArtifact.Handle.onOrg`: the brain's
-    `/peers/<org>` hop taken off; none for the brain's own), and
+    `/peers/<org>` hop taken off; none for the brain's own), a box's
+    Jamie's deliverable in a tribe on that box (`Handle.link(in:)`: only
+    the box linked at its post's address, `shown`, `notLinked`;
+    docs/hive-tribes.md, "From a box"), and
     `StrutUI.page`, the one address of strut's UI showing one thing alone
     (`?artifact=` or `?app=`, an app's view as `&input=`, `&solo=1`, the
     UI's folder with its `/`), with strut's key in it only for Peel's own
@@ -565,14 +572,20 @@ is a short plan. Update the status and the journal when you finish something.
   docs/box-link.md: a link held for the person's yes (`take`, `accept`,
   `decline`), renewed when due while the account is open, let go on `403
   not_linked`; `page(of:)`, the box's own strut UI as its member, a 401
-  renewed once (`asMember`, every call as the member); a box's places,
+  renewed once (`asMember`, every call as the member), and
+  `page(showing:title:)`, a deliverable its Jamie posted in a tribe, there
+  the same way (`OrgPageRequest.showing`); a box's places,
   the tribes its own Jamie answers in (`places`, `readPlaces`, `addJamie`,
   `removeJamie`); a box's Jamie in calls (`calls`, `readCalls`,
   `startCall`, `records(on:)`, and `callTicket`, every box asked at once for the person's
   own ticket, the first taken, at most 8 s); Jamie's screen as the box's
   app, live, as its member, only from that box's own Jamie in a call it is
   known to be in (`screen`, `inCall` by room and key; an `OrgPageRequest`
-  from `OrgPageRequest.showing`); `BoxWords`, the question for both apps);
+  from `OrgPageRequest.showing`); a box's apps in Apps (`apps`,
+  `unreadApps`, `listedApps`, `readApps` as the member, never in
+  `Stadeum`; `page(of:app:title:)`, one alone; docs/box-apps.md, and
+  `AppModel.apps`, every app listed, `Destination.boxApp` and `showing`,
+  where an app opens); `BoxWords`, the question for both apps);
   `Stadeum` (`AppModel.stadeum`, the Mac's and the iPhone's one Stadeum
   pairing: open with the account (renewed at once on the Mac, when due on
   the iPhone), Connect (Hive's device flow; `cameToFront`, from
@@ -692,7 +705,10 @@ is a short plan. Update the status and the journal when you finish something.
   those apps alone in the detail column, opened from Apps: Peel's own strut's UI showing its page, in a `WKWebView` whose store
   keeps nothing and which goes nowhere but that strut, opened at the view
   it was last on (`AppPlace`, `AppModel.appPlaces`); `docs/agent-on-strut.md`, "Built:
-  a workspace's apps"), `AppVersionsViews` (the person's own app's version
+  a workspace's apps"), `BoxAppView` (a linked box's app alone in the
+  detail column, `Destination.boxApp`: the box's own strut UI as its
+  member in `BoxPageView`, the star and Reload; docs/box-apps.md),
+  `AppVersionsViews` (the person's own app's version
   chip in that header and its menu: the newest versions, one picked shown
   in that window only under `AppPreviewBar`, History's releases to roll
   back to, Follow latest; and Make vN live, asked once in its panel),
@@ -947,8 +963,9 @@ is a short plan. Update the status and the journal when you finish something.
   question is `MainTabs`' alert), `AppsScreen`
   (the Apps tab: Talk to Jamie on each workspace, its screen a
   full-screen cover; Recent, the apps opened last, one tap each; then the
-  workspaces' pinned apps, A–Z, opened in `OrgPageSheet`, pulled to read
-  again), `OrgWallet` (the app wallet on the iPhone: `OrgWalletBridge`, keyed by
+  workspaces' pinned apps and the linked boxes' apps, A–Z, opened in
+  `OrgPageSheet` (a box's on that box as its member, docs/box-apps.md),
+  pulled to read again), `OrgWallet` (the app wallet on the iPhone: `OrgWalletBridge`, keyed by
   the org, or by the origin of a stranger's page, the main frame at its origin only; `PhoneWalletSheets` and the
   connect sheet with its sign-in choice, the payment and credit sheets with `TouchPayButton`, the toast; You ›
   Connected apps), `OrgPageSheet` (generic over `PhonePage`: an org's `OrgPageRequest`,
@@ -1316,8 +1333,8 @@ is a short plan. Update the status and the journal when you finish something.
   engine and store), `BoxesTests` (a box linked only on the yes, renewed,
   let go when unlinked, a refused token renewed once before it opens, its
   places read and changed as the member, its Jamie in calls, recording
-  only where it can, and Jamie's screen opened as the member on the box in
-  the call only),
+  only where it can, Jamie's screen opened as the member on the box in
+  the call only, and its apps listed and opened as the member),
   `ChatSearchTests` (Return before a search's
   matches waits for the first of them), `ProposalWatchTests` (what the
   watch keeps, reads again and decides, on a stand-in strut; a proposal on

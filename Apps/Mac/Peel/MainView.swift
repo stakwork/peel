@@ -309,6 +309,13 @@ struct Detail: View {
                 } else {
                     start(String(localized: "This app is no longer listed."))
                 }
+            case .boxApp(let box, let name):
+                // A linked Stadeum server's, shown by that server as its member (docs/box-apps.md).
+                if let app = model.boxes.app(on: box, name: name), let link = model.boxes.links.first(where: { $0.url == box }) {
+                    BoxAppView(app: app, link: link).id(app.id)
+                } else {
+                    start(String(localized: "This app is no longer listed."))
+                }
             case nil:
                 start(String(localized: "Pick a conversation, or add a contact."))
             }

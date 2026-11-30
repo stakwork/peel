@@ -100,20 +100,24 @@ its box goes.
 
 A box's own Jamie answers in the tribes its people add there as places:
 the tribe's Jamie row offers each linked box beside Stadeum's orgs
-(`docs/hive-tribes.md`, "From a box").
+(`docs/hive-tribes.md`, "From a box"), and the deliverables in its replies
+open on the box as the member, from the box linked at that address only.
 
 ## Decided
 
 - **Opening a box's apps: the box's own strut UI, as the member.** Open
   loads the UI's folder (`<base>/`), which lists the box's apps and opens
-  them in place; Peel does not list them itself. This is the simplest path
+  them in place. This is the simplest path
   that is the same on both devices: treating a box as a Stadeum org peer
   would put it into `Stadeum.live`, which Hive's calls, tribe Jamie links,
   Talk and the Mac's strut peers all read, and on the Mac the org apps list
   is read through Peel's own strut, which speaks for one Hive actor. A box
-  is not an org; it stays beside Stadeum, not in it.
-- **"A 401 on use"** is checked at Open (`GET /apps` with the token): the
-  only place Peel uses the token outside the web view. A page already open
+  is not an org; it stays beside Stadeum, not in it. Since 2026-11-30 Apps
+  also lists a linked box's apps beside Hive's, read by `Boxes` and never
+  put in `Stadeum` ([box-apps.md](box-apps.md)); Open still shows the
+  box's own UI.
+- **"A 401 on use"** is checked at Open (`GET /apps` with the token), the
+  read Apps' list of the box's apps makes too. A page already open
   that the box stops answering is not watched; the next Open renews. strut
   has no lighter read for a person token, so the check reads the app list.
 - **A renewal's challenge is not checked for its end**: it lives a minute,

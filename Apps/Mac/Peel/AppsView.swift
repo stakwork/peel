@@ -28,7 +28,7 @@ struct AppsView: View {
     @State private var searchHasKeys = false
 
     var body: some View {
-        let apps = model.stadeum.apps
+        let apps = model.apps
         VStack(spacing: 0) {
             DetailHeader(title: String(localized: "All apps"), subtitle: apps.isEmpty ? nil : Formatting.count(apps.count, .app),
                          subtitleInline: true) {
@@ -65,7 +65,7 @@ struct AppsView: View {
 
     /// The cards shown: from the source chosen, matching the search.
     private var shown: [WorkspaceApp] {
-        WorkspaceApp.filter(model.stadeum.apps, query: query, source: shownSource(in: model.appSources))
+        WorkspaceApp.filter(model.apps, query: query, source: shownSource(in: model.appSources))
     }
 
     /// The source chosen; nil (all of them) for one no longer listed, or the
@@ -177,7 +177,7 @@ struct AppsView: View {
             }
         case KeyCode.return, KeyCode.enter:
             guard let lit, let app = shown.first(where: { $0.id == lit }) else { return false }
-            model.destination = .app(peer: app.peer, name: app.name)
+            model.destination = .showing(app)
         case KeyCode.escape:
             guard searching || highlighted != nil else { return false }
             query = ""
@@ -203,7 +203,7 @@ private struct AppCard: View {
 
     var body: some View {
         Button {
-            model.destination = .app(peer: app.peer, name: app.name)
+            model.destination = .showing(app)
         } label: {
             Card {
             VStack(alignment: .leading, spacing: Theme.Space.sm) {

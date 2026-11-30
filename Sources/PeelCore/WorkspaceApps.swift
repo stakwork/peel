@@ -9,13 +9,18 @@ import Foundation
 // (`pinned(on:)`, `Stadeum.opening(_:)`; strut's specs/DESKTOP.md, "A device
 // with no strut of its own"). Apps on the Mac's own strut, the person's (the
 // agent's builder publishes them there), are listed the same way, without a
-// peer.
+// peer. So are a linked Stadeum server's (a box, docs/box-apps.md), read and
+// opened on that server as its member, never through Stadeum.
 
-/// An app a Stadeum workspace pinned as a tab, or one on Peel's own strut.
+/// An app a Stadeum workspace pinned as a tab, one on Peel's own strut, or
+/// one on a linked Stadeum server.
 public struct WorkspaceApp: Sendable, Hashable, Identifiable {
     /// The workspace: its peer id, which the person reads as `@<peer>`; nil
-    /// for an app of the person's own, on Peel's strut.
+    /// for an app of the person's own, on Peel's strut, or a server's.
     public let peer: String?
+    /// The linked Stadeum server it lives on (`BoxLink.url`); nil for a
+    /// workspace's or the person's own.
+    public internal(set) var box: URL? = nil
     /// The app's name on the strut it lives on; a package prefix keeps its `/`.
     public let name: String
     /// What the person reads: its title, or its name.
@@ -44,10 +49,16 @@ public struct WorkspaceApp: Sendable, Hashable, Identifiable {
     /// workspace answers: it may have been renamed, updated or removed since.
     public internal(set) var refreshing = false
 
-    /// strut's key for it, the `?app=` its UI takes: `@<peer>/<name>`, or
-    /// the name alone for one of the person's own.
-    public var id: String { Self.id(peer: peer, name: name) }
+    /// Its key in Peel (Favorites, Recent): strut's `?app=` on Peel's own,
+    /// `@<peer>/<name>` or the name alone for one of the person's own; for a
+    /// server's, `box:<server>#<name>`, which neither can be (an app's name
+    /// has no `:` or `#`, nor a server's address a `#`).
+    public var id: String { box.map { Self.id(box: $0, name: name) } ?? Self.id(peer: peer, name: name) }
     public static func id(peer: String?, name: String) -> String { peer.map { "@\($0)/\(name)" } ?? name }
+    public static func id(box: URL, name: String) -> String { "box:\(box.absoluteString)#\(name)" }
+
+    /// One of the person's own, on Peel's strut: neither a workspace's nor a server's.
+    public var isOwn: Bool { peer == nil && box == nil }
 
     /// The link Share copies: Hive's page for the app, `/w/<peer>/apps/<name>`
     /// (the peer id is the workspace's slug there), each `/`-separated
@@ -78,13 +89,26 @@ extension WorkspaceApp {
     }
 
     init?(peer: String?, value: JSONValue) {
+        self.init(peer: peer, box: nil, value: value)
+    }
+
+    /// One entry of a linked server's `GET /apps`, as its member reads it:
+    /// every app the server lists to a member, pinned as a tab or not, as its
+    /// own member page lists them (strut's `memberApps`), but a library.
+    init?(box: URL, value: JSONValue) {
+        self.init(peer: nil, box: box, value: value)
+    }
+
+    private init?(peer: String?, box: URL?, value: JSONValue) {
         guard case .object(let json) = value else { return nil }
         let listed = peer == nil || json["pinned"] == .bool(true)
         guard listed, let name = json["name"]?.string, AgentArtifact.Handle.isAppName(name),
               peer != nil || !Self.libraries.contains(name) else { return nil }
         self.peer = peer
+        self.box = box
         self.name = name
-        builtIn = peer == nil && json["publisher"]?.string == "strut"
+        // A server's own (Jamie, Knowledge) are that server's, listed under it.
+        builtIn = peer == nil && box == nil && json["publisher"]?.string == "strut"
         let title = TextLine.clean(json["title"]?.string ?? "", max: TextLine.maxName)
         self.title = title.isEmpty ? name : title
         let about = TextLine.clean(json["description"]?.string ?? "", max: 400)
@@ -108,7 +132,7 @@ extension WorkspaceApp {
     /// older one: built, and waiting for them to make it live. A
     /// workspace's waiting versions are its own to make live.
     public var waiting: String? {
-        guard peer == nil, !builtIn, release != nil, let newest, let version, AppVersions.isNewer(newest, than: version) else { return nil }
+        guard isOwn, !builtIn, release != nil, let newest, let version, AppVersions.isNewer(newest, than: version) else { return nil }
         return newest
     }
 
@@ -118,15 +142,25 @@ extension WorkspaceApp {
     static let libraries: Set<String> = ["strut/views"]
 
     /// Whether its versions are the person's to manage: one of their own,
-    /// not a workspace's nor one strut seeds.
-    public var hasVersions: Bool { peer == nil && !builtIn }
+    /// not a workspace's or a server's, nor one strut seeds.
+    public var hasVersions: Bool { isOwn && !builtIn }
 
     /// The apps in strut's `GET /apps` answer (`{ apps: [...] }`), in its
     /// order, as `init(peer:entry:)` keeps them.
     public static func listing(_ answer: Data, peer: String?) throws -> [WorkspaceApp] {
+        try entries(answer).compactMap { WorkspaceApp(peer: peer, value: $0) }
+    }
+
+    /// The apps in a linked server's `GET /apps` answer, in its order, as
+    /// `init(box:value:)` keeps them.
+    public static func listing(_ answer: Data, box: URL) throws -> [WorkspaceApp] {
+        try entries(answer).compactMap { WorkspaceApp(box: box, value: $0) }
+    }
+
+    private static func entries(_ answer: Data) throws -> [JSONValue] {
         guard case .object(let json) = try JSONDecoder().decode(JSONValue.self, from: answer),
               case .array(let apps)? = json["apps"] else { return [] }
-        return apps.compactMap { WorkspaceApp(peer: peer, value: $0) }
+        return apps
     }
 
     /// The apps `peer` pinned as tabs, read on its own strut with the
@@ -145,11 +179,12 @@ extension WorkspaceApp {
         return try listing(data, peer: peer.id)
     }
 
-    /// `apps` with the person's own first (A–Z), then each workspace's (A–Z):
-    /// what the person's own strut answers never waits behind a workspace.
+    /// `apps` with the person's own first (A–Z), then the workspaces' (A–Z),
+    /// then the linked servers' (A–Z): what the person's own strut answers
+    /// never waits behind a workspace.
     public static func ownFirst(_ apps: [WorkspaceApp]) -> [WorkspaceApp] {
         let sorted = byTitle(apps)
-        return sorted.filter { $0.peer == nil } + sorted.filter { $0.peer != nil }
+        return sorted.filter(\.isOwn) + sorted.filter { $0.peer != nil } + sorted.filter { $0.box != nil }
     }
 
     /// `apps` A–Z by title, as they are listed.

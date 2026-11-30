@@ -7,7 +7,8 @@ import Testing
 
 /// The strut boxes the Mac and the iPhone share (`Boxes`): a link signed
 /// only on the person's yes and kept, renewed when due, let go when its
-/// member removed it, and a refused token renewed once before a box opens.
+/// member removed it, a refused token renewed once before a box opens, and
+/// its apps listed and opened as its member.
 /// Each against a stand-in strut on this machine, from a development profile.
 @MainActor @Suite(.timeLimit(.minutes(1)))
 struct BoxesTests {
@@ -141,6 +142,54 @@ struct BoxesTests {
         #expect(await boxes.page(of: try #require(boxes.links.first)) == nil)
         #expect(boxes.links.isEmpty && boxes.notice?.contains("removed Peel's link") == true)
         #expect(!boxes.shows(page))
+    }
+
+    /// A box's apps (docs/box-apps.md) are read as its member, a refused
+    /// token renewed once: every app it lists, pinned as a tab or not, but
+    /// a library, each under the box's own key; one opens alone on the box's
+    /// UI with the token as its bearer, never in its address. A box that
+    /// does not answer keeps what it listed and is named; one that refuses
+    /// lists none; one forgotten takes its apps with it.
+    @Test func aBoxsAppsAreListedAndOpenedAsItsMember() async throws {
+        let answer = OSAllocatedUnfairLock(initialState: 200)
+        let stub = try await Self.strut(token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) }, apps: { request in
+            guard request.contains("Bearer strut-person.renewed") else { return (401, #"{"error":"unauthorized"}"#) }
+            let status = answer.withLock { $0 }
+            guard status == 200 else { return (status, #"{"error":"not now"}"#) }
+            return (200, #"{"apps":[{"name":"canvas","title":"Infinite Canvas","activeVersion":"v4"},"#
+                + #"{"name":"board","title":"Board","pinned":true},{"name":"strut/views","title":"Views","publisher":"strut"}]}"#)
+        })
+        defer { stub.stop() }
+        let profile = try profile()
+        let base = "http://127.0.0.1:\(stub.port)"
+        try BoxLink.write([BoxFixture.box(base, renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))], to: profile.boxes)
+        let signed = OSAllocatedUnfairLock(initialState: 0)
+        let boxes = boxes(on: profile, signed: signed)
+        defer { boxes.close() }
+        let box = try #require(boxes.links.first)
+
+        await boxes.readApps().value
+        #expect(boxes.listedApps.map(\.name) == ["canvas", "board"])
+        #expect(boxes.listedApps.map(\.id) == ["box:\(base)#canvas", "box:\(base)#board"])
+        #expect(boxes.app(on: box.url, name: "canvas")?.version == "v4")
+        #expect(signed.withLock { $0 } == 1 && boxes.unreadApps.isEmpty)
+
+        let page = try await boxes.page(of: box, app: "canvas", title: "Infinite Canvas")
+        #expect(page.url.absoluteString == base + "/?app=canvas&solo=1")
+        #expect(page.request.value(forHTTPHeaderField: "Authorization") == "Bearer strut-person.renewed")
+        #expect(!page.url.absoluteString.contains("strut-person") && boxes.shows(page))
+
+        answer.withLock { $0 = 503 }
+        await boxes.readApps().value
+        #expect(boxes.listedApps.map(\.name) == ["canvas", "board"] && boxes.unreadApps == [box.url])
+        answer.withLock { $0 = 403 }
+        await boxes.readApps().value
+        #expect(boxes.listedApps.isEmpty && boxes.unreadApps.isEmpty)
+
+        answer.withLock { $0 = 200 }
+        await boxes.readApps().value
+        boxes.forget(box)
+        #expect(boxes.apps.isEmpty && boxes.listedApps.isEmpty && boxes.app(on: box.url, name: "canvas") == nil)
     }
 
     /// A box's places (docs/hive-tribes.md, "From a box") are read, added
@@ -328,6 +377,38 @@ struct BoxesTests {
         #expect(await boxes.screen(screen, in: keyless, from: "jamie-1") == nil)
         #expect(await boxes.screen(screen, in: try CallLink.new(server: "127.0.0.1:7880", audioOnly: true, encrypted: true), from: "jamie-1") == nil)
         #expect(await boxes.screen(try #require(URL(string: "https://strut.other.example/?app=canvas")), in: link, from: "jamie-1") == nil)
+        #expect(stub.requests.count == asked)
+    }
+
+    /// A box Jamie's deliverable in a tribe (docs/hive-tribes.md, "From a
+    /// box") opens on the box linked at the address its post named, as its
+    /// member: strut's UI there showing it alone, the token checked first,
+    /// then the page's bearer and never in its address. One naming any other
+    /// address opens nothing and asks no box.
+    @Test func aBoxsDeliverableOpensOnTheBoxItsPostNamedAsItsMember() async throws {
+        let stub = try await Self.strut(token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) })
+        defer { stub.stop() }
+        let profile = try profile()
+        let base = "http://127.0.0.1:\(stub.port)"
+        let kept = BoxFixture.box(base, renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+        try BoxLink.write([kept], to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+        let box = try #require(URL(string: base))
+
+        let plan = try #require(await boxes.page(showing: .box(box, .file("/jobs/j7/files/plan.md")), title: "Plan"))
+        #expect(plan.url.absoluteString == base + "/?artifact=%2Fjobs%2Fj7%2Ffiles%2Fplan.md&solo=1")
+        #expect(plan.request.value(forHTTPHeaderField: "Authorization") == "Bearer \(kept.token)")
+        #expect(plan.title == "Plan" && boxes.shows(plan))
+        #expect(stub.requests.contains { $0.hasPrefix("GET /apps ") && $0.contains("Bearer \(kept.token)") })
+        let board = try #require(await boxes.page(showing: .box(box, .app("acme/board@v3")), title: "Board"))
+        #expect(board.url.absoluteString == base + "/?app=acme%2Fboard%40v3&solo=1")
+
+        let asked = stub.requests.count
+        for other in ["http://localhost:\(stub.port)", base + "/lab", "https://strut.acme.example"] {
+            let elsewhere = AgentArtifact.Handle.box(try #require(URL(string: other)), .file("/jobs/j7/files/plan.md"))
+            #expect(await boxes.page(showing: elsewhere, title: "Plan") == nil, Comment(rawValue: other))
+        }
         #expect(stub.requests.count == asked)
     }
 

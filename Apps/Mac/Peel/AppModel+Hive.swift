@@ -144,7 +144,8 @@ extension AppModel {
     /// Reads the apps through Peel's own strut: the person's own on it
     /// (`AutomationsClient.ownApps`) and those each workspace pinned as a
     /// tab (`pinnedApps`), all at once; a newer read replaces one under
-    /// way. None with Peel Home moved, whose strut this Mac doesn't reach.
+    /// way. Each linked Stadeum server's too, on that server as its member
+    /// (`Boxes.readApps`), whatever Peel's strut is doing. None with Peel Home moved, whose strut this Mac doesn't reach.
     /// While Peel's strut is away (starting again) the list stays as it was,
     /// and a list that cannot be read keeps what it last listed. Without `workspaces`, only the person's own are read
     /// (Apps opening: one just built shows), the workspaces' kept as they are.
@@ -153,6 +154,8 @@ extension AppModel {
     /// under way, it joins that read (the rail's refresh, `syncHive` and Apps
     /// opening all ask at launch); `force`, the Refresh button's, starts a new one.
     func refreshApps(workspaces: Bool = true, force: Bool = false) {
+        // The linked Stadeum servers', read directly: never waiting on Peel's strut (docs/box-apps.md).
+        boxes.readApps()
         // A read under way reads the person's own too: not cut short for less.
         guard workspaces || !stadeum.readingApps else { return }
         // Peel Home moved: its strut is not this Mac's to read.
@@ -221,6 +224,16 @@ extension AppModel {
         open(app, title: title, link: nil)
     }
 
+    /// Opens a deliverable on the box linked here that its post named, as
+    /// that box's member, in the web pane (`Boxes.page(showing:title:)`),
+    /// once the box takes the token. False for one on no linked box.
+    @discardableResult
+    func openOnBox(_ handle: AgentArtifact.Handle, title: String) -> Bool {
+        guard handle.link(in: boxes.links) != nil else { return false }
+        Task { if let page = await boxes.page(showing: handle, title: title) { web.open(box: page) } }
+        return true
+    }
+
     /// Opens the app a page links to, at the view the link names (its first
     /// with none).
     @discardableResult
@@ -248,7 +261,7 @@ extension AppModel {
 
     /// Where the listed apps come from, as the person reads them
     /// (`WorkspaceApp.sources`).
-    var appSources: [String] { WorkspaceApp.sources(of: stadeum.apps) }
+    var appSources: [String] { WorkspaceApp.sources(of: apps) }
 
     /// Whether an app's source shows (a card in a search's list, an app's header):
     /// only when the apps come from several (Tom, 2026-10-26).

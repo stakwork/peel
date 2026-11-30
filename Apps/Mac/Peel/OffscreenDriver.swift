@@ -305,9 +305,10 @@ final class OffscreenDriver {
             Offscreen.log("drive: selected the agent chat")
             return
         }
-        if let model = model(), let app = model.stadeum.apps.first(where: { $0.id == name }) {
-            // An app in Apps: a workspace's by `@<workspace>/<name>`, one of yours by its name.
-            model.destination = .app(peer: app.peer, name: app.name)
+        if let model = model(), let app = model.apps.first(where: { $0.id == name }) {
+            // An app in Apps: a workspace's by `@<workspace>/<name>`, one of yours by its name,
+            // a linked Stadeum server's by `box:<server>#<name>`.
+            model.destination = .showing(app)
             Offscreen.log("drive: selected the app \(app.id)")
             return
         }
@@ -397,7 +398,8 @@ final class OffscreenDriver {
     /// newest version waiting, as its panel's button; `box-link`, Link on a
     /// box's question (`BoxLinkConfirm`); `box-open` and `box-forget`, the
     /// first linked box's Open and its Forget once confirmed (Account ›
-    /// Connections' `BoxesSection`).
+    /// Connections' `BoxesSection`); `box-card`, Open on a deliverable on a
+    /// linked box in the open chat's newest row with one (`AppModel.openOnBox`).
     private func open(_ name: String) throws {
         guard let model = model() else { throw Failure(description: "no account open") }
         switch name {
@@ -486,10 +488,13 @@ final class OffscreenDriver {
                 }
             }
         case "favorite":
-            // The open app's star, in its header.
-            guard case .app(let peer, let name) = model.destination,
-                  let app = model.app(peer: peer, name: name)
-            else { throw Failure(description: "no app open") }
+            // The open app's star, in its header: a workspace's, yours or a linked Stadeum server's.
+            let shown: WorkspaceApp? = switch model.destination {
+            case .app(let peer, let name)?: model.app(peer: peer, name: name)
+            case .boxApp(let box, let name)?: model.boxes.app(on: box, name: name)
+            default: nil
+            }
+            guard let app = shown else { throw Failure(description: "no app open") }
             model.setPinned(app, !model.isPinned(app))
         case "automations-setup":
             // The Automations page's Set up, while no model is connected.
@@ -564,6 +569,12 @@ final class OffscreenDriver {
             } else {
                 Task { if let page = await model.boxes.page(of: box) { model.web.open(box: page) } }
             }
+        case "box-card":
+            // Open (an app's confirm taken) on the first deliverable on a linked box in the newest row with one.
+            guard let artifact = model.chatRows.reversed().flatMap(\.agentArtifacts)
+                    .first(where: { $0.handle?.link(in: model.boxes.links) != nil }), let handle = artifact.handle,
+                  model.openOnBox(handle, title: artifact.title)
+            else { throw Failure(description: "no deliverable on a linked box in the open chat") }
         case "hive-connect":
             model.connectHive()
         case "hive-disconnect":

@@ -416,8 +416,8 @@ struct BoxesTests {
     /// told after a link is kept, renewed, let go or forgotten, never as the
     /// account opens or closes. A deliverable from the server's Jamie in the
     /// agent's DM opens on that server as its member, the hop that names it
-    /// taken off; one naming a workspace, or no server linked here, opens
-    /// nothing and asks no server.
+    /// taken off; one naming another, or no server, opens nothing and asks
+    /// no server.
     @Test func aServersLinkIsFollowedAndItsJamiesDeliverableOpensOnIt() async throws {
         let renews = try await Self.strut(token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) })
         let unlinked = try await Self.strut(token: { _ in (403, #"{"error":"not_linked: sphinx:02ab is not linked"}"#) })
@@ -440,18 +440,17 @@ struct BoxesTests {
         #expect(boxes.peers(besides: [workspace]).isEmpty)
 
         let kept = try #require(boxes.links.first)
-        let plan = try #require(await boxes.page(onServer: .file("/peers/127.0.0.1/jobs/j7/files/plan.md"), title: "Plan", besides: []))
+        let plan = try #require(await boxes.page(on: kept, showing: .file("/peers/127.0.0.1/jobs/j7/files/plan.md"), title: "Plan"))
         #expect(plan.url.absoluteString == base + "/?artifact=%2Fjobs%2Fj7%2Ffiles%2Fplan.md&solo=1")
         #expect(plan.request.value(forHTTPHeaderField: "Authorization") == "Bearer \(kept.token)" && plan.title == "Plan" && boxes.shows(plan))
-        let board = try #require(await boxes.page(onServer: .app("@127.0.0.1/board@v3"), title: "Board", besides: []))
+        let board = try #require(await boxes.page(on: kept, showing: .app("@127.0.0.1/board@v3"), title: "Board"))
         #expect(board.url.absoluteString == base + "/?app=board%40v3&solo=1")
         // A file its Jamie read from another server keeps that hop, for the server's own read-through.
-        let report = try #require(await boxes.page(onServer: .file("/peers/127.0.0.1/peers/lab/jobs/j2/files/report.md"), title: "Report", besides: []))
+        let report = try #require(await boxes.page(on: kept, showing: .file("/peers/127.0.0.1/peers/lab/jobs/j2/files/report.md"), title: "Report"))
         #expect(report.url.absoluteString == base + "/?artifact=%2Fpeers%2Flab%2Fjobs%2Fj2%2Ffiles%2Freport.md&solo=1")
         let asked = renews.requests.count
-        #expect(await boxes.page(onServer: .file("/peers/127.0.0.1/jobs/j7/files/plan.md"), title: "Plan", besides: [workspace]) == nil)
-        #expect(await boxes.page(onServer: .file("/peers/acme/jobs/j7/files/plan.md"), title: "Plan", besides: []) == nil)
-        #expect(await boxes.page(onServer: .file("/jobs/j7/files/plan.md"), title: "Plan", besides: []) == nil)
+        #expect(await boxes.page(on: kept, showing: .file("/peers/acme/jobs/j7/files/plan.md"), title: "Plan") == nil)
+        #expect(await boxes.page(on: kept, showing: .file("/jobs/j7/files/plan.md"), title: "Plan") == nil)
         #expect(renews.requests.count == asked && changed.withLock { $0 } == 0)
 
         // Renewed and let go: told for each; forgotten: told; closed: not.

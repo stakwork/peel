@@ -239,43 +239,56 @@ agent's DM: in a tribe anyone could have named the server.
 
 - **PeelCore** (`BoxLink.swift`, "A server as a peer of Peel's own
   strut"): `BoxLink.peerID` (the short name), `peer` (the record, with the
-  description naming the member's actor), `ownsSession` and `isThread`
-  (strut's session id rule, the member's own thread only) and
+  description naming the member's actor), `ownsSession` (the member's own
+  thread, strut's id rule through `Handle.isID`) and
   `BoxLink.peers(of:besides:allowsLoopback:)`, the one rule for which
   servers go on strut.
-- **PeelUI** (`Boxes`): `peers(besides:)`; `linksChanged`, called after a
-  link is kept, renewed, let go or forgotten, never on open or close;
-  `server(of:besides:)` and `page(onServer:title:besides:)`, a deliverable
-  from the agent's DM on its server as the member, the first hop taken off.
-- **PeelAgent**: `PeerRequest` carries the call's `session` and strut's
-  `baseUrl`, and `server` (`PeerServer`: host, who the person is there,
-  the member's actor, the rule's key). `DeviceActions.peerCall` words a
+- **PeelUI**: `AppModel.serverPeers` (that rule over the linked boxes and
+  `stadeum.live`, what every caller reads) and `server(of:)`, the server a
+  deliverable's first hop names. `Boxes`: `peers(besides:)`;
+  `linksChanged`, called after a link is kept, renewed, let go or
+  forgotten, never on open or close; `page(on:showing:title:)`, a
+  deliverable from the agent's DM on its server as the member, the first
+  hop taken off (`OrgPageRequest.showing(_: OrgPage, title:)`).
+- **PeelAgent**: `peerRequest(from:servers:workspaces:)` reads the call's
+  `session`, and cards it only as what Peel put on strut: a linked
+  server's (`PeerRequest.server`) where strut's record for its id points at
+  that server (`Seller.base`), else a workspace's where it points at that
+  workspace; anything else (a record a failed sync left, one pointing
+  elsewhere) is refused, never carded as anyone's. A `session` that is not
+  a name counts as more than the card shows. Once allowed, a server's call
+  is read again and sent only if it still goes to the same member there. `DeviceActions.peerCall` words a
   server's card and refuses a call to its Jamie whose session is missing or
   not the member's own, and one to another of its workflows naming
   another's ("Not sent: a request to peel names the session
   alice/<conversation>, the user's own thread there."). A server's Always
   is kept under `box:<url>#<actor>` (`serverRuleTarget`, `isServerRule`),
-  so it never covers a workspace or another member, and `peer(ofRule:)`
-  never reads one as a workspace's. Peel's prompt section
+  so it never covers a workspace or another member. Peel's prompt section
   (`Orchestrator.workspacesPrompt`) has the servers' paragraph.
-- **Mac**: `syncHive` is `syncPeers(on:readingApps:)`, the workspaces and
-  `boxes.peers` together, one sync at a time, the newest asked last
-  (`MacStadeumHost.peerSync`); `serversChanged` (the `Boxes` hook, set in
-  `openHive`) revokes the Always rules of servers no longer on strut and
-  syncs while strut runs; `revokeWorkspaceRules` skips servers' rules;
-  `server(for:)` marks a hand-off as a server's when strut's record for its
-  id points at that server, and refuses it when it points elsewhere. The
-  agent chat's `＠` lists the servers after the workspaces (short name,
-  host beside it, `server.rack`). Account › Connections › Stadeum servers:
-  a server the agent can ask says "Asks you before each request" or "Sends
-  without asking", with Ask first.
+- **Mac**: `syncHive` is `syncPeers(on:)`, the workspaces and
+  `serverPeers` together, one at a time, a sync asked while another waits
+  to start joining it (`MacStadeumHost.peerSync`, `peerSyncWaiting`), only
+  to the strut it was asked for; one that fails is tried once more a
+  minute on. The Hive callers read the apps after it. What a sync that went
+  through put is kept (`syncedServers`): the card's reader passes only the
+  servers still that member there (`askableServers`) and `stadeum.live`.
+  The servers' Always rules follow strut (`revokeServerRules`) as the
+  agent opens, after each sync and when a link changes (`serversChanged`,
+  the `Boxes` hook, set in `openHive`, which also syncs while strut runs);
+  `revokeWorkspaceRules` skips servers' rules. The agent chat's `＠` lists
+  the servers after the workspaces (short name, host beside it,
+  `server.rack`). Account › Connections › Stadeum servers: a server the
+  agent can ask says "Asks you before each request" or "Sends without
+  asking", with Ask first (`AskingLine`, `AskFirstButton`, shared with the
+  workspace row; `AppModel.peerRule`).
 - **iPhone**: `AgentArtifactLine` opens a server's deliverable from the
-  agent's DM on that server (`Boxes.page(onServer:)`), named by its short
-  name; not in a tribe.
+  agent's DM on that server, named by its short name; not in a tribe, and
+  never for one a workspace there opens.
 - **Tests**: `BoxLinkTests.aServerGoesOnPeelsStrutUnderItsShortName`;
-  `HiveTests.aServersCardNamesItAndOnlyTheMembersOwnThreadGoes` (the
-  words, the refused threads, the Always key); `HiveTests.
-  aServersJamieIsAskedAsTheMemberInTheirOwnThread` (two staged struts, the
+  `HiveTests.aHandOffIsAServersOnlyWhereStrutsRecordPointsAtIt`,
+  `aServersCardNamesItAndOnlyTheMembersOwnThreadGoes` (the words, the
+  refused threads, the Always key) and
+  `aServersJamieIsAskedAsTheMemberInTheirOwnThread` (two staged struts, the
   second a server with a person token it minted for alice: the record under
   the short name, nothing reaching the server before the card, the card's
   words, and once decided the server's Jamie answering as alice in
@@ -283,6 +296,17 @@ agent's DM: in a tribe anyone could have named the server.
   `BoxesTests.aServersLinkIsFollowedAndItsJamiesDeliverableOpensOnIt`. The
   stand-in model's reply (`ModelStub.toolUse`) moved to PeelTestSupport,
   shared with the integration journeys.
+- **Checked offscreen** (`check-app.sh`, a stand-in server): linked, and
+  its row in Connections asks first. The `＠` picker was not reached: a
+  development profile's agent chat takes no message unless its agent runs
+  (`-strut YES`) and is set up on a Sphinx server.
+- **Left, from the reviews**: the iPhone decides a deliverable's server
+  with its own Stadeum pairing and links, not the Mac's (a workspace on the
+  Mac only, named like a server here, opens on the person's own server);
+  `HivePeer`, which now also holds a server's token, prints it (its own
+  `description` field takes the name a redaction would need); the
+  stand-in journey's local `call` and polls beside the integration tests'
+  `strutCall` and `eventually`, in a target this one cannot import.
 
 ## Work items
 

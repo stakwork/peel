@@ -46,8 +46,10 @@ struct BoxesSection: View {
                         PeelSpinner(size: 16, delayed: false)
                     }
                 }
+                // Those the agent can ask: on strut beside the workspaces (docs/box-agent-peer.md).
+                let askable = model.agent == nil ? [] : Set(model.serverPeers.map(\.url))
                 ForEach(boxes.links) { box in
-                    BoxRow(box: box)
+                    BoxRow(box: box, askable: askable.contains(box.url))
                 }
                 if boxes.links.isEmpty, boxes.linking == nil {
                     Fact(String(localized: "Stadeum servers")) {
@@ -75,35 +77,24 @@ struct BoxesSection: View {
 private struct BoxRow: View {
     @Environment(AppModel.self) private var model
     let box: BoxLink
+    /// Whether the agent can ask its Jamie.
+    let askable: Bool
     @State private var opening = false
     @State private var forgetting = false
 
     var body: some View {
-        // Only one the agent can ask: on strut beside the workspaces.
-        let askable = model.agent != nil && model.boxes.peers(besides: model.stadeum.live).contains { $0.url == box.url }
-        let rule = askable ? model.agent?.approvalRules.first {
-            $0.tool == DeviceActions.peerTool && $0.target?.id == DeviceActions.serverRuleTarget(box)
-        } : nil
+        let rule = askable ? model.peerRule(DeviceActions.serverRuleTarget(box)) : nil
         Fact(box.title) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("As \(box.person)")
                 Text(verbatim: box.host)
-                if askable {
-                    Text(rule == nil ? String(localized: "Asks you before each request") : String(localized: "Sends without asking"))
-                }
+                if askable { AskingLine(rule: rule) }
             }
             .muted()
         } trailing: {
             HStack(spacing: Theme.Space.sm) {
                 if let rule, !forgetting {
-                    Button("Ask first") {
-                        do {
-                            try model.agent?.revoke(rule)
-                        } catch {
-                            model.boxes.problem = PeelError.problem(error, couldNot: String(localized: "change how \(box.title) is asked"))
-                        }
-                    }
-                    .buttonStyle(.peel(.outline))
+                    AskFirstButton(rule: rule, name: box.title) { model.boxes.problem = $0 }
                 }
                 if !forgetting {
                     Button { open() } label: { Text("Open").buttonProgress(opening) }

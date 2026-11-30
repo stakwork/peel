@@ -267,23 +267,15 @@ public final class Boxes {
         BoxLink.peers(of: links, besides: workspaces, allowsLoopback: profile?.kind == .development)
     }
 
-    /// The server a deliverable from the agent's DM is on: its handle's first
-    /// hop names it by its id on the Mac's strut (`/peers/peel/…`,
-    /// `@peel/<app>`). Nil for a handle naming a workspace or nothing linked.
-    public func server(of handle: AgentArtifact.Handle, besides workspaces: [HivePeer]) -> BoxLink? {
-        guard let peer = handle.peer else { return nil }
-        return peers(besides: workspaces).first { $0.peerID == peer }
-    }
-
-    /// A deliverable from a server's Jamie in the agent's DM, on that
-    /// server's own strut UI as its member, its first hop taken off
-    /// (`AgentArtifact.Handle.onOrg`); the token checked first as Open
-    /// checks it (`page(of:)`). Nil for a handle on no linked server, or with
+    /// A deliverable from `server`'s Jamie in the agent's DM, its handle
+    /// naming the server by its id on the Mac's strut (`/peers/peel/…`,
+    /// `@peel/<app>`): on the server's own strut UI as its member, that hop
+    /// taken off (`AgentArtifact.Handle.onOrg`), the token checked first as
+    /// Open checks it (`page(of:)`). Nil for a handle naming another, or with
     /// why in `problem` (or `notice`), as Open.
-    public func page(onServer handle: AgentArtifact.Handle, title: String, besides workspaces: [HivePeer]) async -> OrgPageRequest? {
-        guard let box = server(of: handle, besides: workspaces), let there = handle.onOrg else { return nil }
-        let shown: AgentArtifact.Handle = there.query == "app" ? .app(there.value) : .file(there.value)
-        return await page(of: box)?.showing(shown, title: title)
+    public func page(on server: BoxLink, showing handle: AgentArtifact.Handle, title: String) async -> OrgPageRequest? {
+        guard handle.peer == server.peerID, let shown = handle.onOrg else { return nil }
+        return await page(of: server)?.showing(shown, title: title)
     }
 
     /// The app `name` alone on `box`'s own strut UI, as its member
@@ -751,5 +743,19 @@ private final class TicketRace {
         waiting?.resume(returning: ticket)
         waiting = nil
         timer?.cancel()
+    }
+}
+
+extension AppModel {
+    /// The linked servers the Mac puts on its strut as peers beside the
+    /// workspaces (`BoxLink.peers`, docs/box-agent-peer.md): what the
+    /// agent's `＠` offers and asks.
+    public var serverPeers: [BoxLink] { boxes.peers(besides: stadeum.live) }
+
+    /// The linked server a deliverable from the agent's DM is on: the one
+    /// its handle's first hop names; nil for a workspace's or none.
+    public func server(of handle: AgentArtifact.Handle) -> BoxLink? {
+        guard let peer = handle.peer else { return nil }
+        return serverPeers.first { $0.peerID == peer }
     }
 }

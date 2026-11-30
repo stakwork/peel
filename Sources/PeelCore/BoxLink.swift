@@ -397,25 +397,11 @@ extension BoxLink {
     }
 
     /// Whether `session` is the member's own thread on the server: their
-    /// actor, or a thread under it, each segment one strut takes. A
+    /// actor, or a thread under it, an id strut takes (`Handle.isID`). A
     /// person token's run opens only those as they are; any other id goes
     /// under strut's `peer/`, which is keyed by the id, not the person.
     public func ownsSession(_ session: String) -> Bool {
-        Self.isThread(session, of: actor)
-    }
-
-    /// Whether `session` is `actor`'s own thread on a strut (`ownsSession`).
-    public static func isThread(_ session: String, of actor: String) -> Bool {
-        (session == actor || session.hasPrefix(actor + "/")) && isSessionID(session)
-    }
-
-    /// strut's session id (`idProblem`): at most 120 characters, `/`-separated
-    /// segments of letters, digits, `.`, `_` and `-`, a letter or digit at each end.
-    static func isSessionID(_ id: String) -> Bool {
-        guard !id.isEmpty, id.count <= 120 else { return false }
-        return id.split(separator: "/", omittingEmptySubsequences: false).allSatisfy {
-            $0.range(of: #"^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$"#, options: .regularExpression) != nil
-        }
+        (session == actor || session.hasPrefix(actor + "/")) && AgentArtifact.Handle.isID(session)
     }
 
     /// The servers of `links` that go on Peel's strut, in the order linked:
@@ -426,9 +412,8 @@ extension BoxLink {
     public static func peers(of links: [BoxLink], besides workspaces: [HivePeer], allowsLoopback: Bool) -> [BoxLink] {
         var taken = Set(workspaces.map(\.id))
         return links.filter { link in
-            guard reachable(link.url, allowsLoopback: allowsLoopback), AgentArtifact.Handle.isPeerID(link.peerID),
-                  isSessionID(link.actor), !link.actor.contains("/"), taken.insert(link.peerID).inserted else { return false }
-            return true
+            reachable(link.url, allowsLoopback: allowsLoopback) && AgentArtifact.Handle.isPeerID(link.peerID)
+                && AgentArtifact.Handle.isID(link.actor) && !link.actor.contains("/") && taken.insert(link.peerID).inserted
         }
     }
 }

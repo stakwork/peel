@@ -21,42 +21,9 @@ public struct PeerRequest: Sendable, Equatable {
     public var more = false
     /// The thread it names there (`input.session`).
     public var session: String?
-    /// Where strut's record for the peer points (its `baseUrl`).
-    public var baseUrl: String?
-    /// The linked Stadeum server it goes to, when the peer is one
-    /// (docs/box-agent-peer.md); nil for a workspace. The Mac sets it.
-    public var server: PeerServer?
-
-    public init(peer: String, name: String, workflow: String, prompt: String?, more: Bool = false,
-                session: String? = nil, baseUrl: String? = nil, server: PeerServer? = nil) {
-        (self.peer, self.name, self.workflow, self.prompt, self.more) = (peer, name, workflow, prompt, more)
-        (self.session, self.baseUrl, self.server) = (session, baseUrl, server)
-    }
-}
-
-/// A linked Stadeum server as a hand-off's card names it and checks its
-/// thread: who the person is there, never its token.
-public struct PeerServer: Sendable, Equatable {
-    /// Its whole address's host: "peel.stakwork.ai".
-    public let host: String
-    /// Who the person is there: their name, else their actor.
-    public let person: String
-    /// The member's actor: a thread there must be theirs (`BoxLink.ownsSession`).
-    public let actor: String
-    /// What its "Always allow" is kept under (`DeviceActions.serverRuleTarget`).
-    public let rule: String
-
-    public init(_ link: BoxLink) {
-        host = link.host
-        person = link.person
-        actor = link.actor
-        rule = DeviceActions.serverRuleTarget(link)
-    }
-
-    /// Whether `session` is the member's own thread there.
-    func owns(_ session: String?) -> Bool {
-        session.map { BoxLink.isThread($0, of: actor) } ?? false
-    }
+    /// The linked Stadeum server it goes to (docs/box-agent-peer.md); nil
+    /// for a workspace.
+    public var server: BoxLink?
 }
 
 extension AutomationsClient {
@@ -99,14 +66,31 @@ extension AutomationsClient {
 
     /// The call a hand-off `proposal` (`ProposalRecord.isHandOff`) makes,
     /// worded for its card: the org by its record's label on this strut
-    /// (`GET /peers`). Throws for one naming a peer strut has not got.
-    public func peerRequest(from proposal: ProposalRecord) async throws -> PeerRequest {
+    /// (`GET /peers`), or the linked server it goes to (docs/box-agent-peer.md).
+    /// Carded only as what Peel put there: one of `servers` where strut's
+    /// record points at that server, else one of `workspaces` where it
+    /// points at that workspace. Throws for anything else (a peer strut has
+    /// not got, a record left from before, one pointing elsewhere).
+    public func peerRequest(from proposal: ProposalRecord, servers: [BoxLink], workspaces: [HivePeer]) async throws -> PeerRequest {
         guard case .object(let call)? = proposal.input, let peer = call["peer"]?.string else {
             throw PeelError("strut's proposal names no workspace.")
         }
         let peers = try await self.call("GET", "peers", what: "the workspaces")["peers"]?.array ?? []
         guard let record = peers.first(where: { $0["id"]?.string == peer }) else {
             throw PeelError("strut has no workspace \u{201C}\(TextLine.clean(peer, max: 40))\u{201D}.")
+        }
+        let base = record["baseUrl"]?.string
+        let server = servers.first { $0.peerID == peer }
+        if let server {
+            guard base.flatMap(Seller.base) == server.url else {
+                throw PeelError("strut's record for \(server.title) is not the Stadeum server Peel linked.")
+            }
+        } else {
+            // strut keeps a base URL without the slashes at its end.
+            let trimmed = { (address: String) in address.replacingOccurrences(of: "/+$", with: "", options: .regularExpression) }
+            guard let workspace = workspaces.first(where: { $0.id == peer }), base.map(trimmed) == trimmed(workspace.baseUrl) else {
+                throw PeelError("strut's record for \u{201C}\(TextLine.clean(peer, max: 40))\u{201D} is not one Peel put there.")
+            }
         }
         var inputKeys: Set<String> = []
         var prompt: String?
@@ -120,8 +104,10 @@ extension AutomationsClient {
                            workflow: call["workflow"]?.string ?? "orchestrator",
                            prompt: prompt,
                            more: !inputKeys.subtracting(["prompt", "session"]).isEmpty
-                               || !Set(call.keys).subtracting(Self.peerCallKeys).isEmpty,
-                           session: session, baseUrl: record["baseUrl"]?.string)
+                               || !Set(call.keys).subtracting(Self.peerCallKeys).isEmpty
+                               // A thread that is not a name the card could check.
+                               || (inputKeys.contains("session") && session == nil),
+                           session: session, server: server)
     }
 
     /// What a call to an org may hold beside its message for the card to

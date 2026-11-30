@@ -225,7 +225,7 @@ is a short plan. Update the status and the journal when you finish something.
     token's check on use, `apps`, the box's app list as its member for
     Apps, docs/box-apps.md; refusals in words); a box on Peel's own strut
     as a peer (docs/box-agent-peer.md): `peerID` (its short name), `peer`
-    (its record), `ownsSession`/`isThread` (the member's own thread) and
+    (its record), `ownsSession` (the member's own thread) and
     `BoxLink.peers(of:besides:allowsLoopback:)`, which go on (tested); the
     engine signs with `signBoxLink`, the visitor `.root` path (Engine+Wallet.swift)
   - `BoxPlaces.swift` — a box's own Jamie in tribes (docs/hive-tribes.md,
@@ -578,9 +578,10 @@ is a short plan. Update the status and the journal when you finish something.
   renewed once (`asMember`, every call as the member), and
   `page(showing:title:)`, a deliverable its Jamie posted in a tribe, there
   the same way (`OrgPageRequest.showing`); the boxes the Mac puts on its
-  strut as peers (`peers(besides:)`, `linksChanged` after a link is kept,
-  renewed, let go or forgotten), and `page(onServer:)`, a deliverable from
-  a box's Jamie in the agent's DM on that box (docs/box-agent-peer.md);
+  strut as peers (`peers(besides:)`, `AppModel.serverPeers`, `linksChanged`
+  after a link is kept, renewed, let go or forgotten), and
+  `page(on:showing:title:)`, a deliverable from a box's Jamie in the
+  agent's DM on that box (`AppModel.server(of:)`, docs/box-agent-peer.md);
   a box's places,
   the tribes its own Jamie answers in (`places`, `readPlaces`, `addJamie`,
   `removeJamie`); a box's Jamie in calls (`calls`, `readCalls`,
@@ -685,8 +686,10 @@ is a short plan. Update the status and the journal when you finish something.
   Add MCP server, Test, Remove, the Assistant and Jobs switches, which
   restart Peel's strut with the new grants; below them
   `StadeumSection`, the Hive workspaces paired as peers, each with
-  Talk to Jamie, which opens `TalkWindow`; then `BoxesSection`, the strut
-  boxes linked, Open and Forget, and `BoxLinkConfirm`, a box's question
+  Talk to Jamie, which opens `TalkWindow`, and whether the agent asks
+  first (`AskingLine`, `AskFirstButton`, which the box rows share); then
+  `BoxesSection`, the strut boxes linked, Open and Forget, and
+  `BoxLinkConfirm`, a box's question
   over the main window; a box opens in the web pane, `WebPane.open(box:)`),
   `AppModel+Automations` and `AppModel+Bridge` (`AgentBridge`: the
   agent's bridge beside Peel's own strut, in every build; `agentSetUp`,
@@ -697,8 +700,8 @@ is a short plan. Update the status and the journal when you finish something.
   `AppModel+Hive` (`MacStadeumHost`, the Mac's side of PeelUI's
   `Stadeum` (the user-facing name of Hive): the orgs and the linked boxes
   put on strut as peers (`syncPeers`, one at a time; `serversChanged`, a
-  box's link changed, its Always rules following; `server(for:)`, a
-  hand-off to a box, docs/box-agent-peer.md) and the orgs' tokens handed
+  box's link changed, its Always rules following; `peerRule`,
+  docs/box-agent-peer.md) and the orgs' tokens handed
   to the bridge when they change, strut
   started again for another person, the workspaces' "Always allow" rules,
   Pair again after a revoke, Unpair; and the apps, the person's own on
@@ -1166,8 +1169,8 @@ is a short plan. Update the status and the journal when you finish something.
     boxes' (`syncPeers`), one of Peel's strut's proposals read as its record
     (`readProposal`, a `ProposalRead`: the record, gone, or not this Mac's),
     and the org call a hand-off proposal is, worded for its card
-    (`peerRequest(from:)`, its thread and where strut's record points;
-    `PeerServer`, a linked box it goes to, docs/box-agent-peer.md)
+    (`peerRequest(from:servers:)`, its thread, and the linked box it goes
+    to only where strut's record points at it, docs/box-agent-peer.md)
   - `WorkspaceApps.swift` — the Mac's reads of PeelCore's `WorkspaceApp`:
     the apps a workspace pinned as tabs, read
     through Peel's strut (`pinnedApps(of:)`, `GET /peers/<id>/apps`), the

@@ -424,15 +424,18 @@ extension Journeys {
                 Issue.record("the proposal was not read")
                 return
             }
-            #expect(try await client.peerRequest(from: firstRecord) == PeerRequest(peer: "acme", name: "Acme", workflow: "orchestrator",
-                                                                                    prompt: "What is Acme shipping?"))
+            let workspace = HivePeer(id: "acme", baseUrl: central.base.absoluteString, token: token, label: "Acme")
+            #expect(try await client.peerRequest(from: firstRecord, servers: [], workspaces: [workspace])
+                == PeerRequest(peer: "acme", name: "Acme", workflow: "orchestrator", prompt: "What is Acme shipping?",
+                               session: "\(person)/peel/agent-1/dm"))
 
             let (alice, other) = try await Journeys.Payments.pair()
             let rules = ApprovalRules(store: try SQLiteAgentStore.inMemory(device: "mac"))
             let cards = OSAllocatedUnfairLock(initialState: [ToolIntent]())
             do {
                 let reader = ProposalReader(read: { id in try await client.readProposal(id) },
-                                            peer: { record in try await client.peerRequest(from: record) }, keep: { _, _ in })
+                                            peer: { record in try await client.peerRequest(from: record, servers: [], workspaces: [workspace]) },
+                                            keep: { _, _ in })
                 let actions = DeviceActions(engine: alice.engine, rules: rules, proposals: reader) { _, approval in
                     cards.withLock { $0.append(approval.intent) }
                     return .alwaysAllow
@@ -715,7 +718,8 @@ extension Journeys {
             let cards = OSAllocatedUnfairLock(initialState: [ToolIntent]())
             let rules = ApprovalRules(store: try SQLiteAgentStore(path: alice.profile.directory.appendingPathComponent("agent.sqlite").path, device: "mac"))
             let reader = ProposalReader(
-                read: { id in try await client.readProposal(id) }, peer: { record in try await client.peerRequest(from: record) },
+                read: { id in try await client.readProposal(id) },
+                peer: { record in try await client.peerRequest(from: record, servers: [], workspaces: []) },
                 keep: { request, record in
                     await watch.keep(record, source: .local, request: request.id, notAfter: Int64(request.deadline.timeIntervalSince1970))
                 }

@@ -892,7 +892,9 @@ struct AgentArtifactLine: View {
     @State private var asking = false
 
     var body: some View {
-        if let open {
+        let server = server
+        let whereTo = whereTo(server)
+        if let open = open(server) {
             Button(action: asksFirst ? { asking = true } : open) { line(where: whereTo, opens: true) }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens it")
@@ -923,10 +925,12 @@ struct AgentArtifactLine: View {
 
     /// The linked server a deliverable from the agent's DM is on, its first
     /// hop naming it (docs/box-agent-peer.md); nil in a tribe, where anyone
-    /// could have named it, and for any other handle.
+    /// could have named it, and for one a workspace here opens (which never
+    /// reads the servers, so never redraws with them).
     private var server: BoxLink? {
-        guard !inTribe, let handle = artifact.handle, handle.box == nil else { return nil }
-        return model.boxes.server(of: handle, besides: model.stadeum.live)
+        guard !inTribe, let handle = artifact.handle else { return nil }
+        if case .page = model.stadeum.opening(handle) { return nil }
+        return model.server(of: handle)
     }
 
     /// A page shown where this line's taps go: the Talk screen's own sheet, else the root's.
@@ -957,20 +961,17 @@ struct AgentArtifactLine: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// How it opens here, if it does: on its org's strut or its linked box,
-    /// else its link. Made again on the tap: the tokens may have been renewed since.
-    private var open: (() -> Void)? {
+    /// How it opens here, if it does: on its org's strut, its linked box or
+    /// its linked `server`, else its link. Made again on the tap: the tokens
+    /// may have been renewed since.
+    private func open(_ server: BoxLink?) -> (() -> Void)? {
         if let handle = artifact.handle, linkedBox != nil {
             // As the box's member, the token checked on the tap as Open checks it.
             return { Task { if let page = await model.boxes.page(showing: handle, title: artifact.title) { show(page) } } }
         }
-        if let handle = artifact.handle, server != nil {
+        if let handle = artifact.handle, let server {
             // As the server's member, the token checked on the tap as Open checks it.
-            return {
-                Task {
-                    if let page = await model.boxes.page(onServer: handle, title: artifact.title, besides: model.stadeum.live) { show(page) }
-                }
-            }
+            return { Task { if let page = await model.boxes.page(on: server, showing: handle, title: artifact.title) { show(page) } } }
         }
         if let handle = artifact.handle, case .page = model.stadeum.opening(handle, title: artifact.title) {
             return {
@@ -981,8 +982,8 @@ struct AgentArtifactLine: View {
         return artifact.url.map { url in { if let talkOpener { talkOpener.opened = .link(url) } else { openURL(url) } } }
     }
 
-    /// Where it is: the workspace or box, the link's host, or why it does not open here.
-    private var whereTo: String? {
+    /// Where it is: the workspace, box or `server`, the link's host, or why it does not open here.
+    private func whereTo(_ server: BoxLink?) -> String? {
         guard let handle = artifact.handle else { return artifact.url?.host() }
         if handle.box != nil { return linkedBox?.title ?? artifact.url?.host() ?? handle.notLinked }
         if let server { return server.title }

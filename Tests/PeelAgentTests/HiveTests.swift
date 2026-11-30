@@ -513,6 +513,40 @@ struct HiveTests {
         }
     }
 
+    /// A hand-off is carded only as what Peel put on strut
+    /// (docs/box-agent-peer.md): a linked server's where strut's record for
+    /// its id points at that server, a workspace's where it points at that
+    /// workspace; anything else (a record left after a Forget or a failed
+    /// sync, one pointing elsewhere) is refused, never carded as anyone's.
+    @Test func aHandOffIsAServersOnlyWhereStrutsRecordPointsAtIt() async throws {
+        let strut = try await HTTPStub { _, request in
+            if path(request).hasPrefix("/proposals/") {
+                let peer = path(request).hasSuffix("/p-acme") ? "acme" : "peel"
+                return (200, #"{"id":"\#(path(request).split(separator: "/").last!)","status":"pending","step":"strut/run-workflow","input":{"peer":"\#(peer)","workflow":"orchestrator","input":{"prompt":"Hi","session":"alice/peel/agent-1/dm"}}}"#)
+            }
+            return (200, #"{"peers":[{"id":"acme","label":"Acme","baseUrl":"https://acme.sphinx.chat/lab"},{"id":"peel","label":"peel","baseUrl":"https://peel.stakwork.ai/"}]}"#)
+        }
+        defer { strut.stop() }
+        let client = AutomationsClient(server: try #require(MemoryServer(base: URL(string: "http://127.0.0.1:\(strut.port)")!, key: "k")))
+        func link(_ url: String) -> BoxLink {
+            BoxLink(url: URL(string: url)!, actor: "alice", name: "Evan", token: "strut-person.t", exp: .distantFuture, linkedAt: Date(), renewedAt: Date())
+        }
+        guard case .record(let toPeel) = try await client.readProposal("p-peel"), case .record(let toAcme) = try await client.readProposal("p-acme") else {
+            Issue.record("not read")
+            return
+        }
+        let peel = link("https://peel.stakwork.ai")
+        let acme = HivePeer(id: "acme", baseUrl: "https://acme.sphinx.chat/lab", token: "t", label: "Acme")
+        #expect(try await client.peerRequest(from: toPeel, servers: [peel], workspaces: [acme]).server == peel)
+        #expect(try await client.peerRequest(from: toAcme, servers: [peel], workspaces: [acme]).server == nil)
+        // A server's id whose record points elsewhere, one left after a Forget or a failed sync, a
+        // workspace's record pointing elsewhere: never carded as anyone's.
+        await #expect(throws: PeelError.self) { try await client.peerRequest(from: toPeel, servers: [link("https://peel.example.com")], workspaces: [acme]) }
+        await #expect(throws: PeelError.self) { try await client.peerRequest(from: toPeel, servers: [], workspaces: [acme]) }
+        let moved = HivePeer(id: "acme", baseUrl: "https://swarm9.sphinx.chat/lab", token: "t")
+        await #expect(throws: PeelError.self) { try await client.peerRequest(from: toAcme, servers: [], workspaces: [moved]) }
+    }
+
     /// A hand-off to a linked Stadeum server (docs/box-agent-peer.md) is
     /// worded for it, and its "Always allow" is that member's at that
     /// address, never a workspace's id. A call to its Jamie naming a thread
@@ -526,13 +560,18 @@ struct HiveTests {
         let peel = BoxLink(url: URL(string: "https://peel.stakwork.ai")!, actor: "alice", name: "Evan", token: "strut-person.t",
                            exp: .distantFuture, linkedAt: Date(), renewedAt: Date())
         let sessions: [String: String] = ["own": "alice/peel/agent-1/dm", "other": "peel/agent-1/dm", "another": "tom-1/peel/agent-1/dm",
-                                          "triage": "tom-1/x", "triage-own": "alice/x"]
+                                          "triage": "tom-1/x", "triage-own": "alice/x", "relinked": "alice/peel/agent-1/dm"]
+        let bob = BoxLink(url: peel.url, actor: "bob", name: "Bob", token: "strut-person.b", exp: .distantFuture, linkedAt: Date(), renewedAt: Date())
+        let reads = OSAllocatedUnfairLock(initialState: [String: Int]())
         try await withTestEngine(storage, on: Transport(publishing: { _, _ in })) { engine in
             let reader = ProposalReader(read: { id in
                 .record(ProposalRecord(id: id, step: ProposalRecord.handOffStep, title: "T", status: .pending, by: .init(workflow: "orchestrator", runId: "r1")))
             }, peer: { record in
-                PeerRequest(peer: "peel", name: "peel", workflow: record.id.hasPrefix("triage") ? "triage" : "orchestrator",
-                            prompt: "What's open on the canvas?", session: sessions[record.id], server: PeerServer(peel))
+                // "relinked": linked again as bob while its card waited.
+                let read = reads.withLock { $0[record.id, default: 0] += 1; return $0[record.id]! }
+                return PeerRequest(peer: "peel", name: "peel", workflow: record.id.hasPrefix("triage") ? "triage" : "orchestrator",
+                                   prompt: "What's open on the canvas?", session: sessions[record.id],
+                                   server: record.id == "relinked" && read > 1 ? bob : peel)
             }, keep: { _, _ in }, patience: 0)
             let actions = DeviceActions(engine: engine, rules: rules, proposals: reader) { _, approval in await cards.ask(approval) }
             func approve(_ id: String) async -> DeviceAnswer? {
@@ -561,6 +600,9 @@ struct HiveTests {
             #expect(await approve("triage-own")?.status == .done)
             #expect(cards.asked.last?.details == ["To Jamie on peel.stakwork.ai, as Evan", "Runs its workflow \u{201C}triage\u{201D}"])
             #expect(cards.asked.last?.mayBeAlwaysAllowed == false)
+            // Allowed once, but the server was linked again as someone else meanwhile: not sent.
+            let changed = await approve("relinked")
+            #expect(changed?.status == .failed && changed?.error?.contains("changed while this waited") == true, "\(String(describing: changed))")
         }
     }
 
@@ -623,10 +665,10 @@ struct HiveTests {
             proposal = try await call("GET", "proposals?status=pending&runId=\(runId)", on: local)["proposals"]?.array?.first?["id"]?.string
             if proposal == nil { try await Task.sleep(for: .milliseconds(100)) }
         }
-        let id = try #require(proposal, "the call to the server waits as a proposal")
+        let id = try #require(proposal, "the call to the server did not wait as a proposal")
         #expect(try await call("GET", "workflows/orchestrator/runs", on: server).array?.isEmpty == true, "nothing reaches the server before the card")
 
-        // The Mac's card, as `AppModel.server(for:)` marks a server's call.
+        // The Mac's card, the call read with the linked servers as the Mac reads it.
         let (answer, asked) = try await Self.serverCard(id, on: client, server: link, thread: thread)
         #expect(answer?.status == .done)
         let card = try #require(asked.first)
@@ -640,16 +682,16 @@ struct HiveTests {
             if ["applied", "failed"].contains(record["status"]?.string ?? "") { applied = record; break }
             try await Task.sleep(for: .milliseconds(100))
         }
-        let done = try #require(applied)
+        let done = try #require(applied, "the decided call never ended")
         #expect(done["status"] == "applied" && done["result"]?["output"]?["output"]?["text"] == "The canvas has 3 open cards.", "\(done)")
         let own = try await call("GET", "sessions?id=\(thread)", on: server)
         #expect(own["turnLog"]?.array?.first?["actor"]?.string == "alice", "\(own)")
         await #expect(throws: (any Error).self) { try await call("GET", "sessions?id=peer/\(thread)", on: server) }
     }
 
-    /// Proposal `id` on the Mac's card, its call marked as `link`'s (as
-    /// `AppModel.server(for:)` marks one) after checking it names `thread`
-    /// and the server's address, answered Allow once: the answer and the cards shown.
+    /// Proposal `id` on the Mac's card, its call read with `link` among the
+    /// servers (as the Mac reads one) and checked to name `thread` and that
+    /// server, answered Allow once: the answer and the cards shown.
     private static func serverCard(_ id: String, on client: AutomationsClient, server link: BoxLink,
                                    thread: String) async throws -> (DeviceAnswer?, [ToolIntent]) {
         let profile = TempProfile()
@@ -660,9 +702,8 @@ struct HiveTests {
         let answer = OSAllocatedUnfairLock<DeviceAnswer?>(initialState: nil)
         try await withTestEngine(storage, on: Transport(publishing: { _, _ in })) { engine in
             let reader = ProposalReader(read: { try await client.readProposal($0) }, peer: { record in
-                var asked = try await client.peerRequest(from: record)
-                #expect(asked.session == thread && asked.baseUrl == link.url.absoluteString)
-                asked.server = PeerServer(link)
+                let asked = try await client.peerRequest(from: record, servers: [link], workspaces: [])
+                #expect(asked.session == thread && asked.server == link)
                 return asked
             }, keep: { _, _ in })
             let actions = DeviceActions(engine: engine, rules: rules, proposals: reader) { _, approval in await cards.ask(approval) }
@@ -724,6 +765,7 @@ struct HiveTests {
         (#"{"peer":"acme","workflow":"orchestrator","input":{"prompt":"Hi"},"params":{"system":"x"}}"#, true),
         (#"{"peer":"acme","workflow":"orchestrator","input":{"prompt":"Hi"},"job":"j-1"}"#, true),
         (#"{"peer":"acme","workflow":"orchestrator","input":{"prompt":"Hi","files":["/etc"]}}"#, true),
+        (#"{"peer":"acme","workflow":"orchestrator","input":{"prompt":"Hi","session":{"id":"x"}}}"#, true),
     ])
     func aCallHoldingMoreThanItsMessageIsMarked(input: String, more: Bool) async throws {
         let strut = try await HTTPStub { _, request in
@@ -737,10 +779,11 @@ struct HiveTests {
             Issue.record("not read")
             return
         }
-        let asked = try await client.peerRequest(from: record)
+        let acme = HivePeer(id: "acme", baseUrl: "https://acme.example/", token: "t", label: "Acme")
+        let asked = try await client.peerRequest(from: record, servers: [], workspaces: [acme])
         #expect(asked.name == "Acme" && asked.prompt == "Hi" && asked.more == more)
-        // The thread it names and where strut's record points: what a server's card checks.
-        #expect(asked.baseUrl == "https://acme.example" && asked.session == (input.contains("tom-cm1") ? "tom-cm1/peel/agent-1/dm" : nil))
+        // The thread it names: what a server's card checks.
+        #expect(asked.session == (input.contains("tom-cm1") ? "tom-cm1/peel/agent-1/dm" : nil) && asked.server == nil)
     }
 
     /// A workspace's apps come through Peel's own strut's read-through,

@@ -286,7 +286,8 @@ struct BoxLinkTests {
         let peel = link("https://peel.stakwork.ai")
         let links = [peel, link("https://peel.example.com"), link("https://strut.lab.example.com/strut"), link("http://plain.example.com"),
                      link("https://acme.example.com"), link("https://odd.example.com", actor: "Evan F"),
-                     link("https://deep.example.com", actor: "alice/x"), link("http://127.0.0.1:3410")]
+                     link("https://deep.example.com", actor: "alice/x"), link("https://nl.example.com", actor: "alice\n"),
+                     link("http://127.0.0.1:3410")]
         let workspaces = [HivePeer(id: "acme", baseUrl: "https://acme.sphinx.chat/lab", token: "t")]
         #expect(BoxLink.peers(of: links, besides: workspaces, allowsLoopback: false).map(\.peerID) == ["peel", "lab"])
         #expect(BoxLink.peers(of: links, besides: workspaces, allowsLoopback: true).map(\.peerID) == ["peel", "lab", "127.0.0.1"])
@@ -299,7 +300,7 @@ struct BoxLinkTests {
         for own in ["alice", "alice/peel/agent-1/dm", "alice/peel/agent-1/dm-2"] {
             #expect(peel.ownsSession(own), Comment(rawValue: own))
         }
-        for other in ["", "peel/agent-1/dm", "alicex/dm", "tom-1/peel/agent-1/dm", "alice/", "alice//dm", "alice/../dm", "alice/dm-",
+        for other in ["", "peel/agent-1/dm", "alicex/dm", "tom-1/peel/agent-1/dm", "alice/", "alice//dm", "alice/../dm", "alice/dm-", "alice/dm\n",
                       "alice/" + String(repeating: "a", count: 120)] {
             #expect(!peel.ownsSession(other), Comment(rawValue: other))
         }

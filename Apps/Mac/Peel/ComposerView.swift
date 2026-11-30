@@ -61,8 +61,7 @@ struct Composer: View {
         let agent = model.isAgentChat(composer)
         if trigger == "/" { return agent ? MentionQuery.suggestions(ComposerSuggestion.commands, names: \.names, typed: typed) : [] }
         if agent {
-            let workspaces = model.stadeum.live
-            let askable = workspaces.map(ComposerSuggestion.init(workspace:)) + model.boxes.peers(besides: workspaces).map(ComposerSuggestion.init(server:))
+            let askable = model.stadeum.live.map(ComposerSuggestion.init(workspace:)) + model.serverPeers.map(ComposerSuggestion.init(server:))
             return MentionQuery.suggestions(askable, names: \.names, typed: typed)
         }
         return MentionQuery.suggestions(mentionable, typed: typed).map(ComposerSuggestion.init(member:))

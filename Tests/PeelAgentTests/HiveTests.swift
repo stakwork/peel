@@ -766,6 +766,7 @@ struct HiveTests {
         (#"{"peer":"acme","workflow":"orchestrator","input":{"prompt":"Hi"},"job":"j-1"}"#, true),
         (#"{"peer":"acme","workflow":"orchestrator","input":{"prompt":"Hi","files":["/etc"]}}"#, true),
         (#"{"peer":"acme","workflow":"orchestrator","input":{"prompt":"Hi","session":{"id":"x"}}}"#, true),
+        (#"{"peer":"acme","workflow":7,"input":{"prompt":"Hi"}}"#, true),
     ])
     func aCallHoldingMoreThanItsMessageIsMarked(input: String, more: Bool) async throws {
         let strut = try await HTTPStub { _, request in

@@ -18,8 +18,9 @@ final class MacStadeumHost: StadeumHost {
     var unpaired: String?
     /// The last sync of strut's peers asked for (`syncPeers`): the next waits for it.
     var peerSync: Task<Void, Never>?
-    /// That sync while it waits for the one before it to end: asked again meanwhile, it is the one.
-    var peerSyncWaiting: Task<Void, Never>?
+    /// That sync while it waits for the one before it to end, and the strut
+    /// it is for: asked again for that strut meanwhile, it is the one.
+    var peerSyncWaiting: (id: UUID, server: MemoryServer, task: Task<Void, Never>)?
     /// The linked servers the last sync that went through put on strut: a
     /// hand-off is carded as one's only while it is still that member there
     /// (`askableServers`).
@@ -92,13 +93,18 @@ extension AppModel {
         if let actor = stadeum.link?.actor { strut?.person = actor }
         // The linked servers go on strut beside the workspaces (docs/box-agent-peer.md).
         boxes.linksChanged = { [weak self] in self?.serversChanged() }
-        try? revokeServerRules()
+        revokeServerRules()
     }
 
     func closeHive() {
         stadeum.close()
         boxes.linksChanged = nil
-        macAgent.stadeumHost.unpaired = nil
+        let host = macAgent.stadeumHost
+        host.unpaired = nil
+        // What strut took is the closed account's.
+        host.syncedServers = []
+        host.peerSync = nil
+        host.peerSyncWaiting = nil
     }
 
     /// Connect Stadeum: a code to approve there, naming this Mac. The
@@ -145,12 +151,17 @@ extension AppModel {
     /// The linked servers' "Always allow" rules for a server or a member no
     /// longer on strut (forgotten, let go, linked again as someone else, or
     /// its short name now a workspace's), revoked: as the agent opens, when
-    /// a link changes, and after each sync.
-    func revokeServerRules() throws {
+    /// a link changes, and after each sync. One that can't be is said with
+    /// the servers.
+    func revokeServerRules() {
         let kept = Set(serverPeers.map(DeviceActions.serverRuleTarget))
-        for rule in agent?.approvalRules ?? [] where rule.tool == DeviceActions.peerTool {
-            guard let target = rule.target, DeviceActions.isServerRule(target), !kept.contains(target.id) else { continue }
-            try agent?.revoke(rule)
+        do {
+            for rule in agent?.approvalRules ?? [] where rule.tool == DeviceActions.peerTool {
+                guard let target = rule.target, DeviceActions.isServerRule(target), !kept.contains(target.id) else { continue }
+                try agent?.revoke(rule)
+            }
+        } catch {
+            boxes.problem = PeelError.noted(error, couldNot: String(localized: "change how a Stadeum server is asked"))
         }
     }
 
@@ -158,11 +169,7 @@ extension AppModel {
     /// its "Always allow" follows, and strut's peers while strut runs (it
     /// puts them as it starts otherwise).
     func serversChanged() {
-        do {
-            try revokeServerRules()
-        } catch {
-            boxes.problem = PeelError.noted(error, couldNot: String(localized: "change how a Stadeum server is asked"))
-        }
+        revokeServerRules()
         if let server = memoryServer { Task { await syncPeers(on: server) } }
     }
 
@@ -186,28 +193,33 @@ extension AppModel {
     /// Strut's peers made the kept workspaces and the linked servers that go
     /// beside them (`serverPeers`, docs/box-agent-peer.md): each put on, any
     /// other taken off. One at a time, each reading what is kept as it
-    /// starts, so the last asked is what strut keeps; asked again while one
-    /// waits to start, it waits for that one. Called as the bridge starts and
+    /// starts, so the last asked is what strut keeps; asked again for the
+    /// same strut while one waits to start, it waits for that one, and only
+    /// on the strut it was asked for. Called as the bridge starts and
     /// when either changes; a failure is said in Account › Connections, not
     /// the agent chat.
     func syncPeers(on server: MemoryServer, retrying: Bool = false) async {
         let host = macAgent.stadeumHost
-        if let waiting = host.peerSyncWaiting { return await waiting.value }
+        if let waiting = host.peerSyncWaiting, waiting.server == server { return await waiting.task.value }
         let before = host.peerSync
+        let id = UUID()
         let sync = Task { @MainActor [weak self] in
             await before?.value
-            host.peerSyncWaiting = nil
+            if host.peerSyncWaiting?.id == id { host.peerSyncWaiting = nil }
             // Strut started again, or another account opened, meanwhile: not this one's to change.
             guard let self, memoryServer == server else { return }
             let servers = serverPeers
             do {
                 try await AutomationsClient(server: server).syncPeers(stadeum.live + servers.map(\.peer))
                 host.syncedServers = servers
-                try? revokeServerRules()
+                revokeServerRules()
             } catch {
                 // Some records may be from before: until one goes through, no server is carded.
                 host.syncedServers = []
-                stadeum.problem = PeelError.noted(error, couldNot: String(localized: "give the agent your Hive workspaces and Stadeum servers"))
+                let problem = PeelError.noted(error, couldNot: String(localized: "give the agent your Hive workspaces and Stadeum servers"))
+                // Said where the person looks: with the workspaces, and with the servers when there are any.
+                stadeum.problem = problem
+                if !servers.isEmpty { boxes.problem = problem }
                 // Tried again once, a minute on.
                 if !retrying {
                     Task {
@@ -218,7 +230,7 @@ extension AppModel {
             }
         }
         host.peerSync = sync
-        host.peerSyncWaiting = sync
+        host.peerSyncWaiting = (id, server, sync)
         await sync.value
     }
 

@@ -255,8 +255,8 @@ agent's DM: in a tribe anyone could have named the server.
   server's (`PeerRequest.server`) where strut's record for its id points at
   that server (`Seller.base`), else a workspace's where it points at that
   workspace; anything else (a record a failed sync left, one pointing
-  elsewhere) is refused, never carded as anyone's. A `session` that is not
-  a name counts as more than the card shows. Once allowed, a server's call
+  elsewhere) is refused, never carded as anyone's. A `session` or
+  `workflow` that is not a name counts as more than the card shows. Once allowed, a server's call
   is read again and sent only if it still goes to the same member there. `DeviceActions.peerCall` words a
   server's card and refuses a call to its Jamie whose session is missing or
   not the member's own, and one to another of its workflows naming
@@ -266,10 +266,11 @@ agent's DM: in a tribe anyone could have named the server.
   so it never covers a workspace or another member. Peel's prompt section
   (`Orchestrator.workspacesPrompt`) has the servers' paragraph.
 - **Mac**: `syncHive` is `syncPeers(on:)`, the workspaces and
-  `serverPeers` together, one at a time, a sync asked while another waits
-  to start joining it (`MacStadeumHost.peerSync`, `peerSyncWaiting`), only
-  to the strut it was asked for; one that fails is tried once more a
-  minute on. The Hive callers read the apps after it. What a sync that went
+  `serverPeers` together, one at a time, a sync asked for the same strut
+  while another waits to start joining it (`MacStadeumHost.peerSync`,
+  `peerSyncWaiting`), only on the strut it was asked for; one that fails
+  is said with the workspaces and the servers and tried once more a minute
+  on. Closing the account forgets all of it. The Hive callers read the apps after it. What a sync that went
   through put is kept (`syncedServers`): the card's reader passes only the
   servers still that member there (`askableServers`) and `stadeum.live`.
   The servers' Always rules follow strut (`revokeServerRules`) as the
@@ -300,7 +301,12 @@ agent's DM: in a tribe anyone could have named the server.
   its row in Connections asks first. The `＠` picker was not reached: a
   development profile's agent chat takes no message unless its agent runs
   (`-strut YES`) and is set up on a Sphinx server.
-- **Left, from the reviews**: the iPhone decides a deliverable's server
+- **Reviewed**: `/simplify` (four angles), an independent adversarial
+  review, `/security-review` (nothing at the bar) and `/code-review`
+  (xhigh). Their fixes are in.
+- **Left, from the reviews**: a refusal the agent reads ("must name the
+  session alice/<conversation>") is worded as the workspace refusals are,
+  and was not seen in the DM; the iPhone decides a deliverable's server
   with its own Stadeum pairing and links, not the Mac's (a workspace on the
   Mac only, named like a server here, opens on the person's own server);
   `HivePeer`, which now also holds a server's token, prints it (its own

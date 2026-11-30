@@ -105,8 +105,9 @@ extension AutomationsClient {
                            prompt: prompt,
                            more: !inputKeys.subtracting(["prompt", "session"]).isEmpty
                                || !Set(call.keys).subtracting(Self.peerCallKeys).isEmpty
-                               // A thread that is not a name the card could check.
-                               || (inputKeys.contains("session") && session == nil),
+                               // A thread, or a workflow, that is not a name the card could check.
+                               || (inputKeys.contains("session") && session == nil)
+                               || (call["workflow"] != nil && call["workflow"]?.string == nil),
                            session: session, server: server)
     }
 

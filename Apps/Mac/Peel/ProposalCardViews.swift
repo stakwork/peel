@@ -17,13 +17,10 @@ import SwiftUI
 /// it that warns, Escape rejects. How it stands is PeelUI's
 /// (`ProposalStance`, `ProposalCardState`), which the iPhone's card shares.
 struct ProposalCardView: View {
-    typealias Stance = ProposalStance
-    typealias State = ProposalCardState
-
     let proposal: KeptProposal
     /// The workspace it is on, by name; nil for Peel's own strut.
     let org: String?
-    let stance: Stance
+    let stance: ProposalStance
     /// What the last read or decision said that the record does not.
     let note: String?
     /// The whole input, opened under the card when the fields do not cover it.
@@ -44,19 +41,18 @@ struct ProposalCardView: View {
     @Environment(\.listRowExpanding) private var expanding
 
     var body: some View {
-        TimelineView(.redrawing(at: State.changesAt(proposal))) { context in
+        TimelineView(.redrawing(at: ProposalCardState.changesAt(proposal))) { context in
             card(at: context.date)
         }
     }
 
     private func card(at now: Date) -> some View {
-        let shown = State(of: proposal, stance: stance, at: now)
+        let shown = ProposalCardState(of: proposal, stance: stance, at: now)
         let card = proposal.record.shownCard
         let waiting = shown == .waiting
         let open = details?.isOpen ?? true
-        // `Callout`'s box and tokens, drawn here: inside its baseline-aligned row a
-        // long field, changed in place (the badge, the input opened), measured a line short.
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        // `Callout`'s box (`calloutBox`), not `Callout` itself: inside its baseline-aligned
+        // row a long field, changed in place (the badge, the input opened), measured a line short.
         return VStack(alignment: .leading, spacing: Theme.Space.sm) {
             header(card, shown: shown, open: open)
             if open {
@@ -91,7 +87,7 @@ struct ProposalCardView: View {
                 if let line = shown.outcomeLine(record: proposal.record, decider: decider) {
                     Text(line).muted().textSelection(.enabled)
                 }
-                if let note = note ?? (proposal.isAnswerStale(at: now) ? State.noAnswerYet : nil) {
+                if let note = note ?? (proposal.isAnswerStale(at: now) ? ProposalCardState.noAnswerYet : nil) {
                     Text(note).muted().foregroundStyle(Theme.attention)
                 }
                 if waiting, let answer {
@@ -112,10 +108,7 @@ struct ProposalCardView: View {
                 }
             }
         }
-        .padding(.horizontal, Theme.Space.md)
-        .padding(.vertical, 10)
-        .background(waiting ? Theme.attention.opacity(0.07) : Theme.panel, in: shape)
-        .overlay(shape.strokeBorder(waiting ? Theme.attention.opacity(0.28) : Theme.divider))
+        .calloutBox(attention: waiting)
         .frame(maxWidth: MessageRow.textWidth, alignment: .leading)
         // Shut, it takes no key: what Return would accept is not on the screen.
         .answerKeys(enabled: waiting && answer != nil && open, returnAccepts: proposal.record.acceptsByKey && adminOnly == nil) {
@@ -130,7 +123,7 @@ struct ProposalCardView: View {
     /// The title, where it is from and how it stands. With `details` a
     /// click on it opens or shuts the rest, and shut, one waiting on you says so.
     @ViewBuilder
-    private func header(_ card: ProposalCard, shown: State, open: Bool) -> some View {
+    private func header(_ card: ProposalCard, shown: ProposalCardState, open: Bool) -> some View {
         let row = HStack(alignment: .firstTextBaseline, spacing: Theme.Space.sm) {
             if details != nil {
                 Image(systemName: "chevron.right")
@@ -201,7 +194,7 @@ private struct ProposalFact: View {
 /// The badge at the card's top right: nothing while it waits on you, a
 /// spinner with the word while strut is told or the step runs, then how it ended.
 private struct ProposalStatus: View {
-    let shown: ProposalCardView.State
+    let shown: ProposalCardState
 
     var body: some View {
         if let label = shown.label {
@@ -318,21 +311,14 @@ struct TribeProposalCards: View {
     private func card(_ key: ProposalKey) -> some View {
         let watch = model.proposals
         let disclosures = AgentDisclosures(rowID: row.id, rows: model.agentOpenRows)
-        if let proposal = watch.kept[key], proposal.post?.uuid == row.message.uuid {
-            let decider = watch.tribeDecider(key)
-            let canAnswer = decider.answers(isOwner: isOwner)
-            let stance: ProposalCardView.Stance = if let accept = watch.deciding[key] {
-                .deciding(accept: accept)
-            } else {
-                canAnswer ? .waiting : .theirs
-            }
+        if let card = watch.tribeCard(key, on: row.message.uuid, isOwner: isOwner) {
             let details = disclosures.open("card-\(key.id)")
             ProposalCardView(
-                proposal: proposal, org: watch.orgName(key.source), stance: stance, note: watch.tribeNote(key),
+                proposal: card.proposal, org: watch.orgName(key.source), stance: card.stance, note: watch.tribeNote(key),
                 input: disclosures.open("input-\(key.id)"),
-                answer: canAnswer && !proposal.isOver
+                answer: card.canAnswer && !card.proposal.isOver
                     ? { accept in Task { await watch.answerInTribe(key, accept: accept, on: row.message) } } : nil,
-                details: details, decider: decider, adminOnly: watch.onlyAdminAccepts(key)
+                details: details, decider: card.decider, adminOnly: watch.onlyAdminAccepts(key)
             )
             .onChange(of: details.isOpen) { _, open in
                 if open { watch.opened(key) }

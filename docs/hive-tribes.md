@@ -378,8 +378,10 @@ reads as none of a box's and shows its text, as before.
   post's `conversation`, which must be a host's own (`host/<host>/…`,
   `ProposalRecord.isHostConversation`); a post with neither reads as none
   (today's daemon's `{ conversation, proposals: [{ id, title }] }` too).
-  The entries are read as Hive's, with the post's own `by` and `approver`
-  dropped. The source is `ProposalSource.box(<address>)`, kept as
+  The entries are read as Hive's stub alone: the post's own `by`,
+  `approver`, `card`, `input`, `summary` and `rationale` are dropped, so its
+  card is always the box's record. Posts stored before this build are read
+  again as the watch opens (`proposalPostsVersion` "4"). The source is `ProposalSource.box(<address>)`, kept as
   `box:<address>`; the post's conversation is kept with it
   (`TribePost.conversation`, the `proposal` table's v41 column).
 - **Filled** at Hive's three moments (`ProposalWatch.fillCard`: the post

@@ -221,23 +221,29 @@ public final class Boxes {
     }
 
     /// `call` as `box`'s member with the token kept. One the box no longer
-    /// takes (a 401, `BoxClient.TokenRefused`) is renewed once and `call`
+    /// takes (a 401: `BoxClient.TokenRefused`, or a `StrutRefusal` of strut's
+    /// proposals client) is renewed once and `call`
     /// made again; a box that no longer links the key (its renewal's `403
     /// not_linked`) is let go (`notice`). A 401 to the renewed token is said
     /// and the box kept: the renewal just proved the link, and a route that
     /// forwards another service's answer (the voice service's own 401 on a
     /// secret strut and it no longer share) answers it too.
     private func asMember<T>(_ box: BoxLink, _ call: (BoxLink) async throws -> T) async throws -> T {
-        guard let kept = links.first(where: { $0.url == box.url }) else {
+        guard let kept = link(at: box.url) else {
             throw PeelError(String(localized: "Peel is no longer linked to \(box.title).", table: "Shared"))
         }
-        do { return try await call(kept) } catch is BoxClient.TokenRefused {}
+        do { return try await call(kept) } catch where Self.refusesToken(error) {}
         guard let renewed = try await renewOnce(kept) else { throw PeelError(Self.unlinked(kept)) }
         do {
             return try await call(renewed)
-        } catch is BoxClient.TokenRefused {
+        } catch where Self.refusesToken(error) {
             throw PeelError(String(localized: "\(renewed.title) did not accept your sign-in", table: "Shared") + ".")
         }
+    }
+
+    /// Whether `error` is a box's 401: the token kept no longer taken.
+    private static func refusesToken(_ error: any Error) -> Bool {
+        error is BoxClient.TokenRefused || (error as? StrutRefusal)?.status == 401
     }
 
     /// `home(of:)`, or nil with why it does not open in `problem` (or `notice`, a box let go).
@@ -575,7 +581,7 @@ public final class Boxes {
     /// asked; throws why not in words.
     public func talk(_ home: TalkHome, voice: TalkVoice?) async throws -> TalkTicket {
         let unlinked = PeelError(String(localized: "Peel is no longer linked to \(home.name).", table: "Shared"))
-        guard home.isBox, let box = links.first(where: { $0.url == home.url }) else { throw unlinked }
+        guard home.isBox, let box = link(at: home.url) else { throw unlinked }
         let generation = generation
         let ticket = try await asMember(box) { try await BoxClient(box: $0.url).talk($0, voice: voice) }
         // Forgotten, or the account closed, while it was asked: no room is joined.
@@ -597,7 +603,7 @@ public final class Boxes {
     public func screen(_ url: URL, in link: CallLink, from participant: String) async -> OrgPageRequest? {
         guard let app = BoxApp(url, on: links.map(\.url)), let known = inCall[CallKey(link)],
               known.box == app.box, known.jamie == participant,
-              let box = links.first(where: { $0.url == app.box }) else { return nil }
+              let box = self.link(at: app.box) else { return nil }
         let generation = generation
         guard let home = try? await home(of: box), generation == self.generation else { return nil }
         return home.showing(app.link)
@@ -700,7 +706,7 @@ public final class Boxes {
     /// box's token kept is no longer `box`'s (renewed meanwhile): calls that
     /// meet a refused token at once sign once.
     private func renewOnce(_ box: BoxLink) async throws -> BoxLink? {
-        if let current = links.first(where: { $0.url == box.url }), current.token != box.token { return current }
+        if let current = link(at: box.url), current.token != box.token { return current }
         if let renewal = renewals[box.url] { return try await renewal.value }
         let renewal = Task { try await renew(box) }
         renewals[box.url] = renewal

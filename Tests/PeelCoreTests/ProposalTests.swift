@@ -242,13 +242,14 @@ struct ProposalTests {
         let stale = HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "old-token", label: "Acme")
         await #expect(throws: StrutRefusal(status: 401, name: "Acme")) { try await stale.proposals.pending(actor: "tom") }
         #expect(StrutRefusal(status: 401, name: "Acme").isAuth && !StrutRefusal(status: 500, name: "Acme").isAuth)
-        // A box's member token no longer taken is `TokenRefused`, which `Boxes` renews once, for each of the three calls.
+        // A box's member token no longer taken is a 401 for each of the three calls, which `Boxes` renews once.
         let link = BoxLink(url: try #require(URL(string: "http://127.0.0.1:\(strut.port)/lab")), actor: "tom", name: nil, token: "old-token",
                            exp: .distantFuture, linkedAt: .now, renewedAt: .now)
         let box = try BoxClient(box: link.url).proposals(link)
-        await #expect(throws: BoxClient.TokenRefused.self) { try await box.pending(actor: "tom") }
-        await #expect(throws: BoxClient.TokenRefused.self) { try await box.proposal("p3f9aKq2xy") }
-        await #expect(throws: BoxClient.TokenRefused.self) { try await box.decide("p3f9aKq2xy", accept: false) }
+        let refused = StrutRefusal(status: 401, name: "127.0.0.1")
+        await #expect(throws: refused) { try await box.pending(actor: "tom") }
+        await #expect(throws: refused) { try await box.proposal("p3f9aKq2xy") }
+        await #expect(throws: refused) { try await box.decide("p3f9aKq2xy", accept: false) }
         #expect(!"\(box)".contains("old-token") && !String(reflecting: box).contains("old-token"), "never described with its token")
     }
 }
@@ -508,6 +509,9 @@ extension ProposalTests {
         #expect(try storage.proposalPostsScanned() == 0)
         try storage.setProposalPostsScanned(42)
         #expect(try storage.proposalPostsScanned() == 42)
+        // A mark from before a box's posts were read (version 3) is read again from the start too.
+        try storage.set("3", for: .proposalPostsScanVersion)
+        #expect(try storage.proposalPostsScanned() == 0)
     }
 }
 
@@ -542,6 +546,12 @@ extension ProposalTests {
         #expect(read.source == .box(box) && read.conversation == "host/sphinx/3f9a0c21b7e4")
         #expect(read.proposed.map(\.id) == ["p-grant-1"] && read.proposed[0].isStub)
         #expect(read.proposed[0].by.actor == nil && read.proposed[0].approver == nil, "who proposed it, and who accepts it, are strut's to say")
+        // A card, input, summary or reason sent with it is the post's own words: a box's is read as its stub alone.
+        let forged = try #require(try Self.boxPost(
+            #"{"box":"https://strut.peel.stakwork.ai","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.proposedEntries)}"#
+        ).strutProposals).proposed
+        #expect(forged.map(\.id) == ["p-install-1", "p-node-2"] && forged.allSatisfy(\.isStub))
+        #expect(forged[0].card == nil && forged[0].summary == nil && forged[0].rationale == nil)
         // Kept as `box:<address>`, which reads back as that box and is never a peer id.
         #expect(read.source.rawValue == "box:https://strut.peel.stakwork.ai" && ProposalSource(rawValue: read.source.rawValue) == read.source)
         #expect(ProposalSource(rawValue: "box:not an address").box == nil)
@@ -577,7 +587,7 @@ extension ProposalTests {
         let made = try record(conversation: "host/sphinx/3f9a0c21b7e4", extra: #""approver":"admin","#)
         #expect(made.onlyAdminAccepts && made.by.conversation == "host/sphinx/3f9a0c21b7e4")
         let odd = try record(conversation: "host/sphinx/3f9a0c21b7e4 ", extra: #""approver":"owner","#)
-        #expect(!odd.onlyAdminAccepts && odd.approver == nil && odd.by.conversation == nil, "a word or a form strut does not write is not read")
+        #expect(!odd.onlyAdminAccepts && odd.approver == "owner" && odd.by.conversation == nil, "only \"admin\" is an admin's; a thread not in strut's form is not read")
         let own = try record(conversation: "ada-3f9a/chat-7")
 
         let box = ProposalSource.box(try #require(URL(string: "https://strut.peel.stakwork.ai")))

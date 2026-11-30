@@ -484,7 +484,7 @@ is a short plan. Update the status and the journal when you finish something.
     fields with kind and `danger`, the two buttons' words, `full`; and
     `generic`, the card built from the input for a record from before
     strut#404), who may accept it (`approver`, `onlyAdminAccepts`) and the
-    thread it was made in (`by.conversation`, `isConversation`,
+    thread it was made in (`by.conversation`, in strut's id form,
     `isHostConversation`), `ProposalSource` and `ProposalKey` (Peel's own
     strut, a workspace, or a box linked here, `box:<address>`),
     `StrutProposalClient`, strut's proposals as one person with their token
@@ -492,12 +492,12 @@ is a short plan. Update the status and the journal when you finish something.
     shown; `proposal(_:)`, `ProposalRead`; `decide`, `ProposalDecided`:
     200, 409, 403 (`admin_required:` its own), 400, 404 each their own),
     which a workspace (`HivePeer.proposals`) and a box
-    (`BoxClient.proposals`, a 401 `TokenRefused`) share, and
+    (`BoxClient.proposals`, whose 401 `Boxes.asMember` renews) share, and
     `StrutProposals`, what Jamie's post in a tribe says of them
     (`metadata.strut.proposals`, read by `Message.strutProposals`: those
     the post made, each a card under it, and how a reply says each ended;
-    a workspace's, or a box's by `box` and its host `conversation`,
-    `TribePost.carries`; docs/hive-tribes.md, "Proposals in a tribe" and
+    a workspace's, or a box's by `box` and its host `conversation`, its
+    entries read as stubs alone, `TribePost.carries`; docs/hive-tribes.md, "Proposals in a tribe" and
     "From a box", docs/box-proposals.md)
   - `BiometricUnlock.swift` — Face ID in place of the PIN, opt-in: the
     PIN kept in a Keychain item behind `.biometryCurrentSet` (this device,
@@ -591,8 +591,9 @@ is a short plan. Update the status and the journal when you finish something.
   docs/box-proposals.md; opened on the Mac and the iPhone, the iPhone for
   a tribe's cards alone, and its writes go off the main actor);
   `ProposalCardState` and `ProposalStance` (how a proposal's card stands
-  and its words: the badge's, the line under it; the Mac's card and the
-  iPhone's share them);
+  and its words: the badge's, the line under it), and `tribeCard`
+  (`TribeCardStanding`: a tribe card's decider, whether this reader
+  answers it, its stance); the Mac's card and the iPhone's share them;
   `Boxes` (`AppModel.boxes`, the strut boxes this account is linked to,
   docs/box-link.md: a link held for the person's yes (`take`, `accept`,
   `decline`), renewed when due while the account is open, let go on `403
@@ -887,7 +888,8 @@ is a short plan. Update the status and the journal when you finish something.
   sidebar's) and `Card` (`Card`, raised or inset, every card and the
   boxes in a chat; `Callout`, shadcn's alert: a chat's and the window's
   notices, a tribe you cannot post in, an amber note, a download, the
-  words reminder);
+  words reminder; `.calloutBox`, its box for a card drawn in its likeness:
+  a proposal's, on the Mac and the iPhone);
   `Badge` (`Badge`, a word or count in a capsule: unread counts, gold
   when it mentions you, orange `.attention` for waiting on you, "New",
   Payments' "+350", the day divider; `AgentTag`, AGENT beside an

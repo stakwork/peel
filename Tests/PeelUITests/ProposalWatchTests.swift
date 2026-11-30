@@ -183,15 +183,15 @@ struct ProposalWatchTests {
         state.refuseToken()
         clock.advance(ProposalWatch.listEvery)
         await watch.tick()
-        #expect(watch.refused["acme"]?.hasPrefix("Acme no longer takes this device's token") == true && watch.unreachable.isEmpty)
-        #expect(watch.orgCards.allSatisfy { $0.note == watch.refused["acme"] || $0.note == watch.notes[$0.key] })
+        #expect(watch.refused[.org("acme")]?.hasPrefix("Acme no longer takes this device's token") == true && watch.unreachable.isEmpty)
+        #expect(watch.orgCards.allSatisfy { $0.note == watch.refused[.org("acme")] || $0.note == watch.notes[$0.key] })
         state.takeToken()
         // A workspace that does not answer keeps what is shown and is marked. Its
         // server stays up, failing: a stopped one's port may be handed to another test's.
         state.silence()
         clock.advance(ProposalWatch.listEvery)
         await watch.tick()
-        #expect(watch.unreachable == ["acme"] && watch.kept[a4] != nil)
+        #expect(watch.unreachable == [.org("acme")] && watch.kept[a4] != nil)
         // Closed and opened again: a workspace's are kept too, and with no workspace
         // paired now there is nothing of a workspace's to decide here, so no card.
         watch.close()
@@ -491,7 +491,7 @@ struct ProposalWatchTests {
             await watch.tick()
             clock.advance(61)
         }
-        #expect(watch.kept[silent]?.isOver == false && watch.kept[silent]?.record.isStub == true && watch.unreachable == ["acme"])
+        #expect(watch.kept[silent]?.isOver == false && watch.kept[silent]?.record.isStub == true && watch.unreachable == [.org("acme")])
         #expect(watch.tribeNote(silent) == "This card opens for members of Acme.")
     }
 
@@ -1000,11 +1000,17 @@ extension ProposalWatchTests {
         await watch.decide(late, accept: true)
         #expect(watch.notes[late] == "Only an admin of 127.0.0.1 can accept this." && watch.kept[late]?.record.status == .pending)
 
+        // A workspace's at the end of the chat: the same, and its accept never sent (its strut would refuse it).
+        let workspace = try await HTTPStub(reply: { _, _ in "{}" })
+        defer { workspace.stop() }
         var granted = record("w-admin")
-        granted.approver = .admin
-        watch.orgs = { ([HivePeer(id: "acme", baseUrl: "https://acme.example", token: "t", label: "Acme")], "tom") }
+        granted.approver = "admin"
+        watch.orgs = { ([HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(workspace.port)", token: "t", label: "Acme")], "tom") }
         watch.keep(granted, source: .org("acme"))
-        #expect(watch.onlyAdminAccepts(ProposalKey(source: .org("acme"), id: "w-admin")) == "Only an admin of Acme can accept this.")
+        let wAdmin = ProposalKey(source: .org("acme"), id: "w-admin")
+        #expect(watch.onlyAdminAccepts(wAdmin) == "Only an admin of Acme can accept this.")
+        await watch.decide(wAdmin, accept: true)
+        #expect(workspace.requests.isEmpty && watch.notes[wAdmin] == "Only an admin of Acme can accept this.")
     }
 
     /// On the Mac, the person's own pending proposals on each linked box

@@ -53,12 +53,7 @@ public struct ProposalRecord: Codable, Sendable, Equatable {
         }
     }
 
-    /// Who may accept it, as strut copied it from the step (`approver`).
-    public enum Approver: String, Codable, Sendable {
-        /// Only an admin of that strut: a person token's accept is refused
-        /// (`admin_required:`), its reject still goes.
-        case admin
-    }
+
 
     public struct Decision: Codable, Sendable, Equatable {
         public var accepted: Bool
@@ -105,8 +100,12 @@ public struct ProposalRecord: Codable, Sendable, Equatable {
     /// What will run, as the step's schema parsed it; nil when it is more
     /// than Peel keeps of one (`inputCut`), or the record had none.
     public var input: JSONValue?
-    /// Who may accept it; nil for whoever may decide it.
-    public var approver: Approver?
+    /// Who may accept it, as strut copied it from the step (`approver`):
+    /// "admin", only an admin of that strut, whose accept a person token
+    /// never is (`admin_required:`; its reject still goes). Kept as strut's
+    /// word, so a later one never makes a kept record unreadable. Nil for
+    /// whoever may decide it.
+    public var approver: String?
     /// Whether `input` was left out for its size.
     public var inputCut = false
     /// The record has a `card` this Peel cannot read (another version, no
@@ -120,7 +119,7 @@ public struct ProposalRecord: Codable, Sendable, Equatable {
     public init(
         id: String, step: String, title: String, summary: String? = nil, rationale: String? = nil,
         card: ProposalCard? = nil, status: Status, createdAt: Date? = nil, by: By, decision: Decision? = nil,
-        result: Outcome? = nil, input: JSONValue? = nil, approver: Approver? = nil, inputCut: Bool = false, cardUnreadable: Bool = false
+        result: Outcome? = nil, input: JSONValue? = nil, approver: String? = nil, inputCut: Bool = false, cardUnreadable: Bool = false
     ) {
         self.id = id
         self.step = step
@@ -141,7 +140,7 @@ public struct ProposalRecord: Codable, Sendable, Equatable {
 
     /// Whether only an admin of its strut accepts it (`approver: "admin"`):
     /// Peel, deciding with a person's token, offers Reject alone.
-    public var onlyAdminAccepts: Bool { approver == .admin }
+    public var onlyAdminAccepts: Bool { approver == "admin" }
 
     /// The step that hands a request to an org's assistant (`strut/run-workflow`),
     /// whose card the Mac words itself (`DeviceActions.peerCall`) and whose
@@ -153,21 +152,12 @@ public struct ProposalRecord: Codable, Sendable, Equatable {
         id.range(of: #"^[A-Za-z0-9_-]{1,64}\z"#, options: .regularExpression) != nil
     }
 
-    /// strut's conversation id form (`idProblem`, src/session-store.ts): at
-    /// most 120 characters in segments split by `/`, each letters and
-    /// digits with `.`, `_` or `-` inside.
-    public static func isConversation(_ id: String) -> Bool {
-        guard !id.isEmpty, id.utf8.count <= 120 else { return false }
-        return id.split(separator: "/", omittingEmptySubsequences: false).allSatisfy {
-            $0.range(of: #"^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?\z"#, options: .regularExpression) != nil
-        }
-    }
-
-    /// A host's own conversation (`host/<host>/…`, strut's `hostOfSession`):
-    /// where a box's Jamie runs a turn from a tribe. A person's own threads
-    /// (`<actor>/…`, their Jamie app's chats) are never one.
+    /// A host's own conversation (`host/<host>/…`, strut's `hostOfSession`),
+    /// in strut's id form (`AgentArtifact.Handle.isID`): where a box's Jamie
+    /// runs a turn from a tribe. A person's own threads (`<actor>/…`, their
+    /// Jamie app's chats) are never one.
     public static func isHostConversation(_ id: String) -> Bool {
-        isConversation(id) && id.hasPrefix("host/") && id.split(separator: "/").count >= 3
+        AgentArtifact.Handle.isID(id) && id.hasPrefix("host/") && id.split(separator: "/").count >= 3
     }
 
     /// The record as strut answers `GET /proposals/:id` (or lists one), read
@@ -223,14 +213,14 @@ public struct ProposalRecord: Codable, Sendable, Equatable {
         let card = fields["card"].flatMap(ProposalCard.init(strut:))
         let cardGiven = fields["card"].map { $0 != .null } ?? false
         // Compared whole with a post's, so read only in strut's own form, never cleaned into another.
-        let conversation = by["conversation"]?.string.flatMap { Self.isConversation($0) ? $0 : nil }
+        let conversation = by["conversation"]?.string.flatMap { AgentArtifact.Handle.isID($0) ? $0 : nil }
         self.init(
             id: id, step: step, title: line(fields["title"], 200) ?? step, summary: block(fields["summary"], 4000),
             rationale: block(fields["rationale"], 1000), card: card,
             status: status, createdAt: when(fields["createdAt"]),
             by: By(workflow: line(by["workflow"], 120) ?? "", runId: line(by["runId"], 120) ?? "", actor: line(by["actor"], 120),
                    conversation: conversation),
-            decision: decision, result: result, input: input, approver: fields["approver"]?.string.flatMap(Approver.init(rawValue:)),
+            decision: decision, result: result, input: input, approver: line(fields["approver"], 40),
             inputCut: inputCut, cardUnreadable: cardGiven && card == nil
         )
     }
@@ -524,6 +514,9 @@ public struct StrutProposals: Sendable, Equatable {
             // Who proposed it, and who may accept it, are strut's record's to say (`isStrutsRecord`), never a post's.
             given["by"] = nil
             given["approver"] = nil
+            // A box's Jamie sends Hive's stub alone: anything more would be the post's words drawn as
+            // the box's card, never read from it. Its card is the box's record, read as the member.
+            if case .box = source { for key in ["card", "input", "summary", "rationale"] { given[key] = nil } }
             // A proposal has its address on the workspace's strut; an outcome names none.
             let carried = given["url"]?.string != nil
             if !carried, let error = given["error"], given["result"] == nil { given["result"] = .object(["error": error]) }
@@ -625,28 +618,24 @@ public enum ProposalDecided: Sendable, Equatable {
 /// strut's proposals routes as one person (strut's specs/API.md §12), their
 /// token the bearer: their own pending proposals, one by id, a decision. A
 /// Stadeum workspace's (`HivePeer.proposals`) and a linked box's
-/// (`BoxClient.proposals`) are the same three calls. A box's 401 is
-/// `BoxClient.TokenRefused`, so `Boxes` renews its member token once; a
-/// workspace's is a `StrutRefusal`, which its pairing renews. Never
-/// described with its token.
+/// (`BoxClient.proposals`) are the same three calls. A 401 is a
+/// `StrutRefusal`: a workspace's pairing renews its token, and `Boxes`
+/// renews a box's member token once (`asMember`). Never described with its token.
 public struct StrutProposalClient: Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     /// The strut's base: one Peel may send a token to (`Web.isStrut`).
     public let strut: URL
     /// The strut as the person knows it: the workspace's name, the box's short name.
     public let name: String
     private let token: String
-    /// A 401 is `BoxClient.TokenRefused` rather than a `StrutRefusal`.
-    private let renewsToken: Bool
 
     /// The most a proposals answer may be: the records carry their inputs.
     static let limit = 4 * 1024 * 1024
 
-    init(strut: URL, token: String, name: String, renewsToken: Bool) throws {
+    init(strut: URL, token: String, name: String) throws {
         guard Web.isStrut(strut) else { throw PeelError("\(name)'s address could not be read.") }
         self.strut = strut
         self.token = token
         self.name = name
-        self.renewsToken = renewsToken
     }
 
     public var description: String { "proposals on \(name)" }
@@ -720,11 +709,9 @@ public struct StrutProposalClient: Sendable, CustomStringConvertible, CustomDebu
         return record
     }
 
-    /// One request with the person's token; a box's 401 is `TokenRefused`.
+    /// One request with the person's token.
     private func send(_ method: String, _ url: URL, json: Data? = nil, what: String, timeout: TimeInterval) async throws -> (Int, Data) {
-        let (status, data) = try await Web.requestStrut(method, url, json: json, bearer: token, limit: Self.limit, what: what, timeout: timeout)
-        if status == 401, renewsToken { throw BoxClient.TokenRefused() }
-        return (status, data)
+        try await Web.requestStrut(method, url, json: json, bearer: token, limit: Self.limit, what: what, timeout: timeout)
     }
 }
 
@@ -732,7 +719,7 @@ extension HivePeer {
     /// strut's proposals on this workspace as the person, with their token.
     /// Throws for an address Peel would not send it to.
     public var proposals: StrutProposalClient {
-        get throws { try StrutProposalClient(strut: try strut, token: token, name: name, renewsToken: false) }
+        get throws { try StrutProposalClient(strut: try strut, token: token, name: name) }
     }
 
     /// The workspace's strut, as a URL Peel may send its token to.
@@ -746,9 +733,9 @@ extension HivePeer {
 
 extension BoxClient {
     /// strut's proposals on this box as `link`'s member, with their token: a
-    /// 401 is `TokenRefused`, which `Boxes.asMember` renews once.
+    /// 401 is a `StrutRefusal`, which `Boxes.asMember` renews once.
     public func proposals(_ link: BoxLink) throws -> StrutProposalClient {
-        try StrutProposalClient(strut: box, token: link.token, name: title, renewsToken: true)
+        try StrutProposalClient(strut: box, token: link.token, name: title)
     }
 }
 

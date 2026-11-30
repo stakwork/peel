@@ -126,6 +126,13 @@ public struct KeptProposal: Sendable, Equatable {
     /// stub) is drawn as it is and never read.
     public var cardFromStrut: Bool { post != nil && (record.isStub || record.isStrutsRecord) }
 
+    /// Whether strut's `record` may be what this card shows: on a tribe's
+    /// post, only the one that post's conversation made (`TribePost.carries`);
+    /// a card of a list, any.
+    public func carries(_ record: ProposalRecord) -> Bool {
+        post.map { $0.carries(record, from: source) } ?? true
+    }
+
     /// The post in a tribe that made it (`carrier`), dated as the post is:
     /// its card and words, and where its card is. The status stays the
     /// latest word's (a copy of the post coming round again never reopens a
@@ -306,8 +313,10 @@ extension Storage {
     /// every stored row again. "2": the first watch opened before the
     /// account listed its tribes and took none of the posts it read. "3":
     /// a post's thread was not kept (v31), so an outcome in the mention's
-    /// thread never ended its card; the posts again give it, and the outcomes end it.
-    static let proposalPostsVersion = "3"
+    /// thread never ended its card; the posts again give it, and the outcomes end it. "4": a box's
+    /// Jamie's posts (`box`, docs/box-proposals.md) read as none before this
+    /// build, which moved the mark past them; read again, they give their cards.
+    static let proposalPostsVersion = "4"
 
     /// Where the last `proposalPosts(after:)` got to; 0 when another
     /// `proposalPostsVersion` made it.

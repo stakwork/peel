@@ -143,3 +143,28 @@ public enum ProposalCardState: Equatable, Sendable {
         return proposal.answerStaleAt?.addingTimeInterval(1)
     }
 }
+
+/// How a card on a tribe's post stands for this reader, the Mac's and the
+/// iPhone's alike: the proposal as kept, who answers it (`TribeDecider`: the
+/// person strut's record names, or with none read a workspace's tribe's
+/// owner; on a box only the person it names), whether this reader may, and
+/// its stance here.
+public struct TribeCardStanding: Sendable {
+    public let proposal: KeptProposal
+    public let decider: TribeDecider
+    public let canAnswer: Bool
+    public let stance: ProposalStance
+}
+
+extension ProposalWatch {
+    /// The card of proposal `key` under the post `post` (its uuid), for a
+    /// reader who owns the tribe (`isOwner`) or not; nil when that post is
+    /// not its card's (a later post claiming one draws none).
+    public func tribeCard(_ key: ProposalKey, on post: String?, isOwner: Bool) -> TribeCardStanding? {
+        guard let post, let proposal = kept[key], proposal.post?.uuid == post else { return nil }
+        let decider = tribeDecider(key)
+        let canAnswer = decider.answers(isOwner: isOwner)
+        let stance: ProposalStance = deciding[key].map { .deciding(accept: $0) } ?? (canAnswer ? .waiting : .theirs)
+        return TribeCardStanding(proposal: proposal, decider: decider, canAnswer: canAnswer, stance: stance)
+    }
+}

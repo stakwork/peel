@@ -27,26 +27,6 @@ struct TribeProposalCards: View {
     }
 }
 
-/// How a card on a tribe's post stands for this reader: whose buttons they
-/// are (`TribeDecider`: the person strut's record names, or with none read
-/// a workspace's tribe's owner; on a box, only the person it names) and
-/// whether it is being decided. The card and its sheet read it alike.
-private struct TribeCardStanding {
-    let proposal: KeptProposal
-    let decider: TribeDecider
-    let stance: ProposalStance
-    let canAnswer: Bool
-
-    @MainActor init?(_ key: ProposalKey, on message: Message, in model: AppModel) {
-        let watch = model.proposals
-        guard let proposal = watch.kept[key], proposal.post?.uuid == message.uuid else { return nil }
-        self.proposal = proposal
-        decider = watch.tribeDecider(key)
-        canAnswer = decider.answers(isOwner: model.tribes[message.chat]?.canManage == true)
-        stance = watch.deciding[key].map { .deciding(accept: $0) } ?? (canAnswer ? .waiting : .theirs)
-    }
-}
-
 /// One card, shut: its title, where it is from, and how it stands; amber
 /// while it waits on you. A tap opens it.
 private struct TribeProposalCard: View {
@@ -56,7 +36,7 @@ private struct TribeProposalCard: View {
     @State private var open = false
 
     var body: some View {
-        if let standing = TribeCardStanding(key, on: message, in: model) {
+        if let standing = model.proposals.tribeCard(key, on: message.uuid, isOwner: model.tribes[message.chat]?.canManage == true) {
             TimelineView(.redrawing(at: ProposalCardState.changesAt(standing.proposal))) { context in
                 let shown = ProposalCardState(of: standing.proposal, stance: standing.stance, at: context.date)
                 Button {
@@ -79,7 +59,6 @@ private struct TribeProposalCard: View {
 
     private func card(_ proposal: KeptProposal, shown: ProposalCardState) -> some View {
         let waiting = shown == .waiting
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         return HStack(alignment: .firstTextBaseline, spacing: Theme.Space.sm) {
             Image(systemName: "checklist")
                 .foregroundStyle(waiting ? Theme.attention : Theme.secondaryText)
@@ -89,7 +68,7 @@ private struct TribeProposalCard: View {
                     .phoneFont(PhoneFont.row.weight(.semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(2)
-                Text(ProposalSheet.origin(of: proposal, in: model.proposals))
+                Text(ProposalWatch.origin(org: model.proposals.orgName(proposal.source), step: proposal.record.step))
                     .phoneFont(.secondary)
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
@@ -105,12 +84,9 @@ private struct TribeProposalCard: View {
                 ProposalBadge(shown: shown)
             }
         }
-        .padding(.horizontal, Theme.Space.md)
-        .padding(.vertical, 10)
-        .frame(minHeight: Theme.touchTarget)
-        .background(waiting ? Theme.attention.opacity(0.07) : Theme.panel, in: shape)
-        .overlay(shape.strokeBorder(waiting ? Theme.attention.opacity(0.28) : Theme.divider))
-        .contentShape(shape)
+        .frame(minHeight: Theme.touchTarget - 20)
+        .calloutBox(attention: waiting)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }
@@ -153,7 +129,7 @@ private struct ProposalSheet: View {
 
     var body: some View {
         let watch = model.proposals
-        if let standing = TribeCardStanding(key, on: message, in: model) {
+        if let standing = watch.tribeCard(key, on: message.uuid, isOwner: model.tribes[message.chat]?.canManage == true) {
             let proposal = standing.proposal
             let card = proposal.record.shownCard
             TimelineView(.redrawing(at: ProposalCardState.changesAt(proposal))) { context in
@@ -169,7 +145,7 @@ private struct ProposalSheet: View {
                             Spacer(minLength: Theme.Space.sm)
                             ProposalBadge(shown: shown)
                         }
-                        Text(Self.origin(of: proposal, in: watch))
+                        Text(ProposalWatch.origin(org: watch.orgName(proposal.source), step: proposal.record.step))
                             .phoneFont(.secondary)
                             .foregroundStyle(Theme.secondaryText)
                     }
@@ -239,36 +215,25 @@ private struct ProposalSheet: View {
         Task { await watch.answerInTribe(key, accept: accept, on: message) }
     }
 
-    /// Where it is from and its step: "From peel · app/grant".
-    static func origin(of proposal: KeptProposal, in watch: ProposalWatch) -> String {
-        ProposalWatch.origin(org: watch.orgName(proposal.source), step: proposal.record.step)
-    }
 }
 
-/// One field of the card: its label over its value, code monospaced, one
-/// that warns with its icon and tint.
+/// One field of the card as a fact (`FactRow`): its label over its value,
+/// code monospaced, one that warns with its icon and tint.
 private struct ProposalField: View {
     let field: ProposalCard.Field
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(field.label)
-                .phoneFont(.secondary)
-                .foregroundStyle(Theme.quietText(on: .raised))
+        FactRow(field.label) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if field.danger {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Theme.destructive)
                         .accessibilityLabel("Warning")
                 }
                 Text(field.shownValue)
-                    .phoneFont(.row)
                     .monospaced(field.kind == .code)
-                    .foregroundStyle(field.danger ? Theme.destructive : Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
+            .foregroundStyle(field.danger ? Theme.destructive : Theme.text)
         }
-        .accessibilityElement(children: .combine)
     }
 }

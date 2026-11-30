@@ -578,6 +578,8 @@ public final class AppModel {
         notifier.model = self
         proposals.orgs = { [weak self] in (self?.stadeum.live ?? [], self?.stadeum.link?.actor) }
         proposals.boxes = boxes
+        // The phone draws a tribe's proposal cards alone: no lists to poll (docs/box-proposals.md, D6).
+        proposals.listsPending = agentHost != nil
         stadeum.sphinxProof = { [weak self] in try await self?.engine?.sphinxProof() }
         stadeum.opened = { [weak self] in self?.markLinkedJamies() }
         proposals.inFront = { [weak self] in self?.platform.presence.isFrontmost ?? false }
@@ -1909,9 +1911,7 @@ public final class AppModel {
         // With no agent here (the phone), the agent's DM is still the agent
         // chat: the agent is this account's own, from the same words.
         if agentHost == nil, let agent = try? await engine.agentPubkey(), self.engine === engine { agentContact = agent }
-        // The proposals' watch before the device requests, whose cards it keeps. The
-        // phone draws a tribe's cards alone: no lists to poll (docs/box-proposals.md, D6).
-        proposals.listsPending = agentHost != nil
+        // The proposals' watch before the device requests, whose cards it keeps.
         await proposals.open(storage)
         // A tribe's owner answers a proposal on Jamie's post by a reply to it (docs/hive-tribes.md).
         proposals.sendReply = { [weak self] text, tribe, post in try await self?.sendText(text, to: tribe, replyTo: post) }

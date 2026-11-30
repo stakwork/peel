@@ -18,6 +18,9 @@ it.
 - **Mac:** Account › Connections › Hive workspaces. A "Talk to Jamie"
   button on each paired workspace's row. It opens the Talk window.
 - Not in the agent DM: stakwork/peel#468 puts its own voice mode there.
+- Planned (2026-11-30): a linked Stadeum box too, started on the box as
+  its member, never through `Stadeum.live`
+  ([box-talk.md](box-talk.md)).
 
 ## How a call goes
 

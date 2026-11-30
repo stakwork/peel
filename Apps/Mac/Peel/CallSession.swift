@@ -571,8 +571,13 @@ final class CallSession {
     /// and a display share already running, at once.
     func setIncludePeelWindows(_ include: Bool) {
         includePeelWindows = include
-        share?.setIncludesPeel(include)
-        refresh()
+        guard let running = share else { return }
+        Task {
+            if !(await running.setIncludesPeel(include)), share === running, running.content == .display {
+                deviceNotice = String(localized: "Could not change what the share shows")
+            }
+            refresh()
+        }
     }
 
     private func startSharing(_ kind: ScreenShare.Content) async {

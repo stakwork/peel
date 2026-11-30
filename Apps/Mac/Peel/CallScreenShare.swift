@@ -51,13 +51,16 @@ final class ScreenShare {
     /// The screen share track, publishable once the first frame is in.
     let track: LocalVideoTrack
     private let stream: SCStream
+    /// What the stream captures now, kept to derive the next filter from.
+    private var filter: SCContentFilter
     private let output: ShareOutput
     /// Peel's windows hidden for this share, until it ends.
     private var cloak: WindowCloak.Hold?
 
-    private init(content: Content, includesPeel: Bool, track: LocalVideoTrack, stream: SCStream, output: ShareOutput, cloak: WindowCloak.Hold?) {
+    private init(content: Content, includesPeel: Bool, filter: SCContentFilter, track: LocalVideoTrack, stream: SCStream, output: ShareOutput, cloak: WindowCloak.Hold?) {
         self.content = content
         self.includesPeel = includesPeel
+        self.filter = filter
         self.track = track
         self.stream = stream
         self.output = output
@@ -133,23 +136,29 @@ final class ScreenShare {
             throw error
         }
         output.startResending()
-        return ScreenShare(content: content, includesPeel: includePeel, track: track, stream: stream, output: output, cloak: cloak)
+        return ScreenShare(content: content, includesPeel: includePeel, filter: filter, track: track, stream: stream, output: output, cloak: cloak)
     }
 
     /// macOS ended the capture on its own.
     var ended: Bool { output.ended }
 
     /// Brings Peel's windows into a running display share, or takes them out,
-    /// without restarting it. A window or app share never shows Peel's other
-    /// windows, so it is left as it is. Returns whether the share changed.
-    @discardableResult
-    func setIncludesPeel(_ include: Bool) -> Bool {
-        guard content == .display, include != includesPeel, !output.ended else { return false }
+    /// without restarting it: the stream gets a fresh filter on the same
+    /// display (the picker's may leave Peel's app out), and the cloak is
+    /// released or taken. A window or app share never shows Peel's other
+    /// windows, so it is left as it is. Returns whether it now matches.
+    func setIncludesPeel(_ include: Bool) async -> Bool {
+        guard content == .display, !output.ended else { return false }
+        guard include != includesPeel else { return true }
+        guard let display = filter.includedDisplays.first else { return false }
+        let next = SCContentFilter(display: display, excludingWindows: [])
+        do { try await stream.updateContentFilter(next) } catch { return false }
+        filter = next
         includesPeel = include
         if include {
             cloak?.release()
             cloak = nil
-        } else {
+        } else if cloak == nil {
             cloak = WindowCloak.hold()
         }
         return true

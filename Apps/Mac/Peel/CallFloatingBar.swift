@@ -183,7 +183,6 @@ private struct CallFloatingBarView: View {
             }
             .disabled(call.cameraAccess == .refused)
             share
-            if call.sharing == nil || call.sharing == .display { includePeelToggle }
             IconButton("arrow.up.forward.square", help: String(localized: "Return to call"), variant: .outline, action: returnToCall)
             Button(action: leave) {
                 HStack(spacing: 6) {
@@ -279,15 +278,21 @@ private struct CallFloatingBarView: View {
                     call.toggleScreenSharePause()
                 }
                 .accessibilityLabel(call.sharePaused ? Text("Resume sharing") : Text("Pause sharing"))
+                // A window or app share never shows Peel's windows: nothing to toggle.
+                if call.sharing == .display { includePeelToggle }
             }
             .padding(2)
             .background(Theme.callShare.opacity(0.25), in: RoundedRectangle(cornerRadius: Theme.Radius.control + 2, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control + 2, style: .continuous).strokeBorder(Theme.callShare, lineWidth: 1.5))
         } else {
-            IconButton("rectangle.inset.filled.and.person.filled", help: call.includePeelWindows ? String(localized: "Share your entire screen (including Peel windows)") : String(localized: "Share your entire screen"), variant: .outline) {
-                call.startScreenShare(.display)
+            HStack(spacing: Theme.Space.md) {
+                IconButton("rectangle.inset.filled.and.person.filled", help: call.includePeelWindows ? String(localized: "Share your entire screen (including Peel windows)") : String(localized: "Share your entire screen"), variant: .outline) {
+                    call.startScreenShare(.display)
+                }
+                .disabled(call.state != .connected)
+                // Beside Share, so the two read as one control.
+                includePeelToggle
             }
-            .disabled(call.state != .connected)
         }
     }
 }

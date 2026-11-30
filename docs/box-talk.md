@@ -1,8 +1,8 @@
 # Talk to Jamie on a linked box
 
-Status (2026-11-30): **planned**, nothing built. Evan rules on the
-decisions at the end. Each has a default that the build follows unless he
-overrules it.
+Status (2026-11-30): **planned**, nothing built. Evan took every default
+on 2026-11-30 ("Decided", at the end). stakwork/peel#637 merged the same
+day, so both work items can start.
 
 ## Why
 
@@ -165,7 +165,7 @@ service sends them as it does for an org (`sphinx.artifacts`, strut's
   Reading every card against the box Peel itself called means a card can
   open nothing but that box's own files and apps, as the member.
 
-D3 decides whether the cards wait for #637.
+Cards are in (D3), on #637, which has merged.
 
 ## The three apps
 
@@ -181,8 +181,8 @@ D3 decides whether the cards wait for #637.
 Separate PRs. None is stacked: each starts from its repo's `main`. No
 strut, Stadeum or sphinx-voice PR.
 
-1. **peel: Talk on a linked box, Mac and iPhone** (one PR, D5). Starts
-   after stakwork/peel#637 has merged (D3).
+1. **peel: Talk on a linked box, Mac and iPhone** (one PR, D5), from
+   `main`, which has stakwork/peel#637 (D3).
    - PeelCore: `BoxCalls.talk` (from `groupCalls`: a 200), the box's
      `TalkHome` (id `box:<url>`, no token), `BoxClient.talk` (over
      `asPerson`, `TalkHome.callBody`, `TalkTicket`, `TalkRefusal`), and
@@ -231,22 +231,16 @@ today if a box ever answers it), sealing the key to an attested box
 (private-voice.md, step 4), Talk from anywhere else (the agent DM, a
 chat), or a box in `Stadeum.live`.
 
-## Decisions for Evan (defaults in bold)
+## Decided (Evan, 2026-11-30: "go with all the defaults")
 
-- **D1. Which boxes get a row.** **Any box whose `GET /voice/calls`
-  answers 200: it has a voice service, ready for group calls or not.** Or
-  only boxes that answer `group: true` (fewer rows while a box's streaming
-  recognizer loads). Or every linked box, with the call saying why when it
-  can't.
-- **D2. A box's name on the row.** **Its short name, `peel`, with its host
-  under it**, as Stadeum servers and the box cards name it. Or its host
-  alone.
-- **D3. Jamie's cards on a box's call.** **Shown, opening on that box as
-  the member, reusing stakwork/peel#637, so item 1 starts once #637 has
-  merged.** Or no cards on a box at first (send `artifacts: false`), so
-  item 1 can start now and the cards come later as a small PR of their
-  own.
-- **D4. A box forgotten or let go during a call.** **The call stays up
-  until hung up; only the row goes.** Or the call ends with it.
-- **D5. Mac and iPhone.** **One PR**: the model is shared, and each app
-  changes only a row. Or two, the iPhone's after the Mac's merges.
+- **D1. Which boxes get a row:** any box whose `GET /voice/calls` answers
+  200, meaning it has a voice service, whether or not it is ready for
+  group calls.
+- **D2. A box's name on the row:** its short name, `peel`, with its host
+  under it, as Stadeum servers and the box cards name it.
+- **D3. Jamie's cards on a box's call:** shown, opening on that box as the
+  member, reusing stakwork/peel#637 (merged 2026-11-30).
+- **D4. A box forgotten or let go during a call:** the call stays up until
+  it is hung up. Only the row goes.
+- **D5. Mac and iPhone:** one PR. The model is shared, and each app
+  changes only a row.

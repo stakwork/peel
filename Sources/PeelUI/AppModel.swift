@@ -325,6 +325,25 @@ public final class AppModel {
     /// The latest error that belongs to no conversation (the engine's own,
     /// a failed observation), shown across the main window until dismissed.
     public var notice: String?
+    /// The invite a tapped `peel://join` link brought, as the `sphinx.chat://?…` link the core reads,
+    /// for onboarding to fill in (`takePendingInvite`). In memory only and never logged: an invite is a
+    /// secret until it is used.
+    public private(set) var pendingInvite: String?
+
+    /// Holds `link` for onboarding, or says why not when this Peel already has an account.
+    public func take(invite link: String) {
+        if profile?.hasAccount == true {
+            notice = String(localized: "This Peel already has an account, so the invite wasn't used.")
+        } else {
+            pendingInvite = link
+        }
+    }
+
+    /// The invite waiting for onboarding, once.
+    public func takePendingInvite() -> String? {
+        defer { pendingInvite = nil }
+        return pendingInvite
+    }
     /// A tribe link to join that is waiting for its form (`openTribeLink`): the Join form over the window
     /// (the Mac's popover, the iPhone's sheet) with it filled in, until it closes.
     public var joiningTribeLink: String?
@@ -1155,7 +1174,8 @@ public final class AppModel {
     public func createAccount(invite input: String, name: String, pin: String) async throws -> [String] {
         guard let profile else { throw PeelError("no profile") }
         try PIN.validate(pin)
-        guard let invite = try? Engine.parseInvite(input) else {
+        // A `peel://join` link (or strut's join link) is read as the `sphinx.chat://` link the core takes.
+        guard let invite = try? Engine.parseInvite(InviteLink.fromClipboard(input) ?? input) else {
             throw PeelError(String(localized: "That doesn't look like a Sphinx invite.", table: "Shared"))
         }
         // Face ID and a kept PIN left by an account forgotten part-way.

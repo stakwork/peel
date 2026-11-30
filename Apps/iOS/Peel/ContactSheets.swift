@@ -200,7 +200,7 @@ struct InviteDetailScreen: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         if invite.status == .ready {
-            ShareableCode(text: invite.link, label: String(localized: "QR code of the invite"), copyTitle: String(localized: "Copy invite"))
+            ShareableCode(text: invite.shareLink, label: String(localized: "QR code of the invite"), copyTitle: String(localized: "Copy invite"))
             Text("Anyone with this invite can claim its sats.")
                 .phoneFont(.secondary)
                 .foregroundStyle(Theme.secondaryText)

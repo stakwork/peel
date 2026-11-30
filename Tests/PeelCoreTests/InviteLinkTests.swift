@@ -15,6 +15,33 @@ struct InviteLinkTests {
 
     func peel(_ text: String) throws -> String? { InviteLink.fromPeelLink(try #require(URL(string: text))) }
 
+    // MARK: peel:// links made and read
+
+    @Test func aCoreInviteLinkIsSharedAsAPeelLink() {
+        #expect(InviteLink.peelLink(from: "sphinx.chat://?action=i&d=abc") == "peel://join?action=i&d=abc")
+        #expect(InviteLink.peelLink(from: "sphinx.chat://?action=i&d=abc&a=x%2Fy") == "peel://join?action=i&d=abc&a=x%2Fy")
+        // What is made reads back as the core's link.
+        #expect(try? peel(InviteLink.peelLink(from: link)!) == link)
+    }
+
+    @Test(arguments: [
+        "", "hello", "sphinx.chat://?action=i", "sphinx.chat://?action=i&d=", "sphinx.chat://?action=i&action=i&d=abc",
+        "sphinx.chat://?action=i&d=abc#x", "sphinx.chat://?action=tribeV2&d=abc", "peel://join?action=i&d=abc",
+    ])
+    func onlyAnInviteIsMadeIntoAPeelLink(_ text: String) {
+        #expect(InviteLink.peelLink(from: text) == nil)
+    }
+
+    @Test func aPeelLinkOnTheClipboardIsTakenAsTheCoreLink() {
+        #expect(InviteLink.fromClipboard("peel://join?action=i&d=abc") == link)
+        #expect(InviteLink.fromClipboard("  PEEL://join?action=i&d=abc\n") == link)
+        #expect(InviteLink.fromClipboard("peel://join?action=i&action=i&d=abc") == nil)
+        #expect(InviteLink.fromClipboard("peel://join/x?action=i&d=abc") == nil)
+        #expect(InviteLink.fromClipboard("peel://join?action=i&d=abc#x") == nil)
+        #expect(InviteLink.fromClipboard("peel://u@join?action=i&d=abc") == nil)
+        #expect(InviteLink.fromClipboard("peel://join?action=i") == nil)
+    }
+
     // MARK: peel://join
 
     @Test func aPeelJoinLinkIsTheSphinxLinkWithTheSameQuery() throws {

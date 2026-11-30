@@ -306,7 +306,7 @@ extension AppModel {
     /// A `peel://` link Peel takes: a Peel Home link (`HomeLink`), which waits
     /// in Account › Peel Home for the person's yes, a box's link
     /// (`BoxLinkOffer`), whose question waits over the main window, or a
-    /// stranger's public app to open (`PublicAppLink`), or a tribe (`TribeLink`). False for any other scheme.
+    /// stranger's public app to open (`PublicAppLink`), a tribe (`TribeLink`), or an invite (`InviteLink`), held for onboarding. False for any other scheme.
     func openPeelLink(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "peel" else { return false }
         if url.host?.lowercased() == "home-setup", let link = HomeLink(url) {
@@ -333,6 +333,14 @@ extension AppModel {
                 openTribeLink(url.absoluteString)
             } else {
                 notice = String(localized: "Open Peel's account first, then open the tribe link again.")
+            }
+        } else if url.host?.lowercased() == "join" {
+            // An invite, as a `sphinx.chat://` one pasted into onboarding is (`InviteLink`): held for the
+            // invite step, which Mac has no deep link into. Strict: one `action=i` and a `d=`, no path.
+            if let invite = InviteLink.fromPeelLink(url) {
+                take(invite: invite)
+            } else {
+                notice = String(localized: "That invite link doesn't work. Ask for a new one.")
             }
         } else if url.host?.lowercased() == "brain" {
             notice = String(localized: "That link is for the old home server, which Peel no longer uses. Set up Always on again and open the new link.")

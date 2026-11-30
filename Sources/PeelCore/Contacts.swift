@@ -25,8 +25,9 @@ public enum ContactCode: Sendable, Equatable {
         if text.lowercased().hasPrefix("sphinx.chat://") {
             return try link(text)
         }
-        // Peel's own links: only a tribe's is a contact code.
+        // Peel's own links: a tribe's, or an invite's (read as its `sphinx.chat://` form).
         if text.lowercased().hasPrefix("peel://") {
+            if let url = URL(string: text), let invite = InviteLink.fromPeelLink(url) { return try link(invite) }
             guard let tribe = TribeLink(text) else { throw Engine.Failure.notAContactCode }
             return .tribe(tribe)
         }
@@ -251,8 +252,8 @@ public struct InviteRecord: Codable, Sendable, Equatable, Identifiable, Fetchabl
 
     /// The code the server knows it by: 64 hex characters.
     public var code: String
-    /// The whole invite (`sphinx.chat://?action=i&…`), for the QR code and
-    /// to copy. Like the words, never logged.
+    /// The whole invite as the core made it (`sphinx.chat://?action=i&…`);
+    /// `shareLink` is what is shown. Kept as made. Like the words, never logged.
     public var link: String
     /// What was paid into it; the server may keep part as its fee.
     public var amountMsat: Int64
@@ -265,6 +266,10 @@ public struct InviteRecord: Codable, Sendable, Equatable, Identifiable, Fetchabl
     public var createdAt: Int64
     /// The pubkey of whoever joined with it.
     public var usedBy: String?
+
+    /// The invite as a link to share, for the QR code and to copy: the
+    /// `peel://join?…` form, also for an invite made before Peel wrote it.
+    public var shareLink: String { InviteLink.peelLink(from: link) ?? link }
 
     public var id: String { code }
     public var created: Date { Date(millisecondsSince1970: createdAt) }

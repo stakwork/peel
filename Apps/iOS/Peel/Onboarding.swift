@@ -104,7 +104,7 @@ struct Onboarding: View {
             StepPage(title: String(localized: "Paste your invite"), detail: String(localized: "The link or code someone sent you."),
                      progress: progress(step), problem: problem) {
                 VStack(alignment: .leading, spacing: Theme.Space.md) {
-                TextField("sphinx.chat/?action=i&d=…", text: $invite, axis: .vertical)
+                TextField("peel://join?action=i&d=…", text: $invite, axis: .vertical)
                     .font(Theme.font(16))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()

@@ -997,6 +997,10 @@ extension ProposalWatchTests {
         watch.noticed(try Self.boxPost(uuid: uuid(97), in: "02tribe", box: url,
                                        proposals: "[" + Self.boxStub("p-admin").dropFirst().dropLast() + "," + Self.boxStub("p-late").dropFirst(), at: 1_800_000_000_000))
         #expect(watch.onlyAdminAccepts(admin) != nil, "the post never says who may accept it")
+        let words = #"[{"id":"p-admin","step":"other/step","title":"Something else","status":"pending","url":"/proposals/p-admin"}]"#
+        watch.noticed(try Self.boxPost(uuid: uuid(97), in: "02tribe", box: url, proposals: words, at: 1_800_000_000_000))
+        #expect(watch.kept[admin]?.record.title == "Let Board read your calendar" && watch.kept[admin]?.record.step == "app/grant",
+                "strut's title and step stand over the post's")
         await watch.decide(admin, accept: true)
         #expect(state.decisions.isEmpty && watch.notes[admin] == "Only an admin of 127.0.0.1 can accept this.")
         await watch.decide(admin, accept: false)

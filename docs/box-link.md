@@ -111,7 +111,9 @@ the tribe's Jamie row offers each linked box beside Stadeum's orgs
   would put it into `Stadeum.live`, which Hive's calls, tribe Jamie links,
   Talk and the Mac's strut peers all read, and on the Mac the org apps list
   is read through Peel's own strut, which speaks for one Hive actor. A box
-  is not an org; it stays beside Stadeum, not in it.
+  is not an org; it stays beside Stadeum, not in it. (Planned, 2026-11-30:
+  Apps lists a linked box's apps beside Hive's, read by `Boxes` and never
+  put in `Stadeum`; [box-apps.md](box-apps.md).)
 - **"A 401 on use"** is checked at Open (`GET /apps` with the token): the
   only place Peel uses the token outside the web view. A page already open
   that the box stops answering is not watched; the next Open renews. strut

@@ -1,7 +1,8 @@
 # Peel's agent asks a Stadeum server's Jamie
 
-Status (2026-11-30): **decided, nothing built.** Evan took every default
-(D1–D6, in bold at the end); the plan is written with them.
+Status (2026-11-30): **decided, nothing built.** Evan took the defaults
+for D2–D6 and the short name for D1 (in bold at the end); the plan is
+written with them.
 
 ## Why
 
@@ -34,13 +35,13 @@ so both lists always go together):
 
 | Field | Value | Example |
 |---|---|---|
-| `id` | The server's host, lower case, a port as `-<port>` (D1) | `peel.stakwork.ai` |
+| `id` | `BoxLink.title`, its short name (D1) | `peel` |
 | `baseUrl` | `BoxLink.url`, its mount path included | `https://peel.stakwork.ai` |
 | `token` | `BoxLink.token`, the member's person token | `strut-person.…` |
-| `label` | `BoxLink.title`, the short name the person reads everywhere | `peel` |
+| `label` | The same short name, what the card and the reply call it | `peel` |
 | `description` | Who the person is there, for the model (below) | `Jamie on the Stadeum server peel.stakwork.ai. The user is alice there: its session is alice/<conversation>.` |
 
-`BoxLink` keeps nothing new: the id is worked out from its address. The
+`BoxLink` keeps nothing new: the short name comes from its address. The
 record is the strut shape `HivePeer` already writes, so `syncPeers` takes
 `stadeum.live + boxes.peers` and nothing about it changes but its comment.
 
@@ -49,8 +50,9 @@ off (and has no `＠`):
 
 - Peel sends it a token at all (`BoxLink.reachable`: https, or this
   machine on a development profile), the same rule as a workspace's.
-- Its id is a strut peer id (`Handle.isPeerID`: at most 64 characters) and
-  no workspace has it. Two linked servers on one host: the first linked.
+- Its short name is a strut peer id (`Handle.isPeerID`) that no workspace
+  and no server linked before it has. None clash today; one that did would
+  wait off strut until the other goes.
 - Its member's actor is a session id's first segment (strut's `idProblem`),
   since the thread there is under it (below).
 
@@ -76,7 +78,7 @@ old while Peel runs; a Mac asleep for longer renews as the account opens.
 
 1. **Ask.** In the agent's DM the person types `＠peel` (the Mac's
    picker, below) or names the server in words. The orchestrator calls
-   `strut/run-workflow { peer: "peel.stakwork.ai", workflow: "orchestrator",
+   `strut/run-workflow { peer: "peel", workflow: "orchestrator",
    input: { prompt, session: "alice/<conversation>" }, room: true }`.
 2. **The card.** `strut/run-workflow` is in Peel's `orchestrator.approve`
    and `job.approve`, so the call is a proposal; runner relays it and the
@@ -91,10 +93,10 @@ old while Peel runs; a Mac asleep for longer renews as the account opens.
    Runner writes it to the DM as `peel: <reply>` (the record's label), the
    deliverables as Peel's handles (`metadata.peel.artifacts`), as for a
    workspace (runner's `handoff_line`, `org_artifact`). No change.
-5. **Deliverables.** Each comes back tagged `{ peer: "peel.stakwork.ai",
-   job }`. On the Mac it opens in the web pane through Peel's strut's
-   read-through (`/peers/peel.stakwork.ai/jobs/<job>/files/…`), which uses
-   the record's token: the same code as a workspace's. On the iPhone and
+5. **Deliverables.** Each comes back tagged `{ peer: "peel", job }`. On
+   the Mac it opens in the web pane through Peel's strut's read-through
+   (`/peers/peel/jobs/<job>/files/…`), which uses the record's token: the
+   same code as a workspace's. On the iPhone and
    Android it opens on the server itself, as the member (D5).
 6. **Later.** A job the server's Jamie starts reports when it ends, on
    alice's room on the server, which runner holds once items 2 and 3 land
@@ -150,7 +152,7 @@ server. `PeerRequest` gains the call's `session`, and the Mac's
   "Evan" is `BoxLink.person`, who the person is there.
 
 The Always rule is the workspace's: `ApprovalRules` on `(strut/run-workflow,
-peel.stakwork.ai/orchestrator)`, that server's Jamie only. Hive's own
+peel/orchestrator)`, that server's Jamie only. Hive's own
 revocations (`stadeum(willKeep:)`, `stadeumDisconnected`) revoke only
 workspaces' rules, never one whose peer is a linked server's id. The
 server's row in Account › Connections › Stadeum servers (`BoxesSection`)
@@ -162,7 +164,8 @@ or "Sends without asking", with Ask first.
 The Mac's composer in the agent's DM (`ComposerView.suggestions`) lists
 the servers on strut after the workspaces: the short name as the title,
 the host under it, a server icon in place of the workspace's, matched by
-either, inserting `@<id>` as a workspace's does (D1). No new words.
+either, inserting `@peel`, its id, as a workspace's row inserts its own
+(D1). No new words.
 
 ## What does not change
 
@@ -199,7 +202,7 @@ Evan (stadeum's `plans/peering.md` step 4). This plan composes with it.
 Peel hands the turn to peel's Jamie, which reaches the next server with
 Evan's own token there. Its deliverables come back tagged with the next
 hop (`via`), and they open through both read-throughs
-(`/peers/peel.stakwork.ai/peers/<next>/…`), which runner and Peel already
+(`/peers/peel/peers/<next>/…`), which runner and Peel already
 take.
 
 ## Other devices
@@ -209,7 +212,7 @@ suggests a tribe's people only, and Android's a chat's. The hand-off runs
 on the Mac's strut and its card on the Mac, so a message typed on the
 iPhone or Android to the agent ("@peel …") is handed off all the same once
 the Mac does it. What the other devices need is to open the reply's
-deliverables: a handle on `/peers/peel.stakwork.ai/…` finds no workspace
+deliverables: a handle on `/peers/peel/…` finds no workspace
 there (`Stadeum.opening` answers `.notPaired`). With D5 each looks for a
 linked server with that id first and opens the rest of the path on the
 server, as its member (the iPhone's `Boxes.home(of:)` with `showing`, the
@@ -226,8 +229,8 @@ path box-tribe cards use; Android's `BoxesModel.page`).
 - **A server's proposals** (being planned): the server's Jamie may propose
   during a hand-off, on the server, as the member. Reading and deciding them
   is that plan's; this plan reads none. If it needs a key for a server
-  beside `ProposalKey`'s workspace, the peer id here (D1) is one that never
-  meets a workspace's.
+  beside `ProposalKey`'s workspace, the peer id here (D1, the short name)
+  is one no workspace has.
 
 ## Work items
 
@@ -242,16 +245,14 @@ decided.
 | 3 | peel | Move `Vendor/runner.lock` past 2; hand runner the servers' tokens and actors beside the workspaces' (`handHiveToBridge` → one hand-over), again on every change the hook sees | `BundledBridgeTests`; the journey of 1 with a job on the stand-in server ending into the DM | high (tokens) |
 | 4 | peel-android | A server's deliverable in the agent's DM opens on the server, as the member (D5) | JVM tests beside `AgentArtifactTest` and `BoxesTest` | medium |
 
-## Decided (Evan, 2026-11-30: the defaults, in bold)
+## Decided (Evan, 2026-11-30, in bold)
 
-- **D1. A server's peer id and handle.** **Its host (`peel.stakwork.ai`),
-  labelled with its short name (`peel`); the picker inserts
-  `@peel.stakwork.ai`, and "@peel" typed by hand finds it by its label.**
-  Never a workspace's slug, stable for the server's life, so a deliverable
-  in an old message keeps opening on the right server. Or the short name
-  as the id (`@peel`), the host only when a workspace or an earlier server
-  has it: shorter to type, but a workspace named the same later takes the
-  name and old handles point at it.
+- **D1. A server's peer id and handle.** **Its short name (`peel` for
+  peel.stakwork.ai), as id and label; `＠` inserts `@peel`.** Evan
+  overruled the first default, the host as the id: "short name is better.
+  All hive workspaces will go away", and no names clash. A short name a
+  workspace or an earlier-linked server already has waits off strut until
+  the other goes.
 - **D2. The thread on the server.** **The member's own,
   `<actor>/<conversation>`, and the Mac sends no call naming another:** one
   thread per DM conversation, listed among the member's conversations on

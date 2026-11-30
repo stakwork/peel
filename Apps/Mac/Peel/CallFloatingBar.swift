@@ -253,6 +253,14 @@ private struct CallFloatingBarView: View {
             .accessibilityLabel("Move call bar")
     }
 
+    /// Shared with the call window's share menu via `call.includePeelWindows`.
+    @ViewBuilder private var includePeelToggle: some View {
+        Toggle(String(localized: "Include Peel windows"), isOn: Binding(
+            get: { call.includePeelWindows },
+            set: { call.includePeelWindows = $0 }
+        ))
+    }
+
     /// Share the entire screen, or stop sharing.
     @ViewBuilder private var share: some View {
         if call.sharing != nil {
@@ -261,6 +269,10 @@ private struct CallFloatingBarView: View {
             HStack(spacing: 2) {
                 IconButton("rectangle.inset.filled.and.person.filled", help: String(localized: "Stop sharing"), variant: .outline, tint: Theme.callShare) {
                     call.stopScreenShare()
+                }
+                .contextMenu {
+                    Text("Applies to the next share")
+                    includePeelToggle
                 }
                 IconButton(call.sharePaused ? "play.fill" : "pause.fill", help: call.sharePaused ? String(localized: "Resume sharing") : String(localized: "Pause sharing"), variant: .outline, tint: Theme.callShare) {
                     call.toggleScreenSharePause()
@@ -271,10 +283,11 @@ private struct CallFloatingBarView: View {
             .background(Theme.callShare.opacity(0.25), in: RoundedRectangle(cornerRadius: Theme.Radius.control + 2, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control + 2, style: .continuous).strokeBorder(Theme.callShare, lineWidth: 1.5))
         } else {
-            IconButton("rectangle.inset.filled.and.person.filled", help: String(localized: "Share your entire screen"), variant: .outline) {
+            IconButton("rectangle.inset.filled.and.person.filled", help: call.includePeelWindows ? String(localized: "Share your entire screen (including Peel windows)") : String(localized: "Share your entire screen"), variant: .outline) {
                 call.startScreenShare(.display)
             }
             .disabled(call.state != .connected)
+            .contextMenu { includePeelToggle }
         }
     }
 }

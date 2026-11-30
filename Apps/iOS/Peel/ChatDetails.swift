@@ -694,7 +694,7 @@ struct TribeMembersScreen: View {
         .phoneList()
         .scrollEdges()
         .overlay {
-            if members == nil, problem == nil { PeelSpinner() }
+            if members == nil, problem == nil { ProgressView() }
         }
         .refreshable { await load() }
         .navigationTitle(members?.complete == false ? Text("Seen in #\(name)") : Text("Members"))
@@ -730,7 +730,7 @@ struct TribeMembersScreen: View {
     private func requestButtons(_ member: TribeMember) -> some View {
         HStack(spacing: Theme.Space.sm) {
             if answering.contains(member.id) {
-                PeelSpinner(delayed: false)
+                ProgressView()
             } else {
                 Button("Decline") { Task { await answer(member, approve: false) } }
                     .buttonStyle(.peel(.ghost, size: .touch))

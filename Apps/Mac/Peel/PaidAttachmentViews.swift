@@ -79,7 +79,7 @@ struct LockedAttachment: View {
         switch state {
         case .processing:
             HStack(spacing: Theme.Space.sm) {
-                PeelSpinner(size: 16, delayed: false)
+                ProgressView().controlSize(.small)
                 Text("Waiting for \(seller)…")
                     .font(Theme.font(12))
                     .foregroundStyle(Theme.secondaryText)

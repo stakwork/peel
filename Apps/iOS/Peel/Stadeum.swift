@@ -118,7 +118,7 @@ struct BoxesSection: View {
                                 Text(box.title)
                                 Text(box.host)
                             }
-                            if opening == box.url { PeelSpinner(delayed: false) }
+                            if opening == box.url { ProgressView() }
                         }
                     }
                     .disabled(opening != nil)
@@ -128,7 +128,7 @@ struct BoxesSection: View {
                 }
                 if let offer = boxes.linking {
                     HStack(spacing: Theme.Space.sm) {
-                        PeelSpinner(delayed: false)
+                        ProgressView()
                         Text("Linking Peel to \(offer.host)…")
                             .foregroundStyle(Theme.quietText(on: .raised))
                     }

@@ -167,7 +167,7 @@ struct PayInvoicePane: View {
                 .fixedSize(horizontal: false, vertical: true)
         default:
             HStack(spacing: Theme.Space.sm) {
-                PeelSpinner(size: 16, delayed: false)
+                ProgressView().controlSize(.small)
                 Text("Paying \(Sats.format(msat: payment.amountMsat))…")
                     .font(Theme.font(13))
                     .monospacedDigit()

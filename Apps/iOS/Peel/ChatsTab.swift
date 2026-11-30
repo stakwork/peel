@@ -365,7 +365,7 @@ private struct MessageResults: View {
         if search.searching && search.messages.isEmpty {
             Section {
                 HStack(spacing: 6) {
-                    PeelSpinner(size: 16, delayed: false)
+                    ProgressView()
                     Text("Searching…")
                 }
                 .phoneFont(.secondary)

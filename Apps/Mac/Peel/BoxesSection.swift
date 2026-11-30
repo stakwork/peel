@@ -42,7 +42,7 @@ struct BoxesSection: View {
                     Fact(offer.host) {
                         Text("Linking Peel…").muted()
                     } trailing: {
-                        PeelSpinner(size: 16, delayed: false)
+                        ProgressView().controlSize(.small)
                     }
                 }
                 ForEach(boxes.links) { box in

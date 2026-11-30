@@ -1,7 +1,7 @@
 # A linked box's proposals in Peel
 
-Status (2026-11-30): **plan, nothing built.** The decisions at the end
-(D1–D8) are defaults; Evan may overrule them. Mac, iPhone and Android.
+Status (2026-11-30): **decided, not built.** Evan took every default at
+the end (D1–D8). Mac, iPhone and Android.
 
 ## Why
 
@@ -128,9 +128,12 @@ stops offering an Accept that always fails.
 `ProposalWatch.listPending` reads each linked box beside the workspaces:
 `GET <box>/proposals?status=pending` as the member (`asMember`), on the
 same clock (45 s in front, 5 min behind). These are the proposals of the
-person's own threads there: their Jamie app chats today, and a hand-off
-from Peel's own agent if the sibling plan for Peel's agent reaching a
-box's Jamie runs it as the person. This plan doesn't depend on that plan.
+person's own threads there: their Jamie app chats, and what the box's
+Jamie proposes during a hand-off from Peel's own agent
+([box-agent-peer.md](box-agent-peer.md), stakwork/peel#641, which runs it
+as the person in `<actor>/<conversation>` and reads no proposals itself).
+They are read from the box directly, keyed `box:<address>`, never through
+Peel's strut. This plan doesn't depend on that one.
 They join `orgCards` at the end of the agent chat, under the box's short
 name (`BoxLink.title`, as the apps plan, [box-apps.md](box-apps.md), names
 a box). They are decided there with the box's token, as a workspace's are.
@@ -333,9 +336,9 @@ check waits for all four.
    cards end.
 5. An admin-only step: Reject alone.
 
-## 9. Decisions (defaults; Evan may overrule)
+## 9. Decided (Evan, 2026-11-30: every default, in bold)
 
-| # | Question | Default | Why |
+| # | Question | Decided | Why |
 |---|---|---|---|
 | D1 | How Peel decides a box's tribe card | **On the box with the person's token**, in every tribe | It works where the tribe doesn't name senders (Android has no "Knows who is speaking"; a box's Jamie may not be marked), strut is the gate, and nothing depends on matching words. The alternative is Hive's path, a reply the daemon decides, which only works where the tribe names senders |
 | D2 | The post's text | **"in Peel or the Jamie app"** where it says "in the Jamie app"; otherwise unchanged | It tells the decider where they can answer. The alternative is to leave the text as it is |

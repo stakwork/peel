@@ -993,6 +993,10 @@ extension ProposalWatchTests {
                                        proposals: "[" + Self.boxStub("p-admin").dropFirst().dropLast() + "," + Self.boxStub("p-late").dropFirst(), at: 1_800_000_000_000))
         await watch.tick()
         #expect(watch.onlyAdminAccepts(admin) == "Only an admin of 127.0.0.1 can accept this." && watch.onlyAdminAccepts(late) == nil)
+        // A copy of the post coming round again (another device's, a scan read again) keeps strut's word.
+        watch.noticed(try Self.boxPost(uuid: uuid(97), in: "02tribe", box: url,
+                                       proposals: "[" + Self.boxStub("p-admin").dropFirst().dropLast() + "," + Self.boxStub("p-late").dropFirst(), at: 1_800_000_000_000))
+        #expect(watch.onlyAdminAccepts(admin) != nil, "the post never says who may accept it")
         await watch.decide(admin, accept: true)
         #expect(state.decisions.isEmpty && watch.notes[admin] == "Only an admin of 127.0.0.1 can accept this.")
         await watch.decide(admin, accept: false)

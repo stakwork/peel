@@ -153,6 +153,8 @@ public struct KeptProposal: Sendable, Equatable {
         known.status = self.record.status
         known.decision = self.record.decision ?? record.decision
         known.result = self.record.result ?? record.result
+        // Who may accept it is strut's record's to say; a post never carries it.
+        known.approver = self.record.approver
         if record.input == nil, !record.inputCut {
             known.input = self.record.input
             known.inputCut = self.record.inputCut

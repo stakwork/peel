@@ -1498,7 +1498,8 @@ proposals), P3's Connections screen, and runner #389 (proposal cards) and
   `hivedev_` credential and the org records go in `Profile.hive` (the
   Keychain for the app account), never a database or a log. Each org goes
   on Peel's strut as `PUT /peers/<id>` when the bridge starts; Peel puts no
-  other peers, so any other is taken off.
+  other peers but the linked Stadeum servers (since 2026-11-30,
+  [box-agent-peer.md](box-agent-peer.md)), so any other is taken off.
 - **The list.** Each workspace by its label and `@id`, "Paired, renews
   daily", and whether a request to it asks first; an org Hive gave no
   record for, with Hive's reason; Unpair.
@@ -1594,7 +1595,7 @@ and #308).
   /peers/<id>/apps` on Peel's own strut for each live workspace and keeps
   those marked `pinned` (what strut says a host showing tabs takes), under
   names strut gives (and, since 2026-10-26, the person's own on Peel's
-  strut, `docs/apps-browser.md`). `refreshApps` runs after each `syncHive`
+  strut, `docs/apps-browser.md`). `refreshApps` runs after each `syncPeers`
   (the bridge starting, a pairing, a renewal or revoke; never waited for,
   so a slow workspace cannot hold up the bridge) and every five minutes
   while the sidebar shows, reading the workspaces at once, a newer read

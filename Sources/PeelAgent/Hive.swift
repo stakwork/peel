@@ -19,12 +19,51 @@ public struct PeerRequest: Sendable, Equatable {
     /// Whether the call's input holds anything but the message and its
     /// thread, which the card could not show.
     public var more = false
+    /// The thread it names there (`input.session`).
+    public var session: String?
+    /// Where strut's record for the peer points (its `baseUrl`).
+    public var baseUrl: String?
+    /// The linked Stadeum server it goes to, when the peer is one
+    /// (docs/box-agent-peer.md); nil for a workspace. The Mac sets it.
+    public var server: PeerServer?
+
+    public init(peer: String, name: String, workflow: String, prompt: String?, more: Bool = false,
+                session: String? = nil, baseUrl: String? = nil, server: PeerServer? = nil) {
+        (self.peer, self.name, self.workflow, self.prompt, self.more) = (peer, name, workflow, prompt, more)
+        (self.session, self.baseUrl, self.server) = (session, baseUrl, server)
+    }
+}
+
+/// A linked Stadeum server as a hand-off's card names it and checks its
+/// thread: who the person is there, never its token.
+public struct PeerServer: Sendable, Equatable {
+    /// Its whole address's host: "peel.stakwork.ai".
+    public let host: String
+    /// Who the person is there: their name, else their actor.
+    public let person: String
+    /// The member's actor: a thread there must be theirs (`BoxLink.ownsSession`).
+    public let actor: String
+    /// What its "Always allow" is kept under (`DeviceActions.serverRuleTarget`).
+    public let rule: String
+
+    public init(_ link: BoxLink) {
+        host = link.host
+        person = link.person
+        actor = link.actor
+        rule = DeviceActions.serverRuleTarget(link)
+    }
+
+    /// Whether `session` is the member's own thread there.
+    func owns(_ session: String?) -> Bool {
+        session.map { BoxLink.isThread($0, of: actor) } ?? false
+    }
 }
 
 extension AutomationsClient {
     /// Makes strut's peers exactly `kept`: each put (`PUT /peers/:id`
     /// replaces the record), any other taken off (an org left; one already
-    /// gone is fine). Peel puts no peers but Hive's.
+    /// gone is fine). Peel puts no peers but Hive's workspaces and the
+    /// linked Stadeum servers (`BoxLink.peer`).
     public func syncPeers(_ kept: [HivePeer]) async throws {
         let there = try await call("GET", "peers", what: "the workspaces")["peers"]?.array?.compactMap { $0["id"]?.string } ?? []
         for peer in kept {
@@ -71,15 +110,18 @@ extension AutomationsClient {
         }
         var inputKeys: Set<String> = []
         var prompt: String?
+        var session: String?
         if case .object(let input)? = call["input"] {
             inputKeys = Set(input.keys)
             prompt = input["prompt"]?.string
+            session = input["session"]?.string
         }
         return PeerRequest(peer: peer, name: HivePeer.name(label: record["label"]?.string, id: peer),
                            workflow: call["workflow"]?.string ?? "orchestrator",
                            prompt: prompt,
                            more: !inputKeys.subtracting(["prompt", "session"]).isEmpty
-                               || !Set(call.keys).subtracting(Self.peerCallKeys).isEmpty)
+                               || !Set(call.keys).subtracting(Self.peerCallKeys).isEmpty,
+                           session: session, baseUrl: record["baseUrl"]?.string)
     }
 
     /// What a call to an org may hold beside its message for the card to

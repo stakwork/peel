@@ -1,3 +1,4 @@
+import PeelAgent
 import PeelCore
 import PeelUI
 import SwiftUI
@@ -68,7 +69,9 @@ struct BoxesSection: View {
 }
 
 /// One linked box: its name, who Peel is there and, under it, its whole
-/// address (the one place a person reads it); Open and Forget.
+/// address (the one place a person reads it); whether the agent asks
+/// before handing it a request, as a workspace's row says
+/// (docs/box-agent-peer.md); Open and Forget.
 private struct BoxRow: View {
     @Environment(AppModel.self) private var model
     let box: BoxLink
@@ -76,14 +79,32 @@ private struct BoxRow: View {
     @State private var forgetting = false
 
     var body: some View {
+        // Only one the agent can ask: on strut beside the workspaces.
+        let askable = model.agent != nil && model.boxes.peers(besides: model.stadeum.live).contains { $0.url == box.url }
+        let rule = askable ? model.agent?.approvalRules.first {
+            $0.tool == DeviceActions.peerTool && $0.target?.id == DeviceActions.serverRuleTarget(box)
+        } : nil
         Fact(box.title) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("As \(box.person)")
                 Text(verbatim: box.host)
+                if askable {
+                    Text(rule == nil ? String(localized: "Asks you before each request") : String(localized: "Sends without asking"))
+                }
             }
             .muted()
         } trailing: {
             HStack(spacing: Theme.Space.sm) {
+                if let rule, !forgetting {
+                    Button("Ask first") {
+                        do {
+                            try model.agent?.revoke(rule)
+                        } catch {
+                            model.boxes.problem = PeelError.problem(error, couldNot: String(localized: "change how \(box.title) is asked"))
+                        }
+                    }
+                    .buttonStyle(.peel(.outline))
+                }
                 if !forgetting {
                     Button { open() } label: { Text("Open").buttonProgress(opening) }
                         .buttonStyle(.peel(.outline))

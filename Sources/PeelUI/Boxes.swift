@@ -71,6 +71,10 @@ public final class Boxes {
     @ObservationIgnored public var sign: (@Sendable (BoxChallenge) async throws -> VisitorSignature)?
     /// The open account's own name (its alias), sent with a link.
     @ObservationIgnored public var accountName: (@MainActor () -> String?)?
+    /// Called after a link is kept (linked, renewed), forgotten or let go,
+    /// never as the account opens or closes: the Mac puts the servers on its
+    /// strut again (docs/box-agent-peer.md).
+    @ObservationIgnored public var linksChanged: (@MainActor () -> Void)?
 
     @ObservationIgnored private var profile: Profile?
     /// What the account kept could not be read: nothing is written over it
@@ -195,6 +199,7 @@ public final class Boxes {
             links = kept
             forgetReads(of: box.url)
             problem = nil
+            linksChanged?()
         } catch {
             problem = PeelError.noted(error, couldNot: String(localized: "forget \(box.title)", table: "Shared"))
         }
@@ -252,6 +257,33 @@ public final class Boxes {
     public func page(showing handle: AgentArtifact.Handle, title: String) async -> OrgPageRequest? {
         guard let box = handle.link(in: links) else { return nil }
         return await page(of: box)?.showing(handle.shown, title: title)
+    }
+
+    // MARK: - A server's Jamie from the agent
+
+    /// The servers that go on the Mac's strut as peers beside `workspaces`
+    /// (`BoxLink.peers`): what the agent's `＠` offers and asks.
+    public func peers(besides workspaces: [HivePeer]) -> [BoxLink] {
+        BoxLink.peers(of: links, besides: workspaces, allowsLoopback: profile?.kind == .development)
+    }
+
+    /// The server a deliverable from the agent's DM is on: its handle's first
+    /// hop names it by its id on the Mac's strut (`/peers/peel/…`,
+    /// `@peel/<app>`). Nil for a handle naming a workspace or nothing linked.
+    public func server(of handle: AgentArtifact.Handle, besides workspaces: [HivePeer]) -> BoxLink? {
+        guard let peer = handle.peer else { return nil }
+        return peers(besides: workspaces).first { $0.peerID == peer }
+    }
+
+    /// A deliverable from a server's Jamie in the agent's DM, on that
+    /// server's own strut UI as its member, its first hop taken off
+    /// (`AgentArtifact.Handle.onOrg`); the token checked first as Open
+    /// checks it (`page(of:)`). Nil for a handle on no linked server, or with
+    /// why in `problem` (or `notice`), as Open.
+    public func page(onServer handle: AgentArtifact.Handle, title: String, besides workspaces: [HivePeer]) async -> OrgPageRequest? {
+        guard let box = server(of: handle, besides: workspaces), let there = handle.onOrg else { return nil }
+        let shown: AgentArtifact.Handle = there.query == "app" ? .app(there.value) : .file(there.value)
+        return await page(of: box)?.showing(shown, title: title)
     }
 
     /// The app `name` alone on `box`'s own strut UI, as its member
@@ -636,6 +668,7 @@ public final class Boxes {
         try BoxLink.write(kept, to: profile.boxes)
         links = kept
         problem = nil
+        linksChanged?()
     }
 
     /// Lets `box` go: its member removed the link there.
@@ -646,6 +679,7 @@ public final class Boxes {
         links = kept
         forgetReads(of: box.url)
         notice = Self.unlinked(box)
+        linksChanged?()
     }
 
     /// What is said of a box that no longer links the key.

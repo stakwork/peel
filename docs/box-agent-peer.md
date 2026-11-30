@@ -1,8 +1,9 @@
 # Peel's agent asks a Stadeum server's Jamie
 
-Status (2026-11-30): **decided, nothing built.** Evan took the defaults
-for D2–D6 and the short name for D1 (in bold at the end); the plan is
-written with them.
+Status (2026-11-30): **decided; work item 1 built** (Mac and iPhone,
+stakwork/peel, `feature/box-agent-peer`; "Built: item 1" below). Items 2
+(runner), 3 and 4 are not started. Evan took the defaults for D2–D6 and
+the short name for D1 (in bold at the end); the plan is written with them.
 
 ## Why
 
@@ -214,9 +215,11 @@ iPhone or Android to the agent ("@peel …") is handed off all the same once
 the Mac does it. What the other devices need is to open the reply's
 deliverables: a handle on `/peers/peel/…` finds no workspace
 there (`Stadeum.opening` answers `.notPaired`). With D5 each looks for a
-linked server with that id first and opens the rest of the path on the
-server, as its member (the iPhone's `Boxes.home(of:)` with `showing`, the
-path box-tribe cards use; Android's `BoxesModel.page`).
+linked server with that id (one no workspace there has, the Mac's own
+rule) and opens the rest of the path on the server, as its member (the
+iPhone's `Boxes.page(onServer:)`, over `Boxes.home(of:)` with `showing`,
+the path box-tribe cards use; Android's `BoxesModel.page`). Only in the
+agent's DM: in a tribe anyone could have named the server.
 
 ## With the sibling plans
 
@@ -231,6 +234,55 @@ path box-tribe cards use; Android's `BoxesModel.page`).
   is that plan's; this plan reads none. If it needs a key for a server
   beside `ProposalKey`'s workspace, the peer id here (D1, the short name)
   is one no workspace has.
+
+## Built: item 1 (2026-11-30)
+
+- **PeelCore** (`BoxLink.swift`, "A server as a peer of Peel's own
+  strut"): `BoxLink.peerID` (the short name), `peer` (the record, with the
+  description naming the member's actor), `ownsSession` and `isThread`
+  (strut's session id rule, the member's own thread only) and
+  `BoxLink.peers(of:besides:allowsLoopback:)`, the one rule for which
+  servers go on strut.
+- **PeelUI** (`Boxes`): `peers(besides:)`; `linksChanged`, called after a
+  link is kept, renewed, let go or forgotten, never on open or close;
+  `server(of:besides:)` and `page(onServer:title:besides:)`, a deliverable
+  from the agent's DM on its server as the member, the first hop taken off.
+- **PeelAgent**: `PeerRequest` carries the call's `session` and strut's
+  `baseUrl`, and `server` (`PeerServer`: host, who the person is there,
+  the member's actor, the rule's key). `DeviceActions.peerCall` words a
+  server's card and refuses a call to its Jamie whose session is missing or
+  not the member's own, and one to another of its workflows naming
+  another's ("Not sent: a request to peel names the session
+  alice/<conversation>, the user's own thread there."). A server's Always
+  is kept under `box:<url>#<actor>` (`serverRuleTarget`, `isServerRule`),
+  so it never covers a workspace or another member, and `peer(ofRule:)`
+  never reads one as a workspace's. Peel's prompt section
+  (`Orchestrator.workspacesPrompt`) has the servers' paragraph.
+- **Mac**: `syncHive` is `syncPeers(on:readingApps:)`, the workspaces and
+  `boxes.peers` together, one sync at a time, the newest asked last
+  (`MacStadeumHost.peerSync`); `serversChanged` (the `Boxes` hook, set in
+  `openHive`) revokes the Always rules of servers no longer on strut and
+  syncs while strut runs; `revokeWorkspaceRules` skips servers' rules;
+  `server(for:)` marks a hand-off as a server's when strut's record for its
+  id points at that server, and refuses it when it points elsewhere. The
+  agent chat's `＠` lists the servers after the workspaces (short name,
+  host beside it, `server.rack`). Account › Connections › Stadeum servers:
+  a server the agent can ask says "Asks you before each request" or "Sends
+  without asking", with Ask first.
+- **iPhone**: `AgentArtifactLine` opens a server's deliverable from the
+  agent's DM on that server (`Boxes.page(onServer:)`), named by its short
+  name; not in a tribe.
+- **Tests**: `BoxLinkTests.aServerGoesOnPeelsStrutUnderItsShortName`;
+  `HiveTests.aServersCardNamesItAndOnlyTheMembersOwnThreadGoes` (the
+  words, the refused threads, the Always key); `HiveTests.
+  aServersJamieIsAskedAsTheMemberInTheirOwnThread` (two staged struts, the
+  second a server with a person token it minted for alice: the record under
+  the short name, nothing reaching the server before the card, the card's
+  words, and once decided the server's Jamie answering as alice in
+  `alice/peel/agent-1/dm`, nothing under `peer/`);
+  `BoxesTests.aServersLinkIsFollowedAndItsJamiesDeliverableOpensOnIt`. The
+  stand-in model's reply (`ModelStub.toolUse`) moved to PeelTestSupport,
+  shared with the integration journeys.
 
 ## Work items
 

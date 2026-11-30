@@ -412,6 +412,57 @@ struct BoxesTests {
         #expect(stub.requests.count == asked)
     }
 
+    /// The Mac follows a server's link onto its strut (docs/box-agent-peer.md):
+    /// told after a link is kept, renewed, let go or forgotten, never as the
+    /// account opens or closes. A deliverable from the server's Jamie in the
+    /// agent's DM opens on that server as its member, the hop that names it
+    /// taken off; one naming a workspace, or no server linked here, opens
+    /// nothing and asks no server.
+    @Test func aServersLinkIsFollowedAndItsJamiesDeliverableOpensOnIt() async throws {
+        let renews = try await Self.strut(token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) })
+        let unlinked = try await Self.strut(token: { _ in (403, #"{"error":"not_linked: sphinx:02ab is not linked"}"#) })
+        defer { renews.stop(); unlinked.stop() }
+        let profile = try profile()
+        let base = "http://127.0.0.1:\(renews.port)"
+        let now = Date()
+        try BoxLink.write([BoxFixture.box(base, renewedAt: now, exp: now.addingTimeInterval(7 * 86_400)),
+                           BoxFixture.box("http://127.0.0.1:\(unlinked.port)", renewedAt: now, exp: now.addingTimeInterval(7 * 86_400))], to: profile.boxes)
+        let changed = OSAllocatedUnfairLock(initialState: 0)
+        let boxes = Boxes()
+        boxes.sign = { _ in VisitorSignature(key: "02ab", sig: "1f") }
+        boxes.linksChanged = { changed.withLock { $0 += 1 } }
+        boxes.open(profile)
+        #expect(changed.withLock { $0 } == 0)
+
+        // Both are 127.0.0.1 by their short name: the first linked goes on strut; a workspace's id goes before both.
+        #expect(boxes.peers(besides: []).map(\.url.absoluteString) == [base])
+        let workspace = HivePeer(id: "127.0.0.1", baseUrl: "https://acme.sphinx.chat/lab", token: "t")
+        #expect(boxes.peers(besides: [workspace]).isEmpty)
+
+        let kept = try #require(boxes.links.first)
+        let plan = try #require(await boxes.page(onServer: .file("/peers/127.0.0.1/jobs/j7/files/plan.md"), title: "Plan", besides: []))
+        #expect(plan.url.absoluteString == base + "/?artifact=%2Fjobs%2Fj7%2Ffiles%2Fplan.md&solo=1")
+        #expect(plan.request.value(forHTTPHeaderField: "Authorization") == "Bearer \(kept.token)" && plan.title == "Plan" && boxes.shows(plan))
+        let board = try #require(await boxes.page(onServer: .app("@127.0.0.1/board@v3"), title: "Board", besides: []))
+        #expect(board.url.absoluteString == base + "/?app=board%40v3&solo=1")
+        // A file its Jamie read from another server keeps that hop, for the server's own read-through.
+        let report = try #require(await boxes.page(onServer: .file("/peers/127.0.0.1/peers/lab/jobs/j2/files/report.md"), title: "Report", besides: []))
+        #expect(report.url.absoluteString == base + "/?artifact=%2Fpeers%2Flab%2Fjobs%2Fj2%2Ffiles%2Freport.md&solo=1")
+        let asked = renews.requests.count
+        #expect(await boxes.page(onServer: .file("/peers/127.0.0.1/jobs/j7/files/plan.md"), title: "Plan", besides: [workspace]) == nil)
+        #expect(await boxes.page(onServer: .file("/peers/acme/jobs/j7/files/plan.md"), title: "Plan", besides: []) == nil)
+        #expect(await boxes.page(onServer: .file("/jobs/j7/files/plan.md"), title: "Plan", besides: []) == nil)
+        #expect(renews.requests.count == asked && changed.withLock { $0 } == 0)
+
+        // Renewed and let go: told for each; forgotten: told; closed: not.
+        await boxes.renewDue(at: now.addingTimeInterval(2 * 86_400))
+        #expect(boxes.links.map(\.token) == ["strut-person.renewed"] && changed.withLock { $0 } == 2)
+        boxes.forget(try #require(boxes.links.first))
+        #expect(changed.withLock { $0 } == 3)
+        boxes.close()
+        #expect(changed.withLock { $0 } == 3)
+    }
+
     /// A stand-in strut: a renewal's challenge for 127.0.0.1, `token`'s
     /// answer to `POST /people/token`, `apps`' to `GET /apps`, `places`'
     /// to `/people/places`, and `voice`'s to `/voice/calls` and its ticket.

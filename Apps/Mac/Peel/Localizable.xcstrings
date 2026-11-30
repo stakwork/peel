@@ -8549,23 +8549,6 @@
         }
       }
     },
-    "give the agent your Hive workspaces" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "give the agent your Hive workspaces"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dar al agente tus espacios de Hive"
-          }
-        }
-      }
-    },
     "give the agent's bridge your Hive workspaces" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -23111,6 +23094,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "↓↑ para moverte · Retorno para abrir · Esc para borrar"
+          }
+        }
+      }
+    },
+    "give the agent your Hive workspaces and Stadeum servers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "give the agent your Hive workspaces and Stadeum servers"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dar al agente tus espacios de Hive y servidores de Stadeum"
+          }
+        }
+      }
+    },
+    "change how a Stadeum server is asked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "change how a Stadeum server is asked"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cambiar cómo se le pregunta a un servidor de Stadeum"
           }
         }
       }

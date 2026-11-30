@@ -854,7 +854,9 @@ struct AgentToolLines: View {
 /// What an agent's reply points to, one quiet line each as on the Mac: its
 /// label and title, and where it opens. An org's file or app opens on that
 /// org's own strut in a sheet (`Stadeum.opening`, `OrgPageSheet`), one on a
-/// box linked here on that box's (`Boxes.page(showing:title:)`), else its
+/// box linked here on that box's (`Boxes.page(showing:title:)`), one in the
+/// agent's DM from a linked server's Jamie on that server's
+/// (`Boxes.page(onServer:)`, docs/box-agent-peer.md), else its
 /// https link in the system's browser; with neither, the line says why (one
 /// on the Mac's own strut, which only the Mac reaches). In a tribe
 /// (`inTribe`, Jamie's deliverables, docs/hive-tribes.md) the same, but
@@ -919,6 +921,14 @@ struct AgentArtifactLine: View {
         return handle.link(in: model.boxes.links)
     }
 
+    /// The linked server a deliverable from the agent's DM is on, its first
+    /// hop naming it (docs/box-agent-peer.md); nil in a tribe, where anyone
+    /// could have named it, and for any other handle.
+    private var server: BoxLink? {
+        guard !inTribe, let handle = artifact.handle, handle.box == nil else { return nil }
+        return model.boxes.server(of: handle, besides: model.stadeum.live)
+    }
+
     /// A page shown where this line's taps go: the Talk screen's own sheet, else the root's.
     private func show(_ page: OrgPageRequest) {
         if let talkOpener { talkOpener.opened = .page(page) } else { router.orgPage = page }
@@ -954,6 +964,14 @@ struct AgentArtifactLine: View {
             // As the box's member, the token checked on the tap as Open checks it.
             return { Task { if let page = await model.boxes.page(showing: handle, title: artifact.title) { show(page) } } }
         }
+        if let handle = artifact.handle, server != nil {
+            // As the server's member, the token checked on the tap as Open checks it.
+            return {
+                Task {
+                    if let page = await model.boxes.page(onServer: handle, title: artifact.title, besides: model.stadeum.live) { show(page) }
+                }
+            }
+        }
         if let handle = artifact.handle, case .page = model.stadeum.opening(handle, title: artifact.title) {
             return {
                 guard case .page(let page) = model.stadeum.opening(handle, title: artifact.title) else { return }
@@ -967,6 +985,7 @@ struct AgentArtifactLine: View {
     private var whereTo: String? {
         guard let handle = artifact.handle else { return artifact.url?.host() }
         if handle.box != nil { return linkedBox?.title ?? artifact.url?.host() ?? handle.notLinked }
+        if let server { return server.title }
         switch model.stadeum.opening(handle) {
         case .page(let page): return page.workspace
         case _ where artifact.url != nil: return artifact.url?.host()

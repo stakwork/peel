@@ -321,7 +321,7 @@ extension AppModel {
         let client = AutomationsClient(server: server)
         try await client.installOrchestrator()
         // Its orgs, before a turn can name one.
-        await syncHive(on: server)
+        await syncPeers(on: server)
         let account = try await running.setUp(on: engine, beside: server, alias: agent?.name ?? String(localized: "Agent"), pair: bridge.pairing)
         try Task.checkCancellation()
         // Only now does this Mac answer the agent's requests: its reads and cards.

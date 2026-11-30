@@ -271,4 +271,37 @@ struct BoxLinkTests {
         #expect(signed.withLock { $0 } == 0)
         #expect(stub.requests.count == 1)
     }
+
+    /// A linked server goes on Peel's own strut as a peer under its short
+    /// name, beside the workspaces (docs/box-agent-peer.md): only one Peel
+    /// sends a token to, whose short name is a peer id no workspace and no
+    /// server linked before it has, and whose member can begin a thread
+    /// there. Its record tells the model who the person is there, and only
+    /// that member's own thread is theirs.
+    @Test func aServerGoesOnPeelsStrutUnderItsShortName() {
+        func link(_ url: String, actor: String = "alice") -> BoxLink {
+            BoxLink(url: URL(string: url)!, actor: actor, name: "Evan", token: "strut-person.\(url.count)",
+                    exp: .distantFuture, linkedAt: Date(), renewedAt: Date())
+        }
+        let peel = link("https://peel.stakwork.ai")
+        let links = [peel, link("https://peel.example.com"), link("https://strut.lab.example.com/strut"), link("http://plain.example.com"),
+                     link("https://acme.example.com"), link("https://odd.example.com", actor: "Evan F"),
+                     link("https://deep.example.com", actor: "alice/x"), link("http://127.0.0.1:3410")]
+        let workspaces = [HivePeer(id: "acme", baseUrl: "https://acme.sphinx.chat/lab", token: "t")]
+        #expect(BoxLink.peers(of: links, besides: workspaces, allowsLoopback: false).map(\.peerID) == ["peel", "lab"])
+        #expect(BoxLink.peers(of: links, besides: workspaces, allowsLoopback: true).map(\.peerID) == ["peel", "lab", "127.0.0.1"])
+        // Its own server keeps its short name once the one before it goes.
+        #expect(BoxLink.peers(of: Array(links.dropFirst()), besides: [], allowsLoopback: false).map(\.url.host) == ["peel.example.com", "strut.lab.example.com", "acme.example.com"])
+
+        let record = peel.peer
+        #expect(record.id == "peel" && record.label == "peel" && record.baseUrl == "https://peel.stakwork.ai" && record.token == peel.token)
+        #expect(record.description == "Jamie on the Stadeum server peel.stakwork.ai. The user is alice there: its session is alice/<conversation>.")
+        for own in ["alice", "alice/peel/agent-1/dm", "alice/peel/agent-1/dm-2"] {
+            #expect(peel.ownsSession(own), Comment(rawValue: own))
+        }
+        for other in ["", "peel/agent-1/dm", "alicex/dm", "tom-1/peel/agent-1/dm", "alice/", "alice//dm", "alice/../dm", "alice/dm-",
+                      "alice/" + String(repeating: "a", count: 120)] {
+            #expect(!peel.ownsSession(other), Comment(rawValue: other))
+        }
+    }
 }

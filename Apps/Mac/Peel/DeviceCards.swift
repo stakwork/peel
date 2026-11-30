@@ -36,7 +36,12 @@ final class DeviceCards {
             engine: engine, rules: agent.rules,
             proposals: ProposalReader(
                 read: read,
-                peer: { record in try await strut().peerRequest(from: record) },
+                peer: { [weak self] record in
+                    // A linked server's (docs/box-agent-peer.md) is worded and checked as one.
+                    var asked = try await strut().peerRequest(from: record)
+                    asked.server = try await self?.model?.server(for: asked)
+                    return asked
+                },
                 keep: { [weak self] request, record in
                     await self?.model?.proposals.keep(record, source: .local, request: request.id,
                                                       notAfter: Int64(request.deadline.timeIntervalSince1970))

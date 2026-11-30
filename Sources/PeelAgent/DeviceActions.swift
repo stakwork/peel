@@ -323,23 +323,48 @@ public struct DeviceActions: Sendable {
     /// What an org's "Always allow" names: that org's assistant, never another workflow there.
     public static func peerRuleTarget(_ peer: String) -> String { "\(peer)/orchestrator" }
 
-    /// The org an "Always allow" under `peerTool` is for.
+    /// The org an "Always allow" under `peerTool` is for; nil for a server's
+    /// (`isServerRule`).
     public static func peer(ofRule target: ToolIntent.Target) -> String? {
-        target.id.hasSuffix("/orchestrator") ? String(target.id.dropLast("/orchestrator".count)) : nil
+        guard !isServerRule(target), target.id.hasSuffix("/orchestrator") else { return nil }
+        return String(target.id.dropLast("/orchestrator".count))
     }
 
-    /// A call to an org's assistant, on a card that shows all it sends:
-    /// refused if it holds more than the card can show. "Always allow" is
-    /// for that org's assistant only, never another workflow there.
+    /// What a linked server's "Always allow" names (docs/box-agent-peer.md):
+    /// its Jamie, for that member, at that address, so it never covers a
+    /// workspace that later has its short name, or another member.
+    public static func serverRuleTarget(_ server: BoxLink) -> String {
+        "box:\(server.url.absoluteString)#\(server.actor)"
+    }
+
+    /// Whether an "Always allow" under `peerTool` is a linked server's.
+    public static func isServerRule(_ target: ToolIntent.Target) -> Bool {
+        target.id.hasPrefix("box:")
+    }
+
+    /// A call to an org's assistant, or a linked server's Jamie, on a card
+    /// that shows all it sends: refused if it holds more than the card can
+    /// show, or for a server a thread not the member's own. "Always allow"
+    /// is for that org's assistant or that server's Jamie only, never
+    /// another workflow there.
     private func peerCall(_ request: DeviceRequest, _ asked: PeerRequest) async -> DeviceAnswer? {
         guard let prompt = asked.prompt, prompt.count <= SphinxTools.maxMessage, ToolIntent.isShowable(prompt), !asked.more else {
             return .failed("This request to \(asked.name) holds more than its card can show, so it was not sent.")
         }
-        var details = ["To \(asked.name)'s assistant (@\(asked.peer)) in Hive, as you"]
         let assistant = asked.workflow == "orchestrator"
+        var details = ["To \(asked.name)'s assistant (@\(asked.peer)) in Hive, as you"]
+        var rule = Self.peerRuleTarget(asked.peer)
+        if let server = asked.server {
+            // Only the member's own thread there: any other id is strut's `peer/<id>`, shared by whoever names it.
+            guard assistant ? server.owns(asked.session) : asked.session.map(server.owns) != false else {
+                return .failed("Not sent: a request to \(asked.name) names the session \(server.actor)/<conversation>, the user's own thread there.")
+            }
+            details = ["To Jamie on \(server.host), as \(server.person)"]
+            rule = server.rule
+        }
         if !assistant { details.append("Runs its workflow \u{201C}\(TextLine.clean(asked.workflow, max: ChatData.maxName))\u{201D}") }
         let card = ToolIntent(action: "Send this to \(asked.name)?", content: prompt, details: details,
-                              target: assistant ? ToolIntent.Target(id: Self.peerRuleTarget(asked.peer), name: asked.name) : nil)
+                              target: assistant ? ToolIntent.Target(id: rule, name: asked.name) : nil)
         if let refusal = await decide(request, tool: Self.peerTool, intent: card) { return refusal.answer }
         return .done("Allowed.")
     }

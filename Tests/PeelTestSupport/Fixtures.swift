@@ -46,6 +46,19 @@ func unsignedJWT(_ claims: [String: Any]) -> String {
     return "eyJhbGciOiJIUzI1NiJ9.\(body).c2lnbmF0dXJl"
 }
 
+/// The room a Talk home's answer names (`talkAnswer`).
+let talkRoom = "sphinx.call.voice.0123456789abcdef0123456789abcdef"
+
+/// What a Talk home answers to `POST /voice/calls` (strut's
+/// plans/private-voice.md §4.1): a ticket for `talkRoom`, its token for
+/// `tokenRoom`.
+func talkAnswer(url: String = "ws://127.0.0.1:7880", tokenRoom: String = talkRoom, encrypted: Bool = true,
+                voice: String? = nil) -> String {
+    let token = unsignedJWT(["sub": "m-1", "exp": Date.now.timeIntervalSince1970 + 600, "video": ["room": tokenRoom, "roomJoin": true]])
+    let voice = voice.map { #","voice":"\#($0)""# } ?? ""
+    return #"{"url":"\#(url)","room":"\#(talkRoom)","token":"\#(token)","identity":"m-1","agent":"a-1","encrypted":\#(encrypted)\#(voice)}"#
+}
+
 /// A direct-message chat for tests.
 let dm = "02aa"
 

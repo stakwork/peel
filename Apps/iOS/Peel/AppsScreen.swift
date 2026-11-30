@@ -3,7 +3,8 @@ import PeelUI
 import SwiftUI
 import UIKit
 
-/// Apps, the tab between Payments and You: Talk to Jamie on each workspace (docs/talk.md),
+/// Apps, the tab between Payments and You: Talk to Jamie on each workspace
+/// and each linked box that takes calls (docs/talk.md, docs/box-talk.md),
 /// the apps opened last (Recent, as on the Mac: one tap each, no pins; Tom,
 /// 2026-11-26), then the apps the Stadeum workspaces pinned as tabs, A–Z, each read and
 /// opened on its workspace's own strut with the person's token
@@ -179,7 +180,12 @@ struct AppsScreen: View {
                 }
             }
         }
-        .refreshable { await readApps().value }
+        .refreshable {
+            // Which boxes take a Talk call, read beside their apps.
+            async let calls: Void = model.boxes.readCalls()
+            await readApps().value
+            await calls
+        }
         // Read again on opening, and when the workspaces or the servers change.
         .task(id: AppsSources(peers: stadeum.live.map(\.id), boxes: boxes.links.map(\.url))) { readApps() }
         .alert(String(localized: "Couldn't open it"), isPresented: Binding(
@@ -189,6 +195,8 @@ struct AppsScreen: View {
         } message: {
             Text(openProblem ?? "")
         }
+        // Which linked boxes take a Talk call, unless read in the last minute.
+        .task(id: model.boxes.links.map(\.url)) { await model.readCallBoxes() }
         .navigationDestination(item: $historyHome) { home in
             TalkHistoryScreen(home: home)
         }
@@ -353,7 +361,8 @@ private struct UnreadNote: View {
     }
 }
 
-/// A workspace to talk to Jamie on: its name, its handle, and a mic.
+/// A workspace or box to talk to Jamie on: its name, under it its handle
+/// (a box's host), and a mic.
 private struct TalkRow: View {
     let home: TalkHome
 
@@ -369,7 +378,7 @@ private struct TalkRow: View {
                     .phoneFont(.row)
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
-                Text(home.id == TalkHome.development ? home.url.absoluteString : "@" + home.id)
+                Text(home.handle)
                     .phoneFont(.secondary)
                     .foregroundStyle(Theme.tertiaryText)
                     .lineLimit(1)

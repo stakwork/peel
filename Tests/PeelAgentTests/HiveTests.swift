@@ -653,7 +653,7 @@ struct HiveTests {
         let link = BoxLink(url: server.base, actor: "alice", name: "Evan", token: token, exp: .distantFuture, linkedAt: Date(), renewedAt: Date())
         peerID.withLock { $0 = link.peerID }
         let client = AutomationsClient(server: local)
-        try await client.syncPeers([link.peer])
+        try await client.syncPeers([link.strutRecord])
         let listed = try #require(try await call("GET", "peers", on: local)["peers"]?.array?.first)
         #expect(listed["id"]?.string == link.peerID && listed["label"]?.string == link.title)
         #expect(listed["description"]?.string?.contains("The user is alice there: its session is alice/<conversation>.") == true)

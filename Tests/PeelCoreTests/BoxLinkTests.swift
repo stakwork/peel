@@ -294,7 +294,7 @@ struct BoxLinkTests {
         // Its own server keeps its short name once the one before it goes.
         #expect(BoxLink.peers(of: Array(links.dropFirst()), besides: [], allowsLoopback: false).map(\.url.host) == ["peel.example.com", "strut.lab.example.com", "acme.example.com"])
 
-        let record = peel.peer
+        let record = peel.strutRecord
         #expect(record.id == "peel" && record.label == "peel" && record.baseUrl == "https://peel.stakwork.ai" && record.token == peel.token)
         #expect(record.description == "Jamie on the Stadeum server peel.stakwork.ai. The user is alice there: its session is alice/<conversation>.")
         for own in ["alice", "alice/peel/agent-1/dm", "alice/peel/agent-1/dm-2"] {

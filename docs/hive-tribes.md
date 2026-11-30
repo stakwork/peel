@@ -375,8 +375,10 @@ them a reply carries no `box` and shows its text, as before.
 - With Stadeum off, a tribe Hive still links is not seen: picking a box
   then leaves Hive's Jamie in too (strut's plan, §11: remove the central
   one first).
-- A box that refuses even a renewed token is let go, as Open does; a read
-  of places in the background can now do that too.
+- A box that no longer links the key (its renewal's `403 not_linked`) is
+  let go, as Open does; a read of places in the background can do that
+  too. One that refuses even a renewed token is said and kept (2026-11-30,
+  docs/box-talk.md: a forwarded voice service's 401 is not an unlink).
 - Peel's list of places is the person's own on each box; the Jamie app on
   the box does not list them yet (strut's plan, §11). Forgetting a box in
   Peel is local, as its link is: its Jamie stays in the tribes added there
@@ -391,7 +393,9 @@ and the decision from the owner's reply (its PR number goes here once it
 is open). Checked against stand-in posts on the local stack, not a Hive.
 The stub (strut's `plans/proposal-links.md`, stakwork/strut#406): Peel's
 side built 2026-11-01; a member's read of another person's proposal needs
-strut#407 on the org's swarm.
+strut#407 on the org's swarm. From a box's Jamie: decided, not built; the
+card is answered on the box with the person's token rather than by a reply
+([box-proposals.md](box-proposals.md)).
 
 A `@jamie` turn in a tribe runs as the person who asked when the tribe
 told Jamie and Stadeum knows them, else as the owner ("Who is asking"), so

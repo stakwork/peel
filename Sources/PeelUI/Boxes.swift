@@ -16,10 +16,11 @@ import PeelDiagnostics
 /// beside the workspaces', each opened alone as the member (`apps`,
 /// `readApps`, `page(of:app:title:)`; docs/box-apps.md). A box's own Jamie answers in
 /// the tribes the person adds there (`places`, `addJamie`, `removeJamie`;
-/// docs/hive-tribes.md, "From a box"), and joins group calls the person
+/// docs/hive-tribes.md, "From a box"), joins group calls the person
 /// starts with it, encrypted (`calls`, `startCall`, `callTicket`;
-/// docs/hive-calls.md, "From a box"). A token the box no longer takes is
-/// renewed once before any of these gives up (`asMember`).
+/// docs/hive-calls.md, "From a box"), and takes Talk calls (`talkHomes`,
+/// `talk`; docs/box-talk.md). A token the box no longer takes is renewed
+/// once before any of these gives up (`asMember`).
 @MainActor @Observable
 public final class Boxes {
     /// The boxes linked, in the order they were linked.
@@ -182,6 +183,8 @@ public final class Boxes {
                 try keep(link)
                 // Its apps in Apps, as the member it is now linked as.
                 readApps(of: link)
+                // Whether its Jamie takes calls, read once: its Talk row shows without waiting for a screen to ask.
+                _ = readCalls(of: link, ifOlderThan: 0)
             } catch {
                 guard generation == self.generation else { return }
                 problem = PeelError.noted(error, couldNot: String(localized: "link Peel to \(offer.host)", table: "Shared"))
@@ -218,8 +221,11 @@ public final class Boxes {
 
     /// `call` as `box`'s member with the token kept. One the box no longer
     /// takes (a 401, `BoxClient.TokenRefused`) is renewed once and `call`
-    /// made again; a box that no longer links the key is let go (`notice`),
-    /// as is one that refuses even a renewed token.
+    /// made again; a box that no longer links the key (its renewal's `403
+    /// not_linked`) is let go (`notice`). A 401 to the renewed token is said
+    /// and the box kept: the renewal just proved the link, and a route that
+    /// forwards another service's answer (the voice service's own 401 on a
+    /// secret strut and it no longer share) answers it too.
     private func asMember<T>(_ box: BoxLink, _ call: (BoxLink) async throws -> T) async throws -> T {
         guard let kept = links.first(where: { $0.url == box.url }) else {
             throw PeelError(String(localized: "Peel is no longer linked to \(box.title).", table: "Shared"))
@@ -229,8 +235,7 @@ public final class Boxes {
         do {
             return try await call(renewed)
         } catch is BoxClient.TokenRefused {
-            drop(renewed)
-            throw PeelError(Self.unlinked(renewed))
+            throw PeelError(String(localized: "\(renewed.title) did not accept your sign-in", table: "Shared") + ".")
         }
     }
 
@@ -468,7 +473,7 @@ public final class Boxes {
 
     // MARK: - Jamie in calls
 
-    /// Reads what every box says of its group calls (`BoxClient.groupCalls`),
+    /// Reads what every box says of its calls (`BoxClient.groupCalls`),
     /// each unless read in the last `age` seconds; one read per box at a
     /// time, the boxes side by side. A read that fails keeps what was read
     /// before: a box down at that moment is said when a call asks it in.
@@ -486,7 +491,8 @@ public final class Boxes {
             do {
                 let read = try await asMember(box) { try await BoxClient(box: $0.url).groupCalls($0) }
                 guard generation == self.generation, links.contains(where: { $0.url == box.url }) else { return }
-                calls[box.url] = read
+                // Written only when it changed: every row and menu reading `calls` is drawn again.
+                if calls[box.url] != read { calls[box.url] = read }
                 callsReadAt[box.url] = Date()
             } catch {
                 guard generation == self.generation, !(error is CancellationError) else { return }
@@ -525,6 +531,36 @@ public final class Boxes {
     /// last said (`BoxCalls.records`); true until it says.
     public func records(on box: BoxLink) -> Bool {
         calls[box.url]?.records != false
+    }
+
+    // MARK: - Talk
+
+    /// `box`'s Talk home (docs/box-talk.md), when it last said its Jamie
+    /// takes calls (`BoxCalls.talk`); nil for one not read yet, so no row
+    /// shows and then goes. Named as the call menu names it, so two boxes
+    /// with one name stay apart (`JamieChoices.name(of:)`).
+    public func talkHome(of box: BoxLink) -> TalkHome? {
+        guard calls[box.url]?.talk == true else { return nil }
+        return TalkHome(box: box, name: JamieChoices(orgs: nil, boxes: links).name(of: box))
+    }
+
+    /// The boxes whose Jamie takes Talk calls, in the order they were linked.
+    public var talkHomes: [TalkHome] {
+        links.compactMap(talkHome(of:))
+    }
+
+    /// A Talk call with the Jamie of the box `home` is (`BoxClient.talk`),
+    /// as its member with the token kept now (`asMember`: one the box no
+    /// longer takes renewed once). A box no longer linked here is never
+    /// asked; throws why not in words.
+    public func talk(_ home: TalkHome, voice: TalkVoice?) async throws -> TalkTicket {
+        let unlinked = PeelError(String(localized: "Peel is no longer linked to \(home.name).", table: "Shared"))
+        guard home.isBox, let box = links.first(where: { $0.url == home.url }) else { throw unlinked }
+        let generation = generation
+        let ticket = try await asMember(box) { try await BoxClient(box: $0.url).talk($0, voice: voice) }
+        // Forgotten, or the account closed, while it was asked: no room is joined.
+        guard generation == self.generation, links.contains(where: { $0.url == home.url }) else { throw unlinked }
+        return ticket
     }
 
     // MARK: - Jamie's screen
@@ -680,13 +716,21 @@ public final class Boxes {
     }
 }
 
+extension AppModel {
+    /// Whether `page` is on a Stadeum workspace still in use or a box still
+    /// linked: a page open on anything else, and its token, go.
+    public func stillShows(_ page: OrgPageRequest) -> Bool {
+        stadeum.live.contains { $0.id == page.peer } || boxes.shows(page)
+    }
+}
+
 extension BoxLink {
     /// The box's own strut UI as its member (`OrgPageRequest`): its token as
     /// the first request's bearer and in the page's storage, never in an
     /// address. strut's UI lists the box's apps and opens them in place.
     public var home: OrgPageRequest {
         let folder = URL(string: url.absoluteString + "/") ?? url
-        return OrgPageRequest(url: folder, token: token, peer: "box:" + url.absoluteString, workspace: title, title: title)
+        return OrgPageRequest(url: folder, token: token, peer: peer, workspace: title, title: title)
     }
 }
 

@@ -224,8 +224,8 @@ is a short plan. Update the status and the journal when you finish something.
     /people/link`, the renewal's challenge and `POST /people/token`, a
     token's check on use, `apps`, the box's app list as its member for
     Apps, docs/box-apps.md; refusals in words); a box on Peel's own strut
-    as a peer (docs/box-agent-peer.md): `peerID` (its short name), `peer`
-    (its record), `ownsSession` (the member's own thread) and
+    as a peer (docs/box-agent-peer.md): `peerID` (its short name),
+    `strutRecord` (its record), `ownsSession` (the member's own thread) and
     `BoxLink.peers(of:besides:allowsLoopback:)`, which go on (tested); the
     engine signs with `signBoxLink`, the visitor `.root` path (Engine+Wallet.swift)
   - `BoxPlaces.swift` — a box's own Jamie in tribes (docs/hive-tribes.md,
@@ -240,7 +240,9 @@ is a short plan. Update the status and the journal when you finish something.
     (docs/hive-calls.md, "From a box"; stadeum plans/group-calls.md §5,
     §7): `BoxCalls` (`GET /voice/calls`: ready, its LiveKit, and `joins`,
     whether a call on this account's call server may bring it; `records`,
-    unless it says `record: false`, call-canvas.md §8),
+    unless it says `record: false`, call-canvas.md §8; `talk`, a Talk call
+    on any 200, docs/box-talk.md), `BoxClient.talk` (a Talk call as the
+    person, `POST /voice/calls` with no `mode`, through `TalkHome.call`),
     `BoxClient.groupCalls`, `startGroupCall` (`POST /voice/calls { mode:
     "group", room, key, record? }`, refusals in words) and `callTicket`
     (`POST /voice/calls/ticket`, the person's own, `BoxCallTicket`, never
@@ -316,7 +318,11 @@ is a short plan. Update the status and the journal when you finish something.
     per engine
   - `TalkCall.swift` — Talk to Jamie (docs/talk.md): `TalkHome` (an org's
     strut and the person's token, from a `HivePeer` or a development
-    profile's `-talkHome`), `startCall` (`POST /voice/calls`), `TalkTicket`
+    profile's `-talkHome`; or a linked box, `TalkHome(box:name:)`, id
+    `BoxLink.peer`, no token (`Access`), docs/box-talk.md; `handle`, what
+    its row shows under its name), `startCall` (`POST
+    /voice/calls`), `call` (the one request both an org's and a box's go
+    through), `TalkArtifacts` (Jamie's cards, read on the home: `batch(_:on:)`), `TalkTicket`
     (the LiveKit room the home names: `wss://`, or `ws://` on this device,
     a token for that room, never described with it, and the voice in effect),
     `TalkVoice` (Jamie's voice, `af_heart` ♀ or `am_michael` ♂, kept per
@@ -586,7 +592,11 @@ is a short plan. Update the status and the journal when you finish something.
   the tribes its own Jamie answers in (`places`, `readPlaces`, `addJamie`,
   `removeJamie`); a box's Jamie in calls (`calls`, `readCalls`,
   `startCall`, `records(on:)`, and `callTicket`, every box asked at once for the person's
-  own ticket, the first taken, at most 8 s); Jamie's screen as the box's
+  own ticket, the first taken, at most 8 s); Talk to Jamie on a box
+  (`talkHome(of:)`, `talkHomes`, once it says it takes calls, read once as
+  a box is linked; `talk`, as the member; docs/box-talk.md);
+  `AppModel.stillShows`, whether a page is on a workspace in use or a box
+  still linked; Jamie's screen as the box's
   app, live, as its member, only from that box's own Jamie in a call it is
   known to be in (`screen`, `inCall` by room and key; an `OrgPageRequest`
   from `OrgPageRequest.showing`); a box's apps in Apps (`apps`,
@@ -627,10 +637,11 @@ is a short plan. Update the status and the journal when you finish something.
   `CallEncryption` (an encrypted group call's notice: who can't be heard,
   no one hears you, messages that can't be read);
   `TalkStore` (`AppModel.talk`, beside `CallStore`: the Talk call with an
-  org's agent, starting, failed in words or in its room, `hangUp`,
+  org's agent or a linked box's, starting (`start`: a box's through
+  `Boxes.talk`, set by `AppModel`), failed in words or in its room, `hangUp`,
   `toggleVoice` (Jamie's voice, kept and told to the room); one call
   at a time, each waiting for the other, `CallStore.busy`;
-  `AppModel.talkHomes`; `TalkPhase`, what the screen says from the room and
+  `AppModel.talkHomes`, the workspaces' then the boxes'; `TalkPhase`, what the screen says from the room and
   `lk.agent.state`; `TalkTranscript`, the live text folded from
   `lk.transcription`; `TalkCardAnchor`, where Jamie's cards go in it;
   docs/talk.md);
@@ -686,9 +697,10 @@ is a short plan. Update the status and the journal when you finish something.
   Add MCP server, Test, Remove, the Assistant and Jobs switches, which
   restart Peel's strut with the new grants; below them
   `StadeumSection`, the Hive workspaces paired as peers, each with
-  Talk to Jamie, which opens `TalkWindow`, and whether the agent asks
-  first (`AskingLine`, `AskFirstButton`, which the box rows share); then
-  `BoxesSection`, the strut boxes linked, Open and Forget, and
+  Talk to Jamie (`TalkButton`), which opens `TalkWindow`, and whether the
+  agent asks first (`AskingLine`, `AskFirstButton`, which the box rows
+  share); then `BoxesSection`, the strut boxes linked, Talk to Jamie on one
+  that takes calls, whether the agent asks first, Open and Forget, and
   `BoxLinkConfirm`, a box's question
   over the main window; a box opens in the web pane, `WebPane.open(box:)`),
   `AppModel+Automations` and `AppModel+Bridge` (`AgentBridge`: the
@@ -974,11 +986,11 @@ is a short plan. Update the status and the journal when you finish something.
   `readWorkspaceApps`, each org's pinned apps on its own strut; `BoxesSection`,
   You › Stadeum servers: each box linked, opened in `OrgPageSheet`, forgotten; the
   question is `MainTabs`' alert), `AppsScreen`
-  (the Apps tab: Talk to Jamie on each workspace, its screen a
-  full-screen cover; Recent, the apps opened last, one tap each; then the
-  workspaces' pinned apps and the linked boxes' apps, A–Z, opened in
-  `OrgPageSheet` (a box's on that box as its member, docs/box-apps.md),
-  pulled to read again), `OrgWallet` (the app wallet on the iPhone: `OrgWalletBridge`, keyed by
+  (the Apps tab: Talk to Jamie on each workspace and each linked box that
+  takes calls, its screen a full-screen cover; Recent, the apps opened
+  last, one tap each; then the workspaces' pinned apps and the linked
+  boxes' apps, A–Z, opened in `OrgPageSheet` (a box's on that box as its
+  member, docs/box-apps.md), pulled to read again), `OrgWallet` (the app wallet on the iPhone: `OrgWalletBridge`, keyed by
   the org, or by the origin of a stranger's page, the main frame at its origin only; `PhoneWalletSheets` and the
   connect sheet with its sign-in choice, the payment and credit sheets with `TouchPayButton`, the toast; You ›
   Connected apps), `OrgPageSheet` (generic over `PhonePage`: an org's `OrgPageRequest`,
@@ -1319,8 +1331,8 @@ is a short plan. Update the status and the journal when you finish something.
   orgs and boxes: pick, options, plan, suggestion), `BoxCallsTests` (a
   box's group calls as the person on a stand-in: offered only when ready
   on the call server's LiveKit, Jamie asked in with the room and key, its
-  refusals, the person's ticket, whether it records, and Jamie's screen
-  matched to a linked box's own app),
+  refusals, the person's ticket, whether it records, Jamie's screen
+  matched to a linked box's own app, and Talk on any 200),
   `ProposalTests` (strut's record and card read, each status, a record
   without a card, the words cleaned, the store, a workspace's strut asked
   with the person's token, a tribe post's proposals and outcomes);
@@ -1348,7 +1360,9 @@ is a short plan. Update the status and the journal when you finish something.
   let go when unlinked, a refused token renewed once before it opens, its
   places read and changed as the member, its Jamie in calls, recording
   only where it can, Jamie's screen opened as the member on the box in
-  the call only, and its apps listed and opened as the member),
+  the call only, its apps listed and opened as the member, and Talk: a
+  row once the box says it takes calls, read as it is linked, gone with
+  it; the call as the member, renewed once, never to a box let go),
   `ChatSearchTests` (Return before a search's
   matches waits for the first of them), `ProposalWatchTests` (what the
   watch keeps, reads again and decides, on a stand-in strut; a proposal on

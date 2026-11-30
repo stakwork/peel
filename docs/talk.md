@@ -3,24 +3,26 @@
 Status: step 1 built 2026-11-03 (Peel's side), checked against a stand-in
 for the home and the agent (below). Step 2, end-to-end encryption, built
 2026-11-04 (below); it needs the voice service that takes the key
-(stakwork/sphinx-voice, `encryption.ts`).
+(stakwork/sphinx-voice, `encryption.ts`). A linked Stadeum box is a home
+too, built 2026-11-30 ([box-talk.md](box-talk.md); "A box's home", below).
 
-A member taps **Talk to Jamie** on a paired org and has a live voice call
-with that org's agent. The design is strut's `plans/private-voice.md` (§3.5,
+A member taps **Talk to Jamie** on a paired org, or a linked box, and has a
+live voice call with its agent. The design is strut's `plans/private-voice.md` (§3.5,
 §4.1 "The contract", §10 "Step 1 in detail"). This page is Peel's side of
 it.
 
 ## Where it is
 
 - **iPhone:** Chats › Apps. A "Talk to Jamie" section above the apps, one
-  row per workspace in use (`AppModel.talkHomes`). The Apps tab shows
-  there is a workspace to talk to.
-- **Mac:** Account › Connections › Hive workspaces. A "Talk to Jamie"
-  button on each paired workspace's row. It opens the Talk window.
+  row per workspace in use, then one per linked box whose Jamie takes calls,
+  in the order You › Stadeum servers lists them (`AppModel.talkHomes`). A
+  workspace's row has `@<id>` under its name, a box's its host. The Apps tab
+  shows there is a workspace to talk to.
+- **Mac:** Account › Connections. A "Talk to Jamie" button on each paired
+  workspace's row (Hive workspaces), and on each linked box's row that takes
+  calls (Stadeum servers), beside Open and Forget (`TalkButton`). It opens
+  the Talk window.
 - Not in the agent DM: stakwork/peel#468 puts its own voice mode there.
-- Planned (2026-11-30): a linked Stadeum box too, started on the box as
-  its member, never through `Stadeum.live`
-  ([box-talk.md](box-talk.md)).
 
 ## How a call goes
 
@@ -69,7 +71,8 @@ it.
      job's summary is queued to be spoken, JSON `{ id, timestamp, artifacts:
      [strut's ArtifactRef…] }`. Each entry is resolved against the call's
      home (the org's peer id) as in a call's chat
-     (`AgentArtifact(strutEntry:workspace:)`), capped at 20 a stream; a
+     (`AgentArtifact(strutEntry:workspace:)`; a box's on the box,
+     `TalkArtifacts.batch(_:on:)`), capped at 20 a stream; a
      payload id seen before is ignored. `TalkSession` keeps up to 30 cards,
      each shown in the transcript under the reply it came with
      (`TalkCardAnchor`, in `TalkStore.swift`). A card usually comes before
@@ -105,6 +108,37 @@ it.
 
 A refusal is the home's own `{ error }`, after what the status means
 (`TalkRefusal`). 402 (step 3) says the balance and the minimum.
+
+## A box's home (2026-11-30)
+
+A self-hosted Stadeum box Peel is linked to ([box-link.md](box-link.md)) is a
+home too ([box-talk.md](box-talk.md)). It comes from `Boxes`, never from
+`Stadeum.live`: a box is not a Hive org.
+
+- **Which boxes:** one whose `GET /voice/calls` answered 200 when last read
+  (`BoxCalls.talk`), ready for group calls or not. 503, 404 and 405 mean no
+  voice service, or one from before. The read is the group calls' own
+  (`Boxes.readCalls`), also made when the iPhone's Apps and the Mac's
+  Connections show (unless read in the last minute) and once after a box is
+  linked. A box not read yet has no row.
+- **Its home** (`TalkHome(box:name:)`) is the box's address, its short
+  name (as the call menu names it) and the id `box:<url>` (`BoxLink.peer`),
+  and no token: `Boxes` keeps that and reads it at each start, so a
+  renewed one is used.
+- **Starting:** `TalkStore.start`, set by `AppModel`, sends a box's home to
+  `Boxes.talk`, which runs as the box's member (`asMember`: a 401 renewed
+  once, a box that no longer links the key let go). Inside, `BoxClient.talk`
+  posts the same body to `<box>/voice/calls` with the token as the bearer.
+  The box's strut forwards it to its voice service as the person. The
+  answer goes through the same checks as an org's (`TalkHome.call`,
+  `TalkTicket`, `TalkRefusal`), in the box's short name.
+- **Cards** are read against the box called, never anything the payload
+  names (`TalkArtifacts.batch(_:on:)`, `AgentArtifact(strutEntry:box:)`),
+  and open on that box as its member, as a box's cards in a tribe do. On
+  the iPhone, a box's page open in the call screen's sheet closes when the
+  box goes (`AppModel.stillShows`).
+- **A box forgotten or let go mid-call:** the call stays up until it is
+  hung up. Only its row goes.
 
 ## Jamie's voice
 

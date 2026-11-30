@@ -184,17 +184,3 @@ struct AskFirstButton: View {
     }
 }
 
-/// Talk to Jamie on `home` (docs/talk.md): the Talk window opens, calling.
-private struct TalkButton: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
-    let home: TalkHome
-
-    var body: some View {
-        Button("Talk to Jamie") {
-            model.talk.talk(to: home)
-            openWindow(id: TalkWindow.id)
-        }
-        .buttonStyle(.peel(.outline))
-    }
-}

@@ -238,7 +238,7 @@ agent's DM: in a tribe anyone could have named the server.
 ## Built: item 1 (2026-11-30)
 
 - **PeelCore** (`BoxLink.swift`, "A server as a peer of Peel's own
-  strut"): `BoxLink.peerID` (the short name), `peer` (the record, with the
+  strut"): `BoxLink.peerID` (the short name), `strutRecord` (the record, with the
   description naming the member's actor), `ownsSession` (the member's own
   thread, strut's id rule through `Handle.isID`) and
   `BoxLink.peers(of:besides:allowsLoopback:)`, the one rule for which

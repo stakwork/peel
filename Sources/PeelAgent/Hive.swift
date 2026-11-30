@@ -30,7 +30,7 @@ extension AutomationsClient {
     /// Makes strut's peers exactly `kept`: each put (`PUT /peers/:id`
     /// replaces the record), any other taken off (an org left; one already
     /// gone is fine). Peel puts no peers but Hive's workspaces and the
-    /// linked Stadeum servers (`BoxLink.peer`).
+    /// linked Stadeum servers (`BoxLink.strutRecord`).
     public func syncPeers(_ kept: [HivePeer]) async throws {
         let there = try await call("GET", "peers", what: "the workspaces")["peers"]?.array?.compactMap { $0["id"]?.string } ?? []
         for peer in kept {

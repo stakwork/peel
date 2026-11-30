@@ -210,7 +210,7 @@ extension AppModel {
             guard let self, memoryServer == server else { return }
             let servers = serverPeers
             do {
-                try await AutomationsClient(server: server).syncPeers(stadeum.live + servers.map(\.peer))
+                try await AutomationsClient(server: server).syncPeers(stadeum.live + servers.map(\.strutRecord))
                 host.syncedServers = servers
                 revokeServerRules()
             } catch {

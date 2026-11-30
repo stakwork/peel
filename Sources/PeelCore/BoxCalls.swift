@@ -7,9 +7,10 @@ import Foundation
 // person, with the token it holds for the box (`BoxLink`): whether its Jamie
 // can join a call now (`GET /voice/calls`), to bring it into one
 // (`POST /voice/calls`), and for the person's own ticket into a call it is
-// in (`POST /voice/calls/ticket`), so what they ask runs as them.
+// in (`POST /voice/calls/ticket`), so what they ask runs as them. The same
+// voice service takes Talk's 1:1 call (docs/box-talk.md, `talk`).
 
-/// What a box says of its group calls (`GET /voice/calls`).
+/// What a box says of its calls (`GET /voice/calls`).
 public struct BoxCalls: Sendable, Equatable {
     /// Its Jamie can join a group call now: the box's streaming recognizer
     /// has answered once. False while it loads, and on a box from before
@@ -23,17 +24,23 @@ public struct BoxCalls: Sendable, Equatable {
     /// what to record onto; nil from a voice service from before it, which
     /// records as it always did.
     public var record: Bool?
+    /// Its Jamie takes a Talk call (docs/box-talk.md): the box answered, so
+    /// it has a voice service, whatever `group` says. Talk's 1:1 call does
+    /// not wait for the streaming recognizer `group` tracks.
+    public var talk: Bool
 
-    public init(group: Bool, livekit: URL?, record: Bool? = nil) {
+    public init(group: Bool, livekit: URL?, record: Bool? = nil, talk: Bool = false) {
         self.group = group
         self.livekit = livekit
         self.record = record
+        self.talk = talk
     }
 
     /// Whether a call may ask it to record on the canvas: unless it says it can't.
     public var records: Bool { record != false }
 
-    /// Nothing to offer: a box from before group calls, or no voice service.
+    /// Nothing to offer, Talk included: a box from before group calls, or
+    /// no voice service.
     public static let noGroupCalls = BoxCalls(group: false, livekit: nil)
 
     /// Whether a call on `callServer` (`host[:port]`, this account's) may
@@ -96,11 +103,12 @@ public struct BoxCallTicket: Sendable, CustomStringConvertible, CustomReflectabl
 }
 
 extension BoxClient {
-    /// What the box says of its group calls, asked as `person`. A strut or
-    /// voice service from before them (404, 405), or a box with none set up
-    /// or not answering it (403, 503), has nothing to offer; any other
-    /// refusal throws, so what was read before stays. A token the box no
-    /// longer takes (401) is `TokenRefused`.
+    /// What the box says of its calls, asked as `person`: a Talk call on
+    /// any answer (`talk`), group calls as it says. A strut or voice service
+    /// from before them (404, 405), or a box with none set up or not
+    /// answering it (403, 503), has nothing to offer; any other refusal
+    /// throws, so what was read before stays. A token the box no longer
+    /// takes (401) is `TokenRefused`.
     public func groupCalls(_ person: BoxLink) async throws -> BoxCalls {
         let (status, data) = try await asPerson("GET", "voice/calls", person, nil, timeout: 15)
         if [403, 404, 405, 503].contains(status) { return .noGroupCalls }
@@ -109,7 +117,21 @@ extension BoxClient {
         guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else {
             throw PeelError(String(localized: "\(title)'s answer about calls could not be read.", table: "Shared"))
         }
-        return BoxCalls(group: answer.group == true, livekit: answer.livekit.flatMap(TalkTicket.mediaURL), record: answer.record)
+        return BoxCalls(group: answer.group == true, livekit: answer.livekit.flatMap(TalkTicket.mediaURL), record: answer.record,
+                        talk: true)
+    }
+
+    /// A Talk call with the box's Jamie as `person` (docs/box-talk.md):
+    /// `POST /voice/calls { key, voice, artifacts }`, no `mode`, which the
+    /// box's strut forwards to its voice service, asked and answered as an
+    /// org's home is (`TalkHome.call`), in the box's short name. The token
+    /// is the bearer, never in an address; a token the box no longer takes
+    /// (401) is `TokenRefused`.
+    public func talk(_ person: BoxLink, voice: TalkVoice?) async throws -> TalkTicket {
+        try await TalkHome.call(voice: voice, home: title) { body in
+            // The box joins its Jamie to the room before it answers.
+            try await asPerson("POST", "voice/calls", person, body, timeout: 30)
+        }
     }
 
     /// Asks the box's Jamie into `link`'s call as `person`, its starter:

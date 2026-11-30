@@ -73,12 +73,18 @@ struct TalkView: View {
             case .link(let url): TalkSafariView(url: url).ignoresSafeArea()
             }
         }
-        // Its workspace no longer in use: the page and its token go.
-        .onChange(of: model.stadeum.live) { _, live in
-            if case .page(let page)? = opener.opened, !live.contains(where: { $0.id == page.peer }) { opener.opened = nil }
-        }
+        // Its workspace no longer in use, or its box gone: the page and its
+        // token go. The call stays up (docs/box-talk.md).
+        .onChange(of: model.stadeum.live) { closeGonePage() }
+        .onChange(of: model.boxes.links) { closeGonePage() }
         #endif
     }
+
+    #if os(iOS)
+    private func closeGonePage() {
+        if case .page(let page)? = opener.opened, !model.stillShows(page) { opener.opened = nil }
+    }
+    #endif
 }
 
 #if os(iOS)

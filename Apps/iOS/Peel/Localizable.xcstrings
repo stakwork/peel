@@ -3901,6 +3901,23 @@
         }
       }
     },
+    "From %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De %@"
+          }
+        }
+      }
+    },
     "GIF" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4288,6 +4305,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invitación"
+          }
+        }
+      }
+    },
+    "Invite applied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite applied"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitación aplicada"
+          }
+        }
+      }
+    },
+    "Invite applied, from %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite applied, from %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitación aplicada, de %@"
           }
         }
       }
@@ -5359,6 +5410,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sin Jamie"
+          }
+        }
+      }
+    },
+    "No need to paste anything." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No need to paste anything."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hace falta pegar nada."
           }
         }
       }
@@ -9477,6 +9545,23 @@
         }
       }
     },
+    "This invite link doesn't work. Ask for a new invite." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invite link doesn't work. Ask for a new invite."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este enlace de invitación no funciona. Pide una nueva invitación."
+          }
+        }
+      }
+    },
     "This invoice has expired" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9983,6 +10068,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Subiendo…"
+          }
+        }
+      }
+    },
+    "Use a different invite" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use a different invite"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar otra invitación"
           }
         }
       }
@@ -10595,6 +10697,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tu información de contacto"
+          }
+        }
+      }
+    },
+    "Your invite link is ready. Tap Continue." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your invite link is ready. Tap Continue."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu enlace de invitación está listo. Toca Continuar."
           }
         }
       }

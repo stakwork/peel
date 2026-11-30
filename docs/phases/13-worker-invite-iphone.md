@@ -93,6 +93,19 @@ tab and a native button in a chat; Apps being every app's home folded the last t
 Not yet: the edge swipe back (Peel draws its own ‹, which turns the system's swipe off), a native primary button the
 app hands Peel (strut kit), and strut's Tasks page dropping its own header when Peel names the app.
 
+## A linked invite is applied and locked (journal)
+
+An invite that came by a link (a tapped `peel://join?…`, or the join page taken from the clipboard) no longer fills the
+editable field. The invite step reads "Invite applied" (with "From <inviter>" when the invite names one), never shows the raw
+code, and cannot be edited; "Use a different invite" returns to the manual step (typing, Paste, QR scan, unchanged). Why: a
+recorded onboarding seemed to fail on a long link altered in the field (one changed character in `d=`/`c=` breaks it), and
+Back to Welcome then "Join with an invite" showed an empty field, since the router's pending invite was already taken. A linked
+invite now survives Back (`Onboarding.inviteFromLink`); a new link replaces it; restore does not use it. A link that does not
+parse shows "This invite link doesn't work. Ask for a new invite." The person still taps Continue, names themself and sets a
+PIN. Same as Android (stakwork/peel-android PR #160, its `docs/phases/61-locked-link-invite.md`). Strings in English and
+Spanish. Not run: no Swift toolchain; on a device, check the applied step (VoiceOver reads "Invite applied, from …"), Back and
+forth from Welcome, a second link replacing the first, and "Use a different invite".
+
 ## Not built
 
 - The Mac does not keep opened apps or read `peel://join` (the Mac gets only the shared sign-in change).

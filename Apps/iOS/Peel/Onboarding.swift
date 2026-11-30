@@ -18,6 +18,8 @@ struct Onboarding: View {
     @State private var path = Path.newAccount
     @State private var steps: [Step] = []
     @State private var invite = ""
+    /// The invite came by a link (tapped, or taken from the clipboard): shown applied and locked, never as its raw text.
+    @State private var inviteFromLink = false
     @State private var scanningInvite = false
     @State private var words = Array(repeating: "", count: 12)
     @State private var name = ""
@@ -47,7 +49,8 @@ struct Onboarding: View {
             problemAfterBack = nil
             // Leaving the flow forgets what was typed; stepping back within it keeps it.
             if new.isEmpty {
-                invite = ""
+                // A linked invite stays, so Join with an invite shows it applied again; typed ones go.
+                if !inviteFromLink { invite = "" }
                 name = ""
                 words = Array(repeating: "", count: 12)
             }
@@ -100,6 +103,48 @@ struct Onboarding: View {
     @ViewBuilder
     private func page(_ step: Step) -> some View {
         switch step {
+        case .invite where inviteFromLink:
+            let alias = (try? Engine.parseInvite(invite))?.inviterAlias?.trimmed.nilIfEmpty
+            let works = (try? Engine.parseInvite(invite)) != nil
+            StepPage(title: String(localized: "Invite applied"), detail: String(localized: "No need to paste anything."),
+                     progress: progress(step), problem: problem) {
+                VStack(alignment: .leading, spacing: Theme.Space.md) {
+                    if works {
+                        HStack(spacing: 14) {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.system(size: 28))
+                                .foregroundStyle(Theme.accent)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Invite applied")
+                                    .font(Theme.font(17, .semibold))
+                                if let alias {
+                                    Text("From \(alias)")
+                                        .font(Theme.font(14))
+                                        .foregroundStyle(Theme.secondaryText)
+                                } else {
+                                    Text("Your invite link is ready. Tap Continue.")
+                                        .font(Theme.font(14))
+                                        .foregroundStyle(Theme.secondaryText)
+                                }
+                            }
+                        }
+                        .padding(Theme.Space.md)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fieldBox(focused: false)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(alias.map { String(localized: "Invite applied, from \($0)") } ?? String(localized: "Invite applied"))
+                    } else {
+                        ProblemText(String(localized: "This invite link doesn't work. Ask for a new invite."))
+                    }
+                    Button { inviteFromLink = false; invite = "" } label: { ActionLabel(String(localized: "Use a different invite")) }
+                        .secondaryAction()
+                }
+            } actions: {
+                continueButton(enabled: !invite.trimmed.isEmpty) {
+                    router.takeInviteApp(from: invite)
+                    go(.name)
+                }
+            }
         case .invite:
             StepPage(title: String(localized: "Paste your invite"), detail: String(localized: "The link or code someone sent you."),
                      progress: progress(step), problem: problem) {
@@ -244,6 +289,7 @@ struct Onboarding: View {
         guard let link = router.takePendingInvite() else { return }
         start(.newAccount, at: .invite)
         invite = link
+        inviteFromLink = true
     }
 
     private func go(_ step: Step) {

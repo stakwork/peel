@@ -1,0 +1,200 @@
+# A linked box's apps in Apps
+
+Status (2026-11-30): **decided, being built** (stakwork/peel#638, Mac
+and iPhone). Evan took every default below (D1–D6) and ruled that the word
+"box" never appears in what a person reads: the general word is Stadeum
+(as in Stadeum servers), and a server's own name is its short name.
+
+## Why
+
+Paul starred the infinite canvas app in Peel. It shows `@hive` because it
+is the Hive workspace's copy, and it saves to that workspace's database.
+He wants the copy on the box he is linked to (peel.stakwork.ai), and Peel
+gives him no way to star it: Apps lists only the apps on Peel's own strut
+and those each Hive workspace pinned (`AppModel.refreshApps` →
+`AutomationsClient.pinnedApps(of:)` for each workspace in `Stadeum.live`;
+`WorkspaceApp.pinned(on:)` on the iPhone). A box's apps open only from its
+own page (Connections › Stadeum servers › Open).
+
+This plan lists each linked box's apps in Apps beside Hive's, to star (Mac),
+find in Recent (Mac, iPhone), pin (Android) and open, on all three. It keeps
+[box-link.md](box-link.md)'s ruling: **a box is not a Hive org.** Nothing
+here puts a box in `Stadeum.live` or `Stadeum.apps`, which Hive's calls,
+tribe Jamie links, Talk and the Mac's strut peers read. A box stays beside
+Stadeum, in `Boxes`.
+
+Out of scope: moving an app's existing data from a Hive workspace to a box.
+
+## What strut gives: no strut change
+
+- **The list.** `GET <box>/apps` with the person token, the read Peel
+  already makes before Open (`BoxClient.accepts`):
+  `{ apps: [{ name, activeVersion, title, description?, icon?, publisher?, pinned?, live?, warnings?, … }] }`
+  (strut's specs/API.md, the apps table). Admin-only apps are already left
+  out for anything short of full scope (`GET /apps` in strut's
+  `createStrut.ts`). `pinned: true` marks an app pinned as a tab, which a
+  portal's sidebar (Hive's) shows. Strut reads no query on this route:
+  the `?pinned=1` Peel sends a workspace is filtered by Peel, not strut.
+- **The box's own list.** A member's page on the box lists every one of
+  those apps but `strut/views`, the assistant first, then the pinned ones,
+  then by title (`memberApps`, strut's `web/src/page.ts`).
+- **Opening.** `<box>/?app=<name>&solo=1` (`StrutUI.page(on:"app",…)`),
+  the token as the first request's bearer and handed to
+  `sessionStorage["strut/apiKey"]` before the page's script
+  (`OrgPageRequest.handOver`). The app's calls run as the person (`POST
+  /mcp`, `step_run`), as they do from Open today.
+
+## What Apps lists
+
+- **Every app the box lists to its member** but `strut/views`: the box's
+  own member page's list, not only the ones pinned as tabs (D1). Read as
+  the member (`Boxes.asMember`: a 401 renewed once), parsed by the same
+  `WorkspaceApp` reader (names checked by `isAppName`, words cleaned by
+  `TextLine.clean`), at most 4 MB.
+- **A box's app is a `WorkspaceApp` with `box` set** to its `BoxLink.url`
+  and `peer` nil. A new `isOwn` (`peer == nil && box == nil`) takes the
+  place of each `peer == nil` that means the person's own, in
+  `WorkspaceApps.swift` (`builtIn`, `waiting`, `hasVersions`, `ownFirst`)
+  and `WorkspaceApp.sources`. Its `listing(_:box:)` keeps every entry,
+  marks none built in, and drops `strut/views`.
+- **Told apart by its source.** A workspace's reads `@hive`; a box's reads
+  the box's short name with no `@` (`BoxLink.title`: "peel" for
+  peel.stakwork.ai), its host as the help text (D2). The source shows where
+  it does today: the card's caption and the source choice once apps come
+  from more than one place, and the iPhone's row with several sources. So
+  Paul sees "Infinite Canvas · @hive" and "Infinite Canvas · peel", each
+  under its own source. Both stay listed (D6).
+- **Order:** Yours, Built-in, each workspace A–Z, then each box A–Z, each
+  source's apps by title.
+- **Where it lives:** `Boxes.apps` (by box address) and
+  `Boxes.unreadApps`, beside `places` and `calls`, in memory only.
+  `AppModel.apps`, the workspaces' and the boxes' together, is what All
+  apps, Apps' column (Favorites, Recent, the count), the iPhone's Apps and
+  the destination's lookup read, in place of `stadeum.apps`.
+- **When it is read:** whenever the workspaces' apps are (Apps opening,
+  Refresh, pull to refresh), and when a box is linked. A box is read
+  directly, so its read never waits on Peel's own strut: with Peel Home
+  moved, or strut starting again, a box's apps still list.
+
+## Starring and pinning
+
+- **The key** is `WorkspaceApp.id`: for a box's app `box:<box url>#<name>`.
+  No workspace's `@<peer>/<name>` or own `<name>` can be one (strut's app
+  names have no `:` or `#`), and no two boxes' apps share one (a box's
+  address has no `#`).
+- **Kept where today's are**, in the account's sidebar layout: the Mac's
+  Favorites (`Layout.pinnedApps`, the star) and Recent
+  (`Layout.recentApps`) on the Mac and the iPhone. The iPhone stars nothing
+  (Tom, 2026-11-27), so a box's app is in its Recent once opened. Android
+  pins under Chats' Apps row (`SidebarLayout`), with the same key.
+- **No kept record** (`PinnedAppRecord`) for a box's app (D3): records show
+  a workspace's starred apps at launch because those are read through Peel's
+  strut, which starts slowly; a box answers directly, and its starred apps
+  show once it does.
+- **A box forgotten or let go**: its apps leave Favorites and Recent; their
+  keys stay, as a workspace's do after Disconnect, so the same box linked
+  again shows them again.
+
+## Opening
+
+The box's own strut UI showing the app alone, as the member, the token
+never in an address: Open's and stakwork/peel#637's path (`Boxes.page(of:)`: the token
+checked with `GET /apps`, a 401 renewed once).
+
+- **Mac.** A new destination, `.boxApp(box: URL, name: String)`, so
+  `.app(peer:name:)` and what reads it (Peel's strut's page, versions, the
+  app wallet, Share) never sees a box. One helper makes the destination
+  from a listed app (a card, a column row, Return, ⌘2's return to the last
+  app), so no caller builds `.app(peer: nil, …)` for a box's. The detail
+  column shows `BoxAppView`: `DetailHeader` with the title, the box's
+  name, the star and Reload, over `BoxPageView` (the box page the call
+  window already shows: a store that keeps nothing, the token handed over,
+  `StrutPage.policy` on the box's `serves`, a link out only on the
+  person's click, another of the box's apps in place, no download, camera
+  or microphone) loading `StrutUI.page(on: <box home>, "app", name)`
+  (stakwork/peel#637's `OrgPageRequest.showing(_:title:)` if it has merged, else those
+  three lines). No version chip, Share, own window or kept page (D4). No
+  app wallet: on the Mac it is for Peel's own strut's pages (box-link.md,
+  "Decided").
+- **iPhone.** A tap opens `OrgPageSheet` with the same request, as You ›
+  Stadeum servers › a box does; its wallet keyed `org:box:<url>` as there.
+  The tap goes to `Boxes`, never `Stadeum.opening(_:)`, which would answer
+  `.onMac` for an app with no peer.
+- **Android.** The same through `BoxesModel.page(box)` and
+  `OrgPageRequest.alone("app", name, title)` (stakwork/peel-android#157), or `StrutUI.page`
+  directly if that has not merged.
+
+## A box that is down, refuses the token, or is forgotten
+
+| What happens | What Apps does |
+|---|---|
+| No answer, a timeout, a 5xx | What it listed this session stays. The iPhone's and Android's note names it beside the workspaces ("Couldn't read peel just now. Pull to try again."). Open says why, as Open does today. |
+| 401 | Renewed once (`asMember`) and read again. A box whose renewal says the link is gone, or that still refuses, is let go and said once (`Boxes.notice`, as today); its apps go. |
+| Any other refusal (403, 404) | None listed for it, as for a workspace that lost access. |
+| Forgotten (Forget, or the account closed) | Its apps go at once. On the Mac a page open from it shows "This app is no longer listed."; on the iPhone and Android the sheet closes (`Boxes.shows`). |
+| iPhone locked | Boxes close with the lock, as today; read again at unlock. |
+
+## The three apps
+
+| | Mac | iPhone | Android |
+|---|---|---|---|
+| Listed | All apps and its source choice | Apps | Apps |
+| Source | the box's short name | the same | the same |
+| Keep | Favorites (star), Recent | Recent | Chats' Apps row (pin) |
+| Opens | the detail column | `OrgPageSheet` | `OrgPageScreen` |
+| App wallet | none | `org:box:<url>` | as its box's Open |
+
+No new words: the box's name is the source, and the notes, empty states
+and confirms are the ones workspaces already use. Never "box" in them
+(Evan, 2026-11-30): where a general word is needed it is Stadeum.
+
+## Work items
+
+Separate PRs, none stacked: each starts from its repo's `main`. No strut
+PR.
+
+1. **peel: a box's apps in Apps, Mac and iPhone** (one PR; the model is
+   shared, the iPhone's part is its rows and a tap, D5). PeelCore:
+   `WorkspaceApp.box`, `isOwn`, `listing(_:box:)`, the key. PeelUI:
+   `Boxes.readApps` (as the member), `Boxes.apps` and `unreadApps`,
+   `AppModel.apps`, `.boxApp`. Mac: `BoxAppView`; All apps, Apps' column,
+   Favorites and Recent on `AppModel.apps`. iPhone: Apps' rows and the tap.
+   Tests: `BoxesTests` on a stand-in box (listed as the member, libraries
+   left out, unpinned apps kept, a 401 renewed once, a box let go or
+   forgotten takes its apps); `WorkspaceApp` keys never shared with a
+   workspace's or the person's own, `isOwn`. Checked with
+   `scripts/check-app.sh` against a local strut: link, All apps, star, open
+   a box's app, Forget. Risk: high (a token sent to a server, a server's
+   JSON). Updates box-link.md's "Decided" (Peel now lists a box's apps; a
+   box is still not in `Stadeum.live`), `AGENTS.md` and this file.
+2. **peel-android: a box's apps in Apps** (its own phase file, the next
+   free number after stakwork/peel-android#157's `58-box-tribe-cards.md`). Independent of 1:
+   starts from peel-android's `main` and matches 1's key, source and
+   order. `BoxesModel` reads each box as the member (`asMember`);
+   `AppsListing` and `AppsOpenDecision` take the boxes' apps; Chats'
+   Apps row pins them; a tap opens `OrgPageScreen`. JVM tests for the
+   listing, the key and the decisions, as `AppsListingTest` and
+   `BoxesTest` do now.
+
+Not in this plan: a box's app through Peel's own strut, its versions,
+Share links for it, its own window on the Mac.
+
+## Decided (Evan, 2026-11-30: the defaults, in bold)
+
+- **D1. Which of a box's apps.** **Every app the box lists to its member
+  but `strut/views`, as the box's own member page does.** Or only those
+  pinned as tabs, as for a Hive workspace (then the box's admin must pin
+  the canvas for Paul to see it).
+- **D2. A box's source.** **Its short name, `peel`** (`BoxLink.title`, what
+  Stadeum servers and the tribe cards call it). Or its host,
+  `peel.stakwork.ai`.
+- **D3. Starred box apps at launch.** **No kept record: they show once the
+  box answers.** Or kept records, as a workspace's.
+- **D4. The Mac's page for a box's app.** **Title, box, star and Reload;
+  the page made again each time it is shown** (the app's data is on the
+  box). Or the workspaces' extras: kept pages, its own window.
+- **D5. Mac and iPhone.** **One PR.** Or two, the iPhone's after the Mac's
+  merges.
+- **D6. The same app on Hive and on a box.** **Both listed, each under its
+  source;** the person stars the one they want. Or one hidden behind the
+  other.

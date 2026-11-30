@@ -853,12 +853,14 @@ struct AgentToolLines: View {
 
 /// What an agent's reply points to, one quiet line each as on the Mac: its
 /// label and title, and where it opens. An org's file or app opens on that
-/// org's own strut in a sheet (`Stadeum.opening`, `OrgPageSheet`), else its
+/// org's own strut in a sheet (`Stadeum.opening`, `OrgPageSheet`), one on a
+/// box linked here on that box's (`Boxes.page(showing:title:)`), else its
 /// https link in the system's browser; with neither, the line says why (one
 /// on the Mac's own strut, which only the Mac reaches). In a tribe
 /// (`inTribe`, Jamie's deliverables, docs/hive-tribes.md) the same, but
 /// anyone could have sent it: `Stadeum.opening` already opens only your
-/// own workspaces', and an app asks first.
+/// own workspaces', a box only at a linked box's own address, and an app
+/// asks first.
 struct AgentArtifactLines: View {
     let artifacts: [AgentArtifact]
     var inTribe = false
@@ -902,10 +904,11 @@ struct AgentArtifactLine: View {
         }
     }
 
-    /// Whether it opens on its org's strut as an app sent in a tribe: asked first.
+    /// Whether it opens on its org's strut or its box as an app sent in a tribe: asked first.
     private var asksFirst: Bool {
-        guard artifact.asksBeforeOpening(inTribe: inTribe), let handle = artifact.handle,
-              case .page = model.stadeum.opening(handle) else { return false }
+        guard artifact.asksBeforeOpening(inTribe: inTribe), let handle = artifact.handle else { return false }
+        if handle.box != nil { return handle.link(in: model.boxes.links) != nil }
+        guard case .page = model.stadeum.opening(handle) else { return false }
         return true
     }
 
@@ -932,9 +935,18 @@ struct AgentArtifactLine: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// How it opens here, if it does: on its org's strut, else its link.
-    /// Made again on the tap: the tokens may have been renewed since.
+    /// How it opens here, if it does: on its org's strut or its linked box,
+    /// else its link. Made again on the tap: the tokens may have been renewed since.
     private var open: (() -> Void)? {
+        if let handle = artifact.handle, handle.link(in: model.boxes.links) != nil {
+            // As the box's member, the token checked on the tap as Open checks it.
+            return {
+                Task {
+                    guard let page = await model.boxes.page(showing: handle, title: artifact.title) else { return }
+                    if let talkOpener { talkOpener.opened = .page(page) } else { router.orgPage = page }
+                }
+            }
+        }
         if let handle = artifact.handle, case .page = model.stadeum.opening(handle, title: artifact.title) {
             return {
                 guard case .page(let page) = model.stadeum.opening(handle, title: artifact.title) else { return }
@@ -944,9 +956,12 @@ struct AgentArtifactLine: View {
         return artifact.url.map { url in { if let talkOpener { talkOpener.opened = .link(url) } else { openURL(url) } } }
     }
 
-    /// Where it is: the workspace, the link's host, or why it does not open here.
+    /// Where it is: the workspace or box, the link's host, or why it does not open here.
     private var whereTo: String? {
         guard let handle = artifact.handle else { return artifact.url?.host() }
+        if handle.box != nil {
+            return handle.link(in: model.boxes.links)?.title ?? artifact.url?.host() ?? handle.notLinked
+        }
         switch model.stadeum.opening(handle) {
         case .page(let page): return page.workspace
         case _ where artifact.url != nil: return artifact.url?.host()

@@ -14957,6 +14957,23 @@
           }
         }
       }
+    },
+    "%@ isn't linked here" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ isn't linked here"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no está vinculado aquí"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

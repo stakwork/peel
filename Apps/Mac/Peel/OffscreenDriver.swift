@@ -397,7 +397,8 @@ final class OffscreenDriver {
     /// newest version waiting, as its panel's button; `box-link`, Link on a
     /// box's question (`BoxLinkConfirm`); `box-open` and `box-forget`, the
     /// first linked box's Open and its Forget once confirmed (Account ›
-    /// Connections' `BoxesSection`).
+    /// Connections' `BoxesSection`); `box-card`, Open on the open chat's
+    /// newest deliverable on a linked box (`AgentArtifactLine`).
     private func open(_ name: String) throws {
         guard let model = model() else { throw Failure(description: "no account open") }
         switch name {
@@ -564,6 +565,12 @@ final class OffscreenDriver {
             } else {
                 Task { if let page = await model.boxes.page(of: box) { model.web.open(box: page) } }
             }
+        case "box-card":
+            // Open on the open chat's newest deliverable on a box linked here (an app's confirm taken).
+            guard let artifact = model.chatRows.reversed().flatMap(\.agentArtifacts)
+                    .first(where: { $0.handle?.link(in: model.boxes.links) != nil }), let handle = artifact.handle
+            else { throw Failure(description: "no deliverable on a linked box in the open chat") }
+            Task { if let page = await model.boxes.page(showing: handle, title: artifact.title) { model.web.open(box: page) } }
         case "hive-connect":
             model.connectHive()
         case "hive-disconnect":

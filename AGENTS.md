@@ -378,8 +378,8 @@ is a short plan. Update the status and the journal when you finish something.
     the bridge adds, `AgentArtifact.Handle`, a file strut serves or an app,
     only in those shapes, with strut's peer id and app name rules that
     `Hive` and `WorkspaceApp` use too), `Message.strutArtifacts` (strut's
-    entries in `metadata.strut`: Jamie's deliverables in a tribe,
-    docs/hive-tribes.md) and `AgentDM` (your
+    entries in `metadata.strut`: Jamie's deliverables in a tribe, on a
+    Hive org or a box, `Handle.box`; docs/hive-tribes.md) and `AgentDM` (your
     message the agent is still answering in its DM); `StrutEntries`,
     strut's own entries in a message's metadata read once
     (`Message.strutEntries`: the deliverables, `strutArtifacts`, and the
@@ -444,7 +444,10 @@ is a short plan. Update the status and the journal when you finish something.
     `AppVersionsTests`)
   - `OrgPage.swift` — a deliverable from the agent's DM on its org's own
     strut, as the iPhone opens it (`AgentArtifact.Handle.onOrg`: the brain's
-    `/peers/<org>` hop taken off; none for the brain's own), and
+    `/peers/<org>` hop taken off; none for the brain's own), a box's
+    Jamie's deliverable in a tribe on that box (`Handle.link(in:)`: only
+    the box linked at exactly its post's address; `page(on:)`,
+    `notLinked`; docs/hive-tribes.md, "From a box"), and
     `StrutUI.page`, the one address of strut's UI showing one thing alone
     (`?artifact=` or `?app=`, an app's view as `&input=`, `&solo=1`, the
     UI's folder with its `/`), with strut's key in it only for Peel's own
@@ -565,7 +568,9 @@ is a short plan. Update the status and the journal when you finish something.
   docs/box-link.md: a link held for the person's yes (`take`, `accept`,
   `decline`), renewed when due while the account is open, let go on `403
   not_linked`; `page(of:)`, the box's own strut UI as its member, a 401
-  renewed once (`asMember`, every call as the member); a box's places,
+  renewed once (`asMember`, every call as the member), and
+  `page(showing:title:)`, a deliverable its Jamie posted in a tribe, there
+  the same way; a box's places,
   the tribes its own Jamie answers in (`places`, `readPlaces`, `addJamie`,
   `removeJamie`); a box's Jamie in calls (`calls`, `readCalls`,
   `startCall`, `records(on:)`, and `callTicket`, every box asked at once for the person's

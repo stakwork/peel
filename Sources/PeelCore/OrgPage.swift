@@ -226,6 +226,36 @@ extension AgentArtifact.Handle {
         case .app(let app):
             // What follows `@<org>/`.
             return OrgPage(peer: peer, query: "app", value: String(app.dropFirst(peer.count + 2)))
+        case .box:
+            return nil
         }
+    }
+
+    /// The box among `links` this opens on: the one linked at exactly the
+    /// address its post named (docs/hive-tribes.md, "From a box"). Nil for
+    /// a handle on no box, or on a box not linked here: anyone in a tribe
+    /// can name any box, and only a linked box's own address gets its token.
+    public func link(in links: [BoxLink]) -> BoxLink? {
+        guard let box else { return nil }
+        return links.first { $0.url.absoluteString == box.absoluteString }
+    }
+
+    /// strut's UI on `link`'s box showing it alone: a file by `?artifact=`,
+    /// an app by `?app=`. Nil unless it is on exactly that box (`link(in:)`).
+    public func page(on link: BoxLink) -> URL? {
+        guard case .box(_, let shown) = self, self.link(in: [link]) != nil else { return nil }
+        switch shown {
+        case .file(let path): return StrutUI.page(on: link.url, "artifact", path)
+        case .app(let app): return StrutUI.page(on: link.url, "app", app)
+        case .box: return nil
+        }
+    }
+
+    /// What a card on a box not linked here says, by its host:
+    /// "strut.acme.com isn't linked here". Nil for one on no box.
+    public var notLinked: String? {
+        guard let box else { return nil }
+        let host = TextLine.clean(Seller.host(of: box) ?? box.absoluteString, max: 80)
+        return String(localized: "\(host) isn't linked here", table: "Shared")
     }
 }

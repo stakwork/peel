@@ -1,8 +1,9 @@
 # A linked box's apps in Apps
 
-Status (2026-11-30): **planned**, nothing built. Evan rules on the
-decisions at the end; each has a default the build follows unless he
-overrules it.
+Status (2026-11-30): **decided, being built** (stakwork/peel#638, Mac
+and iPhone). Evan took every default below (D1–D6) and ruled that the word
+"box" never appears in what a person reads: the general word is Stadeum
+(as in Stadeum servers), and a server's own name is its short name.
 
 ## Why
 
@@ -144,7 +145,8 @@ checked with `GET /apps`, a 401 renewed once).
 | App wallet | none | `org:box:<url>` | as its box's Open |
 
 No new words: the box's name is the source, and the notes, empty states
-and confirms are the ones workspaces already use.
+and confirms are the ones workspaces already use. Never "box" in them
+(Evan, 2026-11-30): where a general word is needed it is Stadeum.
 
 ## Work items
 
@@ -177,7 +179,7 @@ PR.
 Not in this plan: a box's app through Peel's own strut, its versions,
 Share links for it, its own window on the Mac.
 
-## Decisions for Evan (defaults in bold)
+## Decided (Evan, 2026-11-30: the defaults, in bold)
 
 - **D1. Which of a box's apps.** **Every app the box lists to its member
   but `strut/views`, as the box's own member page does.** Or only those

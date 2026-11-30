@@ -17,11 +17,11 @@ struct InviteLinkTests {
 
     // MARK: peel:// links made and read
 
-    @Test func aCoreInviteLinkIsSharedAsAPeelLink() {
+    @Test func aCoreInviteLinkIsSharedAsAPeelLink() throws {
         #expect(InviteLink.peelLink(from: "sphinx.chat://?action=i&d=abc") == "peel://join?action=i&d=abc")
         #expect(InviteLink.peelLink(from: "sphinx.chat://?action=i&d=abc&a=x%2Fy") == "peel://join?action=i&d=abc&a=x%2Fy")
         // What is made reads back as the core's link.
-        #expect(try? peel(InviteLink.peelLink(from: link)!) == link)
+        #expect(try peel(#require(InviteLink.peelLink(from: link))) == link)
     }
 
     @Test(arguments: [

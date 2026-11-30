@@ -355,14 +355,19 @@ public final class BundledBridge: CustomReflectable {
         clear(quietly: false)
     }
 
-    /// Hands runner the person's org tokens (`PUT /peers`, sphinx#390), which
-    /// strut never returns: it holds a room on each org's strut with them,
-    /// for the jobs that end there. Replaces what it held; no tokens clears
-    /// them.
-    public func usePeers(actor: String, tokens: [String: String]) async throws {
+    /// Hands runner the person's tokens for the peers on Peel's strut
+    /// (`PUT /peers`, sphinx#390, #450), which strut never returns: it holds
+    /// a room on each peer's strut with them, for the jobs that end there.
+    /// `actor` is who the person is on their Hive workspaces (none without a
+    /// pairing); `actors`, by the same id as `tokens`, who they are on a peer
+    /// where that differs: a linked Stadeum server's member
+    /// (docs/box-agent-peer.md). Replaces what it held; no tokens clears them.
+    public func usePeers(actor: String?, tokens: [String: String], actors: [String: String] = [:]) async throws {
         guard let server, let admin else { throw PeelError(String(localized: "Peel's bridge is not running.", table: "Shared")) }
-        try await Self.admin(server.base, "peers", ["actor": actor, "tokens": tokens], token: admin.token, method: "PUT",
-                             refused: "your Hive workspaces")
+        var body: [String: Any] = ["tokens": tokens, "actors": actors]
+        if let actor { body["actor"] = actor }
+        try await Self.admin(server.base, "peers", body, token: admin.token, method: "PUT",
+                             refused: "your Hive workspaces and Stadeum servers")
     }
 
     /// Gives the running agent's account a new nickname at once (`PUT /alias`,

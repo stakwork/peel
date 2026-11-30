@@ -174,6 +174,26 @@ struct BundledBridgeTests {
         #expect(!FileManager.default.fileExists(atPath: data.path))
     }
 
+    /// The staged runner takes the peers' tokens with who the person is on
+    /// each (sphinx#450, docs/box-agent-peer.md): the workspaces' under the
+    /// Hive actor, or none without a pairing, and a linked server's under
+    /// its member's own; none clears them; an actor runner would not keep is
+    /// refused.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: BundledBridge.staged.path)))
+    func theStagedRunnerTakesEachPeersActor() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "peel-bridge-peers-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bridge = try #require(BundledBridge(executable: BundledBridge.staged, data: root.appending(path: "bridge")))
+        _ = try await bridge.start(account, strut: strut, invite: String(repeating: "0a", count: 32))
+        defer { bridge.stop(quietly: true) }
+        try await bridge.usePeers(actor: "tom-1", tokens: ["acme": "lab-peer.t", "peel": "strut-person.t"], actors: ["peel": "alice"])
+        try await bridge.usePeers(actor: nil, tokens: ["peel": "strut-person.t"], actors: ["peel": "alice"])
+        try await bridge.usePeers(actor: nil, tokens: [:])
+        await #expect(throws: PeelError.self) {
+            try await bridge.usePeers(actor: nil, tokens: ["peel": "strut-person.t"], actors: ["peel": "ali\nce"])
+        }
+    }
+
     /// Peel dies however it dies: its ends of runner's stdin and stdout close
     /// (stdout broken, so runner's last log line can't be written), and runner,
     /// started with Peel's settings, exits by itself.

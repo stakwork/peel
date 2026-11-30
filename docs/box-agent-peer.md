@@ -1,9 +1,11 @@
 # Peel's agent asks a Stadeum server's Jamie
 
-Status (2026-11-30): **decided; work item 1 built** (Mac and iPhone,
-stakwork/peel, `feature/box-agent-peer`; "Built: item 1" below). Items 2
-(runner), 3 and 4 are not started. Evan took the defaults for D2–D6 and
-the short name for D1 (in bold at the end); the plan is written with them.
+Status (2026-11-30): **decided; all four items built.** Item 1 (Mac and
+iPhone) is stakwork/peel#645, item 2 (runner) stakwork/sphinx#450 and
+item 4 (Android) stakwork/peel-android#161, all merged; item 3 (runner's
+rooms on the servers) is `feature/runner-server-rooms` ("Built: item 3"
+below). Evan took the defaults for D2–D6 and the short name for D1 (in
+bold at the end); the plan is written with them.
 
 ## Why
 
@@ -313,6 +315,38 @@ agent's DM: in a tribe anyone could have named the server.
   `description` field takes the name a redaction would need); the
   stand-in journey's local `call` and polls beside the integration tests'
   `strutCall` and `eventually`, in a target this one cannot import.
+
+## Built: item 3 (2026-11-30)
+
+- **The pin.** `Vendor/runner.lock` is at sphinx `19b9225c` (#451, the
+  daemon's proposal posts, after #450). Runner's own dependencies did not
+  move, so `Vendor/runner.Cargo.lock` stands. Stage it again once per Mac
+  (`scripts/stage-bridge.sh`); a stage from before #450 refuses a
+  hand-over with no Hive actor.
+- **The hand-over.** `BundledBridge.usePeers(actor:tokens:actors:)` sends
+  runner's `PUT /peers { actor?, tokens, actors }`. The Mac's
+  `handPeersToBridge` (was `handHiveToBridge`) hands over the whole set
+  each time: the workspaces' tokens under the Hive actor (none without a
+  pairing), and the servers strut last took (`syncedServers`), each under
+  its member's actor. So `MacStadeumHost.unpaired` is gone: a hand-over
+  after a disconnect simply holds no workspaces. `syncPeers` hands over at
+  the end of every sync, so a link, renewal, Forget or let-go (the `Boxes`
+  hook) reaches runner too; the bridge's start still hands over once it
+  runs.
+- **Tests.** `BundledBridgeTests.theStagedRunnerTakesEachPeersActor` (with
+  `PEEL_BRIDGE_STAGE` at the new stage: a Hive actor or none, a server's
+  own, none clearing, a bad actor refused). The journey
+  `Orchestrator.aServersJobReachesTheDM` (local stack, two staged struts,
+  the staged runner): Alice asks her agent to ask her server; the card is
+  the server's; its Jamie starts a job; the job's end reaches her room
+  there, which runner holds under her member's actor, and the DM wakes with
+  its result.
+- **A server that moves.** Runner's room uses the address strut's record
+  holds, which is the one Peel linked. A server reached at a new address
+  keeps working there while its old address still answers. Linked again at
+  the new address, the second link has the same short name, so the first
+  keeps it until it is forgotten (item 1's rule). Nothing here assumes an
+  address never changes, and nothing follows a move by itself.
 
 ## Work items
 

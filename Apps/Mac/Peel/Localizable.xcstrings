@@ -8549,23 +8549,6 @@
         }
       }
     },
-    "give the agent's bridge your Hive workspaces" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "give the agent's bridge your Hive workspaces"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dar al puente del agente tus espacios de Hive"
-          }
-        }
-      }
-    },
     "Give your assistant its own account" : {
       "extractionState" : "manual",
       "localizations" : {

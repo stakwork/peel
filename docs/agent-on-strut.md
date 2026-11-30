@@ -1519,7 +1519,9 @@ proposals), P3's Connections screen, and runner #389 (proposal cards) and
   person tokens (`PUT /peers { actor, tokens }`, sphinx#390, which holds a
   room on each org's strut for the jobs that end there): strut never
   returns a token. Unpair sends no tokens before strut and the bridge
-  start again.
+  start again. Since 2026-11-30 the hand-over is the whole set after every
+  peer sync, the linked Stadeum servers' too, each under its member's own
+  actor (`actors`, sphinx#450; docs/box-agent-peer.md, "Built: item 3").
 - **The prompt.** Paired, strut is started again speaking for the person:
   strut's own `personalOrchestratorSystem(actor)`, rendered by the Node it
   ships, follows Peel's section. Since strut#290 its thread on an org is

@@ -38,7 +38,7 @@ enum ChatsRoute: Hashable {
         case .threads: self = .threads
         case .mentions: self = .mentions
         case .chat(let chat): self = .chat(chat)
-        case .payments, .apps, .account, .agent, .app, .segments: return nil
+        case .payments, .apps, .account, .agent, .app, .boxApp, .segments: return nil
         }
     }
 
@@ -442,7 +442,7 @@ final class PhoneRouter {
             tab = .apps
         case .account:
             tab = .you
-        case .agent, .app, .segments:
+        case .agent, .app, .boxApp, .segments:
             // The Mac's own agent chat and an app in its detail column; on the
             // phone the agent is a DM and an app opens over everything
             // (`orgPage`), so the model is put back on what Chats shows.

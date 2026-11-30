@@ -27,8 +27,8 @@ struct AppsColumn: View {
                     } detail: {
                         EmptyView()
                     } trailing: {
-                        if !model.stadeum.apps.isEmpty {
-                            Text(model.stadeum.apps.count, format: .number)
+                        if !model.apps.isEmpty {
+                            Text(model.apps.count, format: .number)
                                 .font(Theme.font(12))
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.tertiaryText)
@@ -89,7 +89,7 @@ private struct AppsColumnRow: View {
     @State private var hovering = false
 
     var body: some View {
-        let destination = AppModel.Destination.app(peer: app.peer, name: app.name)
+        let destination = AppModel.Destination.showing(app)
         ListRow(selected: model.destination == destination, minHeight: 32, action: { model.destination = destination }) {
             WorkspaceAppIcon(app, size: 13)
                 .foregroundStyle(Theme.secondaryText)

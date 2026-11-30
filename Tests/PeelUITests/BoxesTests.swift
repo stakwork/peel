@@ -7,7 +7,8 @@ import Testing
 
 /// The strut boxes the Mac and the iPhone share (`Boxes`): a link signed
 /// only on the person's yes and kept, renewed when due, let go when its
-/// member removed it, and a refused token renewed once before a box opens.
+/// member removed it, a refused token renewed once before a box opens, and
+/// its apps listed and opened as its member.
 /// Each against a stand-in strut on this machine, from a development profile.
 @MainActor @Suite(.timeLimit(.minutes(1)))
 struct BoxesTests {
@@ -141,6 +142,54 @@ struct BoxesTests {
         #expect(await boxes.page(of: try #require(boxes.links.first)) == nil)
         #expect(boxes.links.isEmpty && boxes.notice?.contains("removed Peel's link") == true)
         #expect(!boxes.shows(page))
+    }
+
+    /// A box's apps (docs/box-apps.md) are read as its member, a refused
+    /// token renewed once: every app it lists, pinned as a tab or not, but
+    /// a library, each under the box's own key; one opens alone on the box's
+    /// UI with the token as its bearer, never in its address. A box that
+    /// does not answer keeps what it listed and is named; one that refuses
+    /// lists none; one forgotten takes its apps with it.
+    @Test func aBoxsAppsAreListedAndOpenedAsItsMember() async throws {
+        let answer = OSAllocatedUnfairLock(initialState: 200)
+        let stub = try await Self.strut(token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) }, apps: { request in
+            guard request.contains("Bearer strut-person.renewed") else { return (401, #"{"error":"unauthorized"}"#) }
+            let status = answer.withLock { $0 }
+            guard status == 200 else { return (status, #"{"error":"not now"}"#) }
+            return (200, #"{"apps":[{"name":"canvas","title":"Infinite Canvas","activeVersion":"v4"},"#
+                + #"{"name":"board","title":"Board","pinned":true},{"name":"strut/views","title":"Views","publisher":"strut"}]}"#)
+        })
+        defer { stub.stop() }
+        let profile = try profile()
+        let base = "http://127.0.0.1:\(stub.port)"
+        try BoxLink.write([BoxFixture.box(base, renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))], to: profile.boxes)
+        let signed = OSAllocatedUnfairLock(initialState: 0)
+        let boxes = boxes(on: profile, signed: signed)
+        defer { boxes.close() }
+        let box = try #require(boxes.links.first)
+
+        await boxes.readApps().value
+        #expect(boxes.listedApps.map(\.name) == ["canvas", "board"])
+        #expect(boxes.listedApps.map(\.id) == ["box:\(base)#canvas", "box:\(base)#board"])
+        #expect(boxes.app(on: box.url, name: "canvas")?.version == "v4")
+        #expect(signed.withLock { $0 } == 1 && boxes.unreadApps.isEmpty)
+
+        let page = try await boxes.page(of: box, app: "canvas", title: "Infinite Canvas")
+        #expect(page.url.absoluteString == base + "/?app=canvas&solo=1")
+        #expect(page.request.value(forHTTPHeaderField: "Authorization") == "Bearer strut-person.renewed")
+        #expect(!page.url.absoluteString.contains("strut-person") && boxes.shows(page))
+
+        answer.withLock { $0 = 503 }
+        await boxes.readApps().value
+        #expect(boxes.listedApps.map(\.name) == ["canvas", "board"] && boxes.unreadApps == [box.url])
+        answer.withLock { $0 = 403 }
+        await boxes.readApps().value
+        #expect(boxes.listedApps.isEmpty && boxes.unreadApps.isEmpty)
+
+        answer.withLock { $0 = 200 }
+        await boxes.readApps().value
+        boxes.forget(box)
+        #expect(boxes.apps.isEmpty && boxes.listedApps.isEmpty && boxes.app(on: box.url, name: "canvas") == nil)
     }
 
     /// A box's places (docs/hive-tribes.md, "From a box") are read, added

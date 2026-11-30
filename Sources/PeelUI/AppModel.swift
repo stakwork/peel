@@ -86,6 +86,15 @@ public final class AppModel {
         /// the app's name there, or one of the person's own (no peer); the
         /// Mac's alone, shown by its own strut.
         case app(peer: String?, name: String)
+        /// An app a linked Stadeum server lists, by the server's address and
+        /// the app's name there; the Mac's alone, shown by that server as its
+        /// member (docs/box-apps.md). Never `app`: a server is not a workspace.
+        case boxApp(box: URL, name: String)
+
+        /// Where `app` opens: a server's as `boxApp`, any other as `app`.
+        public static func showing(_ app: WorkspaceApp) -> Destination {
+            app.box.map { .boxApp(box: $0, name: app.name) } ?? .app(peer: app.peer, name: app.name)
+        }
     }
 
     /// Account's categories, listed where the sidebar was while it is open.
@@ -149,7 +158,10 @@ public final class AppModel {
             case .app(let peer, let name)?:
                 appsReturn = destination
                 // The Mac's Apps lists the apps opened last as Recent.
-                if destination != oldValue { noteOpenedApp(peer: peer, name: name) }
+                if destination != oldValue { noteOpenedApp(WorkspaceApp.id(peer: peer, name: name)) }
+            case .boxApp(let box, let name)?:
+                appsReturn = destination
+                if destination != oldValue { noteOpenedApp(WorkspaceApp.id(box: box, name: name)) }
             default: break
             }
             // The agent chat is its DM while it has one (`agentChat`).
@@ -648,12 +660,13 @@ public final class AppModel {
     /// The Mac rail's Apps (⌘2): the app last open there, unless it is no
     /// longer listed; else the store (Tom, 2026-11-27).
     public func openApps() {
-        if case .app(let peer, let name)? = appsReturn,
-           stadeum.apps.contains(where: { $0.id == WorkspaceApp.id(peer: peer, name: name) }) {
-            destination = appsReturn
-        } else {
-            destination = .apps
+        let listed: Bool
+        switch appsReturn {
+        case .app(let peer, let name)?: listed = stadeum.apps.contains { $0.id == WorkspaceApp.id(peer: peer, name: name) }
+        case .boxApp(let box, let name)?: listed = boxes.app(on: box, name: name) != nil
+        default: listed = false
         }
+        destination = listed ? appsReturn : .apps
     }
 
     /// The open account's database while it is unlocked; nil when locked,

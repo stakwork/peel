@@ -1,8 +1,7 @@
 # Peel's agent asks a Stadeum server's Jamie
 
-Status (2026-11-30): **planned, nothing built.** Decisions D1–D6 at the end
-wait for Evan's rulings; the defaults are in bold and the plan is written
-with them.
+Status (2026-11-30): **decided, nothing built.** Evan took every default
+(D1–D6, in bold at the end); the plan is written with them.
 
 ## Why
 
@@ -243,7 +242,7 @@ decided.
 | 3 | peel | Move `Vendor/runner.lock` past 2; hand runner the servers' tokens and actors beside the workspaces' (`handHiveToBridge` → one hand-over), again on every change the hook sees | `BundledBridgeTests`; the journey of 1 with a job on the stand-in server ending into the DM | high (tokens) |
 | 4 | peel-android | A server's deliverable in the agent's DM opens on the server, as the member (D5) | JVM tests beside `AgentArtifactTest` and `BoxesTest` | medium |
 
-## Decisions (defaults in bold)
+## Decided (Evan, 2026-11-30: the defaults, in bold)
 
 - **D1. A server's peer id and handle.** **Its host (`peel.stakwork.ai`),
   labelled with its short name (`peel`); the picker inserts

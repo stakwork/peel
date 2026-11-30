@@ -27,8 +27,9 @@ struct BoxLinkConfirm: View {
 }
 
 /// Account › Connections › Boxes (`AppModel.boxes`): the strut boxes this
-/// account is linked to, each as its member, with Open (the box's own strut
-/// UI in the web pane, as them, where its apps are) and Forget; a link under
+/// account is linked to, each as its member, with Talk to Jamie when its
+/// Jamie takes calls (docs/box-talk.md), Open (the box's own strut UI in
+/// the web pane, as them, where its apps are) and Forget; a link under
 /// way, and what went wrong or was let go. A box is linked from its own
 /// Connect, by its QR code or Open in Peel.
 struct BoxesSection: View {
@@ -64,11 +65,13 @@ struct BoxesSection: View {
                     .padding(.horizontal, 4)
             }
         }
+        // Which boxes take a Talk call, unless read in the last minute.
+        .task(id: boxes.links.map(\.url)) { await model.readCallBoxes() }
     }
 }
 
 /// One linked box: its name, who Peel is there and, under it, its whole
-/// address (the one place a person reads it); Open and Forget.
+/// address (the one place a person reads it); Talk to Jamie, Open and Forget.
 private struct BoxRow: View {
     @Environment(AppModel.self) private var model
     let box: BoxLink
@@ -84,6 +87,9 @@ private struct BoxRow: View {
             .muted()
         } trailing: {
             HStack(spacing: Theme.Space.sm) {
+                if !forgetting, let home = model.boxes.talkHome(of: box) {
+                    TalkButton(home: home)
+                }
                 if !forgetting {
                     Button { open() } label: { Text("Open").buttonProgress(opening) }
                         .buttonStyle(.peel(.outline))

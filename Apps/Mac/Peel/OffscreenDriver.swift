@@ -25,9 +25,10 @@ import PeelUI
 /// a row's index) opens a thread as its "N replies" does, `"from-threads"`
 /// the first in the Threads list as its card does (`{"open": "threads"}`
 /// shows that list), `{"close": "thread"}` closes it as its X does;
-/// `{"note": "thread"}` (or `"focus"`) logs the thread open (or where the
-/// keys go); `{"reveal": "replies"}` scrolls the chat up until its
-/// middle "N replies" row is in view, a few rows below the top;
+/// `{"note": "thread"}` (or `"focus"`, `"talk"`) logs the thread open (or
+/// where the keys go, or the Talk call's home and where it stands);
+/// `{"reveal": "replies"}` scrolls the chat up until its middle "N
+/// replies" row is in view, a few rows below the top;
 /// `{"appearance": "light"}` (or `"dark"`) sets the app's appearance;
 /// `{"scroll": 600}` scrolls the chat's list up 600 points as a live scroll
 /// by hand (`"in": "thread"` for the thread's, negative for down; `"steps":
@@ -265,6 +266,8 @@ final class OffscreenDriver {
             case "thread":
                 let open = model()?.openThread.map { "open in \($0.chat.prefix(12))" } ?? "none open"
                 Offscreen.log("drive: thread \(open)")
+            case "talk":
+                Offscreen.log("drive: talk \(model()?.talk.note ?? "no model")")
             default:
                 Offscreen.log("drive: focus \(focus)")
             }
@@ -398,7 +401,9 @@ final class OffscreenDriver {
     /// newest version waiting, as its panel's button; `box-link`, Link on a
     /// box's question (`BoxLinkConfirm`); `box-open` and `box-forget`, the
     /// first linked box's Open and its Forget once confirmed (Account ›
-    /// Connections' `BoxesSection`); `box-card`, Open on a deliverable on a
+    /// Connections' `BoxesSection`); `box-talk`, Talk to Jamie on the first
+    /// linked box that takes calls, as its row's button starts it (the Talk
+    /// window not opened); `box-card`, Open on a deliverable on a
     /// linked box in the open chat's newest row with one (`AppModel.openOnBox`).
     private func open(_ name: String) throws {
         guard let model = model() else { throw Failure(description: "no account open") }
@@ -562,6 +567,11 @@ final class OffscreenDriver {
             guard model.boxes.asking != nil else { throw Failure(description: "no box link waiting") }
             model.boxes.accept()
             model.openAccount(.connections)
+        case "box-talk":
+            // Talk to Jamie on the first linked box whose Jamie takes calls, as its row's button does
+            // (the Talk window is not opened: `{"note": "talk"}` logs where the call stands).
+            guard let home = model.boxes.talkHomes.first else { throw Failure(description: "no linked box takes calls") }
+            model.talk.talk(to: home)
         case "box-open", "box-forget":
             guard let box = model.boxes.links.first else { throw Failure(description: "no box linked") }
             if name == "box-forget" {
@@ -1164,6 +1174,18 @@ final class OffscreenDriver {
         while !condition() {
             guard Date.now < deadline else { throw Failure(description: "timed out waiting for \(what)") }
             try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+}
+
+extension TalkStore {
+    /// The Talk call for a drive's log: its home and where it stands, never its ticket.
+    fileprivate var note: String {
+        guard let home else { return "none" }
+        return switch state {
+        case .starting: "\(home.id) starting"
+        case .failed(let words): "\(home.id) failed: \(words)"
+        case .on(let media): "\(home.id) on: \((media as? TalkSession)?.phase.words ?? "joined")"
         }
     }
 }

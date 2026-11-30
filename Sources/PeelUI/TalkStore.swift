@@ -2,11 +2,11 @@ import Foundation
 import PeelCore
 import PeelDiagnostics
 
-/// Talk to Jamie (docs/talk.md): the voice call with an org's agent this
-/// device is on, or starting, or why it could not start. Beside
-/// `CallStore`, not in it: a home names the room (`TalkHome.startCall`),
-/// with no call link, call server or chat. `AppModel.talk`; the call screen
-/// shows while there is a `home`.
+/// Talk to Jamie (docs/talk.md): the voice call with an org's agent, or a
+/// linked box's (docs/box-talk.md), this device is on, or starting, or why
+/// it could not start. Beside `CallStore`, not in it: a home names the room
+/// (`start`), with no call link, call server or chat. `AppModel.talk`; the
+/// call screen shows while there is a `home`.
 @MainActor @Observable
 public final class TalkStore {
     public enum State {
@@ -32,6 +32,10 @@ public final class TalkStore {
     @ObservationIgnored var otherCall: () -> String? = { nil }
     /// Waits for the group calls left to say goodbye (`CallStore.leaving`).
     @ObservationIgnored var groupCallsLeft: () async -> Void = {}
+    /// Asks `home` for the room, Jamie in the voice given: an org's with
+    /// its token (`TalkHome.startCall`). `AppModel` sends a box's to
+    /// `Boxes.talk`, as the box's member.
+    @ObservationIgnored var start: (TalkHome, TalkVoice) async throws -> TalkTicket = { try await $0.startCall(voice: $1) }
     /// The goodbye of the rooms left, which a quit waits for.
     @ObservationIgnored public private(set) var leaving: Task<Void, Never>?
 
@@ -70,7 +74,7 @@ public final class TalkStore {
         starting = Task {
             let state: State
             do {
-                let ticket = try await home.startCall(voice: asked)
+                let ticket = try await start(home, asked)
                 // The rooms left before have said goodbye first: on the phone,
                 // their leaving would take the audio session from this one.
                 await leaving?.value
@@ -146,9 +150,10 @@ public final class TalkStore {
 
 extension AppModel {
     /// Where Talk can call, in the order shown: the dev setting's home, then
-    /// each Stadeum workspace in use.
+    /// each Stadeum workspace in use, then each linked box whose Jamie takes
+    /// calls (docs/box-talk.md), from `Boxes` and never `Stadeum.live`.
     public var talkHomes: [TalkHome] {
-        (talk.developmentHome.map { [$0] } ?? []) + stadeum.live.compactMap(TalkHome.init(peer:))
+        (talk.developmentHome.map { [$0] } ?? []) + stadeum.live.compactMap(TalkHome.init(peer:)) + boxes.talkHomes
     }
 }
 

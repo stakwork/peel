@@ -62,6 +62,24 @@ struct BoxCallsTests {
         await #expect(throws: BoxClient.TokenRefused.self) { _ = try await BoxClient(box: box.url).groupCalls(gone) }
     }
 
+    /// A Talk call (docs/box-talk.md, D1): any box that answers has a voice
+    /// service and takes one, ready for group calls or not; one with no
+    /// voice service, or none running (503), a strut or voice service from
+    /// before (404, 405), or one refusing the person (403), has no Talk row.
+    @Test(arguments: [
+        (200, #"{"group":false}"#, true),
+        (200, #"{"group":true,"livekit":"wss://livekit.sphinx.chat"}"#, true),
+        (503, #"{"error":"voice is not configured"}"#, false),
+        (403, #"{"error":"forbidden: a call runs as a person"}"#, false),
+        (404, #"{"error":"not found"}"#, false),
+        (405, #"{"error":"POST only"}"#, false),
+    ])
+    func aBoxTakesATalkCallOnlyWhenItsVoiceServiceAnswers(status: Int, answer: String, talks: Bool) async throws {
+        let (stub, box) = try await Self.box { _ in (status, answer) }
+        defer { stub.stop() }
+        #expect(try await BoxClient(box: box.url).groupCalls(box).talk == talks)
+    }
+
     /// Whether the box's Jamie can record on the canvas (stadeum
     /// plans/call-canvas.md §8): as it says; a voice service from before it
     /// says nothing and records as it always did.

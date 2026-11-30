@@ -104,9 +104,7 @@ struct MainTabs: View {
     }
 
     private func closeGoneOrgPage() {
-        let gone = { (page: OrgPageRequest) in
-            !model.stadeum.live.contains(where: { $0.id == page.peer }) && !model.boxes.shows(page)
-        }
+        let gone = { (page: OrgPageRequest) in !model.stillShows(page) }
         if let page = router.orgPage, gone(page) { router.orgPage = nil }
         // One pushed in Apps leaves the stack the same way.
         if router.apps.contains(where: { if case .org(let page) = $0 { gone(page) } else { false } }) {

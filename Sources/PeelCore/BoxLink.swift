@@ -156,7 +156,13 @@ public struct BoxLink: Codable, Sendable, Equatable, Identifiable, CustomStringC
     public var id: URL { url }
     /// The box's host: its whole address, as its row in Stadeum servers
     /// shows it under its name (`title`).
-    public var host: String { Seller.host(of: url) ?? url.absoluteString }
+    public var host: String { Self.host(of: url) }
+    /// The host of the box at `url`, as its rows show it under its name
+    /// (here and a Talk row's, `TalkHome.handle`).
+    public static func host(of url: URL) -> String { Seller.host(of: url) ?? url.absoluteString }
+    /// The box where an org's peer id goes, `box:<url>` (`JamieSource`): its
+    /// pages (`OrgPageRequest.peer`), its Talk home and a tribe's Jamie row.
+    public var peer: String { JamieSource(self).id }
     /// The server's name as the person reads it everywhere else (`title(of:)`).
     public var title: String { Self.title(of: url) }
 

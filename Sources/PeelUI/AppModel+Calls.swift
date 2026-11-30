@@ -68,9 +68,10 @@ extension AppModel {
         }
     }
 
-    /// Reads again what each box says of its group calls, unless read in
-    /// the last minute: as a chat that may start a call opens, so its menu
-    /// offers the boxes ready then.
+    /// Reads again what each box says of its calls, unless read in the last
+    /// minute: as a chat that may start a call opens, so its menu offers the
+    /// boxes ready then, and as the iPhone's Apps and the Mac's Connections
+    /// show, for their Talk rows (docs/box-talk.md).
     public func readCallBoxes() async {
         await boxes.readCalls(ifOlderThan: 60)
     }

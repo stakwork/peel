@@ -337,16 +337,12 @@ struct AgentArtifactLine: View {
     }
 
     @ViewBuilder private var open: some View {
-        if let handle = artifact.handle, let box = handle.link(in: model.boxes.links) {
+        if let handle = artifact.handle, handle.box != nil, let box = handle.link(in: model.boxes.links) {
             // On a box linked here at the address its post named: the box's own strut UI
-            // showing it, as its member, in the web pane (`Boxes.page(showing:title:)`),
-            // its token checked on the click as Open checks it.
+            // showing it, as its member, in the web pane (`AppModel.openOnBox`).
             openButton(on: box.title, help: box.host) {
-                Task {
-                    guard let page = await model.boxes.page(showing: handle, title: artifact.title) else { return }
-                    model.web.open(box: page)
-                    openWindow(id: MainWindow.id, value: MainWindow.Key.main)
-                }
+                guard model.openOnBox(handle, title: artifact.title) else { return }
+                openWindow(id: MainWindow.id, value: MainWindow.Key.main)
             }
             Text(box.title).fixedSize()
         } else if let handle = artifact.handle, handle.box == nil, model.memoryServer != nil,

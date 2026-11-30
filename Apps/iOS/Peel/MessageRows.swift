@@ -907,9 +907,21 @@ struct AgentArtifactLine: View {
     /// Whether it opens on its org's strut or its box as an app sent in a tribe: asked first.
     private var asksFirst: Bool {
         guard artifact.asksBeforeOpening(inTribe: inTribe), let handle = artifact.handle else { return false }
-        if handle.box != nil { return handle.link(in: model.boxes.links) != nil }
+        if handle.box != nil { return linkedBox != nil }
         guard case .page = model.stadeum.opening(handle) else { return false }
         return true
+    }
+
+    /// The box linked here that its post named, for one on a box; nil for
+    /// any other (which never reads the boxes, so never redraws with them).
+    private var linkedBox: BoxLink? {
+        guard let handle = artifact.handle, handle.box != nil else { return nil }
+        return handle.link(in: model.boxes.links)
+    }
+
+    /// A page shown where this line's taps go: the Talk screen's own sheet, else the root's.
+    private func show(_ page: OrgPageRequest) {
+        if let talkOpener { talkOpener.opened = .page(page) } else { router.orgPage = page }
     }
 
     private func line(where place: String?, opens: Bool) -> some View {
@@ -938,19 +950,14 @@ struct AgentArtifactLine: View {
     /// How it opens here, if it does: on its org's strut or its linked box,
     /// else its link. Made again on the tap: the tokens may have been renewed since.
     private var open: (() -> Void)? {
-        if let handle = artifact.handle, handle.link(in: model.boxes.links) != nil {
+        if let handle = artifact.handle, linkedBox != nil {
             // As the box's member, the token checked on the tap as Open checks it.
-            return {
-                Task {
-                    guard let page = await model.boxes.page(showing: handle, title: artifact.title) else { return }
-                    if let talkOpener { talkOpener.opened = .page(page) } else { router.orgPage = page }
-                }
-            }
+            return { Task { if let page = await model.boxes.page(showing: handle, title: artifact.title) { show(page) } } }
         }
         if let handle = artifact.handle, case .page = model.stadeum.opening(handle, title: artifact.title) {
             return {
                 guard case .page(let page) = model.stadeum.opening(handle, title: artifact.title) else { return }
-                if let talkOpener { talkOpener.opened = .page(page) } else { router.orgPage = page }
+                show(page)
             }
         }
         return artifact.url.map { url in { if let talkOpener { talkOpener.opened = .link(url) } else { openURL(url) } } }
@@ -959,9 +966,7 @@ struct AgentArtifactLine: View {
     /// Where it is: the workspace or box, the link's host, or why it does not open here.
     private var whereTo: String? {
         guard let handle = artifact.handle else { return artifact.url?.host() }
-        if handle.box != nil {
-            return handle.link(in: model.boxes.links)?.title ?? artifact.url?.host() ?? handle.notLinked
-        }
+        if handle.box != nil { return linkedBox?.title ?? artifact.url?.host() ?? handle.notLinked }
         switch model.stadeum.opening(handle) {
         case .page(let page): return page.workspace
         case _ where artifact.url != nil: return artifact.url?.host()

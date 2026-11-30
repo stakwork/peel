@@ -324,8 +324,11 @@ them a reply carries no `box` and shows its text, as before.
   artifacts } }`: `box` is strut's `STRUT_PUBLIC_URL` with no `/` at its end,
   the address Peel keeps as `BoxLink.url`. A post names `workspace` (Hive)
   or `box`, never both; with `workspace` Peel reads it as Hive's.
-- `CallChatWire.artifacts` reads `box` where there is no `workspace`
-  (`AgentArtifact(strutEntry:box:)`). Each entry's handle is
+- `CallChatWire.artifacts` reads `box` where there is no `workspace`, in a
+  tribe's post only (`Message.strutEntries`; a call's chat reads no box), as
+  a box's link is read (`Seller.base`: https, or http to this machine;
+  host in lower case, no default port, no `/` at the end), and
+  `AgentArtifact(strutEntry:box:)` each entry. Its handle is
   `.box(<address>, <what the box's UI shows>)`, and nothing else is a card
   that opens:
 
@@ -337,18 +340,23 @@ them a reply carries no `box` and shows its text, as before.
   | an absolute https `url` | the link, as any link in a message |
   | anything else (`//`, `..`, another route, `/peers/…` as a `url`, an app name strut refuses, a peer's app) | its title only |
 
-- It opens only on the box linked here at exactly the post's address
-  (`AgentArtifact.Handle.link(in:)` over `Boxes.links`): any member can
-  forge `metadata`, and a box at any other address is never sent a token.
+- It opens only on the box linked here at the post's address, both read
+  the same way (`AgentArtifact.Handle.link(in:)` over `Boxes.links`): any
+  member can forge `metadata`, and a box at any other address is never
+  sent a token; the token goes only to the kept link's own address.
   `Boxes.page(showing:title:)` checks the token as Open does (`home(of:)`:
   a 401 is renewed once) and gives an `OrgPageRequest` at
-  `StrutUI.page(on: <box>, "artifact" | "app", …)`, the token as the first
+  `StrutUI.page(on: <box>, "artifact" | "app", …)` (`OrgPageRequest.showing`),
+  the token as the first
   request's bearer and in the page's storage, never in its address. The Mac
-  shows it in the web pane (`WebPane.open(box:)`), the iPhone in
-  `OrgPageSheet`. It ends when the box goes, as Open's page does.
+  shows it in the web pane (`AppModel.openOnBox`, `WebPane.open(box:)`), the
+  iPhone in `OrgPageSheet`. It ends when the box goes, as Open's page does,
+  and one whose box is forgotten while its token is checked never opens.
 - An app sent in a tribe asks first, naming the app and the box ("Open the
   app “acme/board” v3 from acme? Anyone in the tribe could have sent this
-  link.").
+  link."). A box's handle has no `app` of its own (`Handle.app` is nil;
+  the box's is `shown.app`), so nothing that opens on Peel's own strut or
+  an org's takes it for one of theirs.
 - A box not linked here: the title and "strut.acme.com isn't linked here"
   (`Handle.notLinked`), or the entry's https link if it has one.
 - Any reader linked to the box opens the card, not only the person the turn

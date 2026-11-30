@@ -288,7 +288,7 @@ public struct StrutEntries: Sendable, Equatable {
     }
 
     init?(strut: JSONValue?) {
-        let artifacts = CallChatWire.artifacts(strut)
+        let artifacts = CallChatWire.artifacts(strut, box: true)
         let proposals = StrutProposals(strut: strut)
         guard !artifacts.isEmpty || proposals != nil else { return nil }
         self.init(artifacts: artifacts, proposals: proposals)
@@ -382,10 +382,16 @@ extension AgentArtifact {
             if case .box(let box, _) = self { box } else { nil }
         }
 
+        /// What it opens: on a box, the file or app the box's UI shows;
+        /// any other, itself.
+        public var shown: Handle {
+            if case .box(_, let shown) = self { shown } else { self }
+        }
+
         /// An app's name on its strut and the version it names, if any
-        /// (`@acme/board@v3` is `board`, `v3`); nil for a file.
+        /// (`@acme/board@v3` is `board`, `v3`); nil for a file, and for one
+        /// on a box, which no strut of Peel's or an org's opens (`shown.app`).
         public var app: (name: String, version: String?)? {
-            if case .box(_, let shown) = self { return shown.app }
             guard case .app(let app) = self else { return nil }
             var name = Substring(app)
             if app.hasPrefix("@"), let slash = app.firstIndex(of: "/") { name = app[app.index(after: slash)...] }
@@ -440,7 +446,7 @@ extension AgentArtifact {
                 name = app[app.index(after: slash)...]
             }
             if let at = name.lastIndex(of: "@") {
-                guard name[name.index(after: at)...].range(of: #"^v[0-9]+$"#, options: .regularExpression) != nil else { return nil }
+                guard name[name.index(after: at)...].range(of: #"^v[0-9]+\z"#, options: .regularExpression) != nil else { return nil }
                 name = name[..<at]
             }
             guard Self.isAppName(String(name)) else { return nil }
@@ -453,9 +459,10 @@ extension AgentArtifact {
             charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&'()*+,;=:@%/")
 
         /// strut's peer ids: letters, digits, `.`, `_` and `-`, a letter or
-        /// digit first, at most 64 (the person reads one as `@<id>`).
+        /// digit first, at most 64 (the person reads one as `@<id>`). These
+        /// patterns end in `\z`: a `$` would also take a name ending in a newline.
         public static func isPeerID(_ id: String) -> Bool {
-            id.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"#, options: .regularExpression) != nil
+            id.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z"#, options: .regularExpression) != nil
         }
 
         /// strut's app names (`validateAppName`): `/`-separated segments of
@@ -464,15 +471,15 @@ extension AgentArtifact {
         /// as a version (`v2`) or is the app's database (`data.db`).
         public static func isAppName(_ name: String) -> Bool {
             name.count <= 120
-                && name.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*$"#, options: .regularExpression) != nil
-                && !name.split(separator: "/").contains { $0 == "data.db" || $0.range(of: #"^v[0-9]+$"#, options: .regularExpression) != nil }
+                && name.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*\z"#, options: .regularExpression) != nil
+                && !name.split(separator: "/").contains { $0 == "data.db" || $0.range(of: #"^v[0-9]+\z"#, options: .regularExpression) != nil }
         }
 
         /// strut's job and run ids: `/`-separated segments of letters,
         /// digits, `.`, `_` and `-`, a letter or digit at each end, at most 120.
         static func isID(_ id: String) -> Bool {
             let segment = #"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?"#
-            return id.count <= 120 && id.range(of: "^\(segment)(/\(segment))*$", options: .regularExpression) != nil
+            return id.count <= 120 && id.range(of: "^\(segment)(/\(segment))*\\z", options: .regularExpression) != nil
         }
     }
 }

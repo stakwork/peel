@@ -231,24 +231,14 @@ extension AgentArtifact.Handle {
         }
     }
 
-    /// The box among `links` this opens on: the one linked at exactly the
-    /// address its post named (docs/hive-tribes.md, "From a box"). Nil for
-    /// a handle on no box, or on a box not linked here: anyone in a tribe
-    /// can name any box, and only a linked box's own address gets its token.
+    /// The box among `links` this opens on: the one linked at the address
+    /// its post named, both read by `Seller.base` (docs/hive-tribes.md,
+    /// "From a box"). Nil for a handle on no box, or on a box not linked
+    /// here: anyone in a tribe can name any box, and only a linked box's
+    /// own address gets its token.
     public func link(in links: [BoxLink]) -> BoxLink? {
         guard let box else { return nil }
-        return links.first { $0.url.absoluteString == box.absoluteString }
-    }
-
-    /// strut's UI on `link`'s box showing it alone: a file by `?artifact=`,
-    /// an app by `?app=`. Nil unless it is on exactly that box (`link(in:)`).
-    public func page(on link: BoxLink) -> URL? {
-        guard case .box(_, let shown) = self, self.link(in: [link]) != nil else { return nil }
-        switch shown {
-        case .file(let path): return StrutUI.page(on: link.url, "artifact", path)
-        case .app(let app): return StrutUI.page(on: link.url, "app", app)
-        case .box: return nil
-        }
+        return links.first { $0.url == box }
     }
 
     /// What a card on a box not linked here says, by its host:

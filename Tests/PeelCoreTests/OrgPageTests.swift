@@ -46,28 +46,23 @@ struct OrgPageTests {
     private static let board = #"{"id":"board","kind":"app","title":"Board","app":{"name":"acme/board","version":"v3"}}"#
 
     /// Anyone in a tribe can name any box: a deliverable opens only on the
-    /// box linked here at exactly the address its post named, strut's UI
-    /// there showing it alone, with no token in its address.
+    /// box linked here at the address its post named, both read by
+    /// `Seller.base` (so a case or a default port is the same box). Its app
+    /// is no app of Peel's own strut or an org's: only the box shows it.
     @Test func aBoxsDeliverableOpensOnlyOnTheBoxLinkedAtItsAddress() throws {
-        let post = try boxPost(box: "https://strut.acme.example/", entries: Self.plan + "," + Self.board)
+        let post = try boxPost(box: "HTTPS://Strut.Acme.example:443/", entries: Self.plan + "," + Self.board)
         let plan = try #require(post.strutArtifacts.first?.handle)
         let board = try #require(post.strutArtifacts.last?.handle)
         let linked = BoxFixture.box("https://strut.acme.example")
         let others = ["http://strut.acme.example", "https://strut.acme.example:8443", "https://strut.acme.example/lab",
                       "https://acme.example", "https://strut.acme.example.evil.example"].map { BoxFixture.box($0) }
-        #expect(plan.link(in: others + [linked]) == linked)
+        #expect(plan.link(in: others + [linked]) == linked && board.link(in: others + [linked]) == linked)
         #expect(plan.link(in: others) == nil)
-        #expect(others.allSatisfy { plan.page(on: $0) == nil && board.page(on: $0) == nil })
-        let file = try #require(plan.page(on: linked))
-        #expect(file.absoluteString == "https://strut.acme.example/?artifact=%2Fjobs%2Fj7%2Ffiles%2Fplan.md&solo=1")
-        #expect(board.page(on: linked)?.absoluteString == "https://strut.acme.example/?app=acme%2Fboard%40v3&solo=1")
-        #expect(!file.absoluteString.contains(linked.token))
-        // The confirm names the app and version the page opens.
-        #expect(board.app?.name == "acme/board" && board.app?.version == "v3")
+        #expect(plan.shown == .file("/jobs/j7/files/plan.md"))
+        #expect(board.app == nil && board.shown.app?.name == "acme/board" && board.shown.app?.version == "v3")
         // A box at a mount path keeps it.
-        let lab = BoxFixture.box("https://swarm.example/lab")
-        let onLab = try #require(try boxPost(box: "https://swarm.example/lab", entries: Self.plan).strutArtifacts.first?.handle)
-        #expect(onLab.page(on: lab)?.absoluteString == "https://swarm.example/lab/?artifact=%2Fjobs%2Fj7%2Ffiles%2Fplan.md&solo=1")
+        let lab = try #require(try boxPost(box: "https://swarm.example/lab", entries: Self.plan).strutArtifacts.first?.handle)
+        #expect(lab.link(in: [linked, BoxFixture.box("https://swarm.example/lab")])?.url.absoluteString == "https://swarm.example/lab")
         // A Hive org's deliverable is on no box.
         #expect(AgentArtifact.Handle.file("/peers/acme/jobs/j7/files/plan.md").link(in: [linked]) == nil)
     }

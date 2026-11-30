@@ -331,6 +331,38 @@ struct BoxesTests {
         #expect(stub.requests.count == asked)
     }
 
+    /// A box Jamie's deliverable in a tribe (docs/hive-tribes.md, "From a
+    /// box") opens on the box linked at the address its post named, as its
+    /// member: strut's UI there showing it alone, the token checked first,
+    /// then the page's bearer and never in its address. One naming any other
+    /// address opens nothing and asks no box.
+    @Test func aBoxsDeliverableOpensOnTheBoxItsPostNamedAsItsMember() async throws {
+        let stub = try await Self.strut(token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) })
+        defer { stub.stop() }
+        let profile = try profile()
+        let base = "http://127.0.0.1:\(stub.port)"
+        let kept = BoxFixture.box(base, renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+        try BoxLink.write([kept], to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+        let box = try #require(URL(string: base))
+
+        let plan = try #require(await boxes.page(showing: .box(box, .file("/jobs/j7/files/plan.md")), title: "Plan"))
+        #expect(plan.url.absoluteString == base + "/?artifact=%2Fjobs%2Fj7%2Ffiles%2Fplan.md&solo=1")
+        #expect(plan.request.value(forHTTPHeaderField: "Authorization") == "Bearer \(kept.token)")
+        #expect(plan.title == "Plan" && boxes.shows(plan))
+        #expect(stub.requests.contains { $0.hasPrefix("GET /apps ") && $0.contains("Bearer \(kept.token)") })
+        let board = try #require(await boxes.page(showing: .box(box, .app("acme/board@v3")), title: "Board"))
+        #expect(board.url.absoluteString == base + "/?app=acme%2Fboard%40v3&solo=1")
+
+        let asked = stub.requests.count
+        for other in ["http://localhost:\(stub.port)", base + "/lab", "https://strut.acme.example"] {
+            let elsewhere = AgentArtifact.Handle.box(try #require(URL(string: other)), .file("/jobs/j7/files/plan.md"))
+            #expect(await boxes.page(showing: elsewhere, title: "Plan") == nil, Comment(rawValue: other))
+        }
+        #expect(stub.requests.count == asked)
+    }
+
     /// A stand-in strut: a renewal's challenge for 127.0.0.1, `token`'s
     /// answer to `POST /people/token`, `apps`' to `GET /apps`, `places`'
     /// to `/people/places`, and `voice`'s to `/voice/calls` and its ticket.

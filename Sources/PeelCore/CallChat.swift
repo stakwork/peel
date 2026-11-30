@@ -104,16 +104,18 @@ public enum CallChatWire {
     }
 
     /// strut's entries in `strut`, each resolved against its workspace (a
-    /// Hive org's), or where there is none, on the box whose own strut ran
-    /// it (`box`, docs/hive-tribes.md, "From a box"). None with neither.
-    static func artifacts(_ strut: JSONValue?) -> [AgentArtifact] {
+    /// Hive org's); with `box`, where there is none, on the box whose own
+    /// strut ran it (a tribe's post, docs/hive-tribes.md, "From a box"; never
+    /// a call's chat). None with neither.
+    static func artifacts(_ strut: JSONValue?, box readsBox: Bool = false) -> [AgentArtifact] {
         guard case .object(let fields)? = strut, case .array(let entries)? = fields["artifacts"] else { return [] }
         let read = entries.prefix(AgentArtifact.most)
         switch (fields["workspace"], fields["box"]) {
         case (.string(let workspace)?, _):
             return read.compactMap { AgentArtifact(strutEntry: $0, workspace: workspace) }
-        case (nil, .string(let address)?):
-            guard let box = AgentArtifact.box(address) else { return [] }
+        case (nil, .string(let address)?) where readsBox:
+            // Read as a box's link is (`BoxLink.url`), so the two compare as one.
+            guard let box = Seller.base(address) else { return [] }
             return read.compactMap { AgentArtifact(strutEntry: $0, box: box) }
         default:
             return []
@@ -275,30 +277,20 @@ extension AgentArtifact {
     /// workspace, as strut's UI resolves a peer's (`linkOf`,
     /// `peerArtifactPath`). Nil for an entry with no title.
     init?(strutEntry value: JSONValue, workspace: String) {
-        guard case .object(let fields) = value, let read = AgentArtifact(value) else { return nil }
-        self.init(id: read.id, title: read.title, label: read.label, summary: read.summary, url: read.url,
-                  handle: Handle.isPeerID(workspace) ? Self.handle(of: fields, on: workspace) : nil)
+        self.init(strutEntry: value) { Handle.isPeerID(workspace) ? Self.handle(of: $0, on: workspace) : nil }
     }
 
     /// One of strut's entries beside the box whose own strut ran it
-    /// (`metadata.strut.box`, read by `box(_:)`): its handle is what that
-    /// box's UI shows (`?artifact=` or `?app=`), on that box.
+    /// (`metadata.strut.box`, as `Seller.base` reads it): its handle is what
+    /// that box's UI shows (`?artifact=` or `?app=`), on that box.
     init?(strutEntry value: JSONValue, box: URL) {
-        guard case .object(let fields) = value, let read = AgentArtifact(value) else { return nil }
-        self.init(id: read.id, title: read.title, label: read.label, summary: read.summary, url: read.url,
-                  handle: Self.handle(of: fields, on: nil).map { .box(box, $0) })
+        self.init(strutEntry: value) { Self.handle(of: $0, on: nil).map { .box(box, $0) } }
     }
 
-    /// A box's address as a post names it (strut's `STRUT_PUBLIC_URL`):
-    /// http or https with a host and no user, its `/`s at the end trimmed
-    /// and nothing else changed, since it opens only where it is exactly
-    /// the address of a box linked here (`Handle.link(in:)`).
-    static func box(_ text: String) -> URL? {
-        var text = Substring(text)
-        while text.hasSuffix("/") { text.removeLast() }
-        guard let url = URL(string: String(text)), ["http", "https"].contains(url.scheme?.lowercased()),
-              Seller.host(of: url) != nil, url.user == nil, url.password == nil else { return nil }
-        return url
+    private init?(strutEntry value: JSONValue, handle: ([String: JSONValue]) -> Handle?) {
+        guard case .object(let fields) = value, let read = AgentArtifact(value) else { return nil }
+        self.init(id: read.id, title: read.title, label: read.label, summary: read.summary, url: read.url,
+                  handle: handle(fields))
     }
 
     /// Where a strut shows the entry: an app by name (and version), or by

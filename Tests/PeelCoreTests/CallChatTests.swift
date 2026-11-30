@@ -199,9 +199,9 @@ struct CallChatWireTests {
 
     private static let box = URL(string: "https://strut.acme.example")!
 
-    private func boxReply(_ entries: String) -> String {
-        #"{"id":"r1","timestamp":1730000000000,"message":"Here.","strut":{"box":"https://strut.acme.example","artifacts":["#
-            + entries + "]}}"
+    /// A tribe's post's `strut` from a box (`Message.strutEntries` reads it so).
+    private func boxEntries(_ entries: String, fields: String = #""box":"https://strut.acme.example""#) -> [AgentArtifact] {
+        CallChatWire.artifacts(JSONValue(text: "{" + fields + #","artifacts":["# + entries + "]}"), box: true)
     }
 
     /// Each row of the plan's table: what the box's own UI shows, on that box.
@@ -219,13 +219,13 @@ struct CallChatWireTests {
          .file("/peers/openlaw/peers/billing/jobs/peer%2Fj-9/files/a%20b/r.md")),
     ] as [(String, AgentArtifact.Handle)])
     func aBoxsEntryIsShownOnTheBox(entry: String, shown: AgentArtifact.Handle) {
-        #expect(artifacts(boxReply(entry)).map(\.handle) == [.box(Self.box, shown)])
+        #expect(boxEntries(entry).map(\.handle) == [.box(Self.box, shown)])
     }
 
     /// Anything else in a box's post opens nothing on the box: its title,
     /// and an https link as any link in a message.
     @Test func aBoxsEntryOpensNothingElse() {
-        let read = artifacts(boxReply(#"""
+        let read = boxEntries(#"""
             {"id":"pr","kind":"pull_request","title":"PR","url":"https://github.com/acme/web/pull/12"},
             {"id":"abs","title":"Absolute","url":"https://strut.acme.example/jobs/j/files/x"},
             {"id":"host","title":"Host","url":"//evil.example/jobs/j/files/x"},
@@ -241,28 +241,31 @@ struct CallChatWireTests {
             {"id":"orgapp","kind":"app","title":"Org app","app":{"name":"@acme/board"}},
             {"id":"badapp","kind":"app","title":"Bad app","app":{"name":"bad name"}},
             {"id":"badversion","kind":"app","title":"Bad version","app":{"name":"board","version":"latest"}},
-            {"id":"docorg","kind":"app","title":"Doc org","url":"/apps/%40acme%2Fboard/files/dist/index.html"}
-            """#))
-        #expect(read.count == 16)
+            {"id":"docorg","kind":"app","title":"Doc org","url":"/apps/%40acme%2Fboard/files/dist/index.html"},
+            {"id":"nlapp","kind":"app","title":"Newline app","app":{"name":"board\n","version":"v3"}},
+            {"id":"nlversion","kind":"app","title":"Newline version","app":{"name":"board","version":"v3\n"}},
+            {"id":"nljob","title":"Newline job","peer":"web","job":"j\n","path":"x.md"},
+            {"id":"nlpeer","title":"Newline peer","peer":"web\n","job":"j","path":"x.md"}
+            """#)
+        #expect(read.count == 20)
         #expect(read.allSatisfy { $0.handle == nil })
         #expect(read.compactMap(\.url) == ["https://github.com/acme/web/pull/12", "https://strut.acme.example/jobs/j/files/x"].compactMap(URL.init))
     }
 
     /// A post names a Hive org or a box: the org wins; with neither, or a
-    /// box that is no address, no entry is read. The box is kept as named,
-    /// only its `/`s at the end trimmed.
+    /// box Peel would never link to, no entry is read. The box is read as a
+    /// box's link is (`Seller.base`). A call's chat reads no box.
     @Test func aPostIsReadOnItsOrgOrItsBox() {
-        func reply(_ fields: String) -> String {
-            #"{"id":"r1","timestamp":1730000000000,"message":"Here.","strut":{"# + fields
-                + #","artifacts":[{"id":"plan","title":"Plan","url":"/jobs/j7/files/plan.md"}]}}"#
-        }
-        #expect(artifacts(reply(#""workspace":"acme","box":"https://strut.acme.example""#)).map(\.handle)
+        let plan = #"{"id":"plan","title":"Plan","url":"/jobs/j7/files/plan.md"}"#
+        #expect(boxEntries(plan, fields: #""workspace":"acme","box":"https://strut.acme.example""#).map(\.handle)
                 == [.file("/peers/acme/jobs/j7/files/plan.md")])
-        #expect(artifacts(reply(#""box":"https://strut.acme.example/lab//""#)).map(\.handle)
+        #expect(boxEntries(plan, fields: #""box":"https://strut.acme.example/lab//""#).map(\.handle)
                 == [.box(URL(string: "https://strut.acme.example/lab")!, .file("/jobs/j7/files/plan.md"))])
+        let call = #"{"id":"r1","timestamp":1730000000000,"message":"Here.","strut":{"box":"https://strut.acme.example","artifacts":["#
+        #expect(artifacts(call + plan + "]}}").isEmpty)
         for fields in [#""run":"r1""#, #""box":7"#, #""box":"strut.acme.example""#, #""box":"ftp://strut.acme.example""#,
-                       #""box":"https://ada@strut.acme.example""#, #""box":"https:///jobs""#] {
-            #expect(artifacts(reply(fields)).isEmpty, Comment(rawValue: fields))
+                       #""box":"http://strut.acme.example""#, #""box":"https://ada@strut.acme.example""#, #""box":"https:///jobs""#] {
+            #expect(boxEntries(plan, fields: fields).isEmpty, Comment(rawValue: fields))
         }
     }
 

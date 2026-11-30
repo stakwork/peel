@@ -875,6 +875,20 @@ public struct OrgPageRequest: Identifiable, Equatable, Sendable, CustomStringCon
         return OrgPageRequest(url: there, token: token, peer: peer, workspace: workspace)
     }
 
+    /// A file (`?artifact=`) or an app (`?app=`) of this strut's alone, as a
+    /// page of its own loaded as this one is, named `title`: a box Jamie's
+    /// deliverable in a tribe (`Boxes.page(showing:title:)`). Nil for any
+    /// other handle.
+    public func showing(_ shown: AgentArtifact.Handle, title: String) -> OrgPageRequest? {
+        let there: URL?
+        switch shown {
+        case .file(let path): there = StrutUI.page(on: url, "artifact", path)
+        case .app(let app): there = StrutUI.page(on: url, "app", app)
+        case .box: there = nil
+        }
+        return there.map { OrgPageRequest(url: $0, token: token, peer: peer, workspace: workspace, title: title) }
+    }
+
     private func request(to target: URL) -> URLRequest {
         var request = URLRequest(url: target)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

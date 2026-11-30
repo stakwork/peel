@@ -221,6 +221,16 @@ extension AppModel {
         open(app, title: title, link: nil)
     }
 
+    /// Opens a deliverable on the box linked here that its post named, as
+    /// that box's member, in the web pane (`Boxes.page(showing:title:)`),
+    /// once the box takes the token. False for one on no linked box.
+    @discardableResult
+    func openOnBox(_ handle: AgentArtifact.Handle, title: String) -> Bool {
+        guard handle.link(in: boxes.links) != nil else { return false }
+        Task { if let page = await boxes.page(showing: handle, title: title) { web.open(box: page) } }
+        return true
+    }
+
     /// Opens the app a page links to, at the view the link names (its first
     /// with none).
     @discardableResult

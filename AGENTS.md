@@ -446,8 +446,8 @@ is a short plan. Update the status and the journal when you finish something.
     strut, as the iPhone opens it (`AgentArtifact.Handle.onOrg`: the brain's
     `/peers/<org>` hop taken off; none for the brain's own), a box's
     Jamie's deliverable in a tribe on that box (`Handle.link(in:)`: only
-    the box linked at exactly its post's address; `page(on:)`,
-    `notLinked`; docs/hive-tribes.md, "From a box"), and
+    the box linked at its post's address, `shown`, `notLinked`;
+    docs/hive-tribes.md, "From a box"), and
     `StrutUI.page`, the one address of strut's UI showing one thing alone
     (`?artifact=` or `?app=`, an app's view as `&input=`, `&solo=1`, the
     UI's folder with its `/`), with strut's key in it only for Peel's own
@@ -570,7 +570,7 @@ is a short plan. Update the status and the journal when you finish something.
   not_linked`; `page(of:)`, the box's own strut UI as its member, a 401
   renewed once (`asMember`, every call as the member), and
   `page(showing:title:)`, a deliverable its Jamie posted in a tribe, there
-  the same way; a box's places,
+  the same way (`OrgPageRequest.showing`); a box's places,
   the tribes its own Jamie answers in (`places`, `readPlaces`, `addJamie`,
   `removeJamie`); a box's Jamie in calls (`calls`, `readCalls`,
   `startCall`, `records(on:)`, and `callTicket`, every box asked at once for the person's

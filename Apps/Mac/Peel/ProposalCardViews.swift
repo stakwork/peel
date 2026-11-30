@@ -149,7 +149,7 @@ struct ProposalCardView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 // A title that opens the card takes the click, not a selection.
                 if details == nil { title.textSelection(.enabled) } else { title }
-                Text([org.map { String(localized: "From \($0)") }, proposal.record.step].compactMap { $0 }.joined(separator: " · "))
+                Text(ProposalWatch.origin(org: org, step: proposal.record.step))
                     .muted()
                     .lineLimit(1)
                     .truncationMode(.middle)

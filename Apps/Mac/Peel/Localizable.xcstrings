@@ -8277,23 +8277,6 @@
         }
       }
     },
-    "From %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "From %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "De %@"
-          }
-        }
-      }
-    },
     "From now on, new versions wait here until you make them live." : {
       "extractionState" : "manual",
       "localizations" : {

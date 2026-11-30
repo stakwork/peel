@@ -195,9 +195,14 @@ public final class ProposalWatch {
     public func keep(_ record: ProposalRecord, source: ProposalSource, request: String? = nil, notAfter: Int64? = nil) {
         let now = now()
         let key = ProposalKey(source: source, id: record.id)
-        // One on a tribe's post stands by the tribe's posts alone (`fromStrut`).
-        guard kept[key]?.fromStrut ?? true else { return }
-        var proposal = kept[key]?.updated(with: record, at: now)
+        var current = kept[key]
+        // One on a tribe's post stands by the tribe's posts alone (`fromStrut`); but
+        // a box's post naming one of the person's own (another thread's) gives way to its list.
+        if let onPost = current, !onPost.fromStrut {
+            guard case .box = source, onPost.post?.carries(record, from: source) == false else { return }
+            current = nil
+        }
+        var proposal = current?.updated(with: record, at: now)
             ?? KeptProposal(source: source, record: record, request: request, notAfter: notAfter, readAt: now)
         if proposal.request == nil, let request { proposal.request = request }
         if proposal.notAfter == nil, let notAfter { proposal.notAfter = notAfter }
@@ -259,6 +264,12 @@ public final class ProposalWatch {
     public func onlyAdminAccepts(_ key: ProposalKey) -> String? {
         guard let proposal = kept[key], proposal.record.onlyAdminAccepts, decidesWithToken(proposal) else { return nil }
         return Self.adminOnly(orgName(key.source) ?? "")
+    }
+
+    /// Where a card is from (`org`, a workspace's or a box's name; none for
+    /// Peel's own strut) and its step, under its title: "From peel · app/grant".
+    public static func origin(org: String?, step: String) -> String {
+        [org.map { String(localized: "From \($0)", table: "Shared") }, step].compactMap { $0 }.joined(separator: " · ")
     }
 
     static func adminOnly(_ name: String) -> String {
@@ -626,7 +637,11 @@ public final class ProposalWatch {
             (error as? PeelError).map { PeelError.problem($0) }
                 ?? String(localized: "\(name) could not be reached, so nothing was decided. Try again in a moment.", table: "Shared")
         }
-        guard went, let outcome, let proposal = kept[key] else { return }
+        // No answer: an accept may have run all the same, so the record is read again.
+        guard went, let outcome, let proposal = kept[key] else {
+            if let proposal = kept[key] { if proposal.fromStrut { readNow(key) } else { readCard(key) } }
+            return
+        }
         let now = now()
         switch outcome {
         case .decided(let record):

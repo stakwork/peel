@@ -11551,23 +11551,6 @@
         }
       }
     },
-    "From %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "From %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "De %@"
-          }
-        }
-      }
-    },
     "Shows the details" : {
       "extractionState" : "manual",
       "localizations" : {

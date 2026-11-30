@@ -149,6 +149,8 @@ private struct ProposalSheet: View {
     let key: ProposalKey
     let message: Message
 
+    @Environment(\.dismissSheet) private var dismiss
+
     var body: some View {
         let watch = model.proposals
         if let standing = TribeCardStanding(key, on: message, in: model) {
@@ -226,6 +228,9 @@ private struct ProposalSheet: View {
                     }
                 }
             }
+        } else {
+            // Gone meanwhile (Peel locked, the account closed): the sheet goes too.
+            Color.clear.onAppear { dismiss() }
         }
     }
 
@@ -236,7 +241,7 @@ private struct ProposalSheet: View {
 
     /// Where it is from and its step: "From peel · app/grant".
     static func origin(of proposal: KeptProposal, in watch: ProposalWatch) -> String {
-        [watch.orgName(proposal.source).map { String(localized: "From \($0)") }, proposal.record.step].compactMap { $0 }.joined(separator: " · ")
+        ProposalWatch.origin(org: watch.orgName(proposal.source), step: proposal.record.step)
     }
 }
 

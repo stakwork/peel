@@ -913,6 +913,16 @@ extension ProposalWatchTests {
         #expect(other.kept[key]?.record.isStub == true && other.tribeDecider(key) == .notHere && other.tribeNote(key) == nil)
         await other.answerInTribe(key, accept: true)
         #expect(state.decisions.isEmpty)
+
+        // The post first, then the Mac's list: the list's card takes its place, never under the post.
+        other.close()
+        let mac = TempProfile()
+        let third = await makeWatch(try mac.storage()) { clock.now }
+        third.boxes = boxes
+        third.noticed(try Self.boxPost(uuid: uuid(83), in: "02tribe", box: url, proposals: Self.boxStub("p-own"), at: 1_800_000_000_000))
+        #expect(third.kept[key]?.post != nil)
+        await third.tick()
+        #expect(third.kept[key]?.post == nil && third.orgCards.map(\.kept.record.id) == ["p-own"])
     }
 
     /// A post naming a box not linked here: its title and "<host> isn't

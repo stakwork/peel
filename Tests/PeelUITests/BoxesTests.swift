@@ -440,7 +440,7 @@ struct BoxesTests {
 
         await boxes.readCalls()
         #expect(boxes.talkHomes.map(\.url.port) == [Int(first.port), Int(linked.port)])
-        #expect(boxes.talkHomes.allSatisfy(\.isBox) && boxes.talkHome(of: boxes.links[1]) == nil)
+        #expect(boxes.talkHome(of: boxes.links[1]) == nil)
         #expect(boxes.talkHomes.first?.id == boxes.links[0].home.peer)
         boxes.forget(boxes.links[0])
         #expect(boxes.talkHomes.map(\.url.port) == [Int(linked.port)])
@@ -451,9 +451,7 @@ struct BoxesTests {
     /// again with the new token. A box forgotten, or let go because its
     /// member removed the link, is never asked.
     @Test func aBoxsTalkCallIsAskedAsItsMemberAndRenewedOnce() async throws {
-        let room = "sphinx.call.voice.0123456789abcdef0123456789abcdef"
-        let jwt = unsignedJWT(["sub": "m-1", "exp": Date.now.timeIntervalSince1970 + 600, "video": ["room": room, "roomJoin": true]])
-        let answer = #"{"url":"ws://127.0.0.1:7880","room":"\#(room)","token":"\#(jwt)","identity":"m-1","agent":"a-1","encrypted":true}"#
+        let answer = talkAnswer()
         let stillLinked = OSAllocatedUnfairLock(initialState: true)
         let stub = try await Self.strut(token: { _ in
             stillLinked.withLock { $0 } ? (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) : (403, #"{"error":"not_linked: gone"}"#)
@@ -467,11 +465,11 @@ struct BoxesTests {
         let signed = OSAllocatedUnfairLock(initialState: 0)
         let boxes = boxes(on: profile, signed: signed)
         defer { boxes.close() }
-        let home = TalkHome(box: kept)
+        let home = TalkHome(box: kept, name: kept.title)
         let asked = { stub.requests.filter { $0.hasPrefix("POST /voice/calls ") } }
 
         let ticket = try await boxes.talk(home, voice: .female)
-        #expect(ticket.room == room && signed.withLock { $0 } == 1)
+        #expect(ticket.room == talkRoom && signed.withLock { $0 } == 1)
         #expect(asked().count == 2 && asked().first?.contains("Bearer \(kept.token)") == true)
         #expect(asked().last?.contains("Bearer strut-person.renewed") == true && HTTPStub.jsonBody(of: asked().last ?? "")?["voice"] == "af_heart")
         #expect(boxes.links.first?.token == "strut-person.renewed")
@@ -489,6 +487,49 @@ struct BoxesTests {
         let refused = asked().count
         await #expect(throws: PeelError.self) { try await boxes.talk(home, voice: nil) }
         #expect(asked().count == refused)
+    }
+
+    /// A 401 even to a renewed token is said and the box kept: strut's
+    /// `/voice/calls` passes on the voice service's own answer, which is 401
+    /// when strut's shared secret no longer matches, and the renewal has
+    /// just proved the link. Neither the read after linking nor a call lets
+    /// the box go.
+    @Test func aRouteRefusingARenewedTokenKeepsTheBox() async throws {
+        let stub = try await Self.strut(token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) },
+                                        voice: { _ in (401, #"{"error":"unauthorized"}"#) })
+        defer { stub.stop() }
+        let profile = try profile()
+        let kept = BoxFixture.box("http://127.0.0.1:\(stub.port)", renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+        try BoxLink.write([kept], to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+
+        await boxes.readCalls()
+        #expect(boxes.links.count == 1 && boxes.notice == nil && boxes.talkHomes.isEmpty)
+        let refused = await #expect(throws: PeelError.self) { try await boxes.talk(TalkHome(box: kept, name: kept.title), voice: nil) }
+        #expect(refused?.description == "127.0.0.1 did not accept your sign-in.")
+        #expect(boxes.links.map(\.token) == ["strut-person.renewed"] && boxes.notice == nil)
+        #expect(try Self.kept(profile) == ["strut-person.renewed"])
+    }
+
+    /// A box forgotten while Talk is calling joins no room: its answer,
+    /// once it comes, is refused.
+    @Test func aBoxForgottenWhileCallingJoinsNoRoom() async throws {
+        let answer = talkAnswer()
+        let stub = try await Self.strut(token: { _ in (200, BoxFixture.answer(exp: BoxFixture.later)) }, voice: { _ in
+            Thread.sleep(forTimeInterval: 0.6)
+            return (200, answer)
+        })
+        defer { stub.stop() }
+        let profile = try profile()
+        let kept = BoxFixture.box("http://127.0.0.1:\(stub.port)", renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+        try BoxLink.write([kept], to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+        let calling = Task { try await boxes.talk(TalkHome(box: kept, name: kept.title), voice: nil) }
+        await until { stub.requests.contains { $0.hasPrefix("POST /voice/calls ") } }
+        boxes.forget(kept)
+        await #expect(throws: PeelError.self) { _ = try await calling.value }
     }
 
     /// A stand-in strut: a renewal's challenge for 127.0.0.1, a link's

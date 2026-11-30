@@ -66,7 +66,7 @@ struct BoxesSection: View {
             }
         }
         // Which boxes take a Talk call, unless read in the last minute.
-        .task(id: boxes.links.map(\.url)) { await boxes.readCalls(ifOlderThan: 60) }
+        .task(id: boxes.links.map(\.url)) { await model.readCallBoxes() }
     }
 }
 

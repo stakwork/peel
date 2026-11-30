@@ -4,15 +4,6 @@ import Testing
 @testable import PeelCore
 @testable import PeelTestSupport
 
-private let room = "sphinx.call.voice.0123456789abcdef0123456789abcdef"
-
-/// What a home answers to `POST /voice/calls` (strut's plans/private-voice.md §4.1).
-private func reply(url: String = "ws://127.0.0.1:7880", room tokenRoom: String = room, encrypted: Bool = true,
-                   voice: String? = nil) -> String {
-    let token = unsignedJWT(["sub": "m-1", "exp": Date.now.timeIntervalSince1970 + 600, "video": ["room": tokenRoom, "roomJoin": true]])
-    let voice = voice.map { #","voice":"\#($0)""# } ?? ""
-    return #"{"url":"\#(url)","room":"\#(room)","token":"\#(token)","identity":"m-1","agent":"a-1","encrypted":\#(encrypted)\#(voice)}"#
-}
 
 /// A home on a loopback stub, as the dev setting names one.
 private func home(_ stub: HTTPStub) throws -> TalkHome {
@@ -22,11 +13,11 @@ private func home(_ stub: HTTPStub) throws -> TalkHome {
 /// Starting a call: the request the home gets, and the answer read back.
 struct TalkCallTests {
     @Test func startsACallWithThePersonsTokenAndReadsTheRoom() async throws {
-        let stub = try await HTTPStub { _ in reply() }
+        let stub = try await HTTPStub { _ in talkAnswer() }
         defer { stub.stop() }
         let ticket = try await home(stub).startCall()
         #expect(ticket.url.absoluteString == "ws://127.0.0.1:7880")
-        #expect(ticket.room == room)
+        #expect(ticket.room == talkRoom)
         #expect(ticket.identity == "m-1")
         #expect(ticket.agent == "a-1")
         let request = try #require(stub.requests.first)
@@ -45,7 +36,7 @@ struct TalkCallTests {
     /// Every call goes with a fresh key, 32 random bytes as base64, and joins
     /// the room with the very string sent.
     @Test func sendsAFreshKeyForEveryCall() async throws {
-        let stub = try await HTTPStub { _ in reply() }
+        let stub = try await HTTPStub { _ in talkAnswer() }
         defer { stub.stop() }
         let first = try await home(stub).startCall(), second = try await home(stub).startCall()
         #expect(first.key != second.key)
@@ -64,7 +55,7 @@ struct TalkCallTests {
         (.male, nil, nil),
     ] as [(TalkVoice, String?, TalkVoice?)])
     func asksForAVoiceAndReadsTheOneInEffect(asked: TalkVoice, answered: String?, shown: TalkVoice?) async throws {
-        let stub = try await HTTPStub { _ in reply(voice: answered) }
+        let stub = try await HTTPStub { _ in talkAnswer(voice: answered) }
         defer { stub.stop() }
         let ticket = try await home(stub).startCall(voice: asked)
         #expect(ticket.voice == shown)
@@ -134,10 +125,10 @@ struct TalkCallTests {
     /// encryption answers `encrypted: false`), a token for another room,
     /// missing fields.
     @Test(arguments: [
-        reply(url: "ws://10.0.0.5:7880"),
-        reply(encrypted: false),
-        reply().replacingOccurrences(of: #","encrypted":true"#, with: ""),
-        reply(room: "sphinx.call.voice.other"),
+        talkAnswer(url: "ws://10.0.0.5:7880"),
+        talkAnswer(encrypted: false),
+        talkAnswer().replacingOccurrences(of: #","encrypted":true"#, with: ""),
+        talkAnswer(tokenRoom: "sphinx.call.voice.other"),
         #"{"url":"ws://127.0.0.1:7880"}"#,
     ])
     func refusesAnAnswerItCannotJoin(body: String) {
@@ -163,22 +154,21 @@ struct TalkCallTests {
     @Test func aPairedOrgsHomeIsItsStrutAndToken() throws {
         let peer = HivePeer(id: "acme", baseUrl: "https://acme.sphinx.chat:3355/lab", token: "strut-person.x.y", label: "Acme")
         let home = try #require(TalkHome(peer: peer))
-        #expect(home.id == "acme" && home.name == "Acme" && home.token == "strut-person.x.y" && !home.isBox)
+        #expect(home.id == "acme" && home.name == "Acme" && home.access == .token("strut-person.x.y") && !home.isBox)
         #expect(TalkHome(peer: HivePeer(id: "evil", baseUrl: "http://evil.example.com", token: "t")) == nil)
     }
 
-    /// A linked box's home (docs/box-talk.md): its address and short name,
-    /// named as its pages name it (`box:<url>`, never an org's slug or the
-    /// dev home's), and no token: `Boxes` reads the one kept at each start,
-    /// so without it nothing is asked.
+    /// A linked box's home (docs/box-talk.md): its address, named as its
+    /// pages name it (`box:<url>`, never an org's slug or the dev home's),
+    /// its host under its name, and no token: `Boxes` reads the one kept at
+    /// each start, so without it nothing is asked.
     @Test func aBoxsHomeIsItsAddressAndKeepsNoToken() async throws {
-        let stub = try await HTTPStub { _ in reply() }
+        let stub = try await HTTPStub { _ in talkAnswer() }
         defer { stub.stop() }
         let box = BoxFixture.box("http://127.0.0.1:\(stub.port)/lab")
-        let home = TalkHome(box: box)
-        #expect(home.id == "box:http://127.0.0.1:\(stub.port)/lab" && home.name == "127.0.0.1" && home.url == box.url)
-        #expect(home.isBox && home.token == nil)
-        #expect(TalkHome(box: BoxFixture.box("https://strut.stadeum.stakwork.ai")).name == "stadeum")
+        let home = TalkHome(box: box, name: box.title)
+        #expect(home.id == "box:http://127.0.0.1:\(stub.port)/lab" && home.url == box.url && home.access == .box)
+        #expect(home.handle == "127.0.0.1" && TalkHome(box: BoxFixture.box("https://strut.stadeum.stakwork.ai"), name: "stadeum").handle == "strut.stadeum.stakwork.ai")
         await #expect(throws: PeelError.self) { try await home.startCall() }
         #expect(stub.requests.isEmpty)
     }
@@ -189,7 +179,7 @@ struct TalkCallTests {
     /// answer checked as an org's is, a refusal in the box's name. A token
     /// the box no longer takes is `TokenRefused`, for `Boxes` to renew.
     @Test func aBoxsCallGoesToItsAddressAsItsMember() async throws {
-        let answer = OSAllocatedUnfairLock(initialState: (200, reply(voice: "am_michael")))
+        let answer = OSAllocatedUnfairLock(initialState: (200, talkAnswer(voice: "am_michael")))
         let stub = try await HTTPStub(respond: { _, request in
             if request.contains("Bearer strut-person.gone") { return (401, #"{"error":"unauthorized"}"#) }
             return request.hasPrefix("POST /lab/voice/calls ") ? answer.withLock { $0 } : (404, #"{"error":"not found"}"#)
@@ -197,7 +187,7 @@ struct TalkCallTests {
         defer { stub.stop() }
         let box = BoxFixture.box("http://127.0.0.1:\(stub.port)/lab")
         let ticket = try await BoxClient(box: box.url).talk(box, voice: .male)
-        #expect(ticket.room == room && ticket.voice == .male && Data(base64Encoded: ticket.key)?.count == 32)
+        #expect(ticket.room == talkRoom && ticket.voice == .male && Data(base64Encoded: ticket.key)?.count == 32)
         let request = try #require(stub.requests.first)
         #expect(request.hasPrefix("POST /lab/voice/calls HTTP/1.1\r\n"))
         #expect(request.lowercased().contains("\r\nauthorization: bearer \(box.token)\r\n"))
@@ -205,7 +195,7 @@ struct TalkCallTests {
         #expect(HTTPStub.jsonBody(of: request) == ["key": ticket.key, "voice": "am_michael"])
         #expect(request.contains(#""artifacts":true"#) && !request.contains(#""mode""#))
 
-        answer.withLock { $0 = (200, reply(encrypted: false)) }
+        answer.withLock { $0 = (200, talkAnswer(encrypted: false)) }
         let clear = await #expect(throws: PeelError.self) { try await BoxClient(box: box.url).talk(box, voice: nil) }
         #expect(clear.map(PeelError.readable) == "127.0.0.1 can't make an encrypted call yet: its voice service needs an update.")
         answer.withLock { $0 = (503, #"{"error":"voice is not configured"}"#) }
@@ -225,7 +215,7 @@ struct TalkArtifactsTests {
     }
 
     /// The org `acme`'s home.
-    private let acme = TalkHome(id: "acme", name: "Acme", url: URL(string: "https://acme.sphinx.chat")!, token: "t")
+    private let acme = TalkHome(id: "acme", name: "Acme", url: URL(string: "https://acme.sphinx.chat")!, access: .token("t"))
 
     /// The cards in `text` on `home`: none for anything malformed.
     private func decode(_ text: String, on home: TalkHome? = nil) -> [AgentArtifact] {
@@ -271,7 +261,7 @@ struct TalkArtifactsTests {
     /// opens nothing; an https link stays a link.
     @Test func aBoxsCardsOpenOnThatBoxOnly() throws {
         let box = try #require(URL(string: "https://strut.stadeum.stakwork.ai"))
-        let home = TalkHome(box: BoxFixture.box(box.absoluteString))
+        let home = TalkHome(box: BoxFixture.box(box.absoluteString), name: "stadeum")
         let text = #"{"id":"p-1","box":"https://evil.example","workspace":"acme","artifacts":["# + #"""
         {"id":"b1","title":"Plan","url":"/jobs/j1/files/plan.md"},
         {"id":"b2","title":"Board","app":{"name":"board","version":"v2"}},

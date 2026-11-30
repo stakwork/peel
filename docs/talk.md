@@ -121,9 +121,10 @@ home too ([box-talk.md](box-talk.md)). It comes from `Boxes`, never from
   (`Boxes.readCalls`), also made when the iPhone's Apps and the Mac's
   Connections show (unless read in the last minute) and once after a box is
   linked. A box not read yet has no row.
-- **Its home** (`TalkHome(box:)`) is the box's address, its short name and
-  the id `box:<url>`, and no token: `Boxes` keeps that and reads it at each
-  start, so a renewed one is used.
+- **Its home** (`TalkHome(box:name:)`) is the box's address, its short
+  name (as the call menu names it) and the id `box:<url>` (`BoxLink.peer`),
+  and no token: `Boxes` keeps that and reads it at each start, so a
+  renewed one is used.
 - **Starting:** `TalkStore.start`, set by `AppModel`, sends a box's home to
   `Boxes.talk`, which runs as the box's member (`asMember`: a 401 renewed
   once, a box that no longer links the key let go). Inside, `BoxClient.talk`

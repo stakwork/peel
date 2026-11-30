@@ -315,8 +315,9 @@ is a short plan. Update the status and the journal when you finish something.
     per engine
   - `TalkCall.swift` — Talk to Jamie (docs/talk.md): `TalkHome` (an org's
     strut and the person's token, from a `HivePeer` or a development
-    profile's `-talkHome`; or a linked box, `TalkHome(box:)`, id
-    `box:<url>`, no token, docs/box-talk.md), `startCall` (`POST
+    profile's `-talkHome`; or a linked box, `TalkHome(box:name:)`, id
+    `BoxLink.peer`, no token (`Access`), docs/box-talk.md; `handle`, what
+    its row shows under its name), `startCall` (`POST
     /voice/calls`), `call` (the one request both an org's and a box's go
     through), `TalkArtifacts` (Jamie's cards, read on the home: `batch(_:on:)`), `TalkTicket`
     (the LiveKit room the home names: `wss://`, or `ws://` on this device,

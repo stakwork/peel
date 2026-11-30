@@ -180,7 +180,12 @@ struct AppsScreen: View {
                 }
             }
         }
-        .refreshable { await readApps().value }
+        .refreshable {
+            // Which boxes take a Talk call, read beside their apps.
+            async let calls: Void = model.boxes.readCalls()
+            await readApps().value
+            await calls
+        }
         // Read again on opening, and when the workspaces or the servers change.
         .task(id: AppsSources(peers: stadeum.live.map(\.id), boxes: boxes.links.map(\.url))) { readApps() }
         .alert(String(localized: "Couldn't open it"), isPresented: Binding(
@@ -191,7 +196,7 @@ struct AppsScreen: View {
             Text(openProblem ?? "")
         }
         // Which linked boxes take a Talk call, unless read in the last minute.
-        .task(id: model.boxes.links.map(\.url)) { await model.boxes.readCalls(ifOlderThan: 60) }
+        .task(id: model.boxes.links.map(\.url)) { await model.readCallBoxes() }
         .navigationDestination(item: $historyHome) { home in
             TalkHistoryScreen(home: home)
         }
@@ -373,7 +378,7 @@ private struct TalkRow: View {
                     .phoneFont(.row)
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
-                Text(home.isBox ? BoxLink.host(of: home.url) : home.id == TalkHome.development ? home.url.absoluteString : "@" + home.id)
+                Text(home.handle)
                     .phoneFont(.secondary)
                     .foregroundStyle(Theme.tertiaryText)
                     .lineLimit(1)

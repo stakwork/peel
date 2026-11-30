@@ -26,37 +26,51 @@ public struct TalkHome: Sendable, Equatable, Identifiable, CustomStringConvertib
     /// The home's strut: https anywhere, http only on this machine (`Web.isStrut`).
     /// A box's is its `BoxLink.url`.
     public let url: URL
-    /// The person token for it (strut's `peer:person` scope); nil for a
-    /// box's, which `Boxes` reads from the kept link at each start, so a
-    /// renewed one is used.
-    let token: String?
+    /// How it is asked for a call.
+    let access: Access
+
+    /// How a home is asked for a call: with the person's token for an org's
+    /// strut (strut's `peer:person` scope), or as a linked box's member,
+    /// whose token `Boxes` keeps and reads at each start (`Boxes.talk`), so
+    /// a renewed one is used.
+    enum Access: Sendable, Equatable {
+        case token(String)
+        case box
+    }
 
     /// The dev setting's id, never a peer id strut gives (those are slugs).
     public static let development = "@development"
 
-    init(id: String, name: String, url: URL, token: String?) {
+    init(id: String, name: String, url: URL, access: Access) {
         self.id = id
         self.name = name
         self.url = url
-        self.token = token
+        self.access = access
     }
 
     /// A paired org's home: its strut and the person's token from Stadeum.
     /// Nil when its address is not one Peel may send the token to.
     public init?(peer: HivePeer) {
         guard let url = try? peer.strut, !peer.token.isEmpty else { return nil }
-        self.init(id: peer.id, name: peer.name, url: url, token: peer.token)
+        self.init(id: peer.id, name: peer.name, url: url, access: .token(peer.token))
     }
 
-    /// A linked box's home (docs/box-talk.md): its address, short name and
-    /// an id as `BoxLink.home` names it; never its token. Never in
-    /// `Stadeum.live`: a box is not a Hive org.
-    public init(box: BoxLink) {
-        self.init(id: "box:" + box.url.absoluteString, name: box.title, url: box.url, token: nil)
+    /// A linked box's home (docs/box-talk.md), as `name` (`JamieChoices`'
+    /// name for it): its address and its id (`BoxLink.peer`), never its
+    /// token. Never in `Stadeum.live`: a box is not a Hive org.
+    public init(box: BoxLink, name: String) {
+        self.init(id: box.peer, name: name, url: box.url, access: .box)
     }
 
     /// Whether it is a linked box's: started as the box's member (`Boxes.talk`).
-    public var isBox: Bool { token == nil }
+    public var isBox: Bool { access == .box }
+
+    /// What a row shows under its name: a box's host, the dev home's
+    /// address, else the workspace's `@<id>`.
+    public var handle: String {
+        if isBox { return BoxLink.host(of: url) }
+        return id == Self.development ? url.absoluteString : "@" + id
+    }
 
     /// The dev setting: a local home for a development profile, as
     /// `-hiveURL` is (`-talkHome http://127.0.0.1:3000 -talkHomeToken <token>`,
@@ -72,7 +86,7 @@ public struct TalkHome: Sendable, Equatable, Identifiable, CustomStringConvertib
         guard let text, let url = URL(string: text), Web.isStrut(url),
               let token = token?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty
         else { return nil }
-        return TalkHome(id: development, name: url.host ?? String(localized: "This Mac", table: "Shared"), url: url, token: token)
+        return TalkHome(id: development, name: url.host ?? String(localized: "This Mac", table: "Shared"), url: url, access: .token(token))
     }
 
     public var description: String { "TalkHome(\(id), \(url.absoluteString), token not shown)" }
@@ -87,7 +101,9 @@ public struct TalkHome: Sendable, Equatable, Identifiable, CustomStringConvertib
     /// words (400 for a voice it does not know). A box's home has no token
     /// here: it starts through `Boxes.talk`.
     public func startCall(voice: TalkVoice? = nil) async throws -> TalkTicket {
-        guard let token else { throw PeelError(String(localized: "Peel is no longer linked to \(name).", table: "Shared")) }
+        guard case .token(let token) = access else {
+            throw PeelError(String(localized: "Peel is no longer linked to \(name).", table: "Shared"))
+        }
         return try await Self.call(voice: voice, home: name) { body in
             try await Web.requestStrut("POST", url.appending(path: "voice/calls"), json: body, bearer: token,
                                        limit: Self.replyLimit, what: "\(name)'s answer", timeout: 30)

@@ -67,8 +67,8 @@ recognizer for each turn and does not wait for the streaming one that
   fails keeps what was read before, as for group calls. A box that is down
   then says why when the call starts.
 - **A box forgotten or let go** loses its row at once (`Boxes.forgetPlaces`
-  already drops its `calls`). On the iPhone, boxes close with the lock, as
-  today, and are read again at unlock.
+  already drops its `calls`). Boxes close with the account (not with the
+  lock) and are read again once it opens and a screen asks.
 
 ## Where it shows, and its name
 
@@ -239,12 +239,17 @@ As planned, with these choices made while building:
 - **One request for both homes.** `TalkHome.call` makes the key, sends the
   body and checks the answer; an org's `startCall` and a box's
   `BoxClient.talk` each only say how the body is posted. A box's
-  `TalkHome` has no token (`isBox`), and `startCall` on one refuses
-  without asking.
+  `TalkHome` has no token (`Access.box`, beside an org's
+  `.token`), and `startCall` on one refuses without asking. Its id is
+  `BoxLink.peer`, the one `box:<url>` its pages and a tribe's Jamie row
+  use too, and its name is the call menu's (`JamieChoices.name(of:)`), so
+  two boxes with one short name stay apart.
 - **`TalkStore.start`** is the hook: an org's home through its token, a
   box's through `Boxes.talk`, which `AppModel` sets.
 - **Read once after linking** inside `Boxes.accept`, so the row shows on
-  either device without a screen asking first.
+  either device without a screen asking first. The screens read through
+  `AppModel.readCallBoxes` (the minute's rule), and `calls` is written only
+  when what a box said changed.
 - **`TalkArtifacts.batch(_:on:)`** replaces `batch(_:workspace:)`; the
   `decode` wrapper, which only the tests called, is gone.
 - **The iPhone's Talk sheet** closed a page when the workspaces changed
@@ -254,6 +259,17 @@ As planned, with these choices made while building:
   safe, so two ids could share a prefix (`box:https://a.example` and
   `box:https://a.example/lab`): a session is now read only for its own id.
 - **The Mac's `TalkButton`** is its own file, on both rows.
+- **A 401 to a renewed token no longer lets the box go** (`Boxes.asMember`,
+  found in review). strut's `/voice/calls` passes on the voice service's
+  own status, and the voice service answers 401 when strut's shared
+  secret is wrong (a half-rotated `STRUT_VOICE_TOKEN`). The renewal had
+  just proved the link, yet Peel took the second 401 for an unlink and
+  forgot the box, which the read after linking would do seconds after the
+  person linked it. It is now said ("<box> did not accept your sign-in")
+  and the box kept; a renewal's `403 not_linked` still lets it go.
+- **A box forgotten while Talk is calling** joins no room (`Boxes.talk`
+  checks again once the box answers); forgotten once the call is on, the
+  call stays (D4).
 - **Words:** none new.
 
 Tests: `BoxCallsTests` (a 200 talks, ready or not; 503, 404 and 405 don't),

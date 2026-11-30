@@ -122,7 +122,7 @@ final class CallSession {
     private(set) var sharePaused = false
     /// Whether the next share includes Peel's own windows, which are left out
     /// by default. Applies when a share starts, not to one already running.
-    private(set) var includePeelWindows = false
+    var includePeelWindows = false
     /// Whether the running share includes Peel's own windows.
     var sharingIncludesPeel: Bool { share?.includesPeel ?? false }
     /// The tile shown large with the others in a strip beside it; nil for
@@ -565,19 +565,6 @@ final class CallSession {
         guard share === started, sharePublication === publication else { return }
         sharePaused = paused
         refresh()
-    }
-
-    /// Includes Peel's windows in the share or leaves them out: the next one,
-    /// and a display share already running, at once.
-    func setIncludePeelWindows(_ include: Bool) {
-        includePeelWindows = include
-        guard let running = share else { return }
-        Task {
-            if !(await running.setIncludesPeel(include)), share === running, running.content == .display {
-                deviceNotice = String(localized: "Could not change what the share shows")
-            }
-            refresh()
-        }
     }
 
     private func startSharing(_ kind: ScreenShare.Content) async {

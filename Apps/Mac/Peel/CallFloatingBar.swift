@@ -257,11 +257,11 @@ private struct CallFloatingBarView: View {
     }
 
     /// Whether Peel's own windows are in the share: on while they are shown.
-    /// Applies at once to a screen share under way, else to the next one.
+    /// Shown only while not sharing; applies when the next share starts.
     @ViewBuilder private var includePeelToggle: some View {
         let on = call.includePeelWindows
         IconButton("macwindow.on.rectangle", help: on ? String(localized: "Peel windows are in the share. Click to leave them out") : String(localized: "Peel windows are left out of the share. Click to include them"), variant: .outline, lit: on, tint: on ? Theme.callShare : nil) {
-            call.setIncludePeelWindows(!on)
+            call.includePeelWindows.toggle()
         }
     }
 
@@ -278,21 +278,21 @@ private struct CallFloatingBarView: View {
                     call.toggleScreenSharePause()
                 }
                 .accessibilityLabel(call.sharePaused ? Text("Resume sharing") : Text("Pause sharing"))
-                // A window or app share never shows Peel's windows: nothing to toggle.
-                if call.sharing == .display { includePeelToggle }
             }
             .padding(2)
             .background(Theme.callShare.opacity(0.25), in: RoundedRectangle(cornerRadius: Theme.Radius.control + 2, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control + 2, style: .continuous).strokeBorder(Theme.callShare, lineWidth: 1.5))
         } else {
-            HStack(spacing: Theme.Space.md) {
+            // Share and its Peel-windows option, side by side in one grey box.
+            HStack(spacing: 2) {
                 IconButton("rectangle.inset.filled.and.person.filled", help: call.includePeelWindows ? String(localized: "Share your entire screen (including Peel windows)") : String(localized: "Share your entire screen"), variant: .outline) {
                     call.startScreenShare(.display)
                 }
                 .disabled(call.state != .connected)
-                // Beside Share, so the two read as one control.
                 includePeelToggle
             }
+            .padding(2)
+            .background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.Radius.control + 2, style: .continuous))
         }
     }
 }

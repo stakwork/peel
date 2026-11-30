@@ -508,10 +508,6 @@ private struct CallControls: View {
                 .buttonStyle(.plain)
                 .help(call.sharePaused ? Text("Resume sharing") : Text("Pause sharing"))
                 .accessibilityLabel(call.sharePaused ? Text("Resume sharing") : Text("Pause sharing"))
-                // The share menu stays reachable mid-share, for Peel's windows.
-                chevron(shareChevron, help: String(localized: "Include or leave out Peel's windows"), label: String(localized: "Share options")) {
-                    showShareMenu(at: shareChevron)
-                }
             }
             .padding(2)
             .background(Theme.callShare.opacity(0.25), in: RoundedRectangle(cornerRadius: Theme.Radius.card + 2, style: .continuous))
@@ -671,15 +667,13 @@ private struct CallControls: View {
 
     /// What the picker opens on: the entire screen, a window or an app.
     private func showShareMenu(at anchor: MenuAnchor) {
-        let starts: [MenuEntry] = call.sharing != nil ? [] : [
+        let entries: [MenuEntry] = [
             .header("Share"),
             .button("Entire screen", systemImage: "display") { call.startScreenShare(.display) },
             .button("A window", systemImage: "macwindow") { call.startScreenShare(.window) },
             .button("An app", systemImage: "app") { call.startScreenShare(.application) },
             .divider,
-        ]
-        let entries: [MenuEntry] = starts + [
-            .button("Include Peel windows", systemImage: "macwindow.on.rectangle", checked: call.includePeelWindows) { call.setIncludePeelWindows(!call.includePeelWindows) },
+            .button("Include Peel windows", systemImage: "macwindow.on.rectangle", checked: call.includePeelWindows) { call.includePeelWindows.toggle() },
         ]
         presenter?.show(entries, at: anchor, source: "call-share", minWidth: 200)
     }

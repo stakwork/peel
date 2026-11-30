@@ -1,9 +1,12 @@
 # Talk to Jamie on a linked box
 
-Status (2026-11-30): work item 1 (Mac and iPhone) **built** on
-`feature/box-talk` and checked offscreen against strut `main` ("Built",
-below); work item 2 (Android) planned. Evan took every default on
-2026-11-30 ("Decided", at the end). stakwork/peel#637 merged the same day.
+Status (2026-11-30): **built** on the Mac, the iPhone and Android, all
+merged. Work item 1 (Mac and iPhone) is stakwork/peel#643, checked
+offscreen against strut `main` ("Built", below). Work item 2 (Android) is
+stakwork/peel-android#159, with its JVM tests (peel-android's
+`docs/phases/60-box-talk.md`). Neither has been heard on a real call with a
+box yet, and the iPhone and Android have not been run on a device. Evan
+took every default on 2026-11-30 ("Decided", at the end).
 
 ## Why
 
@@ -212,9 +215,10 @@ strut, Stadeum or sphinx-voice PR.
    - Updates talk.md (where it is, the box's path), box-link.md's
      "Decided" (Talk now reaches a box, still never through
      `Stadeum.live`), `AGENTS.md` and this file.
-2. **peel-android: Talk on a linked box.** Its own phase file, numbered
-   when it starts. Independent of 1: it starts from peel-android's `main`,
-   which already has box group calls (phase 56) and box cards (phase 58).
+2. **peel-android: Talk on a linked box.** Built: stakwork/peel-android#159,
+   phase 60 (`docs/phases/60-box-talk.md` there). Independent of 1: it starts
+   from peel-android's `main`, which already has box group calls (phase 56)
+   and box cards (phase 58).
    - `BoxCallStatus.talk` (a 200).
    - `TalkHome` for a box (id `box:<url>`, the short name).
    - `TalkStore` starts a box's home through `BoxesModel.asMember`.

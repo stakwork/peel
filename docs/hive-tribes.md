@@ -393,7 +393,9 @@ and the decision from the owner's reply (its PR number goes here once it
 is open). Checked against stand-in posts on the local stack, not a Hive.
 The stub (strut's `plans/proposal-links.md`, stakwork/strut#406): Peel's
 side built 2026-11-01; a member's read of another person's proposal needs
-strut#407 on the org's swarm.
+strut#407 on the org's swarm. From a box's Jamie: decided, not built; the
+card is answered on the box with the person's token rather than by a reply
+([box-proposals.md](box-proposals.md)).
 
 A `@jamie` turn in a tribe runs as the person who asked when the tribe
 told Jamie and Stadeum knows them, else as the owner ("Who is asking"), so

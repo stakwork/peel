@@ -405,8 +405,8 @@ public struct FileSecretStore: SecretStore {
 }
 
 /// The Hive pairing's item: kept under a fixed account of its own, not the
-/// profile's, so removing the account (`Profile.delete`) leaves the pairing
-/// for a restore of the same account (`HiveLink.belongs(to:)`). A pairing an
+/// profile's. Removing the account (`Profile.delete`) removes it too, both
+/// this item and the legacy one, so a restore pairs again. A pairing an
 /// earlier build kept under the profile's name moves here when first read.
 public struct HiveItem: SecretItem {
     /// Where the pairing is kept now.

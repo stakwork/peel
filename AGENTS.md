@@ -507,7 +507,15 @@ is a short plan. Update the status and the journal when you finish something.
     or `strut-key` on a development profile; gone with the profile),
     `brain` (where Peel Home is, `Brain`: Keychain
     `dev.peel.brain`, or `brain` on a development profile) and
-    `agentDatabase` (`agent.sqlite`)
+    `agentDatabase` (`agent.sqlite`). `Profile.delete` (Forget) removes
+    all of it: the words, the PIN, the Hive pairing (current and legacy
+    items) and the push key (`peel-push`)
+  - `FreshInstall.swift` — the Keychain outlives a deleted app: on a launch
+    with no `dev.peel.installed` marker in `UserDefaults` and no database,
+    `AppModel.init` removes every Peel Keychain item (`KeychainWiping`) and
+    sets the marker; with a database it only sets the marker (an update);
+    `performStart` also clears words that have no database
+    (`clearLeftovers`) and starts onboarding. Tested in `FreshInstallTests`
   - `ServerConfig.swift` — the public config endpoint a restore reads
   - `Web.swift` — every request outside the memes server (photos, the tribes
     registry, the config): ephemeral sessions (also the memes server's), the

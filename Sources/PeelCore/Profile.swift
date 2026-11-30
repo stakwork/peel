@@ -29,10 +29,6 @@ public struct Profile: Sendable {
     /// and the orgs' peer records (`HiveLink`, docs/connectors-and-authoring.md,
     /// "Peers"): in the Keychain for an app profile.
     public let hive: any SecretItem
-    /// Whether `delete` leaves `hive` be: an app profile's pairing is the
-    /// device's, kept under an account of its own, so removing the account
-    /// and restoring it does not pair again (`AppModel.restoreAccount`).
-    let keepsHive: Bool
     /// Face ID as a check on entering, opt-in (`BiometricUnlock`); nil for a
     /// development profile, which has no PIN.
     public let biometrics: BiometricUnlock?
@@ -65,7 +61,6 @@ public struct Profile: Sendable {
             brain = KeychainItem(service: "dev.peel.brain", account: name)
             // Renewed while the Mac is locked too, like the agent's key.
             hive = HiveItem(profileName: name)
-            keepsHive = true
             biometrics = BiometricUnlock(flag: KeychainItem(service: "dev.peel.biometric-check", account: name),
                                          checker: SystemBiometricChecker(),
                                          legacy: KeychainBiometricKeeper(account: name))
@@ -73,7 +68,6 @@ public struct Profile: Sendable {
         case .development:
             directory = root.appendingPathComponent("dev/\(name)")
             (secrets, agentCredential, strutKey, brain, hive) = Self.files(in: directory)
-            keepsHive = false
             biometrics = nil
             rememberedPIN = nil
         }
@@ -81,16 +75,14 @@ public struct Profile: Sendable {
 
     /// A development profile in a directory of the caller's choosing: the
     /// integration tests' temporary accounts (`@testable` only).
-    /// `hive` and `keepsHive` stand in for the pairing's item, to test what
-    /// `delete` does with an app profile's.
-    init(developmentAt directory: URL, hive: (any SecretItem)? = nil, keepsHive: Bool = false) {
+    /// `hive` stands in for the pairing's item, to test what `delete` does with it.
+    init(developmentAt directory: URL, hive: (any SecretItem)? = nil) {
         name = directory.lastPathComponent
         kind = .development
         self.directory = directory
         let files = Self.files(in: directory)
         (secrets, agentCredential, strutKey, brain) = (files.0, files.1, files.2, files.3)
         self.hive = hive ?? files.4
-        self.keepsHive = keepsHive
         biometrics = nil
         rememberedPIN = nil
     }
@@ -167,7 +159,8 @@ public struct Profile: Sendable {
     }
 
     /// Removes the words and everything stored with them, the agent's key,
-    /// strut's key and where Peel Home is first. A failure to remove any is reported, and
+    /// strut's key, where Peel Home is, the Hive pairing and (for an app
+    /// profile) the push key first. A failure to remove any is reported, and
     /// the database is then kept with them.
     public func delete() throws {
         try agentCredential.delete()
@@ -180,8 +173,12 @@ public struct Profile: Sendable {
         try homePeer.delete()
         // The boxes' links are this account key's: a restore links again from the box.
         try boxes.delete()
-        // An app profile's pairing is the device's and stays; a development one's is a file beside the words.
-        if !keepsHive { try hive.delete() }
+        // Forgetting clears everything: the pairing (current and legacy items) goes too.
+        try hive.delete()
+        #if canImport(Security)
+        // The push key lives in the shared group, readable by the notification extension.
+        if kind == .app { try SystemKeychainWiper().deleteAll(services: [FreshInstall.pushKeyService]) }
+        #endif
         try biometrics?.turnOff()
         rememberedPIN?.forget()
         try secrets.deleteMnemonic()

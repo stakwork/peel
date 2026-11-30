@@ -126,7 +126,7 @@ struct Onboarding: View {
                             pasteInstead: String(localized: "paste the invite"), cancel: { scanningInvite = false }
                         ) { code in
                             guard !code.trimmed.isEmpty else { return String(localized: "That code is empty.") }
-                            invite = code
+                            invite = InviteLink.normalized(code)
                             scanningInvite = false
                             return nil
                         }
@@ -135,13 +135,14 @@ struct Onboarding: View {
                     // clipboard unasked. A strut https join link becomes the link the core reads, as the clipboard path does.
                     PasteButton(payloadType: String.self) { strings in
                         guard let text = strings.first else { return }
-                        invite = InviteLink.fromClipboard(text) ?? text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        invite = InviteLink.normalized(text)
                     }
                     .buttonBorderShape(.capsule)
                 }
             } actions: {
                 continueButton(enabled: !invite.trimmed.isEmpty) {
                     // A worker's invite also names the app to open once the account is ready, wherever the invite came from.
+                    invite = InviteLink.normalized(invite)
                     router.takeInviteApp(from: invite)
                     go(.name)
                 }

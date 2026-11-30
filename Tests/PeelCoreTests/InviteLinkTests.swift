@@ -140,4 +140,17 @@ struct InviteLinkTests {
         // A join link with no a= opens nothing; the invite is read as before.
         #expect(InviteLink.appOf("https://s.example/public/join#action=i&d=abc") == nil)
     }
+
+    // MARK: normalized
+
+    @Test func everyFormNormalizesToTheSphinxLink() {
+        #expect(InviteLink.normalized("peel://join?action=i&d=abc") == link)
+        #expect(InviteLink.normalized("  https://s.example/public/join#action=i&d=abc\n") == link)
+        #expect(InviteLink.normalized(" \(link) ") == link)
+    }
+
+    @Test func textThatIsNoInviteComesBackTrimmed() {
+        #expect(InviteLink.normalized("  not an invite ") == "not an invite")
+        #expect(InviteLink.normalized("peel://join?action=i") == "peel://join?action=i")
+    }
 }

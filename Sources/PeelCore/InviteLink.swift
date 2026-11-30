@@ -48,6 +48,16 @@ public enum InviteLink {
         return invite(linkPrefix + query)
     }
 
+    /// Any form an invite arrives in, as the `sphinx.chat://?…` link the core
+    /// reads: `peel://join?…`, strut's join link or the `sphinx.chat` link
+    /// itself. Text that is none of them comes back trimmed, for the caller's
+    /// own checks to refuse.
+    public static func normalized(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let url = URL(string: trimmed), let link = fromPeelLink(url) { return link }
+        return fromClipboard(trimmed) ?? trimmed
+    }
+
     /// An invite link on the clipboard: only a whole `sphinx.chat://?action=i&…`
     /// link, or strut's join link (`fromJoinLink`), which is taken as the same
     /// link. Anything else someone copied is nil, so it never lands in the

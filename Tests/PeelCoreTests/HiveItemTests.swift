@@ -4,7 +4,7 @@ import Testing
 @testable import PeelTestSupport
 
 /// Where the Hive pairing is kept (`HiveItem`), that removing the account
-/// leaves it, and whose it is (`HiveLink.belongs(to:)`).
+/// removes it, and whose it is (`HiveLink.belongs(to:)`).
 struct HiveItemTests {
     private func link(pubkey: String? = nil) -> HiveLink {
         HiveLink(hive: HiveClient.production, credential: "hivedev_abc", deviceID: "dev-1", deviceName: "iPhone",
@@ -37,16 +37,16 @@ struct HiveItemTests {
         #expect(new.value == nil && old.value == nil)
     }
 
-    @Test func removingTheAccountKeepsThePairing() throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "hive-keep-\(UUID().uuidString)")
+    @Test func removingTheAccountRemovesThePairing() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "hive-gone-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
-        let kept = MemoryItem(Data("link".utf8))
-        try Profile(developmentAt: folder, hive: kept, keepsHive: true).delete()
-        #expect(kept.value == Data("link".utf8))
-        // A development profile's own file goes with it.
         let removed = MemoryItem(Data("link".utf8))
-        try Profile(developmentAt: folder, hive: removed, keepsHive: false).delete()
+        try Profile(developmentAt: folder, hive: removed).delete()
         #expect(removed.value == nil)
+        // Both the current and the legacy item go.
+        let old = MemoryItem(Data("old".utf8)), new = MemoryItem(Data("new".utf8))
+        try Profile(developmentAt: folder, hive: HiveItem(current: new, legacy: old)).delete()
+        #expect(old.value == nil && new.value == nil)
     }
 
     @Test func aLinkIsKeptUnlessRecordedForAnotherAccount() {

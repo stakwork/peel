@@ -329,6 +329,8 @@ final class MenuPresenter {
                 forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
+                    // A file panel opened from a panel can resign the app while it runs.
+                    guard NSApp.modalWindow == nil else { return }
                     self?.dismiss()
                     self?.closePanel()
                 }
@@ -350,6 +352,8 @@ final class MenuPresenter {
     /// click on the panel's own trigger, whose button would open it again
     /// on mouse-up.
     private func click(_ event: NSEvent) -> Bool {
+        // A modal panel (Choose picture…, Save as…) opened from a panel has the clicks while it is up.
+        guard NSApp.modalWindow == nil else { return false }
         if open != nil {
             guard event.window !== menuWindow else { return false }
             dismiss()

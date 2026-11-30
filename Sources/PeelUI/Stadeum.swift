@@ -889,6 +889,13 @@ public struct OrgPageRequest: Identifiable, Equatable, Sendable, CustomStringCon
         return there.map { OrgPageRequest(url: $0, token: token, peer: peer, workspace: workspace, title: title) }
     }
 
+    /// An org's page (`OrgPage`: a file or an app, the hop naming the org
+    /// taken off) on this strut alone, named `title`: a linked server's
+    /// deliverable from the agent's DM (`Boxes.page(on:showing:title:)`).
+    public func showing(_ page: OrgPage, title: String) -> OrgPageRequest? {
+        page.url(on: url).map { OrgPageRequest(url: $0, token: token, peer: peer, workspace: workspace, title: title) }
+    }
+
     private func request(to target: URL) -> URLRequest {
         var request = URLRequest(url: target)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

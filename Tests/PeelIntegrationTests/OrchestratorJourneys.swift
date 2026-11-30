@@ -424,15 +424,18 @@ extension Journeys {
                 Issue.record("the proposal was not read")
                 return
             }
-            #expect(try await client.peerRequest(from: firstRecord) == PeerRequest(peer: "acme", name: "Acme", workflow: "orchestrator",
-                                                                                    prompt: "What is Acme shipping?"))
+            let workspace = HivePeer(id: "acme", baseUrl: central.base.absoluteString, token: token, label: "Acme")
+            #expect(try await client.peerRequest(from: firstRecord, servers: [], workspaces: [workspace])
+                == PeerRequest(peer: "acme", name: "Acme", workflow: "orchestrator", prompt: "What is Acme shipping?",
+                               session: "\(person)/peel/agent-1/dm"))
 
             let (alice, other) = try await Journeys.Payments.pair()
             let rules = ApprovalRules(store: try SQLiteAgentStore.inMemory(device: "mac"))
             let cards = OSAllocatedUnfairLock(initialState: [ToolIntent]())
             do {
                 let reader = ProposalReader(read: { id in try await client.readProposal(id) },
-                                            peer: { record in try await client.peerRequest(from: record) }, keep: { _, _ in })
+                                            peer: { record in try await client.peerRequest(from: record, servers: [], workspaces: [workspace]) },
+                                            keep: { _, _ in })
                 let actions = DeviceActions(engine: alice.engine, rules: rules, proposals: reader) { _, approval in
                     cards.withLock { $0.append(approval.intent) }
                     return .alwaysAllow
@@ -715,7 +718,8 @@ extension Journeys {
             let cards = OSAllocatedUnfairLock(initialState: [ToolIntent]())
             let rules = ApprovalRules(store: try SQLiteAgentStore(path: alice.profile.directory.appendingPathComponent("agent.sqlite").path, device: "mac"))
             let reader = ProposalReader(
-                read: { id in try await client.readProposal(id) }, peer: { record in try await client.peerRequest(from: record) },
+                read: { id in try await client.readProposal(id) },
+                peer: { record in try await client.peerRequest(from: record, servers: [], workspaces: []) },
                 keep: { request, record in
                     await watch.keep(record, source: .local, request: request.id, notAfter: Int64(request.deadline.timeIntervalSince1970))
                 }
@@ -995,26 +999,9 @@ extension Journeys {
             try await AutomationsClient(server: server).call(method, path, body, what: path)
         }
 
-        /// One streamed Anthropic reply calling `name` with `input`, as the
-        /// AI SDK reads one.
+        /// One streamed Anthropic reply calling `name` with `input` (`ModelStub`).
         static func toolUse(_ name: String, _ input: [String: Any]) -> String {
-            func event(_ object: [String: Any]) -> String {
-                let data = (try? JSONSerialization.data(withJSONObject: object)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-                return "event: \(object["type"] as? String ?? "")\ndata: \(data)\n\n"
-            }
-            let json = (try? JSONSerialization.data(withJSONObject: input)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-            let id = "toolu_\(UUID().uuidString.prefix(8))"
-            return [
-                event(["type": "message_start", "message": [
-                    "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-sonnet-4-5", "content": [],
-                    "stop_reason": NSNull(), "stop_sequence": NSNull(), "usage": ["input_tokens": 10, "output_tokens": 1],
-                ] as [String: Any]]),
-                event(["type": "content_block_start", "index": 0, "content_block": ["type": "tool_use", "id": id, "name": name, "input": [:]] as [String: Any]]),
-                event(["type": "content_block_delta", "index": 0, "delta": ["type": "input_json_delta", "partial_json": json]]),
-                event(["type": "content_block_stop", "index": 0]),
-                event(["type": "message_delta", "delta": ["stop_reason": "tool_use", "stop_sequence": NSNull()] as [String: Any], "usage": ["output_tokens": 5]]),
-                event(["type": "message_stop"]),
-            ].joined()
+            ModelStub.toolUse(name, input)
         }
     }
 }

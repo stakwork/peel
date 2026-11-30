@@ -333,6 +333,11 @@ design: strut's `specs/DESKTOP.md` (the client's side of
 is the agent's DM, not a list of conversations, and runner, not Peel,
 holds the rooms and does the wake (below).
 
+A linked Stadeum server is a peer of Peel's strut too, beside the
+workspaces and never in `Stadeum.live`: `＠peel` reaches its Jamie the same
+way, with the member's token and in the member's own thread there
+([box-agent-peer.md](box-agent-peer.md)).
+
 ### What is built
 
 | Piece | Where |

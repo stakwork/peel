@@ -223,8 +223,11 @@ is a short plan. Update the status and the journal when you finish something.
     daily; never described with its token) and `BoxClient` (`POST
     /people/link`, the renewal's challenge and `POST /people/token`, a
     token's check on use, `apps`, the box's app list as its member for
-    Apps, docs/box-apps.md; refusals in words); the engine signs with
-    `signBoxLink`, the visitor `.root` path (Engine+Wallet.swift)
+    Apps, docs/box-apps.md; refusals in words); a box on Peel's own strut
+    as a peer (docs/box-agent-peer.md): `peerID` (its short name),
+    `strutRecord` (its record), `ownsSession` (the member's own thread) and
+    `BoxLink.peers(of:besides:allowsLoopback:)`, which go on (tested); the
+    engine signs with `signBoxLink`, the visitor `.root` path (Engine+Wallet.swift)
   - `BoxPlaces.swift` — a box's own Jamie in tribes (docs/hive-tribes.md,
     "From a box"; strut's specs/API.md §13.6, "Places"): `BoxPlaces` (the
     box's Jamie key and the person's tribes), `BoxClient.places`,
@@ -580,7 +583,12 @@ is a short plan. Update the status and the journal when you finish something.
   not_linked`; `page(of:)`, the box's own strut UI as its member, a 401
   renewed once (`asMember`, every call as the member), and
   `page(showing:title:)`, a deliverable its Jamie posted in a tribe, there
-  the same way (`OrgPageRequest.showing`); a box's places,
+  the same way (`OrgPageRequest.showing`); the boxes the Mac puts on its
+  strut as peers (`peers(besides:)`, `AppModel.serverPeers`, `linksChanged`
+  after a link is kept, renewed, let go or forgotten), and
+  `page(on:showing:title:)`, a deliverable from a box's Jamie in the
+  agent's DM on that box (`AppModel.server(of:)`, docs/box-agent-peer.md);
+  a box's places,
   the tribes its own Jamie answers in (`places`, `readPlaces`, `addJamie`,
   `removeJamie`); a box's Jamie in calls (`calls`, `readCalls`,
   `startCall`, `records(on:)`, and `callTicket`, every box asked at once for the person's
@@ -689,9 +697,11 @@ is a short plan. Update the status and the journal when you finish something.
   Add MCP server, Test, Remove, the Assistant and Jobs switches, which
   restart Peel's strut with the new grants; below them
   `StadeumSection`, the Hive workspaces paired as peers, each with
-  Talk to Jamie (`TalkButton`), which opens `TalkWindow`; then
-  `BoxesSection`, the strut boxes linked, Talk to Jamie on one that takes
-  calls, Open and Forget, and `BoxLinkConfirm`, a box's question
+  Talk to Jamie (`TalkButton`), which opens `TalkWindow`, and whether the
+  agent asks first (`AskingLine`, `AskFirstButton`, which the box rows
+  share); then `BoxesSection`, the strut boxes linked, Talk to Jamie on one
+  that takes calls, whether the agent asks first, Open and Forget, and
+  `BoxLinkConfirm`, a box's question
   over the main window; a box opens in the web pane, `WebPane.open(box:)`),
   `AppModel+Automations` and `AppModel+Bridge` (`AgentBridge`: the
   agent's bridge beside Peel's own strut, in every build; `agentSetUp`,
@@ -700,8 +710,11 @@ is a short plan. Update the status and the journal when you finish something.
   pays to pair it, `BundledBridge.setUp`; and the agent chat as its DM:
   `agentAnswering`, `agentWaiting`, Stop's `cancel` in `stopAgentTurn`),
   `AppModel+Hive` (`MacStadeumHost`, the Mac's side of PeelUI's
-  `Stadeum` (the user-facing name of Hive): the orgs put on strut as
-  peers and their tokens handed to the bridge when they change, strut
+  `Stadeum` (the user-facing name of Hive): the orgs and the linked boxes
+  put on strut as peers (`syncPeers`, one at a time; `serversChanged`, a
+  box's link changed, its Always rules following; `peerRule`,
+  docs/box-agent-peer.md) and the orgs' tokens handed
+  to the bridge when they change, strut
   started again for another person, the workspaces' "Always allow" rules,
   Pair again after a revoke, Unpair; and the apps, the person's own on
   Peel's strut and those the workspaces pinned read through it,
@@ -1164,11 +1177,12 @@ is a short plan. Update the status and the journal when you finish something.
     which agents (the assistant, its jobs) reach each server, written into
     the host delta as `mcp/<server>/*`
   - `Hive.swift` — the Mac's side of a Hive pairing (PeelCore's
-    `HiveClient`, `HiveLink`): strut's peers made Hive's (`syncPeers`),
-    one of Peel's strut's proposals read as its record
+    `HiveClient`, `HiveLink`): strut's peers made Hive's and the linked
+    boxes' (`syncPeers`), one of Peel's strut's proposals read as its record
     (`readProposal`, a `ProposalRead`: the record, gone, or not this Mac's),
     and the org call a hand-off proposal is, worded for its card
-    (`peerRequest(from:)`)
+    (`peerRequest(from:servers:)`, its thread, and the linked box it goes
+    to only where strut's record points at it, docs/box-agent-peer.md)
   - `WorkspaceApps.swift` — the Mac's reads of PeelCore's `WorkspaceApp`:
     the apps a workspace pinned as tabs, read
     through Peel's strut (`pinnedApps(of:)`, `GET /peers/<id>/apps`), the
@@ -1364,8 +1378,9 @@ is a short plan. Update the status and the journal when you finish something.
   PeelUITests and PeelAgentTests share (`TempProfile`, `rows`, `uuid`, `dm`,
   `Message.fixture`, `sender`, the keys, `registeredStorage`,
   `withTestEngine`), `HTTPStub.swift` (a loopback HTTP server that
-  records each whole request) and `BoxFixtures.swift` (a strut box's
-  challenges and answers); a library target, since a test target
+  records each whole request), `BoxFixtures.swift` (a strut box's
+  challenges and answers) and `ModelStub.swift` (a stand-in model's
+  streamed reply, for a strut run here); a library target, since a test target
   cannot depend on another, imported `@testable`
 - `Tests/PeelAgentTests/` — offline tests for PeelAgent, Mac-only like it:
   `AutomationsClientTests` (strut's lists and runs read back, failures in
@@ -1380,7 +1395,8 @@ is a short plan. Update the status and the journal when you finish something.
   flow against a stand-in answering as stakwork/hive#5602 documents:
   approve and collect once, deny, expiry, a page on another site or an
   account Peel cannot name refused, renewal and revoke; the org call's
-  card worded from strut's record), `BundledBridgeTests`,
+  card worded from strut's record; a linked box's card, only the member's
+  own thread, and its Jamie asked on two staged struts), `BundledBridgeTests`,
   `SphinxToolsTests` (name resolution, each tool on a seeded profile, caps, unseen grouping, message
   text that tries to end the data block, the device reads through the same tools), `SendToolTests` (the send
   tool over a real engine: the card's words, the price cap through the

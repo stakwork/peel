@@ -72,6 +72,10 @@ public final class Boxes {
     @ObservationIgnored public var sign: (@Sendable (BoxChallenge) async throws -> VisitorSignature)?
     /// The open account's own name (its alias), sent with a link.
     @ObservationIgnored public var accountName: (@MainActor () -> String?)?
+    /// Called after a link is kept (linked, renewed), forgotten or let go,
+    /// never as the account opens or closes: the Mac puts the servers on its
+    /// strut again (docs/box-agent-peer.md).
+    @ObservationIgnored public var linksChanged: (@MainActor () -> Void)?
 
     @ObservationIgnored private var profile: Profile?
     /// What the account kept could not be read: nothing is written over it
@@ -198,6 +202,7 @@ public final class Boxes {
             links = kept
             forgetReads(of: box.url)
             problem = nil
+            linksChanged?()
         } catch {
             problem = PeelError.noted(error, couldNot: String(localized: "forget \(box.title)", table: "Shared"))
         }
@@ -257,6 +262,25 @@ public final class Boxes {
     public func page(showing handle: AgentArtifact.Handle, title: String) async -> OrgPageRequest? {
         guard let box = handle.link(in: links) else { return nil }
         return await page(of: box)?.showing(handle.shown, title: title)
+    }
+
+    // MARK: - A server's Jamie from the agent
+
+    /// The servers that go on the Mac's strut as peers beside `workspaces`
+    /// (`BoxLink.peers`): what the agent's `＠` offers and asks.
+    public func peers(besides workspaces: [HivePeer]) -> [BoxLink] {
+        BoxLink.peers(of: links, besides: workspaces, allowsLoopback: profile?.kind == .development)
+    }
+
+    /// A deliverable from `server`'s Jamie in the agent's DM, its handle
+    /// naming the server by its id on the Mac's strut (`/peers/peel/…`,
+    /// `@peel/<app>`): on the server's own strut UI as its member, that hop
+    /// taken off (`AgentArtifact.Handle.onOrg`), the token checked first as
+    /// Open checks it (`page(of:)`). Nil for a handle naming another, or with
+    /// why in `problem` (or `notice`), as Open.
+    public func page(on server: BoxLink, showing handle: AgentArtifact.Handle, title: String) async -> OrgPageRequest? {
+        guard handle.peer == server.peerID, let shown = handle.onOrg else { return nil }
+        return await page(of: server)?.showing(shown, title: title)
     }
 
     /// The app `name` alone on `box`'s own strut UI, as its member
@@ -672,6 +696,7 @@ public final class Boxes {
         try BoxLink.write(kept, to: profile.boxes)
         links = kept
         problem = nil
+        linksChanged?()
     }
 
     /// Lets `box` go: its member removed the link there.
@@ -682,6 +707,7 @@ public final class Boxes {
         links = kept
         forgetReads(of: box.url)
         notice = Self.unlinked(box)
+        linksChanged?()
     }
 
     /// What is said of a box that no longer links the key.
@@ -761,5 +787,19 @@ private final class TicketRace {
         waiting?.resume(returning: ticket)
         waiting = nil
         timer?.cancel()
+    }
+}
+
+extension AppModel {
+    /// The linked servers the Mac puts on its strut as peers beside the
+    /// workspaces (`BoxLink.peers`, docs/box-agent-peer.md): what the
+    /// agent's `＠` offers and asks.
+    public var serverPeers: [BoxLink] { boxes.peers(besides: stadeum.live) }
+
+    /// The linked server a deliverable from the agent's DM is on: the one
+    /// its handle's first hop names; nil for a workspace's or none.
+    public func server(of handle: AgentArtifact.Handle) -> BoxLink? {
+        guard let peer = handle.peer else { return nil }
+        return serverPeers.first { $0.peerID == peer }
     }
 }

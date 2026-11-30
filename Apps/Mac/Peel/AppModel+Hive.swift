@@ -16,6 +16,15 @@ final class MacStadeumHost: StadeumHost {
     /// The actor of a pairing undone while the bridge was not running: its
     /// org tokens are cleared from runner once it runs.
     var unpaired: String?
+    /// The last sync of strut's peers asked for (`syncPeers`): the next waits for it.
+    var peerSync: Task<Void, Never>?
+    /// That sync while it waits for the one before it to end, and the strut
+    /// it is for: asked again for that strut meanwhile, it is the one.
+    var peerSyncWaiting: (id: UUID, server: MemoryServer, task: Task<Void, Never>)?
+    /// The linked servers the last sync that went through put on strut: a
+    /// hand-off is carded as one's only while it is still that member there
+    /// (`askableServers`).
+    var syncedServers: [BoxLink] = []
 
     func stadeum(willKeep link: HiveLink, replacing kept: HiveLink?) throws {
         // An Always for a workspace holds only while it is the same account's same org:
@@ -36,7 +45,8 @@ final class MacStadeumHost: StadeumHost {
             model.restartOwnStrut()
         } else if changed, let server = model.memoryServer {
             Task {
-                await model.syncHive(on: server)
+                await model.syncPeers(on: server)
+                model.refreshApps()
                 await model.handHiveToBridge()
             }
         }
@@ -47,7 +57,10 @@ final class MacStadeumHost: StadeumHost {
     func stadeumRevoked() {
         guard let model else { return }
         Task {
-            if let server = model.memoryServer { await model.syncHive(on: server) }
+            if let server = model.memoryServer {
+                await model.syncPeers(on: server)
+                model.refreshApps()
+            }
             await model.handHiveToBridge()
         }
     }
@@ -78,11 +91,20 @@ extension AppModel {
         stadeum.host = host
         stadeum.open(profile)
         if let actor = stadeum.link?.actor { strut?.person = actor }
+        // The linked servers go on strut beside the workspaces (docs/box-agent-peer.md).
+        boxes.linksChanged = { [weak self] in self?.serversChanged() }
+        revokeServerRules()
     }
 
     func closeHive() {
         stadeum.close()
-        macAgent.stadeumHost.unpaired = nil
+        boxes.linksChanged = nil
+        let host = macAgent.stadeumHost
+        host.unpaired = nil
+        // What strut took is the closed account's.
+        host.syncedServers = []
+        host.peerSync = nil
+        host.peerSyncWaiting = nil
     }
 
     /// Connect Stadeum: a code to approve there, naming this Mac. The
@@ -103,12 +125,52 @@ extension AppModel {
         stadeum.disconnect()
     }
 
+    /// The linked servers a hand-off may be carded as (docs/box-agent-peer.md):
+    /// those on strut now that the last sync put there as the same member.
+    var askableServers: [BoxLink] {
+        let synced = macAgent.stadeumHost.syncedServers
+        return serverPeers.filter { link in synced.contains { $0.url == link.url && $0.actor == link.actor } }
+    }
+
+    /// The "Always allow" kept for a workspace's assistant or a linked
+    /// server's Jamie, by its target (`DeviceActions.peerRuleTarget`,
+    /// `serverRuleTarget`); nil while each request asks first.
+    func peerRule(_ target: String) -> ApprovalRule? {
+        agent?.approvalRules.first { $0.tool == DeviceActions.peerTool && $0.target?.id == target }
+    }
+
     /// The workspaces' "Always allow" rules for which `dropping` (given the
-    /// peer id) is true, revoked.
+    /// peer id) is true, revoked; never a linked server's (`revokeServerRules`).
     func revokeWorkspaceRules(_ dropping: (String) -> Bool) throws {
         for rule in agent?.approvalRules ?? [] where rule.tool == DeviceActions.peerTool {
+            if let target = rule.target, DeviceActions.isServerRule(target) { continue }
             if dropping(rule.target.flatMap(DeviceActions.peer(ofRule:)) ?? "") { try agent?.revoke(rule) }
         }
+    }
+
+    /// The linked servers' "Always allow" rules for a server or a member no
+    /// longer on strut (forgotten, let go, linked again as someone else, or
+    /// its short name now a workspace's), revoked: as the agent opens, when
+    /// a link changes, and after each sync. One that can't be is said with
+    /// the servers.
+    func revokeServerRules() {
+        let kept = Set(serverPeers.map(DeviceActions.serverRuleTarget))
+        do {
+            for rule in agent?.approvalRules ?? [] where rule.tool == DeviceActions.peerTool {
+                guard let target = rule.target, DeviceActions.isServerRule(target), !kept.contains(target.id) else { continue }
+                try agent?.revoke(rule)
+            }
+        } catch {
+            boxes.problem = PeelError.noted(error, couldNot: String(localized: "change how a Stadeum server is asked"))
+        }
+    }
+
+    /// A server linked, renewed, forgotten or let go (`Boxes.linksChanged`):
+    /// its "Always allow" follows, and strut's peers while strut runs (it
+    /// puts them as it starts otherwise).
+    func serversChanged() {
+        revokeServerRules()
+        if let server = memoryServer { Task { await syncPeers(on: server) } }
     }
 
     /// Hands the running bridge the orgs' person tokens (strut never
@@ -128,17 +190,48 @@ extension AppModel {
         }
     }
 
-    /// Strut's peers made Hive's: the kept orgs put on, any other taken
-    /// off (Peel puts no peers of its own). Called as the bridge starts; a
-    /// failure is said in Account › Connections, not the agent chat.
-    func syncHive(on server: MemoryServer) async {
-        do {
-            try await AutomationsClient(server: server).syncPeers(stadeum.live)
-        } catch {
-            stadeum.problem = PeelError.noted(error, couldNot: String(localized: "give the agent your Hive workspaces"))
+    /// Strut's peers made the kept workspaces and the linked servers that go
+    /// beside them (`serverPeers`, docs/box-agent-peer.md): each put on, any
+    /// other taken off. One at a time, each reading what is kept as it
+    /// starts, so the last asked is what strut keeps; asked again for the
+    /// same strut while one waits to start, it waits for that one, and only
+    /// on the strut it was asked for. Called as the bridge starts and
+    /// when either changes; a failure is said in Account › Connections, not
+    /// the agent chat.
+    func syncPeers(on server: MemoryServer, retrying: Bool = false) async {
+        let host = macAgent.stadeumHost
+        if let waiting = host.peerSyncWaiting, waiting.server == server { return await waiting.task.value }
+        let before = host.peerSync
+        let id = UUID()
+        let sync = Task { @MainActor [weak self] in
+            await before?.value
+            if host.peerSyncWaiting?.id == id { host.peerSyncWaiting = nil }
+            // Strut started again, or another account opened, meanwhile: not this one's to change.
+            guard let self, memoryServer == server else { return }
+            let servers = serverPeers
+            do {
+                try await AutomationsClient(server: server).syncPeers(stadeum.live + servers.map(\.strutRecord))
+                host.syncedServers = servers
+                revokeServerRules()
+            } catch {
+                // Some records may be from before: until one goes through, no server is carded.
+                host.syncedServers = []
+                let problem = PeelError.noted(error, couldNot: String(localized: "give the agent your Hive workspaces and Stadeum servers"))
+                // Said where the person looks: with the workspaces, and with the servers when there are any.
+                stadeum.problem = problem
+                if !servers.isEmpty { boxes.problem = problem }
+                // Tried again once, a minute on.
+                if !retrying {
+                    Task {
+                        try? await Task.sleep(for: .seconds(60))
+                        await self.syncPeers(on: server, retrying: true)
+                    }
+                }
+            }
         }
-        // Not waited for: a slow workspace never holds up the bridge.
-        refreshApps()
+        host.peerSync = sync
+        host.peerSyncWaiting = (id, server, sync)
+        await sync.value
     }
 
     /// Reads the apps through Peel's own strut: the person's own on it
@@ -151,7 +244,7 @@ extension AppModel {
     /// (Apps opening: one just built shows), the workspaces' kept as they are.
     ///
     /// Asked again for the same strut and workspaces while a read of them is
-    /// under way, it joins that read (the rail's refresh, `syncHive` and Apps
+    /// under way, it joins that read (the rail's refresh, `syncPeers` and Apps
     /// opening all ask at launch); `force`, the Refresh button's, starts a new one.
     func refreshApps(workspaces: Bool = true, force: Bool = false) {
         // The linked Stadeum servers', read directly: never waiting on Peel's strut (docs/box-apps.md).

@@ -39,9 +39,6 @@ final class CallSession {
         let isScreen: Bool
         var speaking: Bool
         var muted: Bool
-        /// A screen whose sharer paused it: the share is still there, its
-        /// picture is not coming.
-        var paused = false
         /// Their camera while it is on and arriving, or the screen they share.
         var video: VideoTrack?
         /// Jamie, the call's voice agent (`CallChatWire.isJamie`), not its screen.
@@ -53,7 +50,7 @@ final class CallSession {
 
         static func == (a: Tile, b: Tile) -> Bool {
             a.person == b.person && a.isYou == b.isYou && a.isScreen == b.isScreen && a.speaking == b.speaking
-                && a.muted == b.muted && a.paused == b.paused && a.video === b.video && a.isJamie == b.isJamie
+                && a.muted == b.muted && a.video === b.video && a.isJamie == b.isJamie
                 && a.app == b.app
         }
     }
@@ -117,14 +114,12 @@ final class CallSession {
     /// What you share, while you share it (and while it is being published).
     var sharing: ScreenShare.Content? { share?.content }
     /// Whether your running share is paused: its track is muted, the
-    /// publication stays, so viewers see "Sharing paused" and nothing is
+    /// publication stays, so viewers keep the last frame and nothing is
     /// renegotiated. False whenever nothing is shared.
     private(set) var sharePaused = false
     /// Whether the next share includes Peel's own windows, which are left out
     /// by default. Applies when a share starts, not to one already running.
     var includePeelWindows = false
-    /// Whether the running share includes Peel's own windows.
-    var sharingIncludesPeel: Bool { share?.includesPeel ?? false }
     /// The tile shown large with the others in a strip beside it; nil for
     /// the grid. A screen someone starts sharing takes it.
     private(set) var focus: Tile.ID?
@@ -897,8 +892,7 @@ final class CallSession {
     /// Their tile, or the tile of the screen they share (nil when they share none).
     private func tile(_ participant: Participant, isYou: Bool, screen: Bool) -> Tile? {
         let video = Self.video(of: participant, screen: screen)
-        let paused = screen && video == nil && Self.screenPaused(participant)
-        guard !screen || video != nil || paused, let id = isYou ? identity : participant.identity?.stringValue,
+        guard !screen || video != nil, let id = isYou ? identity : participant.identity?.stringValue,
               let person = person(id, name: participant.name, metadata: participant.metadata)
         else { return nil }
         // Jamie keeps its track published with its voice off: muted is what it says.
@@ -907,22 +901,19 @@ final class CallSession {
             ? !CallChatWire.jamieSpeaks(participant.attributes) : !participant.isMicrophoneEnabled()
         return Tile(
             person: person, isYou: isYou, isScreen: screen, speaking: !screen && participant.isSpeaking,
-            muted: !screen && quiet, paused: paused, video: video, isJamie: !screen && jamie,
+            muted: !screen && quiet, video: video, isJamie: !screen && jamie,
             app: screen && jamie ? CallChatWire.jamieScreen(participant.attributes) : nil
         )
     }
 
     /// The screen they share, or their camera: the first video that is not
-    /// a screen share, since some clients publish it with no source.
+    /// a screen share, since some clients publish it with no source. A paused
+    /// (muted) screen keeps its track, so its last frame stays up; a muted
+    /// camera has none to show.
     private static func video(of participant: Participant, screen: Bool) -> VideoTrack? {
         participant.videoTracks
-            .first { ($0.source == .screenShareVideo) == screen && !$0.isMuted && $0.isSubscribed }
+            .first { ($0.source == .screenShareVideo) == screen && (screen || !$0.isMuted) && $0.isSubscribed }
             .flatMap { $0.track as? VideoTrack }
-    }
-
-    /// Whether they publish a screen share whose track is muted (paused).
-    private static func screenPaused(_ participant: Participant) -> Bool {
-        participant.videoTracks.contains { $0.source == .screenShareVideo && $0.isMuted }
     }
 
     private func person(_ id: String, name: String?, metadata: String?) -> CallParticipant? {
@@ -953,6 +944,7 @@ extension CallSession {
     fileprivate func refreshEncryption() {
         guard !leaving else { return }
         let published = room.publishing()
+        encryption.keepTracks(room.publicationIds)
         if link.encryptionKey != nil {
             encryption.published(clear: published.clear, othersEncrypt: false)
         } else {

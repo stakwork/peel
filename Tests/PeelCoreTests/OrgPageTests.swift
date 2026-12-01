@@ -33,6 +33,46 @@ struct OrgPageTests {
         #expect(query(page.url(on: URL(string: "https://acme.sphinx.chat/lab")!)) == "app=hive%2Fboard&solo=1")
     }
 
+    // MARK: - A box's deliverables in a tribe (docs/hive-tribes.md, "From a box")
+
+    /// A box's Jamie's post in a tribe: `metadata.strut.box` and its entries.
+    private func boxPost(box: String, entries: String) throws -> Message {
+        let metadata = #"{"strut":{"box":"\#(box)","conversation":"host/sphinx/3f9a","artifacts":[\#(entries)]}}"#
+        return Message.fixture(chat: "02tribe", sender: sender(alias: "Jamie"),
+                               body: try Engine.json(["content": "Here's the plan.", "metadata": metadata]))
+    }
+
+    private static let plan = #"{"id":"plan","kind":"markdown","title":"Plan","url":"/jobs/j7/files/plan.md"}"#
+    private static let board = #"{"id":"board","kind":"app","title":"Board","app":{"name":"acme/board","version":"v3"}}"#
+
+    /// Anyone in a tribe can name any box: a deliverable opens only on the
+    /// box linked here at the address its post named, both read by
+    /// `Seller.base` (so a case or a default port is the same box). Its app
+    /// is no app of Peel's own strut or an org's: only the box shows it.
+    @Test func aBoxsDeliverableOpensOnlyOnTheBoxLinkedAtItsAddress() throws {
+        let post = try boxPost(box: "HTTPS://Strut.Acme.example:443/", entries: Self.plan + "," + Self.board)
+        let plan = try #require(post.strutArtifacts.first?.handle)
+        let board = try #require(post.strutArtifacts.last?.handle)
+        let linked = BoxFixture.box("https://strut.acme.example")
+        let others = ["http://strut.acme.example", "https://strut.acme.example:8443", "https://strut.acme.example/lab",
+                      "https://acme.example", "https://strut.acme.example.evil.example"].map { BoxFixture.box($0) }
+        #expect(plan.link(in: others + [linked]) == linked && board.link(in: others + [linked]) == linked)
+        #expect(plan.link(in: others) == nil)
+        #expect(plan.shown == .file("/jobs/j7/files/plan.md"))
+        #expect(board.app == nil && board.shown.app?.name == "acme/board" && board.shown.app?.version == "v3")
+        // A box at a mount path keeps it.
+        let lab = try #require(try boxPost(box: "https://swarm.example/lab", entries: Self.plan).strutArtifacts.first?.handle)
+        #expect(lab.link(in: [linked, BoxFixture.box("https://swarm.example/lab")])?.url.absoluteString == "https://swarm.example/lab")
+        // A Hive org's deliverable is on no box.
+        #expect(AgentArtifact.Handle.file("/peers/acme/jobs/j7/files/plan.md").link(in: [linked]) == nil)
+    }
+
+    @Test func aBoxNotLinkedHereIsNamedByItsHost() throws {
+        let handle = try #require(try boxPost(box: "https://swarm.example/lab", entries: Self.plan).strutArtifacts.first?.handle)
+        #expect(handle.notLinked == "swarm.example isn't linked here")
+        #expect(AgentArtifact.Handle.file("/peers/acme/jobs/j7/files/plan.md").notLinked == nil)
+    }
+
     // MARK: - Sharing an app
 
     private func app(_ name: String, peer: String? = "sphinx") -> WorkspaceApp {

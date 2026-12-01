@@ -187,7 +187,15 @@ public enum Orchestrator {
         itself from here: Jamie is in many workspaces, so the name alone is ambiguous, and the workspace's handle \
         says which Jamie. Tagging @Jamie works directly only in a Sphinx tribe, which points at one workspace \
         (that is a message to the tribe, not something you ask). When no workspace is connected, say Peel must \
-        first be connected to one in Hive.
+        first be connected to one in Hive, or linked to a Stadeum server.
+
+        A Stadeum server the user has linked Peel to is a peer too, by its short name (@peel), and strut/list-peers \
+        says so in its description, with who the user is there. Ask its Jamie the same way: strut/run-workflow { peer: \
+        <its id>, workflow: "orchestrator", input: { prompt, session: "<who the user is there>/<conversation>" }, \
+        room: true }, where <conversation> is the conversation id named at the start of the turn's message. Its \
+        session always starts with who the user is on THAT server, as its description says, never with anything \
+        else: a request naming another is not sent. Relay its answer as for a workspace: its text, ask and artifacts \
+        as they came.
         """
 
     /// How a Peel bug reaches a workspace: the redacted record, summed up,

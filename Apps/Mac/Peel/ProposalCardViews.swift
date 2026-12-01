@@ -9,33 +9,18 @@ import SwiftUI
 /// `danger` tinted as a loss, the one red), the model's reason apart, and
 /// either the card's own two buttons or how it ended, as a badge at the top right.
 /// One renderer for every step, Peel's own strut's (on its request's line,
-/// `DeviceRequestLine`), a workspace's (at the end of the chat,
+/// `DeviceRequestLine`), a workspace's or a box's (at the end of the chat,
 /// `AgentListRow.proposal`) and one on Jamie's post in a tribe
-/// (`TribeProposalCards`, decided by the tribe's owner from there). Amber
+/// (`TribeProposalCards`, decided from there). Amber
 /// while it waits, as the approval card; the same keys as it
 /// (`answerKeys`): Return accepts only a card read whole with nothing in
-/// it that warns, Escape rejects.
+/// it that warns, Escape rejects. How it stands is PeelUI's
+/// (`ProposalStance`, `ProposalCardState`), which the iPhone's card shares.
 struct ProposalCardView: View {
-    /// How it stands here, beyond the record: waiting on you with the
-    /// buttons; answered on this Mac (how, from the request's result: nil
-    /// while the Mac has not), the record to follow; being decided on the
-    /// workspace, or answered in the tribe (the reply on its way); in a
-    /// tribe, someone else's to decide (the owner's). The owner's answer
-    /// in a tribe is the record's own (`KeptProposal.answer`).
-    enum Stance: Equatable {
-        case waiting
-        case answered(ControlEnvelope.Status?)
-        case deciding(accept: Bool)
-        case theirs
-    }
-
-    /// Under a tribe's card the owner answered that Jamie has not ended in time.
-    static let noAnswerYet = String(localized: "No answer yet: the reply may not have reached Jamie. You can answer again.")
-
     let proposal: KeptProposal
     /// The workspace it is on, by name; nil for Peel's own strut.
     let org: String?
-    let stance: Stance
+    let stance: ProposalStance
     /// What the last read or decision said that the record does not.
     let note: String?
     /// The whole input, opened under the card when the fields do not cover it.
@@ -48,23 +33,26 @@ struct ProposalCardView: View {
     /// In a tribe, who answers it, for the line under a card that is not
     /// yours (`TribeDecider.line`).
     var decider = TribeDecider.owner
+    /// Why it offers Reject alone: only an admin of its strut accepts it,
+    /// and Peel decides it with the person's own token
+    /// (`ProposalWatch.onlyAdminAccepts`). Nil offers both.
+    var adminOnly: String?
 
     @Environment(\.listRowExpanding) private var expanding
 
     var body: some View {
-        TimelineView(.redrawing(at: changesAt)) { context in
+        TimelineView(.redrawing(at: ProposalCardState.changesAt(proposal))) { context in
             card(at: context.date)
         }
     }
 
     private func card(at now: Date) -> some View {
-        let shown = Self.state(of: proposal, stance: stance, at: now)
+        let shown = ProposalCardState(of: proposal, stance: stance, at: now)
         let card = proposal.record.shownCard
         let waiting = shown == .waiting
         let open = details?.isOpen ?? true
-        // `Callout`'s box and tokens, drawn here: inside its baseline-aligned row a
-        // long field, changed in place (the badge, the input opened), measured a line short.
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        // `Callout`'s box (`calloutBox`), not `Callout` itself: inside its baseline-aligned
+        // row a long field, changed in place (the badge, the input opened), measured a line short.
         return VStack(alignment: .leading, spacing: Theme.Space.sm) {
             header(card, shown: shown, open: open)
             if open {
@@ -96,21 +84,23 @@ struct ProposalCardView: View {
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let line = Self.outcomeLine(shown, record: proposal.record, decider: decider) {
+                if let line = shown.outcomeLine(record: proposal.record, decider: decider) {
                     Text(line).muted().textSelection(.enabled)
                 }
-                if let note = note ?? (proposal.isAnswerStale(at: now) ? Self.noAnswerYet : nil) {
+                if let note = note ?? (proposal.isAnswerStale(at: now) ? ProposalCardState.noAnswerYet : nil) {
                     Text(note).muted().foregroundStyle(Theme.attention)
                 }
                 if waiting, let answer {
                     HStack(spacing: Theme.Space.sm) {
-                        Button(card.accept) { answer(true) }
-                            .buttonStyle(.peel(.primary, size: .sm))
-                            .help(proposal.record.acceptsByKey ? String(localized: "Return") : String(localized: "Click to accept"))
+                        if adminOnly == nil {
+                            Button(card.accept) { answer(true) }
+                                .buttonStyle(.peel(.primary, size: .sm))
+                                .help(proposal.record.acceptsByKey ? String(localized: "Return") : String(localized: "Click to accept"))
+                        }
                         Button(card.reject) { answer(false) }
-                            .buttonStyle(.peel(.ghost, size: .sm))
+                            .buttonStyle(.peel(adminOnly == nil ? .ghost : .outline, size: .sm))
                             .help("Escape")
-                        Text("Nothing changes until you accept.")
+                        Text(adminOnly ?? String(localized: "Nothing changes until you accept."))
                             .muted()
                             .padding(.leading, Theme.Space.xs)
                     }
@@ -118,13 +108,10 @@ struct ProposalCardView: View {
                 }
             }
         }
-        .padding(.horizontal, Theme.Space.md)
-        .padding(.vertical, 10)
-        .background(waiting ? Theme.attention.opacity(0.07) : Theme.panel, in: shape)
-        .overlay(shape.strokeBorder(waiting ? Theme.attention.opacity(0.28) : Theme.divider))
+        .calloutBox(attention: waiting)
         .frame(maxWidth: MessageRow.textWidth, alignment: .leading)
         // Shut, it takes no key: what Return would accept is not on the screen.
-        .answerKeys(enabled: waiting && answer != nil && open, returnAccepts: proposal.record.acceptsByKey) {
+        .answerKeys(enabled: waiting && answer != nil && open, returnAccepts: proposal.record.acceptsByKey && adminOnly == nil) {
             answer?(true)
         } reject: {
             answer?(false)
@@ -136,7 +123,7 @@ struct ProposalCardView: View {
     /// The title, where it is from and how it stands. With `details` a
     /// click on it opens or shuts the rest, and shut, one waiting on you says so.
     @ViewBuilder
-    private func header(_ card: ProposalCard, shown: State, open: Bool) -> some View {
+    private func header(_ card: ProposalCard, shown: ProposalCardState, open: Bool) -> some View {
         let row = HStack(alignment: .firstTextBaseline, spacing: Theme.Space.sm) {
             if details != nil {
                 Image(systemName: "chevron.right")
@@ -155,7 +142,7 @@ struct ProposalCardView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 // A title that opens the card takes the click, not a selection.
                 if details == nil { title.textSelection(.enabled) } else { title }
-                Text([org.map { String(localized: "From \($0)") }, proposal.record.step].compactMap { $0 }.joined(separator: " · "))
+                Text(ProposalWatch.origin(org: org, step: proposal.record.step))
                     .muted()
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -178,123 +165,6 @@ struct ProposalCardView: View {
             .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
         } else {
             row
-        }
-    }
-
-    /// When the card says something else without a new read: the second its
-    /// request runs out, while it waits; in a tribe, when the owner's reply
-    /// has waited long enough on Jamie's word.
-    private var changesAt: Date? {
-        guard proposal.record.isOpen, !proposal.isOver else { return nil }
-        if let notAfter = proposal.notAfter { return Date(timeIntervalSince1970: TimeInterval(notAfter + 1)) }
-        return proposal.answerStaleAt?.addingTimeInterval(1)
-    }
-
-    /// What the card shows of where the proposal stands.
-    enum State: Equatable {
-        /// Pending and yours to answer here.
-        case waiting
-        /// Pending; this Mac's card is not up (not asked again yet), or it is being decided elsewhere.
-        case pending
-        /// Pending, and in a tribe someone else's to decide: the owner's, or the person who asked.
-        case theirs
-        /// Answered here; strut is being told.
-        case telling(accepted: Bool)
-        /// Accepted: the step runs.
-        case running
-        case applied
-        case rejected
-        case failed
-        /// Its card ran out while it waited here.
-        case expired
-        /// strut no longer has it.
-        case gone
-        /// Not this person's to see.
-        case notYours
-        /// Its record never read.
-        case unreadable
-
-        /// The badge's word; none while it waits on you (the buttons say it).
-        var label: String? {
-            switch self {
-            case .waiting: nil
-            case .pending, .theirs: String(localized: "Pending")
-            case .telling(let accepted): accepted ? String(localized: "Accepting…") : String(localized: "Rejecting…")
-            case .running: String(localized: "Running…")
-            case .applied: String(localized: "Applied")
-            case .rejected: String(localized: "Rejected")
-            case .failed: String(localized: "Failed")
-            case .expired: String(localized: "Expired")
-            case .gone: String(localized: "Gone")
-            case .notYours: String(localized: "Not yours")
-            case .unreadable: String(localized: "Unread")
-            }
-        }
-
-        /// Something is under way: a spinner beside the word.
-        var isWorking: Bool {
-            switch self {
-            case .telling, .running: true
-            default: false
-            }
-        }
-
-        /// The badge's style: green for done, amber for a step that failed
-        /// (nothing was lost), a plain outline for the rest.
-        var badge: Badge.Style {
-            switch self {
-            case .applied: .success
-            case .failed: .attention
-            default: .outline
-            }
-        }
-    }
-
-    static func state(of proposal: KeptProposal, stance: Stance, at now: Date) -> State {
-        switch proposal.ending {
-        case .gone?: return .gone
-        case .forbidden?: return .notYours
-        case .unreadable?: return .unreadable
-        case .final?, nil: break
-        }
-        switch proposal.record.status {
-        case .applied: return .applied
-        case .rejected: return .rejected
-        case .failed: return .failed
-        case .accepted: return .running
-        case .pending: break
-        }
-        // Past the card's time with no word from strut: whatever was answered here, it waits on strut now.
-        let expired = proposal.isExpired(at: now)
-        if case .answered(let status) = stance, let status {
-            switch status {
-            case .done: return expired ? .pending : .telling(accepted: true)
-            case .denied: return expired ? .pending : .telling(accepted: false)
-            case .expired: return .expired
-            case .failed, .unknown: return .pending
-            }
-        }
-        if case .deciding(let accept) = stance { return .telling(accepted: accept) }
-        if stance == .theirs { return .theirs }
-        // The owner's reply in a tribe, until Jamie's word; the buttons again once it has waited too long.
-        if let accept = proposal.answer, proposal.answeredAt != nil {
-            return proposal.isAnswerStale(at: now) ? .waiting : .telling(accepted: accept)
-        }
-        if expired { return .expired }
-        return stance == .waiting ? .waiting : .pending
-    }
-
-    /// The line under the facts once it is over, or on its way; the watch's
-    /// note says why for gone, not yours and unreadable.
-    static func outcomeLine(_ state: State, record: ProposalRecord, decider: TribeDecider) -> String? {
-        switch state {
-        case .waiting, .telling, .running, .gone, .notYours, .unreadable: return nil
-        case .pending: return String(localized: "Waiting for a decision.")
-        case .theirs: return decider.line
-        case .applied: return record.result?.at.map { String(localized: "Done at \(Formatting.time($0)).") } ?? String(localized: "Done.")
-        case .rejected: return record.decision?.reason.map { String(localized: "Not done: \($0)") } ?? String(localized: "Not done.")
-        case .failed: return record.result?.error.map { String(localized: "The step did not work: \($0)") } ?? String(localized: "The step did not work.")
-        case .expired: return String(localized: "The card ran out before it was answered; nothing was done.")
         }
     }
 }
@@ -324,7 +194,7 @@ private struct ProposalFact: View {
 /// The badge at the card's top right: nothing while it waits on you, a
 /// spinner with the word while strut is told or the step runs, then how it ended.
 private struct ProposalStatus: View {
-    let shown: ProposalCardView.State
+    let shown: ProposalCardState
 
     var body: some View {
         if let label = shown.label {
@@ -383,9 +253,9 @@ private struct ProposalFullInput: View {
     }
 }
 
-/// A workspace's proposal at the end of the agent chat (`AgentListRow.proposal`):
-/// its card as the watch hands it (`OrgCard`), decided there with the
-/// person's token (`ProposalWatch.decide`).
+/// A workspace's or a box's proposal at the end of the agent chat
+/// (`AgentListRow.proposal`): its card as the watch hands it (`OrgCard`),
+/// decided there with the person's token (`ProposalWatch.decide`).
 struct OrgProposalRow: View {
     @Environment(AppModel.self) private var model
     let card: OrgCard
@@ -396,7 +266,8 @@ struct OrgProposalRow: View {
         ProposalCardView(
             proposal: card.kept, org: card.org, stance: card.deciding.map { .deciding(accept: $0) } ?? .waiting, note: card.note,
             input: AgentDisclosures(rowID: rowID, rows: model.agentOpenRows).open("input"),
-            answer: card.deciding != nil || card.kept.isOver ? nil : { accept in Task { await watch.decide(card.key, accept: accept) } }
+            answer: card.deciding != nil || card.kept.isOver ? nil : { accept in Task { await watch.decide(card.key, accept: accept) } },
+            adminOnly: watch.onlyAdminAccepts(card.key)
         )
         .padding(.horizontal, Theme.Space.xl)
         .padding(.vertical, Theme.Space.sm)
@@ -416,7 +287,10 @@ struct OrgProposalRow: View {
 /// `TribeDecider`'s: the person strut's record says the turn ran as, or
 /// with no record read the tribe's owner (`isOwner`). They answer by a
 /// reply to the post (`ProposalWatch.answerInTribe`); everyone else sees
-/// the card, how it stands, and who decides it.
+/// the card, how it stands, and who decides it. A box's Jamie's post
+/// (docs/box-proposals.md) is the same card, filled from that box when it
+/// is linked here (else "<host> isn't linked here"), its buttons only for
+/// the person strut's record names, and decided on the box.
 struct TribeProposalCards: View {
     @Environment(AppModel.self) private var model
     let row: ChatRow
@@ -426,7 +300,7 @@ struct TribeProposalCards: View {
         if let proposals = row.strutProposals {
             VStack(alignment: .leading, spacing: Theme.Space.sm) {
                 ForEach(proposals.proposed, id: \.id) { record in
-                    card(ProposalKey(source: .org(proposals.workspace), id: record.id))
+                    card(ProposalKey(source: proposals.source, id: record.id))
                 }
             }
             .agentNoteRow()
@@ -437,21 +311,14 @@ struct TribeProposalCards: View {
     private func card(_ key: ProposalKey) -> some View {
         let watch = model.proposals
         let disclosures = AgentDisclosures(rowID: row.id, rows: model.agentOpenRows)
-        if let proposal = watch.kept[key], proposal.post?.uuid == row.message.uuid {
-            let decider = watch.tribeDecider(key)
-            let canAnswer = decider.answers(isOwner: isOwner)
-            let stance: ProposalCardView.Stance = if let accept = watch.deciding[key] {
-                .deciding(accept: accept)
-            } else {
-                canAnswer ? .waiting : .theirs
-            }
+        if let card = watch.tribeCard(key, on: row.message.uuid, isOwner: isOwner) {
             let details = disclosures.open("card-\(key.id)")
             ProposalCardView(
-                proposal: proposal, org: watch.orgName(key.source), stance: stance, note: watch.tribeNote(key),
+                proposal: card.proposal, org: watch.orgName(key.source), stance: card.stance, note: watch.tribeNote(key),
                 input: disclosures.open("input-\(key.id)"),
-                answer: canAnswer && !proposal.isOver
+                answer: card.canAnswer && !card.proposal.isOver
                     ? { accept in Task { await watch.answerInTribe(key, accept: accept, on: row.message) } } : nil,
-                details: details, decider: decider
+                details: details, decider: card.decider, adminOnly: watch.onlyAdminAccepts(key)
             )
             .onChange(of: details.isOpen) { _, open in
                 if open { watch.opened(key) }

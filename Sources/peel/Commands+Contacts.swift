@@ -44,7 +44,7 @@ extension Invocation {
             if let made {
                 print("invite \(made.code.prefix(12)) for \(Sats.format(msat: made.amountMsat)) (the server may keep a fee)")
                 // Shown once the server holds the sats, as the official apps do.
-                print(made.status == .sending ? "not confirmed by the server yet; `invites` lists it until it is" : made.link)
+                print(made.status == .sending ? "not confirmed by the server yet; `invites` lists it until it is" : made.shareLink)
             }
             try await session.finish(after: wait)
 

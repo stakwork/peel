@@ -24,7 +24,7 @@ struct ChatDetailsScreen: View {
                 } else if let tribe = model.tribes[chat] {
                     TribeDetailsView(conversation: conversation, tribe: tribe)
                 } else {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    PeelSpinner().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
                 // Removed meanwhile; the router takes it off the stack.

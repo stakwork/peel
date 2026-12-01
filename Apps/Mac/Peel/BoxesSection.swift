@@ -1,3 +1,4 @@
+import PeelAgent
 import PeelCore
 import PeelUI
 import SwiftUI
@@ -27,8 +28,9 @@ struct BoxLinkConfirm: View {
 }
 
 /// Account › Connections › Boxes (`AppModel.boxes`): the strut boxes this
-/// account is linked to, each as its member, with Open (the box's own strut
-/// UI in the web pane, as them, where its apps are) and Forget; a link under
+/// account is linked to, each as its member, with Talk to Jamie when its
+/// Jamie takes calls (docs/box-talk.md), Open (the box's own strut UI in
+/// the web pane, as them, where its apps are) and Forget; a link under
 /// way, and what went wrong or was let go. A box is linked from its own
 /// Connect, by its QR code or Open in Peel.
 struct BoxesSection: View {
@@ -45,8 +47,10 @@ struct BoxesSection: View {
                         ProgressView().controlSize(.small)
                     }
                 }
+                // Those the agent can ask: on strut beside the workspaces (docs/box-agent-peer.md).
+                let askable = model.agent == nil ? [] : Set(model.serverPeers.map(\.url))
                 ForEach(boxes.links) { box in
-                    BoxRow(box: box)
+                    BoxRow(box: box, askable: askable.contains(box.url))
                 }
                 if boxes.links.isEmpty, boxes.linking == nil {
                     Fact(String(localized: "Stadeum servers")) {
@@ -64,26 +68,40 @@ struct BoxesSection: View {
                     .padding(.horizontal, 4)
             }
         }
+        // Which boxes take a Talk call, unless read in the last minute.
+        .task(id: boxes.links.map(\.url)) { await model.readCallBoxes() }
     }
 }
 
 /// One linked box: its name, who Peel is there and, under it, its whole
-/// address (the one place a person reads it); Open and Forget.
+/// address (the one place a person reads it); whether the agent asks
+/// before handing it a request, as a workspace's row says
+/// (docs/box-agent-peer.md); Talk to Jamie, Open and Forget.
 private struct BoxRow: View {
     @Environment(AppModel.self) private var model
     let box: BoxLink
+    /// Whether the agent can ask its Jamie.
+    let askable: Bool
     @State private var opening = false
     @State private var forgetting = false
 
     var body: some View {
+        let rule = askable ? model.peerRule(DeviceActions.serverRuleTarget(box)) : nil
         Fact(box.title) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("As \(box.person)")
                 Text(verbatim: box.host)
+                if askable { AskingLine(rule: rule) }
             }
             .muted()
         } trailing: {
             HStack(spacing: Theme.Space.sm) {
+                if let rule, !forgetting {
+                    AskFirstButton(rule: rule, name: box.title) { model.boxes.problem = $0 }
+                }
+                if !forgetting, let home = model.boxes.talkHome(of: box) {
+                    TalkButton(home: home)
+                }
                 if !forgetting {
                     Button { open() } label: { Text("Open").buttonProgress(opening) }
                         .buttonStyle(.peel(.outline))

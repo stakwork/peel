@@ -103,11 +103,23 @@ public enum CallChatWire {
         ))
     }
 
-    /// strut's entries in `strut`, each resolved against its workspace.
-    static func artifacts(_ strut: JSONValue?) -> [AgentArtifact] {
-        guard case .object(let fields)? = strut, case .string(let workspace)? = fields["workspace"],
-              case .array(let entries)? = fields["artifacts"] else { return [] }
-        return entries.prefix(AgentArtifact.most).compactMap { AgentArtifact(strutEntry: $0, workspace: workspace) }
+    /// strut's entries in `strut`, each resolved against its workspace (a
+    /// Hive org's); with `box`, where there is none, on the box whose own
+    /// strut ran it (a tribe's post, docs/hive-tribes.md, "From a box"; never
+    /// a call's chat). None with neither.
+    static func artifacts(_ strut: JSONValue?, box readsBox: Bool = false) -> [AgentArtifact] {
+        guard case .object(let fields)? = strut, case .array(let entries)? = fields["artifacts"] else { return [] }
+        let read = entries.prefix(AgentArtifact.most)
+        switch (fields["workspace"], fields["box"]) {
+        case (.string(let workspace)?, _):
+            return read.compactMap { AgentArtifact(strutEntry: $0, workspace: workspace) }
+        case (nil, .string(let address)?) where readsBox:
+            // Read as a box's link is (`BoxLink.url`), so the two compare as one.
+            guard let box = Seller.base(address) else { return [] }
+            return read.compactMap { AgentArtifact(strutEntry: $0, box: box) }
+        default:
+            return []
+        }
     }
 
     /// `text` with its last word, an `@` or the start of `@jamie` in any
@@ -265,34 +277,50 @@ extension AgentArtifact {
     /// workspace, as strut's UI resolves a peer's (`linkOf`,
     /// `peerArtifactPath`). Nil for an entry with no title.
     init?(strutEntry value: JSONValue, workspace: String) {
-        guard case .object(let fields) = value, let read = AgentArtifact(value) else { return nil }
-        self.init(id: read.id, title: read.title, label: read.label, summary: read.summary, url: read.url,
-                  handle: Handle.isPeerID(workspace) ? Self.handle(of: fields, on: workspace) : nil)
+        self.init(strutEntry: value) { Handle.isPeerID(workspace) ? Self.handle(of: $0, on: workspace) : nil }
     }
 
-    /// Where Peel's own strut shows the entry, through `/peers/<workspace>`:
-    /// an app by name (and version), or by its document link; a peer's file by its peer, `via` and
-    /// job; a strut-relative url behind the workspace. Nil for a peer's app,
-    /// two hops off, which strut's `?app=` cannot name.
-    private static func handle(of fields: [String: JSONValue], on workspace: String) -> Handle? {
+    /// One of strut's entries beside the box whose own strut ran it
+    /// (`metadata.strut.box`, as `Seller.base` reads it): its handle is what
+    /// that box's UI shows (`?artifact=` or `?app=`), on that box.
+    init?(strutEntry value: JSONValue, box: URL) {
+        self.init(strutEntry: value) { Self.handle(of: $0, on: nil).map { .box(box, $0) } }
+    }
+
+    private init?(strutEntry value: JSONValue, handle: ([String: JSONValue]) -> Handle?) {
+        guard case .object(let fields) = value, let read = AgentArtifact(value) else { return nil }
+        self.init(id: read.id, title: read.title, label: read.label, summary: read.summary, url: read.url,
+                  handle: handle(fields))
+    }
+
+    /// Where a strut shows the entry: an app by name (and version), or by
+    /// its document link; a peer's file by its peer, `via` and job; a
+    /// strut-relative url. With `workspace`, on Peel's own strut through
+    /// `/peers/<workspace>`; with none, on a box's own strut, where a url
+    /// names only one of its own files (`/jobs/…` or `/artifacts/…`). Nil
+    /// for a peer's app, which strut's `?app=` cannot name, and anything else.
+    private static func handle(of fields: [String: JSONValue], on workspace: String?) -> Handle? {
         func text(_ key: String) -> String? {
             if case .string(let text)? = fields[key], !text.isEmpty { text } else { nil }
         }
+        // An org's app is `@<org>/<name>`; a box's is its own, by its name alone.
+        let owner = workspace.map { "@\($0)/" } ?? ""
         if case .object(let app)? = fields["app"] {
-            guard text("peer") == nil, case .string(let name)? = app["name"] else { return nil }
+            guard text("peer") == nil, case .string(let name)? = app["name"], Handle.isAppName(name) else { return nil }
             var pinned = ""
             if case .string(let version)? = app["version"], !version.isEmpty { pinned = "@" + version }
-            return Handle(app: "@\(workspace)/\(name)\(pinned)")
+            return Handle(app: owner + name + pinned)
         }
         if let peer = text("peer") {
             guard let job = text("job"), let path = text("path") else { return nil }
-            let hops = [workspace, peer] + [text("via")].compactMap { $0 }
+            let hops = [workspace, peer, text("via")].compactMap { $0 }
             guard hops.allSatisfy(Handle.isPeerID) else { return nil }
             let file = path.split(separator: "/").map { encoded(String($0)) }.joined(separator: "/")
             return Handle(path: hops.map { "/peers/\($0)" }.joined() + "/jobs/\(encoded(job))/files/" + file)
         }
         if let url = text("url"), url.hasPrefix("/"), !url.hasPrefix("//") {
-            if let app = appOfDocument(url) { return Handle(app: "@\(workspace)/\(app)") }
+            if let app = appOfDocument(url) { return Handle(app: owner + app) }
+            guard let workspace else { return Handle(path: url).flatMap { $0.peer == nil ? $0 : nil } }
             return Handle(path: "/peers/\(workspace)" + url)
         }
         return nil
@@ -301,11 +329,13 @@ extension AgentArtifact {
     /// An app's document link (`/apps/<name>/<vN>/files/dist/index.html`,
     /// strut's `appDocumentUrl`) as the app, `name[@vN]`, as Hive reads it
     /// (`workspaceAppOfKey`): an entry may name an app by it, with no `app`.
+    /// Nil for a name strut would refuse.
     private static func appOfDocument(_ url: String) -> String? {
         guard let match = url.firstMatch(of: #/^/apps/(.+?)(?:/(v\d{1,6}))?/files/dist/index\.html$/#) else { return nil }
         let segments = match.1.split(separator: "/", omittingEmptySubsequences: false).map { $0.removingPercentEncoding }
         guard segments.allSatisfy({ $0 != nil }) else { return nil }
         let name = segments.compactMap { $0 }.joined(separator: "/")
+        guard Handle.isAppName(name) else { return nil }
         return match.2.map { "\(name)@\($0)" } ?? name
     }
 

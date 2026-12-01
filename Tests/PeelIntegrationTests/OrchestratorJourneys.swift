@@ -424,15 +424,18 @@ extension Journeys {
                 Issue.record("the proposal was not read")
                 return
             }
-            #expect(try await client.peerRequest(from: firstRecord) == PeerRequest(peer: "acme", name: "Acme", workflow: "orchestrator",
-                                                                                    prompt: "What is Acme shipping?"))
+            let workspace = HivePeer(id: "acme", baseUrl: central.base.absoluteString, token: token, label: "Acme")
+            #expect(try await client.peerRequest(from: firstRecord, servers: [], workspaces: [workspace])
+                == PeerRequest(peer: "acme", name: "Acme", workflow: "orchestrator", prompt: "What is Acme shipping?",
+                               session: "\(person)/peel/agent-1/dm"))
 
             let (alice, other) = try await Journeys.Payments.pair()
             let rules = ApprovalRules(store: try SQLiteAgentStore.inMemory(device: "mac"))
             let cards = OSAllocatedUnfairLock(initialState: [ToolIntent]())
             do {
                 let reader = ProposalReader(read: { id in try await client.readProposal(id) },
-                                            peer: { record in try await client.peerRequest(from: record) }, keep: { _, _ in })
+                                            peer: { record in try await client.peerRequest(from: record, servers: [], workspaces: [workspace]) },
+                                            keep: { _, _ in })
                 let actions = DeviceActions(engine: alice.engine, rules: rules, proposals: reader) { _, approval in
                     cards.withLock { $0.append(approval.intent) }
                     return .alwaysAllow
@@ -524,6 +527,96 @@ extension Journeys {
             let said = try alice.messages(in: agent).filter { !$0.fromMe && $0.control == nil }.compactMap(\.content)
             #expect(said == [found], "\(said)")
 
+            for person in [alice, other] { await person.close() }
+        }
+
+        /// A linked Stadeum server's Jamie starts a job (docs/box-agent-peer.md,
+        /// item 3). Alice asks her agent to ask her server; the hand-off is a
+        /// card on her Mac, allowed; the server's Jamie (a second strut, with
+        /// a person token it minted for her member, alice) starts a job and
+        /// says so. The job ends on the server, its end reaches alice's room
+        /// there, which runner holds under her member's own actor
+        /// (sphinx#450), and the agent's DM wakes with its result.
+        @Test(.enabled(if: staged))
+        @MainActor
+        func aServersJobReachesTheDM() async throws {
+            let (alice, other) = try await Journeys.Payments.pair()
+            let found = "3 cards are open on the canvas \(UUID().uuidString.prefix(6))"
+            let peerID = OSAllocatedUnfairLock(initialState: "")
+            let woken = OSAllocatedUnfairLock(initialState: false)
+            let model = try await HTTPStub(contentType: "text/event-stream") { _, request in
+                let body = String(request[(request.range(of: "\r\n\r\n")?.upperBound ?? request.endIndex)...])
+                let answered = body.contains(#""type":"tool_result""#)
+                // The DM woken by the job's end, on Alice's own strut: the job's reply is in its prompt.
+                if body.contains("finished its turn"), body.contains(found) {
+                    woken.withLock { $0 = true }
+                    return Self.toolUse("final_answer", ["text": found, "artifacts": []])
+                }
+                if body.contains("Ask my server what is open") {
+                    if answered { return Self.toolUse("final_answer", ["text": "Asked your server.", "artifacts": []]) }
+                    // The thread there: her member's actor, then this DM's conversation as runner names it.
+                    let conversation = body.range(of: #"Conversation ([A-Za-z0-9._/-]+?)\. "#, options: .regularExpression)
+                        .map { String(body[$0].dropFirst("Conversation ".count).dropLast(2)) } ?? "peel/agent-1/dm"
+                    return Self.toolUse("strut_run_workflow", ["peer": peerID.withLock { $0 }, "workflow": "orchestrator", "room": true,
+                                                               "input": ["prompt": "Find what is open on the canvas", "session": "alice/\(conversation)"]])
+                }
+                // The server's Jamie, then the job it starts there.
+                if body.contains("Find what is open on the canvas") {
+                    return answered ? Self.toolUse("final_answer", ["text": "Started a job to count them.", "artifacts": []])
+                        : Self.toolUse("job_start", ["prompt": "Count the open cards", "title": "Canvas"])
+                }
+                return Self.toolUse("final_answer", ["text": found, "artifacts": []])
+            }
+            let root = FileManager.default.temporaryDirectory.appending(path: "peel-server-job-journey-\(UUID().uuidString)")
+            setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:\(model.port)", 1)
+            let mine = try #require(BundledStrut(folder: BundledStrut.staged, data: root.appending(path: "mine"),
+                                                 secretKey: FileItem(file: root.appending(path: "mine-key"))))
+            let box = try #require(BundledStrut(folder: BundledStrut.staged, data: root.appending(path: "box"),
+                                                secretKey: FileItem(file: root.appending(path: "box-key"))))
+            let bridge = try #require(BundledBridge(executable: BundledBridge.staged, data: root.appending(path: "bridge")))
+            defer {
+                bridge.stop(quietly: true)
+                mine.stop(quietly: true)
+                box.stop(quietly: true)
+                model.stop()
+                unsetenv("ANTHROPIC_BASE_URL")
+                try? FileManager.default.removeItem(at: root)
+            }
+            let (local, server) = (try await mine.start(), try await box.start())
+            let credential = AgentCredential(provider: .anthropic, model: "claude-sonnet-4-5", apiKey: "stand-in")
+            for strut in [local, server] { try await AutomationsClient(server: strut).setModel(credential) }
+            let client = AutomationsClient(server: local)
+            try await client.installOrchestrator()
+            let token = try #require(try await Self.strutCall("POST", "peers/tokens", ["actor": "alice"], on: server)["token"]?.string)
+            let link = BoxLink(url: server.base, actor: "alice", name: "Alice", token: token, exp: .distantFuture, linkedAt: Date(), renewedAt: Date())
+            peerID.withLock { $0 = link.peerID }
+            // As the Mac does after a sync: the server on strut, its token and actor handed to runner.
+            try await client.syncPeers([link.strutRecord])
+            let agent = try await bridge.setUp(on: alice.engine, beside: local, alias: "Agent", pair: true).pubkey
+            let running = try #require(bridge.server)
+            try await client.useBridge(running)
+            try await bridge.usePeers(actor: nil, tokens: [link.peerID: link.token], actors: [link.peerID: link.actor])
+
+            // Her Mac: the hand-off's card, allowed once.
+            let cards = OSAllocatedUnfairLock(initialState: [ToolIntent]())
+            let rules = ApprovalRules(store: try SQLiteAgentStore.inMemory(device: "mac"))
+            let reader = ProposalReader(read: { id in try await client.readProposal(id) },
+                                        peer: { record in try await client.peerRequest(from: record, servers: [link], workspaces: []) },
+                                        keep: { _, _ in })
+            let actions = DeviceActions(engine: alice.engine, rules: rules, proposals: reader) { _, approval in
+                cards.withLock { $0.append(approval.intent) }
+                return .allowOnce
+            }
+            await alice.engine.answerDeviceRequests(with: actions.handler)
+            try await alice.engine.setDeviceAgent(agent)
+
+            try await alice.engine.sendText("Ask my server what is open", to: agent)
+            try await eventually("the job's result in the DM", timeout: .seconds(120)) {
+                try alice.messages(in: agent).contains { !$0.fromMe && $0.content == found }
+            }
+            // It came by the DM's own wake, from the room runner holds on the server as alice.
+            #expect(woken.withLock { $0 })
+            #expect(cards.withLock { $0 }.first?.details == ["To Jamie on \(link.host), as Alice"])
             for person in [alice, other] { await person.close() }
         }
 
@@ -715,7 +808,8 @@ extension Journeys {
             let cards = OSAllocatedUnfairLock(initialState: [ToolIntent]())
             let rules = ApprovalRules(store: try SQLiteAgentStore(path: alice.profile.directory.appendingPathComponent("agent.sqlite").path, device: "mac"))
             let reader = ProposalReader(
-                read: { id in try await client.readProposal(id) }, peer: { record in try await client.peerRequest(from: record) },
+                read: { id in try await client.readProposal(id) },
+                peer: { record in try await client.peerRequest(from: record, servers: [], workspaces: []) },
                 keep: { request, record in
                     await watch.keep(record, source: .local, request: request.id, notAfter: Int64(request.deadline.timeIntervalSince1970))
                 }
@@ -767,7 +861,7 @@ extension Journeys {
             }
             let grant = try await propose("Grant the todo app", with: token, actor: person)
             let secret = try await propose("Someone else's install", with: kates, actor: "kate-x1")
-            let (listed, others) = try await peer.pendingProposals(actor: person)
+            let (listed, others) = try await peer.proposals.pending(actor: person)
             #expect(listed.map(\.id) == [grant] && listed.first?.by.actor == person, "\(listed.map(\.id))")
             #expect(others == 0, "a strut at the pin shows a person token only their own")
             let grantCard = try #require(listed.first?.card)
@@ -783,11 +877,11 @@ extension Journeys {
             #expect(decided.record.status.isFinal && decided.isOver, "\(decided.record.status)")
             #expect(try await Self.strutCall("GET", "proposals/\(grant)", on: central)["decision"]?["by"]?.string == person)
             // Another person's: read by its id (strut#407: whoever was shown it), never listed (above) or decided.
-            guard case .record(let read) = try await peer.proposal(secret) else { Issue.record("another's proposal by id"); return }
+            guard case .record(let read) = try await peer.proposals.proposal(secret) else { Issue.record("another's proposal by id"); return }
             #expect(read.id == secret)
-            #expect(try await peer.decide(secret, accept: true) == .notYours("forbidden: proposal \"\(secret)\" is not yours to decide"))
+            #expect(try await peer.proposals.decide(secret, accept: true) == .notYours("forbidden: proposal \"\(secret)\" is not yours to decide"))
             let katesPeer = HivePeer(id: "acme", baseUrl: central.base.absoluteString, token: kates, label: "Acme")
-            #expect(try await katesPeer.pendingProposals(actor: "kate-x1").mine.map(\.id) == [secret])
+            #expect(try await katesPeer.proposals.pending(actor: "kate-x1").mine.map(\.id) == [secret])
             for person in [alice, other] { await person.close() }
         }
 
@@ -995,26 +1089,9 @@ extension Journeys {
             try await AutomationsClient(server: server).call(method, path, body, what: path)
         }
 
-        /// One streamed Anthropic reply calling `name` with `input`, as the
-        /// AI SDK reads one.
+        /// One streamed Anthropic reply calling `name` with `input` (`ModelStub`).
         static func toolUse(_ name: String, _ input: [String: Any]) -> String {
-            func event(_ object: [String: Any]) -> String {
-                let data = (try? JSONSerialization.data(withJSONObject: object)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-                return "event: \(object["type"] as? String ?? "")\ndata: \(data)\n\n"
-            }
-            let json = (try? JSONSerialization.data(withJSONObject: input)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-            let id = "toolu_\(UUID().uuidString.prefix(8))"
-            return [
-                event(["type": "message_start", "message": [
-                    "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-sonnet-4-5", "content": [],
-                    "stop_reason": NSNull(), "stop_sequence": NSNull(), "usage": ["input_tokens": 10, "output_tokens": 1],
-                ] as [String: Any]]),
-                event(["type": "content_block_start", "index": 0, "content_block": ["type": "tool_use", "id": id, "name": name, "input": [:]] as [String: Any]]),
-                event(["type": "content_block_delta", "index": 0, "delta": ["type": "input_json_delta", "partial_json": json]]),
-                event(["type": "content_block_stop", "index": 0]),
-                event(["type": "message_delta", "delta": ["stop_reason": "tool_use", "stop_sequence": NSNull()] as [String: Any], "usage": ["output_tokens": 5]]),
-                event(["type": "message_stop"]),
-            ].joined()
+            ModelStub.toolUse(name, input)
         }
     }
 }

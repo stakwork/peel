@@ -3,28 +3,38 @@ import PeelUI
 import SwiftUI
 import UIKit
 
-/// Apps, the tab between Payments and You: Talk to Jamie on each workspace (docs/talk.md),
-/// then the apps the Stadeum workspaces pinned as tabs, A–Z, each read and
+/// Apps, the tab between Payments and You: Talk to Jamie on each workspace
+/// and each linked box that takes calls (docs/talk.md, docs/box-talk.md),
+/// the apps opened last (Recent, as on the Mac: one tap each, no pins; Tom,
+/// 2026-11-26), then the apps the Stadeum workspaces pinned as tabs, A–Z, each read and
 /// opened on its workspace's own strut with the person's token
 /// (`Stadeum.readApps`, `Stadeum.opening`; strut's specs/DESKTOP.md, "A
 /// device with no strut of its own"). A tap opens one in the org page
-/// sheet; pulling or Refresh reads them again. The Mac's twin is `AppsView`,
-/// which also lists the person's own, on its strut.
+/// sheet; pulling or Refresh reads them again. Each linked Stadeum server's
+/// apps are listed beside them, read and opened on that server as its member
+/// (`Boxes.readApps`, `Boxes.page(of:app:title:)`; docs/box-apps.md). The
+/// Mac's twin is `AppsView`, which also lists the person's own, on its strut.
 struct AppsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(PhoneRouter.self) private var router
     @State private var query = ""
     @State private var historyHome: TalkHome?
-    /// A source (`@workspace`) the list is kept to; nil for all.
+    /// A source (`@workspace`, a server's name) the list is kept to; nil for all.
     @State private var source: String?
+    /// Why a server's app did not open, in words.
+    @State private var openProblem: String?
+    /// A server's app being opened: another tap waits for it.
+    @State private var opening: String?
 
     var body: some View {
         let stadeum = model.stadeum
         // Only workspaces still in use: none once Stadeum no longer knows this iPhone.
         let live = Set(stadeum.live.map(\.id))
-        let apps = stadeum.apps.filter { $0.peer.map(live.contains) ?? false }
-        // The workspace on each row only when there are several.
-        let several = Set(apps.compactMap(\.peer)).count > 1
+        // The linked Stadeum servers' beside them: never in Stadeum (docs/box-apps.md).
+        let boxes = model.boxes
+        let apps = WorkspaceApp.ownFirst(stadeum.apps.filter { $0.peer.map(live.contains) ?? false } + boxes.listedApps)
+        // Where each row comes from only when there are several.
+        let several = Set(apps.map(\.source)).count > 1
         // The public apps opened here (a worker's Tasks) are listed with them, their server as the source.
         let opened = model.openedApps
         let sources = AppsListRow.sources(workspace: apps, opened: opened)
@@ -32,8 +42,12 @@ struct AppsScreen: View {
         let shownSource = sources.count > 1 && sources.contains(source ?? "") ? source : nil
         let shown = AppsListRow.merged(workspace: apps, opened: opened, query: query, source: shownSource)
         let unread = stadeum.unreadApps.compactMap { id in stadeum.live.first { $0.id == id }?.name }
+            + boxes.unreadApps.map { BoxLink.title(of: $0) }
+        let nowhere = stadeum.live.isEmpty && boxes.links.isEmpty
         // Not while searching: the search is of the apps.
         let homes = query.isEmpty ? model.talkHomes : []
+        let listed = Set(apps.map(\.id))
+        let recent = query.isEmpty && shownSource == nil ? model.recentApps().filter { listed.contains($0.id) } : []
         List {
             if !homes.isEmpty {
                 Section {
@@ -54,31 +68,28 @@ struct AppsScreen: View {
                 }
                 .phoneRows()
             }
+            if !recent.isEmpty {
+                Section {
+                    RecentApps(apps: recent) { open($0) }
+                        .listRowSeparator(.hidden)
+                } header: {
+                    PhoneSectionHeader(String(localized: "Recent"))
+                }
+                .phoneRows()
+            }
             Section {
                 ForEach(shown) { row in
                     switch row {
                     case .workspace(let app):
                     Button {
-                        if case .page(let page) = stadeum.opening(app) { router.openInApps(page) }
+                        open(app)
                     } label: {
-                        AppRow(app: app, showsSource: several, pinned: model.isPinned(app))
+                        AppRow(app: app, showsSource: several)
                     }
                     .buttonStyle(.plain)
-                    .swipeActions(edge: .trailing) {
-                        let pinned = model.isPinned(app)
-                        Button(pinned ? String(localized: "Unpin") : String(localized: "Pin to Chats"), systemImage: pinned ? "pin.slash" : "pin") {
-                            model.setPinned(app, !pinned)
-                        }
-                        .tint(Theme.accent)
-                    }
                     // Copies a link to the app: nothing is sent, and it opens
                     // here only for someone with that workspace connected.
                     .contextMenu {
-                        let pinned = model.isPinned(app)
-                        Button(pinned ? String(localized: "Unpin from Chats") : String(localized: "Pin to Chats"),
-                               systemImage: pinned ? "pin.slash" : "pin") {
-                            model.setPinned(app, !pinned)
-                        }
                         if let link = app.shareLink() {
                             Button("Share link", systemImage: "link") {
                                 Clipboard.copy(link.absoluteString)
@@ -100,12 +111,14 @@ struct AppsScreen: View {
                         }
                     }
                 }
+            } header: {
+                if !recent.isEmpty { PhoneSectionHeader(String(localized: "All apps")) }
             } footer: {
                 if !unread.isEmpty, !apps.isEmpty {
                     UnreadNote(names: unread)
                 } else if apps.isEmpty, !homes.isEmpty, !stadeum.readingApps {
                     // Under the Talk rows rather than over the screen.
-                    Text(stadeum.live.isEmpty ? String(localized: "Connect Hive under You to open the apps your workspaces pin.")
+                    Text(nowhere ? String(localized: "Connect Hive under You to open the apps your workspaces pin.")
                          : unread.isEmpty ? String(localized: "Apps your Hive workspaces pin show here.")
                          : String(localized: "\(unread.joined(separator: ", ")) did not answer. Pull to try again."))
                         .phoneFont(.secondary)
@@ -120,8 +133,8 @@ struct AppsScreen: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 // Off while a read is under way: another would cut it short.
-                Button("Refresh", systemImage: "arrow.clockwise") { stadeum.readWorkspaceApps() }
-                    .disabled(stadeum.live.isEmpty || stadeum.readingApps)
+                Button("Refresh", systemImage: "arrow.clockwise") { readApps() }
+                    .disabled(nowhere || stadeum.readingApps)
             }
             if sources.count > 1 {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -144,14 +157,14 @@ struct AppsScreen: View {
                 // The Talk rows show; the apps section says why it is empty.
                 if stadeum.readingApps { ProgressView() }
             } else if apps.isEmpty, opened.isEmpty {
-                if stadeum.live.isEmpty {
+                if nowhere {
                     ContentUnavailableView {
                         Label { Text("No Hive workspaces yet") } icon: { WorkspaceAppIcon(nil, size: 44) }
                     } description: {
                         Text("Connect Hive under You to open the apps your workspaces pin.")
                     }
                 } else if stadeum.readingApps {
-                    ProgressView()
+                    PeelSpinner()
                 } else if !unread.isEmpty {
                     ContentUnavailableView {
                         Label { Text("Couldn't read the apps") } icon: { WorkspaceAppIcon(nil, size: 44) }
@@ -167,14 +180,101 @@ struct AppsScreen: View {
                 }
             }
         }
-        .refreshable { await stadeum.readWorkspaceApps()?.value }
-        // Read again on opening, and when the workspaces change.
-        .task(id: stadeum.live.map(\.id)) { stadeum.readWorkspaceApps() }
+        .refreshable {
+            // Which boxes take a Talk call, read beside their apps.
+            async let calls: Void = model.boxes.readCalls()
+            await readApps().value
+            await calls
+        }
+        // Read again on opening, and when the workspaces or the servers change.
+        .task(id: AppsSources(peers: stadeum.live.map(\.id), boxes: boxes.links.map(\.url))) { readApps() }
+        .alert(String(localized: "Couldn't open it"), isPresented: Binding(
+            get: { openProblem != nil }, set: { if !$0 { openProblem = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(openProblem ?? "")
+        }
+        // Which linked boxes take a Talk call, unless read in the last minute.
+        .task(id: model.boxes.links.map(\.url)) { await model.readCallBoxes() }
         .navigationDestination(item: $historyHome) { home in
             TalkHistoryScreen(home: home)
         }
+        // Large, collapsing on scroll, as Chats and Payments.
         .navigationTitle("Apps")
-        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Opens an app in Apps, kept for Recent: a workspace's on its own
+    /// strut, a linked server's on that server as its member, never through
+    /// Stadeum (which would take it for the Mac's).
+    private func open(_ app: WorkspaceApp) {
+        guard let box = app.box else {
+            guard case .page(let page) = model.stadeum.opening(app) else { return }
+            model.noteOpenedApp(app.id)
+            router.openInApps(page)
+            return
+        }
+        guard opening == nil, let link = model.boxes.links.first(where: { $0.url == box }) else { return }
+        opening = app.id
+        Task {
+            defer { opening = nil }
+            do {
+                let page = try await model.boxes.page(of: link, app: app.name, title: app.title)
+                model.noteOpenedApp(app.id)
+                router.openInApps(page)
+            } catch is CancellationError {
+            } catch {
+                openProblem = PeelError.noted(error, couldNot: String(localized: "open \(app.title)"))
+            }
+        }
+    }
+
+    /// Reads the workspaces' apps and the servers' at once; done when both are.
+    @discardableResult
+    private func readApps() -> Task<Void, Never> {
+        let workspaces = model.stadeum.readWorkspaceApps()
+        let servers = model.boxes.readApps()
+        return Task {
+            await workspaces?.value
+            await servers.value
+        }
+    }
+}
+
+/// What the list is read from: read again when it changes.
+private struct AppsSources: Hashable {
+    let peers: [String]
+    let boxes: [URL]
+}
+
+/// The apps opened last, newest first, in one row that scrolls sideways:
+/// each its icon and title, a tap to open it.
+private struct RecentApps: View {
+    let apps: [WorkspaceApp]
+    let open: (WorkspaceApp) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Theme.Space.sm) {
+                ForEach(apps) { app in
+                    Chip(.field, action: { open(app) }) {
+                        HStack(spacing: 7) {
+                            WorkspaceAppIcon(app, size: 15)
+                                .foregroundStyle(Theme.secondaryText)
+                                .accessibilityHidden(true)
+                            Text(app.title)
+                                .phoneFont(.secondary)
+                                .foregroundStyle(Theme.text)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: Theme.touchTarget)
+                    }
+                    .accessibilityHint("Opens it")
+                }
+            }
+        }
+        .scrollClipDisabled()
     }
 }
 
@@ -183,8 +283,6 @@ struct AppsScreen: View {
 private struct AppRow: View {
     let app: WorkspaceApp
     let showsSource: Bool
-    /// Pinned to Chats: a small accent pin at the row's end.
-    var pinned = false
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Space.md) {
@@ -212,18 +310,11 @@ private struct AppRow: View {
                 AppStatus(app: app)
             }
             Spacer(minLength: 0)
-            if pinned {
-                Image(systemName: "pin.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.accent)
-                    .accessibilityHidden(true)
-            }
         }
         .padding(.vertical, 7)
         .frame(minHeight: Theme.touchTarget)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityValue(pinned ? Text("Pinned to Chats") : Text(verbatim: ""))
         .accessibilityHint("Opens it")
     }
 }
@@ -270,7 +361,8 @@ private struct UnreadNote: View {
     }
 }
 
-/// A workspace to talk to Jamie on: its name, its handle, and a mic.
+/// A workspace or box to talk to Jamie on: its name, under it its handle
+/// (a box's host), and a mic.
 private struct TalkRow: View {
     let home: TalkHome
 
@@ -286,7 +378,7 @@ private struct TalkRow: View {
                     .phoneFont(.row)
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
-                Text(home.id == TalkHome.development ? home.url.absoluteString : "@" + home.id)
+                Text(home.handle)
                     .phoneFont(.secondary)
                     .foregroundStyle(Theme.tertiaryText)
                     .lineLimit(1)

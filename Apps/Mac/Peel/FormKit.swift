@@ -99,6 +99,9 @@ struct FieldChrome: ViewModifier {
     let focused: Bool
     var hovering = false
     var problem = false
+    /// False where focus moves as you type (the PIN's boxes): the ring
+    /// jumps with the keys rather than trailing them.
+    var animated = true
 
     @Environment(\.isEnabled) private var isEnabled
 
@@ -119,7 +122,7 @@ struct FieldChrome: ViewModifier {
                 }
             }
             .opacity(isEnabled ? 1 : 0.5)
-            .animation(.easeOut(duration: 0.12), value: focused)
+            .animation(animated ? .easeOut(duration: 0.12) : nil, value: focused)
     }
 }
 
@@ -141,6 +144,9 @@ struct FormTextField: View {
     var focusRequest = 0
     /// Dots for what is typed (an API key); one line.
     var secure = false
+    /// Told when the field takes or gives up the keyboard: a page whose
+    /// keys act only while its field has them (the store's arrows).
+    var focusChanged: ((Bool) -> Void)?
 
     @FocusState private var focused: Bool
     @State private var hovering = false
@@ -175,6 +181,7 @@ struct FormTextField: View {
         .focusesOnClick($focused)
         .onHover { hovering = $0 }
         .onAppear { if focusOnAppear { focused = true } }
+        .onChange(of: focused) { _, now in focusChanged?(now) }
         .onChange(of: focusRequest) { focused = true }
     }
 }

@@ -739,6 +739,23 @@
         }
       }
     },
+    "Add someone or join a tribe, and they show here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add someone or join a tribe, and they show here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade a alguien o únete a una tribu, y aparecerán aquí."
+          }
+        }
+      }
+    },
     "Added on top" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -837,6 +854,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Todo"
+          }
+        }
+      }
+    },
+    "All apps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All apps"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas las apps"
           }
         }
       }
@@ -3051,23 +3085,6 @@
         }
       }
     },
-    "Direct messages" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Direct messages"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mensajes directos"
-          }
-        }
-      }
-    },
     "Discard" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4326,6 +4343,23 @@
         }
       }
     },
+    "Invited by %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invited by %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitación de %@"
+          }
+        }
+      }
+    },
     "Invoice" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4458,23 +4492,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unirse a una tribu"
-          }
-        }
-      }
-    },
-    "Join a tribe or add someone below, and they show here." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Join a tribe or add someone below, and they show here."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Únete a una tribu o agrega a alguien abajo, y aparecerán aquí."
           }
         }
       }
@@ -4989,6 +5006,23 @@
         }
       }
     },
+    "Mentions and Threads" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mentions and Threads"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menciones e hilos"
+          }
+        }
+      }
+    },
     "Mentions did not load" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5172,6 +5206,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nuevo"
+          }
+        }
+      }
+    },
+    "New chat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New chat"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuevo chat"
           }
         }
       }
@@ -6876,23 +6927,6 @@
         }
       }
     },
-    "Pin to Chats" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pin to Chats"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fijar en Chats"
-          }
-        }
-      }
-    },
     "Ping" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6940,23 +6974,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mensaje fijado"
-          }
-        }
-      }
-    },
-    "Pinned to Chats" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pinned to Chats"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fijada en Chats"
           }
         }
       }
@@ -7624,6 +7641,23 @@
         }
       }
     },
+    "Remove from Chats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Chats"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar de Chats"
+          }
+        }
+      }
+    },
     "Remove from list" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8151,23 +8185,6 @@
         }
       }
     },
-    "Search chats" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search chats"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscar chats"
-          }
-        }
-      }
-    },
     "Search cities or GMT+…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8389,23 +8406,6 @@
         }
       }
     },
-    "Separated" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Separated"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Separados"
-          }
-        }
-      }
-    },
     "Server" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8610,197 +8610,6 @@
         }
       }
     },
-    "Show all %lld chats" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Show all %lld chat"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Show all %lld chats"
-                }
-              }
-            }
-          }
-        },
-        "es" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Mostrar %lld chat"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Mostrar los %lld chats"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Show all %lld people" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Show all %lld person"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Show all %lld people"
-                }
-              }
-            }
-          }
-        },
-        "es" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Mostrar %lld persona"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Mostrar las %lld personas"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Show all %lld tribes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Show all %lld tribe"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Show all %lld tribes"
-                }
-              }
-            }
-          }
-        },
-        "es" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Mostrar %lld tribu"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Mostrar las %lld tribus"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Show fewer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show fewer"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar menos"
-          }
-        }
-      }
-    },
-    "Show fewer chats" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show fewer chats"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar menos chats"
-          }
-        }
-      }
-    },
-    "Show fewer people" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show fewer people"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar menos personas"
-          }
-        }
-      }
-    },
-    "Show fewer tribes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show fewer tribes"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar menos tribus"
-          }
-        }
-      }
-    },
     "Show my contact code" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8814,6 +8623,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar mi código de contacto"
+          }
+        }
+      }
+    },
+    "Show on Chats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show on Chats"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar en Chats"
           }
         }
       }
@@ -9668,6 +9494,23 @@
         }
       }
     },
+    "This invite link doesn't work. Ask for a new invite." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invite link doesn't work. Ask for a new invite."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este enlace de invitación no funciona. Pide una nueva invitación."
+          }
+        }
+      }
+    },
     "This invoice has expired" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9957,23 +9800,6 @@
         }
       }
     },
-    "Tribes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tribes"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tribus"
-          }
-        }
-      }
-    },
     "Tribes and people by name." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10161,57 +9987,6 @@
         }
       }
     },
-    "Unpin" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpin"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desanclar"
-          }
-        }
-      }
-    },
-    "Unpin from Chats" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpin from Chats"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quitar de Chats"
-          }
-        }
-      }
-    },
-    "Unread" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unread"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No leídos"
-          }
-        }
-      }
-    },
     "Uploading" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10242,6 +10017,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Subiendo…"
+          }
+        }
+      }
+    },
+    "Use a different invite" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use a different invite"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar otra invitación"
           }
         }
       }
@@ -10807,6 +10599,23 @@
         }
       }
     },
+    "You're invited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're invited"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te han invitado"
+          }
+        }
+      }
+    },
     "You're on this call" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10854,6 +10663,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tu información de contacto"
+          }
+        }
+      }
+    },
+    "Your invite is ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your invite is ready"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu invitación está lista"
           }
         }
       }
@@ -11194,6 +11020,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "en %@"
+          }
+        }
+      }
+    },
+    "invited you to Peel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "invited you to Peel"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "te invitó a Peel"
           }
         }
       }
@@ -11755,6 +11598,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar subtítulos"
+          }
+        }
+      }
+    },
+    "Waiting on you" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting on you"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esperando tu respuesta"
+          }
+        }
+      }
+    },
+    "Not everything is shown." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not everything is shown."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se muestra todo."
+          }
+        }
+      }
+    },
+    "The assistant's reason: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The assistant's reason: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motivo del asistente: %@"
+          }
+        }
+      }
+    },
+    "Shows the details" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the details"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra los detalles"
+          }
+        }
+      }
+    },
+    "Proposal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proposal"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Propuesta"
+          }
+        }
+      }
+    },
+    "Warning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warning"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Advertencia"
           }
         }
       }

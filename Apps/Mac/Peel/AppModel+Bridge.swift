@@ -320,8 +320,9 @@ extension AppModel {
         // The steps the orchestrator's turns ask this Mac through, before the bridge runs a turn.
         let client = AutomationsClient(server: server)
         try await client.installOrchestrator()
-        // Its orgs, before a turn can name one.
-        await syncHive(on: server)
+        // Its orgs and linked servers, before a turn can name one; the orgs' apps read again, not waited for.
+        await syncPeers(on: server)
+        refreshApps()
         let account = try await running.setUp(on: engine, beside: server, alias: agent?.name ?? String(localized: "Agent"), pair: bridge.pairing)
         try Task.checkCancellation()
         // Only now does this Mac answer the agent's requests: its reads and cards.
@@ -332,8 +333,8 @@ extension AppModel {
         try await client.useBridge(reached)
         try Task.checkCancellation()
         bridge.status = .running
-        // The orgs' tokens, for runner's rooms on their struts.
-        await handHiveToBridge()
+        // The workspaces' and servers' tokens, for runner's rooms on their struts.
+        await handPeersToBridge()
         // The person's automations run here now, their reports to the DM.
         await moveAutomations(on: server, to: Orchestrator.automationWorkflow, callback: reached.runEnds)
     }

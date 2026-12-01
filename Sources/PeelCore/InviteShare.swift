@@ -2,12 +2,12 @@ import Foundation
 
 /// The text someone shares or copies for an invite they made: a short message
 /// with context and an https join link (`InviteLink.joinLink`), in place of
-/// the bare `sphinx.chat://` link, which most chat apps do not make tappable
+/// the bare `peel://join` link, which most chat apps do not make tappable
 /// and which means nothing to someone without Peel. The QR code keeps the raw
 /// link. The message is read back by `InviteLink.find(in:)`, so pasting all of
 /// it into Peel finds the invite.
 public enum InviteShare {
-    /// `link` (the invite's `sphinx.chat://?…` link) in its message: the
+    /// `link` (the invite's `peel://join?…` link) in its message: the
     /// invite's personal `note` first, then who invited them (`inviterAlias`,
     /// the account's own), then the three steps. A link that cannot be made an
     /// https one goes in raw.

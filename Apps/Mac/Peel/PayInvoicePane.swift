@@ -25,7 +25,7 @@ struct PayInvoicePane: View {
     }
 
     var body: some View {
-        PaneFrame(title: String(localized: "Pay an invoice"), close: close) {
+        PaymentCard(title: String(localized: "Withdraw")) {
             let unreadable = !text.trimmed.isEmpty && invoice == nil
             FormItem(label: String(localized: "Invoice"), problem: unreadable ? String(localized: "That isn't an invoice.") : nil) {
                 FormTextField(label: String(localized: "Invoice"), prompt: "lnbc…", text: $text, axis: .vertical, problem: unreadable, monospaced: true)
@@ -65,6 +65,7 @@ struct PayInvoicePane: View {
             .overlay(alignment: .top) { Theme.divider.frame(height: 1) }
             if let payment, payment.status != .failed {
                 outcome(payment, sent: sent)
+                    .animation(.arrive(0.2), value: payment.status)
             } else if let checked, checked.allowsPaying(check) {
                 payForm(invoice)
             } else {
@@ -157,6 +158,7 @@ struct PayInvoicePane: View {
                     Button("Done", action: close).buttonStyle(.peel(.outline))
                 }
             }
+            .transition(.rise(4))
         case .unsettled:
             Text(NotSettled.explanation + ".")
                 .font(Theme.font(13))
@@ -171,6 +173,7 @@ struct PayInvoicePane: View {
                     .monospacedDigit()
                     .foregroundStyle(Theme.secondaryText)
             }
+            .transition(.opacity)
         }
     }
 }

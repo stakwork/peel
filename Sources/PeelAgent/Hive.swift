@@ -19,12 +19,18 @@ public struct PeerRequest: Sendable, Equatable {
     /// Whether the call's input holds anything but the message and its
     /// thread, which the card could not show.
     public var more = false
+    /// The thread it names there (`input.session`).
+    public var session: String?
+    /// The linked Stadeum server it goes to (docs/box-agent-peer.md); nil
+    /// for a workspace.
+    public var server: BoxLink?
 }
 
 extension AutomationsClient {
     /// Makes strut's peers exactly `kept`: each put (`PUT /peers/:id`
     /// replaces the record), any other taken off (an org left; one already
-    /// gone is fine). Peel puts no peers but Hive's.
+    /// gone is fine). Peel puts no peers but Hive's workspaces and the
+    /// linked Stadeum servers (`BoxLink.strutRecord`).
     public func syncPeers(_ kept: [HivePeer]) async throws {
         let there = try await call("GET", "peers", what: "the workspaces")["peers"]?.array?.compactMap { $0["id"]?.string } ?? []
         for peer in kept {
@@ -60,8 +66,12 @@ extension AutomationsClient {
 
     /// The call a hand-off `proposal` (`ProposalRecord.isHandOff`) makes,
     /// worded for its card: the org by its record's label on this strut
-    /// (`GET /peers`). Throws for one naming a peer strut has not got.
-    public func peerRequest(from proposal: ProposalRecord) async throws -> PeerRequest {
+    /// (`GET /peers`), or the linked server it goes to (docs/box-agent-peer.md).
+    /// Carded only as what Peel put there: one of `servers` where strut's
+    /// record points at that server, else one of `workspaces` where it
+    /// points at that workspace. Throws for anything else (a peer strut has
+    /// not got, a record left from before, one pointing elsewhere).
+    public func peerRequest(from proposal: ProposalRecord, servers: [BoxLink], workspaces: [HivePeer]) async throws -> PeerRequest {
         guard case .object(let call)? = proposal.input, let peer = call["peer"]?.string else {
             throw PeelError("strut's proposal names no workspace.")
         }
@@ -69,17 +79,36 @@ extension AutomationsClient {
         guard let record = peers.first(where: { $0["id"]?.string == peer }) else {
             throw PeelError("strut has no workspace \u{201C}\(TextLine.clean(peer, max: 40))\u{201D}.")
         }
+        let base = record["baseUrl"]?.string
+        let server = servers.first { $0.peerID == peer }
+        if let server {
+            guard base.flatMap(Seller.base) == server.url else {
+                throw PeelError("strut's record for \(server.title) is not the Stadeum server Peel linked.")
+            }
+        } else {
+            // strut keeps a base URL without the slashes at its end.
+            let trimmed = { (address: String) in address.replacingOccurrences(of: "/+$", with: "", options: .regularExpression) }
+            guard let workspace = workspaces.first(where: { $0.id == peer }), base.map(trimmed) == trimmed(workspace.baseUrl) else {
+                throw PeelError("strut's record for \u{201C}\(TextLine.clean(peer, max: 40))\u{201D} is not one Peel put there.")
+            }
+        }
         var inputKeys: Set<String> = []
         var prompt: String?
+        var session: String?
         if case .object(let input)? = call["input"] {
             inputKeys = Set(input.keys)
             prompt = input["prompt"]?.string
+            session = input["session"]?.string
         }
         return PeerRequest(peer: peer, name: HivePeer.name(label: record["label"]?.string, id: peer),
                            workflow: call["workflow"]?.string ?? "orchestrator",
                            prompt: prompt,
                            more: !inputKeys.subtracting(["prompt", "session"]).isEmpty
-                               || !Set(call.keys).subtracting(Self.peerCallKeys).isEmpty)
+                               || !Set(call.keys).subtracting(Self.peerCallKeys).isEmpty
+                               // A thread, or a workflow, that is not a name the card could check.
+                               || (inputKeys.contains("session") && session == nil)
+                               || (call["workflow"] != nil && call["workflow"]?.string == nil),
+                           session: session, server: server)
     }
 
     /// What a call to an org may hold beside its message for the card to

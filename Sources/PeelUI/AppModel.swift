@@ -86,6 +86,15 @@ public final class AppModel {
         /// the app's name there, or one of the person's own (no peer); the
         /// Mac's alone, shown by its own strut.
         case app(peer: String?, name: String)
+        /// An app a linked Stadeum server lists, by the server's address and
+        /// the app's name there; the Mac's alone, shown by that server as its
+        /// member (docs/box-apps.md). Never `app`: a server is not a workspace.
+        case boxApp(box: URL, name: String)
+
+        /// Where `app` opens: a server's as `boxApp`, any other as `app`.
+        public static func showing(_ app: WorkspaceApp) -> Destination {
+            app.box.map { .boxApp(box: $0, name: app.name) } ?? .app(peer: app.peer, name: app.name)
+        }
     }
 
     /// Account's categories, listed where the sidebar was while it is open.
@@ -141,7 +150,20 @@ public final class AppModel {
     public private(set) var loadedChat: String?
     public var destination: Destination? {
         didSet {
-            if destination == .account, oldValue != .account { accountReturn = oldValue }
+            // The Mac rail's Chats goes back to what was last open in it: a chat, Mentions or Threads.
+            switch destination {
+            case .chat?, .agent?, .mentions?, .threads?: chatsReturn = destination
+            // The Mac rail's Apps goes back to what was open in it: the store or an app.
+            case .apps?: appsReturn = destination
+            case .app(let peer, let name)?:
+                appsReturn = destination
+                // The Mac's Apps lists the apps opened last as Recent.
+                if destination != oldValue { noteOpenedApp(WorkspaceApp.id(peer: peer, name: name)) }
+            case .boxApp(let box, let name)?:
+                appsReturn = destination
+                if destination != oldValue { noteOpenedApp(WorkspaceApp.id(box: box, name: name)) }
+            default: break
+            }
             // The agent chat is its DM while it has one (`agentChat`).
             followAgentChat()
             if selectedChat != oldValue?.chat {
@@ -268,6 +290,10 @@ public final class AppModel {
     @ObservationIgnored private var savedLayout = ChatSections.Layout()
     /// Bumped to put the cursor in the sidebar's search (⌘F with no chat open).
     public var sidebarSearchFocus = 0
+    /// The rail's Chats (⌘1) asks the chat list for the keyboard, so Down
+    /// and Up move through the chats at once; the list takes it as it
+    /// shows and clears this (Tom, 2026-11-26).
+    public var chatListWantsKeys = false
     public var myAlias: String?
     /// The photo sent with this account's messages, https or nil.
     public var myPhotoURL: String?
@@ -311,6 +337,25 @@ public final class AppModel {
     /// The latest error that belongs to no conversation (the engine's own,
     /// a failed observation), shown across the main window until dismissed.
     public var notice: String?
+    /// The invite a tapped `peel://join` link brought, as the `sphinx.chat://?…` link the core reads,
+    /// for onboarding to fill in (`takePendingInvite`). In memory only and never logged: an invite is a
+    /// secret until it is used.
+    public private(set) var pendingInvite: String?
+
+    /// Holds `link` for onboarding, or says why not when this Peel already has an account.
+    public func take(invite link: String) {
+        if profile?.hasAccount == true {
+            notice = String(localized: "This Peel already has an account, so the invite wasn't used.")
+        } else {
+            pendingInvite = link
+        }
+    }
+
+    /// The invite waiting for onboarding, once.
+    public func takePendingInvite() -> String? {
+        defer { pendingInvite = nil }
+        return pendingInvite
+    }
     /// A tribe link to join that is waiting for its form (`openTribeLink`): the Join form over the window
     /// (the Mac's popover, the iPhone's sheet) with it filled in, until it closes.
     public var joiningTribeLink: String?
@@ -398,8 +443,9 @@ public final class AppModel {
     public let stadeum = Stadeum()
     /// The strut boxes this account is linked to, beside Stadeum (`Boxes`).
     public let boxes = Boxes()
-    /// The proposals shown as cards in the agent chat: Peel's own strut's
-    /// and the person's on each workspace, as last read (`ProposalWatch`).
+    /// The proposals shown as cards: in the agent chat, Peel's own strut's
+    /// and the person's on each workspace and box; in a tribe, under Jamie's
+    /// post; as last read (`ProposalWatch`).
     public let proposals = ProposalWatch()
     /// What the app supplies: panels, the clipboard, playback, calls, presence.
     @ObservationIgnored public let platform: Platform
@@ -484,8 +530,8 @@ public final class AppModel {
             if chat == nil { agentUnanswered = nil }
             // Not as the account closes, which takes the agent first.
             if let old, agent != nil, destination == .chat(old) { destination = .agent }
-            // The same for where Account's Chats goes back to (the brain moved from Account › Brain).
-            if let old, agent != nil, accountReturn == .chat(old) { accountReturn = .agent }
+            // The same for where the rail's Chats goes back to.
+            if let old, agent != nil, chatsReturn == .chat(old) { chatsReturn = .agent }
             if selectedChat == chat || selectedChat == old { rebuildChatRows() }
         }
         if destination == .agent, let agentChat { destination = .chat(agentChat) }
@@ -494,8 +540,10 @@ public final class AppModel {
     public var agentConnectFrom: AgentConnectSource?
     /// The Account category shown, kept while Account is closed (`openAccount`).
     public var accountPage = AccountPage.profile
-    /// What Account's Chats goes back to: what was open before it (`closeAccount`).
-    private var accountReturn: Destination?
+    /// The chat last open, for the Mac rail's Chats (`openChats`).
+    private var chatsReturn: Destination?
+    /// What was open in Apps last, the store or an app, for the Mac rail's Apps (`openApps`).
+    private var appsReturn: Destination?
     private var messagesTask: Task<Void, Never>?
     private var threadTask: Task<Void, Never>?
     private var pinTask: Task<Void, Never>?
@@ -534,16 +582,27 @@ public final class AppModel {
         } catch {
             notice = PeelError.noted(error)
         }
+        // A reinstall finds the Keychain of the app that was deleted: clear it before the profile is used.
+        #if canImport(Security)
+        if let profile { FreshInstall.run(profile: profile, wiper: SystemKeychainWiper()) }
+        #endif
         talk.developmentHome = profile.flatMap { TalkHome.development(for: $0) }
         // One call at a time: Talk and a group call each wait for the other.
         talk.otherCall = { [weak self] in self?.calls.call?.title }
         talk.groupCallsLeft = { [weak self] in await self?.calls.leaving?.value }
+        // A box's Talk call starts as its member, with the token `Boxes` keeps (docs/box-talk.md).
+        talk.start = { [boxes] home, voice in
+            home.isBox ? try await boxes.talk(home, voice: voice) : try await home.startCall(voice: voice)
+        }
         calls.busy = { [weak self] in self?.talk.isOn == true ? String(localized: "Hang up the call with Jamie first.", table: "Shared") : nil }
         // The dev setting's `-talkAtLaunch YES`: the call starts as Peel opens,
         // with or without an account (docs/talk.md).
         if let home = talk.developmentHome, UserDefaults.standard.bool(forKey: "talkAtLaunch") { talk.talk(to: home) }
         notifier.model = self
         proposals.orgs = { [weak self] in (self?.stadeum.live ?? [], self?.stadeum.link?.actor) }
+        proposals.boxes = boxes
+        // The phone draws a tribe's proposal cards alone: no lists to poll (docs/box-proposals.md, D6).
+        proposals.listsPending = agentHost != nil
         stadeum.sphinxProof = { [weak self] in try await self?.engine?.sphinxProof() }
         stadeum.opened = { [weak self] in self?.markLinkedJamies() }
         proposals.inFront = { [weak self] in self?.platform.presence.isFrontmost ?? false }
@@ -593,11 +652,21 @@ public final class AppModel {
         return ChatSections(chats, states: readStates, layout: sidebarLayout, query: searchQuery, open: selectedChat)
     }
 
-    /// Go › Next (⌥⇧↓) or Previous (⌥⇧↑) Unread Chat: the next chat in the
-    /// sidebar's Unread section, going round. From anywhere in the main
-    /// window, as ⌘F (`takesCommands`).
+    /// The chat list, on the Mac and the iPhone: every chat but the agent's (Peel has its own
+    /// row, first), newest first, unread ones in place, matching its search.
+    public var latestChats: [Conversation] {
+        let query = searchQuery.trimmingCharacters(in: .whitespaces)
+        return conversations.filter { $0.chat != agentChat && ChatSections.matches($0.name, query: query) }
+    }
+
+    /// Go › Next (⌥⇧↓) or Previous (⌥⇧↑) Unread Chat: the next unread
+    /// chat as the chat list shows them (Peel's row first, then newest
+    /// first), going round. From anywhere in the main window, as ⌘F
+    /// (`takesCommands`).
     public func openUnread(by offset: Int) {
-        guard takesCommands, let chat = sidebarSections.unread(from: selectedChat, by: offset) else { return }
+        let shown = (agentChat.map { [$0] } ?? []) + latestChats.map(\.chat)
+        let unread = shown.filter { readStates[$0]?.isUnread == true }
+        guard takesCommands, let chat = ChatSections.step(unread, from: selectedChat, by: offset) else { return }
         destination = .chat(chat)
     }
 
@@ -608,18 +677,27 @@ public final class AppModel {
         destination = .account
     }
 
-    /// Account's Chats: back to what was open before, unless it went
-    /// meanwhile (a chat left or deleted, the agent's chat or automations
-    /// with the agent gone).
-    public func closeAccount() {
-        switch accountReturn {
-        case .chat(let chat)? where !conversations.contains(where: { $0.chat == chat }):
-            destination = nil
-        case .agent? where agent == nil, .automations? where agent == nil:
-            destination = nil
-        default:
-            destination = accountReturn
+    /// The Mac rail's Chats: what was last open in it (a chat, Mentions or
+    /// Threads), unless it went meanwhile;
+    /// none open (the empty start) when there was none.
+    public func openChats() {
+        switch chatsReturn {
+        case .chat(let chat)? where !conversations.contains(where: { $0.chat == chat }): destination = nil
+        case .agent? where agent == nil: destination = nil
+        default: destination = chatsReturn
         }
+    }
+
+    /// The Mac rail's Apps (⌘2): the app last open there, unless it is no
+    /// longer listed; else the store (Tom, 2026-11-27).
+    public func openApps() {
+        let listed: Bool
+        switch appsReturn {
+        case .app(let peer, let name)?: listed = stadeum.apps.contains { $0.id == WorkspaceApp.id(peer: peer, name: name) }
+        case .boxApp(let box, let name)?: listed = boxes.app(on: box, name: name) != nil
+        default: listed = false
+        }
+        destination = listed ? appsReturn : .apps
     }
 
     /// The open account's database while it is unlocked; nil when locked,
@@ -693,6 +771,11 @@ public final class AppModel {
         guard phase == .loading, let profile else { return }
         Diagnostics.setAction(.launch)
         defer { Diagnostics.setAction(.other) }
+        // Words with no database are what a deleted app left in the Keychain: start over.
+        if FreshInstall.clearLeftovers(of: profile) {
+            phase = .onboarding
+            return
+        }
         guard profile.hasAccount else {
             phase = .onboarding
             return
@@ -1117,13 +1200,13 @@ public final class AppModel {
     }
 
     /// Creates an account from an invite and returns its twelve words, to show
-    /// once. The app opens when the user confirms they wrote them down.
+    /// once. The app opens when the user confirms they wrote them down. An
+    /// invite that cannot sign up throws `Engine.InviteProblem`, before
+    /// anything is made, for onboarding to start again.
     public func createAccount(invite input: String, name: String, pin: String) async throws -> [String] {
         guard let profile else { throw PeelError("no profile") }
         try PIN.validate(pin)
-        guard let invite = try? Engine.parseInvite(input) else {
-            throw PeelError(String(localized: "That doesn't look like a Sphinx invite.", table: "Shared"))
-        }
+        let invite = try Engine.signupInvite(input)
         // Face ID and a kept PIN left by an account forgotten part-way.
         try? profile.biometrics?.turnOff()
         profile.rememberedPIN?.forget()
@@ -1146,7 +1229,7 @@ public final class AppModel {
         restoreProgress = RestoreProgress()
         await attach(engine)
         rememberPIN(pin)
-        // A pairing kept from before the account was removed stays only if it was this account's.
+        // Forgetting removed the pairing, so a restored account shows the reconnect hint until it pairs again.
         stadeum.accountRestored()
     }
 
@@ -1856,9 +1939,8 @@ public final class AppModel {
         // With no agent here (the phone), the agent's DM is still the agent
         // chat: the agent is this account's own, from the same words.
         if agentHost == nil, let agent = try? await engine.agentPubkey(), self.engine === engine { agentContact = agent }
-        // The proposals' watch before the device requests, whose cards it keeps; only
-        // where their cards are drawn (the Mac: the phone has none yet, and would only poll).
-        if agentHost != nil { await proposals.open(storage) }
+        // The proposals' watch before the device requests, whose cards it keeps.
+        await proposals.open(storage)
         // A tribe's owner answers a proposal on Jamie's post by a reply to it (docs/hive-tribes.md).
         proposals.sendReply = { [weak self] text, tribe, post in try await self?.sendText(text, to: tribe, replyTo: post) }
         proposals.isTribe = { [weak self] chat in self?.tribes[chat] != nil }

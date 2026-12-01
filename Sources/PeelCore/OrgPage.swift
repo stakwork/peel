@@ -226,6 +226,24 @@ extension AgentArtifact.Handle {
         case .app(let app):
             // What follows `@<org>/`.
             return OrgPage(peer: peer, query: "app", value: String(app.dropFirst(peer.count + 2)))
+        case .box:
+            return nil
         }
+    }
+
+    /// The box among `links` this opens on: the one linked at the address
+    /// its post named, both read by `Seller.base` (docs/hive-tribes.md,
+    /// "From a box"). Nil for a handle on no box, or on a box not linked
+    /// here: anyone in a tribe can name any box, and only a linked box's
+    /// own address gets its token.
+    public func link(in links: [BoxLink]) -> BoxLink? {
+        guard let box else { return nil }
+        return links.first { $0.url == box }
+    }
+
+    /// What a card on a box not linked here says, by its host:
+    /// "strut.acme.com isn't linked here". Nil for one on no box.
+    public var notLinked: String? {
+        box.map(BoxLink.notLinked)
     }
 }

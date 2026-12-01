@@ -28,6 +28,13 @@ link, or the worker copies the https join link); both are taken.
 **Strut's side:** the join page must open `peel://join?…` for an iPhone (it opens `intent://…sphinx.chat…` for Android).
 That is stakwork/strut's change, not made here.
 
+**Since 2026-12-01 (sphinx-rs v0.8.46, stakwork/sphinx#453):** the core reads `peel://join?action=i&…` itself and
+makes it (`make_peel_invite`), so Peel no longer converts: every form an invite comes in (a `peel://join` link,
+a `sphinx.chat://?…` link, strut's join link) is shown and handed to the core as its `peel://join?…` link
+(`InviteLink.normalized`), and Peel's own invites are made as `peel://join?…` (`Engine.createInvite`). The
+scanner calls an invite "Peel invite". `sphinx.chat://?…` invites (the Sphinx apps', strut's, older Peel's) still
+work.
+
 ## Built
 
 - **`InviteLink`** (`Sources/PeelCore/InviteLink.swift`, tested in `InviteLinkTests`, Android's `InviteLinkTest` cases):
@@ -68,6 +75,14 @@ That is stakwork/strut's change, not made here.
   is the source, so the filter menu offers it and the search finds them); a tap opens one through the router; long-press › "Remove from Apps" takes one off (its connection stays). Chats'
   Apps tab lists opened apps even without a Stadeum workspace. Disconnect in You › Connected apps forgets that origin's
   apps in the same write as the connection (`Storage.deleteWalletConnection`). Each opening also asks the seller for the app's title (`PublicAppLink.appTitle`, `GET <seller>/public/apps/<name>`; v38 `publicApp.title`, kept across openings) and renames an invite's host-titled connection with it, so a worker whose page never signs in again still sees "Tasks"; the row shows a connection's title unless it is just the host, else that title, else the host. Tested in `OpenedPublicAppsTests`.
+- **Opened public apps follow the account** (2026-11-27, peel#625): each is an item of the encrypted preferences file
+  (`peel.public_app`, identifier `<seller>` or `<seller> <app>`, value its address, title and icon; a removal or a
+  Disconnect leaves a `deleted` item, so it is removed on every device). Every write to `publicApp` writes the item in the
+  same transaction, and an item from the file is written back into `publicApp` (`Storage.applySyncedPublicApp`), so a
+  restore from the words brings Apps back; v40 gave the apps opened before it their items. When an app was last opened
+  stays on each device: opening it again changes no item and uploads nothing, and a restored app is dated by its item.
+  The origin's connection is not synced, so the first opening after a restore asks to sign in. Tested in
+  `OpenedPublicAppsTests`, `MigrationTests` and `PreferencesJourneys.openedPublicAppsSurviveAccountRestore`.
 - Strings: "Apps you opened", "Remove from Apps", and two notice phrases, in English and Spanish.
 
 ## An app opens inside Apps (2026-11-23)
@@ -85,11 +100,24 @@ tab and a native button in a chat; Apps being every app's home folded the last t
 Not yet: the edge swipe back (Peel draws its own ‹, which turns the system's swipe off), a native primary button the
 app hands Peel (strut kit), and strut's Tasks page dropping its own header when Peel names the app.
 
+## A linked invite is applied and locked (journal)
+
+An invite that came by a link (a tapped `peel://join?…`, or the join page taken from the clipboard) no longer fills the
+editable field. The invite step reads "You're invited", with a card naming the inviter ("<inviter> invited you to Peel", or "Your
+invite is ready" when the invite names no one), never shows the raw code, and cannot be edited; "Use a different invite", a
+text link under Continue, returns to the manual step (typing, Paste, QR scan, unchanged). Why: a
+recorded onboarding seemed to fail on a long link altered in the field (one changed character in `d=`/`c=` breaks it), and
+Back to Welcome then "Join with an invite" showed an empty field, since the router's pending invite was already taken. A linked
+invite now survives Back (`Onboarding.inviteFromLink`); a new link replaces it; restore does not use it. A link that does not
+parse shows "This invite link doesn't work. Ask for a new invite." The person still taps Continue, names themself and sets a
+PIN. Same as Android (stakwork/peel-android PR #160, its `docs/phases/63-locked-link-invite.md`). Strings in English and
+Spanish. Not run: no Swift toolchain; on a device, check the applied step (VoiceOver reads "Invited by …"), Back and
+forth from Welcome, a second link replacing the first, and "Use a different invite".
+
 ## Not built
 
 - The Mac does not keep opened apps or read `peel://join` (the Mac gets only the shared sign-in change).
 - Strut's join page opening `peel://join` (above).
-- `public_app` rows are not synced or backed up: a restore starts with none.
 - `a=` lives in memory until signup: a Peel killed between the invite step and the end of signup loses it (the account and its
   invite are kept).
 - A cold launch that reaches Peel by the link while the account is *locked* works like any waiting link (opens after the PIN);

@@ -38,7 +38,7 @@ enum ChatsRoute: Hashable {
         case .threads: self = .threads
         case .mentions: self = .mentions
         case .chat(let chat): self = .chat(chat)
-        case .payments, .apps, .account, .agent, .app, .segments: return nil
+        case .payments, .apps, .account, .agent, .app, .boxApp, .segments: return nil
         }
     }
 
@@ -117,8 +117,8 @@ final class PhoneRouter {
     var waitingLinkInvited = false
     /// A `peel://tribe` link that came while Peel was locked: opened once Peel is ready (`openWaitingLink`).
     var waitingTribe: String?
-    /// The invite a tapped `peel://join` link or the clipboard brought, as the
-    /// `sphinx.chat://?…` link the core reads, for onboarding to fill in
+    /// The invite a tapped `peel://join` link or the clipboard brought, as its
+    /// `peel://join?…` link (`InviteLink`), for onboarding to fill in
     /// (`take(invite:)`). Held in memory only and never logged: an invite is a
     /// secret until it is used.
     var pendingInvite: String?
@@ -267,12 +267,16 @@ final class PhoneRouter {
     /// off the clipboard: for a new account it is held for onboarding, which
     /// fills in its invite step, and the app it names (`a=`) waits to open
     /// once the account is ready; an account already here ignores the invite
-    /// and only opens the app (now if unlocked, else after the PIN), as Android
+    /// (saying so in a notice) and only opens the app (now if unlocked, else after the PIN), as Android
     /// does. A tapped link wins over the clipboard, which is then not read.
     func take(invite link: String) {
         clipboardChecked = true
         let hasAccount = model.profile?.hasAccount == true
         pendingInvite = hasAccount ? nil : link
+        if hasAccount {
+            // Said, not dropped silently: the invite only sets up a new account, and the app it names still opens below.
+            model.notice = String(localized: "This invite is for setting up a new account. Peel already has an account on this iPhone. To use the invite, go to You → Forget this account first.")
+        }
         guard let app = InviteLink.appOf(link) else { return }
         if model.phase == .ready {
             show(app, invited: true)
@@ -442,7 +446,7 @@ final class PhoneRouter {
             tab = .apps
         case .account:
             tab = .you
-        case .agent, .app, .segments:
+        case .agent, .app, .boxApp, .segments:
             // The Mac's own agent chat and an app in its detail column; on the
             // phone the agent is a DM and an app opens over everything
             // (`orgPage`), so the model is put back on what Chats shows.

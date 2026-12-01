@@ -44,7 +44,7 @@ public struct ScanLabel: Sendable, Equatable {
         }
         if let read = try? ContactCode.read(trimmed) {
             switch read {
-            case .invite: self.init(kind: .invite, text: String(localized: "Sphinx invite", table: "Shared"))
+            case .invite: self.init(kind: .invite, text: String(localized: "Peel invite", table: "Shared"))
             case .tribe: self.init(kind: .tribe, text: String(localized: "Tribe", table: "Shared"))
             case .contact: self.init(kind: .contact, text: String(localized: "Contact", table: "Shared"))
             }

@@ -203,6 +203,17 @@ struct CallEncryptionTests {
         #expect(encryption.notice == "This call's encryption failed: some messages can't be read.")
     }
 
+    /// A track that left the room never reports again: its failure goes with it.
+    @Test func forgetsFailuresOfTracksGone() {
+        var encryption = CallEncryption()
+        encryption.track("TR_bob", whose: .theirs("Bob"), failed: true)
+        encryption.track("TR_ann", whose: .theirs("Ann"), failed: true)
+        encryption.keepTracks(["TR_ann"])
+        #expect(encryption.notice == "This call's encryption failed: you can't hear Ann.")
+        encryption.keepTracks([])
+        #expect(encryption.notice == nil)
+    }
+
     /// LiveKit plays a track in the clear on an encrypted call without a
     /// word: who publishes so is said, yours first of all; and on a call in
     /// the clear, that others encrypt it (its link posted without the key).
@@ -252,16 +263,8 @@ struct TalkPhaseTests {
 /// joined, and hanging up leaves it; a refusal is said in the home's words.
 @MainActor
 struct TalkStoreTests {
-    private static let room = "sphinx.call.voice.0123456789abcdef0123456789abcdef"
-
-    private func answer(voice: String? = nil) -> String {
-        let token = unsignedJWT(["sub": "m-1", "video": ["room": Self.room]])
-        let voice = voice.map { #","voice":"\#($0)""# } ?? ""
-        return #"{"url":"ws://127.0.0.1:7880","room":"\#(Self.room)","token":"\#(token)","identity":"m-1","agent":"a-1","encrypted":true\#(voice)}"#
-    }
-
     private func home(answering status: Int = 200, _ body: String? = nil) async throws -> (HTTPStub, TalkHome) {
-        let answer = body ?? answer()
+        let answer = body ?? talkAnswer()
         let stub = try await HTTPStub(status: status) { _ in answer }
         return (stub, try #require(TalkHome.development(url: "http://127.0.0.1:\(stub.port)", token: "t")))
     }
@@ -283,7 +286,7 @@ struct TalkStoreTests {
         #expect(talk.home == home)
         try await settled(talk)
         let joined = try #require(rooms.joined.first)
-        #expect(joined.ticket.room == Self.room && joined.ticket.agent == "a-1")
+        #expect(joined.ticket.room == talkRoom && joined.ticket.agent == "a-1")
         guard case .on(let media) = talk.state else {
             Issue.record("not on: \(talk.state)")
             return
@@ -314,7 +317,7 @@ struct TalkStoreTests {
     /// home says is in effect is shown, and the toggle keeps the other and
     /// tells the room.
     @Test func asksForTheKeptVoiceAndSwitchesItOnTheCall() async throws {
-        let (stub, home) = try await home(answering: 200, answer(voice: "am_michael"))
+        let (stub, home) = try await home(answering: 200, talkAnswer(voice: "am_michael"))
         defer { stub.stop() }
         let defaults = try #require(UserDefaults(suiteName: "TalkStore.\(UUID())"))
         TalkVoice.male.store(in: defaults)
@@ -335,7 +338,7 @@ struct TalkStoreTests {
     /// A switch while still calling wins over the answer, which was for the
     /// voice asked before it, and is told to the room once joined.
     @Test func aSwitchWhileCallingIsToldOnceJoined() async throws {
-        let (stub, home) = try await home(answering: 200, answer(voice: "af_heart"))
+        let (stub, home) = try await home(answering: 200, talkAnswer(voice: "af_heart"))
         defer { stub.stop() }
         let defaults = try #require(UserDefaults(suiteName: "TalkStore.\(UUID())"))
         let rooms = Rooms()

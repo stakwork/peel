@@ -86,7 +86,10 @@ final class CallFloatingBar {
         if !panel.isVisible {
             let bar = CallFloatingBarView(call: call, returnToCall: { [weak window] in
                 guard let window else { return }
-                NSApplication.shared.activate()
+                // The bar is a non-activating panel, so Peel is not the active
+                // app; the cooperative `activate()` is refused then and the
+                // window never came forward.
+                NSApp.activate(ignoringOtherApps: true)
                 if window.isMiniaturized { window.deminiaturize(nil) }
                 window.makeKeyAndOrderFront(nil)
             }, leave: leave, panel: { [weak panel] in panel }, moved: { Self.remembered = $0 })
@@ -253,6 +256,15 @@ private struct CallFloatingBarView: View {
             .accessibilityLabel("Move call bar")
     }
 
+    /// Whether Peel's own windows are in the share: on while they are shown.
+    /// Shown only while not sharing; applies when the next share starts.
+    @ViewBuilder private var includePeelToggle: some View {
+        let on = call.includePeelWindows
+        IconButton("macwindow.on.rectangle", help: on ? String(localized: "Peel windows are in the share. Click to leave them out") : String(localized: "Peel windows are left out of the share. Click to include them"), variant: .outline, lit: on, tint: on ? Theme.callShare : nil) {
+            call.includePeelWindows.toggle()
+        }
+    }
+
     /// Share the entire screen, or stop sharing.
     @ViewBuilder private var share: some View {
         if call.sharing != nil {
@@ -271,10 +283,16 @@ private struct CallFloatingBarView: View {
             .background(Theme.callShare.opacity(0.25), in: RoundedRectangle(cornerRadius: Theme.Radius.control + 2, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control + 2, style: .continuous).strokeBorder(Theme.callShare, lineWidth: 1.5))
         } else {
-            IconButton("rectangle.inset.filled.and.person.filled", help: String(localized: "Share your entire screen"), variant: .outline) {
-                call.startScreenShare(.display)
+            // Share and its Peel-windows option, side by side in one grey box.
+            HStack(spacing: 2) {
+                IconButton("rectangle.inset.filled.and.person.filled", help: call.includePeelWindows ? String(localized: "Share your entire screen (including Peel windows)") : String(localized: "Share your entire screen"), variant: .outline) {
+                    call.startScreenShare(.display)
+                }
+                .disabled(call.state != .connected)
+                includePeelToggle
             }
-            .disabled(call.state != .connected)
+            .padding(2)
+            .background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.Radius.control + 2, style: .continuous))
         }
     }
 }

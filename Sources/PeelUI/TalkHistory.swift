@@ -3,7 +3,7 @@ import Foundation
 /// A Talk session saved to disk after a call ends.
 public struct TalkSavedSession: Identifiable, Codable, Sendable {
     public let id: String          // random UUID, stable across reads
-    public let homeId: String      // TalkHome.id (workspace slug or "@development")
+    public let homeId: String      // TalkHome.id (workspace slug, "@development" or "box:<url>")
     public let homeName: String    // TalkHome.name, human-readable
     public let date: Date          // when the call ended
     public let lines: [TalkLine]
@@ -82,6 +82,9 @@ public enum TalkHistoryStore {
                 guard let data = try? Data(contentsOf: url) else { return nil }
                 return try? decoder.decode(TalkSavedSession.self, from: data)
             }
+            // A file name is the id made safe, so two ids may share a prefix
+            // (`box:https://a.example` and `box:https://a.example/lab`).
+            .filter { $0.homeId == homeId }
             .sorted { $0.date > $1.date }
     }
 }

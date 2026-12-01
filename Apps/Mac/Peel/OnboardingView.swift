@@ -26,6 +26,14 @@ struct OnboardingView: View {
     @State private var working = false
     @State private var problem: String?
 
+    /// An invite a tapped `peel://join` link brought fills the invite step, once, while onboarding is on its welcome screen.
+    private func takeLinkedInvite() {
+        guard step == .welcome, let link = model.takePendingInvite() else { return }
+        invite = link
+        path = .newAccount
+        go(.invite)
+    }
+
     var body: some View {
         OnboardingPage(progress: progress, problem: problem ?? model.notice) {
             switch step {
@@ -44,6 +52,8 @@ struct OnboardingView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.usesFileSecrets { FileSecretsBanner() }
         }
+        .onAppear(perform: takeLinkedInvite)
+        .onChange(of: model.pendingInvite) { takeLinkedInvite() }
     }
 
     // MARK: Steps
@@ -80,10 +90,19 @@ struct OnboardingView: View {
         StepBody(title: String(localized: "Paste your invite"),
                  detail: String(localized: "The link or code someone sent you.")) {
             FormItem(label: String(localized: "Invite")) {
-                FormTextField(label: String(localized: "Invite"), prompt: "sphinx.chat/?action=i&d=…", text: $invite, axis: .vertical)
+                FormTextField(label: String(localized: "Invite"), prompt: "peel://join?action=i&d=…", text: $invite, axis: .vertical)
             }
         } footer: {
-            footer(next: String(localized: "Continue"), enabled: !invite.trimmed.isEmpty) { go(.name) }
+            footer(next: String(localized: "Continue"), enabled: !invite.trimmed.isEmpty) {
+                // An invite that is not well formed stays on this step, saying why.
+                do {
+                    _ = try Engine.signupInvite(invite)
+                    invite = InviteLink.normalized(invite)
+                    go(.name)
+                } catch {
+                    problem = PeelError.problem(error)
+                }
+            }
         }
     }
 
@@ -257,6 +276,15 @@ struct OnboardingView: View {
             }
             pin = ""
             confirmation = ""
+        } catch let refused as Engine.InviteProblem {
+            // Signing up failed over the invite: back to the welcome screen with everything typed forgotten, and why on it.
+            invite = ""
+            name = ""
+            pin = ""
+            confirmation = ""
+            words = Array(repeating: "", count: 12)
+            go(.welcome)
+            problem = PeelError.problem(refused)
         } catch {
             problem = PeelError.problem(error)
             confirmation = ""
@@ -349,21 +377,27 @@ struct RestoreProgressView: View {
 
 struct RestoreRow: View {
     let line: AppModel.RestoreProgress.Line
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            Group {
+            // Each step's mark swaps in place (`.mark`).
+            ZStack {
                 switch line.state {
                 case .done:
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
+                        .transition(reduceMotion ? .opacity : .mark)
                 case .active:
-                    ProgressView().controlSize(.small)
+                    PeelSpinner(size: 18, delayed: false)
+                        .transition(reduceMotion ? .opacity : .mark)
                 case .waiting:
                     Image(systemName: "circle").foregroundStyle(Theme.divider)
+                        .transition(reduceMotion ? .opacity : .mark)
                 }
             }
             .font(.system(size: 18))
             .frame(width: 22, height: 22)
+            .animation(.arrive(0.3), value: line.state)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(line.title)
@@ -377,6 +411,7 @@ struct RestoreRow: View {
                 if let fraction = line.fraction, line.state == .active {
                     ProgressView(value: fraction)
                         .tint(Theme.accent)
+                        .animation(.linear(duration: 0.2), value: fraction)
                 }
             }
         }
@@ -565,6 +600,8 @@ struct WordCheckGrid: View {
 /// Six boxes over a hidden secure field, so the digits are never shown.
 struct PinField: View {
     @Binding var pin: String
+    /// Goes up with each refusal: the boxes shake once (`shake`).
+    var refusals = 0
     let complete: () -> Void
     @FocusState private var focused: Bool
     @Environment(\.isEnabled) private var isEnabled
@@ -582,7 +619,7 @@ struct PinField: View {
                     // The form's boxed field; the next digit's box ringed.
                     Color.clear
                         .frame(height: 52)
-                        .modifier(FieldChrome(focused: focused && index == pin.count))
+                        .modifier(FieldChrome(focused: focused && index == pin.count, animated: false))
                         .overlay {
                             if index < pin.count {
                                 Circle().fill(Theme.text).frame(width: 10, height: 10)
@@ -591,6 +628,7 @@ struct PinField: View {
                 }
             }
             .allowsHitTesting(false)
+            .shake(refusals)
         }
         .contentShape(Rectangle())
         .onTapGesture { focused = true }

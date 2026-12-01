@@ -134,13 +134,11 @@ private struct WorkspaceRow: View {
     let renewing: Bool
 
     var body: some View {
-        let rule = model.agent?.approvalRules.first {
-            $0.tool == DeviceActions.peerTool && $0.target?.id == DeviceActions.peerRuleTarget(peer.id)
-        }
+        let rule = model.peerRule(DeviceActions.peerRuleTarget(peer.id))
         Fact(peer.name) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: "@\(peer.id) · \(renewing ? String(localized: "Paired, renews daily") : String(localized: "Paired"))").muted()
-                Text(rule == nil ? String(localized: "Asks you before each request") : String(localized: "Sends without asking")).muted()
+                AskingLine(rule: rule).muted()
             }
         } trailing: {
             HStack(spacing: Theme.Space.sm) {
@@ -148,31 +146,41 @@ private struct WorkspaceRow: View {
                     TalkButton(home: home)
                 }
                 if let rule {
-                    Button("Ask first") {
-                        do {
-                            try model.agent?.revoke(rule)
-                        } catch {
-                            model.stadeum.problem = PeelError.problem(error, couldNot: String(localized: "change how \(peer.name) is asked"))
-                        }
-                    }
-                        .buttonStyle(.peel(.outline))
+                    AskFirstButton(rule: rule, name: peer.name) { model.stadeum.problem = $0 }
                 }
             }
         }
     }
 }
 
-/// Talk to Jamie on `home` (docs/talk.md): the Talk window opens, calling.
-private struct TalkButton: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
-    let home: TalkHome
+/// Whether the agent asks before handing a workspace's assistant or a
+/// linked server's Jamie a request: "Always allow" on its card, kept as
+/// `rule`, makes it send unasked.
+struct AskingLine: View {
+    let rule: ApprovalRule?
 
     var body: some View {
-        Button("Talk to Jamie") {
-            model.talk.talk(to: home)
-            openWindow(id: TalkWindow.id)
+        Text(rule == nil ? String(localized: "Asks you before each request") : String(localized: "Sends without asking"))
+    }
+}
+
+/// Ask first: takes back the "Always allow" for one workspace or linked
+/// server (`name`); why it could not goes to `problem`.
+struct AskFirstButton: View {
+    @Environment(AppModel.self) private var model
+    let rule: ApprovalRule
+    let name: String
+    let problem: (String) -> Void
+
+    var body: some View {
+        Button("Ask first") {
+            do {
+                try model.agent?.revoke(rule)
+            } catch {
+                problem(PeelError.problem(error, couldNot: String(localized: "change how \(name) is asked")))
+            }
         }
         .buttonStyle(.peel(.outline))
     }
 }
+

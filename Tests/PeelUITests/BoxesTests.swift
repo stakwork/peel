@@ -7,7 +7,9 @@ import Testing
 
 /// The strut boxes the Mac and the iPhone share (`Boxes`): a link signed
 /// only on the person's yes and kept, renewed when due, let go when its
-/// member removed it, and a refused token renewed once before a box opens.
+/// member removed it, a refused token renewed once before a box opens, its
+/// apps listed and opened as its member, and Talk to Jamie on a box that
+/// takes calls.
 /// Each against a stand-in strut on this machine, from a development profile.
 @MainActor @Suite(.timeLimit(.minutes(1)))
 struct BoxesTests {
@@ -141,6 +143,54 @@ struct BoxesTests {
         #expect(await boxes.page(of: try #require(boxes.links.first)) == nil)
         #expect(boxes.links.isEmpty && boxes.notice?.contains("removed Peel's link") == true)
         #expect(!boxes.shows(page))
+    }
+
+    /// A box's apps (docs/box-apps.md) are read as its member, a refused
+    /// token renewed once: every app it lists, pinned as a tab or not, but
+    /// a library, each under the box's own key; one opens alone on the box's
+    /// UI with the token as its bearer, never in its address. A box that
+    /// does not answer keeps what it listed and is named; one that refuses
+    /// lists none; one forgotten takes its apps with it.
+    @Test func aBoxsAppsAreListedAndOpenedAsItsMember() async throws {
+        let answer = OSAllocatedUnfairLock(initialState: 200)
+        let stub = try await Self.strut(token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) }, apps: { request in
+            guard request.contains("Bearer strut-person.renewed") else { return (401, #"{"error":"unauthorized"}"#) }
+            let status = answer.withLock { $0 }
+            guard status == 200 else { return (status, #"{"error":"not now"}"#) }
+            return (200, #"{"apps":[{"name":"canvas","title":"Infinite Canvas","activeVersion":"v4"},"#
+                + #"{"name":"board","title":"Board","pinned":true},{"name":"strut/views","title":"Views","publisher":"strut"}]}"#)
+        })
+        defer { stub.stop() }
+        let profile = try profile()
+        let base = "http://127.0.0.1:\(stub.port)"
+        try BoxLink.write([BoxFixture.box(base, renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))], to: profile.boxes)
+        let signed = OSAllocatedUnfairLock(initialState: 0)
+        let boxes = boxes(on: profile, signed: signed)
+        defer { boxes.close() }
+        let box = try #require(boxes.links.first)
+
+        await boxes.readApps().value
+        #expect(boxes.listedApps.map(\.name) == ["canvas", "board"])
+        #expect(boxes.listedApps.map(\.id) == ["box:\(base)#canvas", "box:\(base)#board"])
+        #expect(boxes.app(on: box.url, name: "canvas")?.version == "v4")
+        #expect(signed.withLock { $0 } == 1 && boxes.unreadApps.isEmpty)
+
+        let page = try await boxes.page(of: box, app: "canvas", title: "Infinite Canvas")
+        #expect(page.url.absoluteString == base + "/?app=canvas&solo=1")
+        #expect(page.request.value(forHTTPHeaderField: "Authorization") == "Bearer strut-person.renewed")
+        #expect(!page.url.absoluteString.contains("strut-person") && boxes.shows(page))
+
+        answer.withLock { $0 = 503 }
+        await boxes.readApps().value
+        #expect(boxes.listedApps.map(\.name) == ["canvas", "board"] && boxes.unreadApps == [box.url])
+        answer.withLock { $0 = 403 }
+        await boxes.readApps().value
+        #expect(boxes.listedApps.isEmpty && boxes.unreadApps.isEmpty)
+
+        answer.withLock { $0 = 200 }
+        await boxes.readApps().value
+        boxes.forget(box)
+        #expect(boxes.apps.isEmpty && boxes.listedApps.isEmpty && boxes.app(on: box.url, name: "canvas") == nil)
     }
 
     /// A box's places (docs/hive-tribes.md, "From a box") are read, added
@@ -331,9 +381,211 @@ struct BoxesTests {
         #expect(stub.requests.count == asked)
     }
 
-    /// A stand-in strut: a renewal's challenge for 127.0.0.1, `token`'s
-    /// answer to `POST /people/token`, `apps`' to `GET /apps`, `places`'
-    /// to `/people/places`, and `voice`'s to `/voice/calls` and its ticket.
+    /// A box Jamie's deliverable in a tribe (docs/hive-tribes.md, "From a
+    /// box") opens on the box linked at the address its post named, as its
+    /// member: strut's UI there showing it alone, the token checked first,
+    /// then the page's bearer and never in its address. One naming any other
+    /// address opens nothing and asks no box.
+    @Test func aBoxsDeliverableOpensOnTheBoxItsPostNamedAsItsMember() async throws {
+        let stub = try await Self.strut(token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) })
+        defer { stub.stop() }
+        let profile = try profile()
+        let base = "http://127.0.0.1:\(stub.port)"
+        let kept = BoxFixture.box(base, renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+        try BoxLink.write([kept], to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+        let box = try #require(URL(string: base))
+
+        let plan = try #require(await boxes.page(showing: .box(box, .file("/jobs/j7/files/plan.md")), title: "Plan"))
+        #expect(plan.url.absoluteString == base + "/?artifact=%2Fjobs%2Fj7%2Ffiles%2Fplan.md&solo=1")
+        #expect(plan.request.value(forHTTPHeaderField: "Authorization") == "Bearer \(kept.token)")
+        #expect(plan.title == "Plan" && boxes.shows(plan))
+        #expect(stub.requests.contains { $0.hasPrefix("GET /apps ") && $0.contains("Bearer \(kept.token)") })
+        let board = try #require(await boxes.page(showing: .box(box, .app("acme/board@v3")), title: "Board"))
+        #expect(board.url.absoluteString == base + "/?app=acme%2Fboard%40v3&solo=1")
+
+        let asked = stub.requests.count
+        for other in ["http://localhost:\(stub.port)", base + "/lab", "https://strut.acme.example"] {
+            let elsewhere = AgentArtifact.Handle.box(try #require(URL(string: other)), .file("/jobs/j7/files/plan.md"))
+            #expect(await boxes.page(showing: elsewhere, title: "Plan") == nil, Comment(rawValue: other))
+        }
+        #expect(stub.requests.count == asked)
+    }
+
+    /// The Mac follows a server's link onto its strut (docs/box-agent-peer.md):
+    /// told after a link is kept, renewed, let go or forgotten, never as the
+    /// account opens or closes. A deliverable from the server's Jamie in the
+    /// agent's DM opens on that server as its member, the hop that names it
+    /// taken off; one naming another, or no server, opens nothing and asks
+    /// no server.
+    @Test func aServersLinkIsFollowedAndItsJamiesDeliverableOpensOnIt() async throws {
+        let renews = try await Self.strut(token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) })
+        let unlinked = try await Self.strut(token: { _ in (403, #"{"error":"not_linked: sphinx:02ab is not linked"}"#) })
+        defer { renews.stop(); unlinked.stop() }
+        let profile = try profile()
+        let base = "http://127.0.0.1:\(renews.port)"
+        let now = Date()
+        try BoxLink.write([BoxFixture.box(base, renewedAt: now, exp: now.addingTimeInterval(7 * 86_400)),
+                           BoxFixture.box("http://127.0.0.1:\(unlinked.port)", renewedAt: now, exp: now.addingTimeInterval(7 * 86_400))], to: profile.boxes)
+        let changed = OSAllocatedUnfairLock(initialState: 0)
+        let boxes = Boxes()
+        boxes.sign = { _ in VisitorSignature(key: "02ab", sig: "1f") }
+        boxes.linksChanged = { changed.withLock { $0 += 1 } }
+        boxes.open(profile)
+        #expect(changed.withLock { $0 } == 0)
+
+        // Both are 127.0.0.1 by their short name: the first linked goes on strut; a workspace's id goes before both.
+        #expect(boxes.peers(besides: []).map(\.url.absoluteString) == [base])
+        let workspace = HivePeer(id: "127.0.0.1", baseUrl: "https://acme.sphinx.chat/lab", token: "t")
+        #expect(boxes.peers(besides: [workspace]).isEmpty)
+
+        let kept = try #require(boxes.links.first)
+        let plan = try #require(await boxes.page(on: kept, showing: .file("/peers/127.0.0.1/jobs/j7/files/plan.md"), title: "Plan"))
+        #expect(plan.url.absoluteString == base + "/?artifact=%2Fjobs%2Fj7%2Ffiles%2Fplan.md&solo=1")
+        #expect(plan.request.value(forHTTPHeaderField: "Authorization") == "Bearer \(kept.token)" && plan.title == "Plan" && boxes.shows(plan))
+        let board = try #require(await boxes.page(on: kept, showing: .app("@127.0.0.1/board@v3"), title: "Board"))
+        #expect(board.url.absoluteString == base + "/?app=board%40v3&solo=1")
+        // A file its Jamie read from another server keeps that hop, for the server's own read-through.
+        let report = try #require(await boxes.page(on: kept, showing: .file("/peers/127.0.0.1/peers/lab/jobs/j2/files/report.md"), title: "Report"))
+        #expect(report.url.absoluteString == base + "/?artifact=%2Fpeers%2Flab%2Fjobs%2Fj2%2Ffiles%2Freport.md&solo=1")
+        let asked = renews.requests.count
+        #expect(await boxes.page(on: kept, showing: .file("/peers/acme/jobs/j7/files/plan.md"), title: "Plan") == nil)
+        #expect(await boxes.page(on: kept, showing: .file("/jobs/j7/files/plan.md"), title: "Plan") == nil)
+        #expect(renews.requests.count == asked && changed.withLock { $0 } == 0)
+
+        // Renewed and let go: told for each; forgotten: told; closed: not.
+        await boxes.renewDue(at: now.addingTimeInterval(2 * 86_400))
+        #expect(boxes.links.map(\.token) == ["strut-person.renewed"] && changed.withLock { $0 } == 2)
+        boxes.forget(try #require(boxes.links.first))
+        #expect(changed.withLock { $0 } == 3)
+        boxes.close()
+        #expect(changed.withLock { $0 } == 3)
+    }
+
+    /// Talk to Jamie on a box (docs/box-talk.md): a row for each box whose
+    /// Jamie takes calls, in the order they were linked, read once as a
+    /// box is linked; none for a box with no voice service, nor for one not
+    /// read yet. A box forgotten loses its row.
+    @Test func aBoxHasATalkRowOnlyOnceItSaysItsJamieTakesCalls() async throws {
+        let renewed: @Sendable (String) -> (Int, String) = { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) }
+        let talks: @Sendable (String) -> (Int, String) = { _ in (200, #"{"group":false}"#) }
+        let first = try await Self.strut(token: renewed, voice: talks)
+        let silent = try await Self.strut(token: renewed, voice: { _ in (503, #"{"error":"voice is not configured"}"#) })
+        let linked = try await Self.strut(token: renewed, voice: talks)
+        defer { [first, silent, linked].forEach { $0.stop() } }
+        let profile = try profile()
+        try BoxLink.write([first, silent].map { BoxFixture.box("http://127.0.0.1:\($0.port)", renewedAt: Date(),
+                                                                exp: Date().addingTimeInterval(7 * 86_400)) }, to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+        #expect(boxes.talkHomes.isEmpty)
+
+        boxes.take(try #require(BoxLinkOffer(box: "http://127.0.0.1:\(linked.port)",
+                                             challenge: BoxFixture.challenge(host: "127.0.0.1", exp: BoxFixture.later))))
+        await boxes.accept()?.value
+        await until { !boxes.talkHomes.isEmpty }
+        #expect(boxes.talkHomes.map(\.url.port) == [Int(linked.port)])
+        #expect(!first.requests.contains { $0.contains("/voice/calls") })
+
+        await boxes.readCalls()
+        #expect(boxes.talkHomes.map(\.url.port) == [Int(first.port), Int(linked.port)])
+        #expect(boxes.talkHome(of: boxes.links[1]) == nil)
+        #expect(boxes.talkHomes.first?.id == boxes.links[0].home.peer)
+        boxes.forget(boxes.links[0])
+        #expect(boxes.talkHomes.map(\.url.port) == [Int(linked.port)])
+    }
+
+    /// A box's Talk call is asked as its member with the token kept now;
+    /// one the box no longer takes (401) is renewed once and the call asked
+    /// again with the new token. A box forgotten, or let go because its
+    /// member removed the link, is never asked.
+    @Test func aBoxsTalkCallIsAskedAsItsMemberAndRenewedOnce() async throws {
+        let answer = talkAnswer()
+        let stillLinked = OSAllocatedUnfairLock(initialState: true)
+        let stub = try await Self.strut(token: { _ in
+            stillLinked.withLock { $0 } ? (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) : (403, #"{"error":"not_linked: gone"}"#)
+        }, voice: { request in
+            request.contains("Bearer strut-person.renewed") ? (200, answer) : (401, #"{"error":"unauthorized"}"#)
+        })
+        defer { stub.stop() }
+        let profile = try profile()
+        let kept = BoxFixture.box("http://127.0.0.1:\(stub.port)", renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+        try BoxLink.write([kept], to: profile.boxes)
+        let signed = OSAllocatedUnfairLock(initialState: 0)
+        let boxes = boxes(on: profile, signed: signed)
+        defer { boxes.close() }
+        let home = TalkHome(box: kept, name: kept.title)
+        let asked = { stub.requests.filter { $0.hasPrefix("POST /voice/calls ") } }
+
+        let ticket = try await boxes.talk(home, voice: .female)
+        #expect(ticket.room == talkRoom && signed.withLock { $0 } == 1)
+        #expect(asked().count == 2 && asked().first?.contains("Bearer \(kept.token)") == true)
+        #expect(asked().last?.contains("Bearer strut-person.renewed") == true && HTTPStub.jsonBody(of: asked().last ?? "")?["voice"] == "af_heart")
+        #expect(boxes.links.first?.token == "strut-person.renewed")
+
+        boxes.forget(try #require(boxes.links.first))
+        await #expect(throws: PeelError.self) { try await boxes.talk(home, voice: nil) }
+        #expect(asked().count == 2)
+
+        // Its member removed the link there: refused, renewed, let go.
+        stillLinked.withLock { $0 = false }
+        try BoxLink.write([kept], to: profile.boxes)
+        boxes.open(profile)
+        await #expect(throws: PeelError.self) { try await boxes.talk(home, voice: nil) }
+        #expect(boxes.links.isEmpty && boxes.notice?.contains("removed Peel's link") == true)
+        let refused = asked().count
+        await #expect(throws: PeelError.self) { try await boxes.talk(home, voice: nil) }
+        #expect(asked().count == refused)
+    }
+
+    /// A 401 even to a renewed token is said and the box kept: strut's
+    /// `/voice/calls` passes on the voice service's own answer, which is 401
+    /// when strut's shared secret no longer matches, and the renewal has
+    /// just proved the link. Neither the read after linking nor a call lets
+    /// the box go.
+    @Test func aRouteRefusingARenewedTokenKeepsTheBox() async throws {
+        let stub = try await Self.strut(token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) },
+                                        voice: { _ in (401, #"{"error":"unauthorized"}"#) })
+        defer { stub.stop() }
+        let profile = try profile()
+        let kept = BoxFixture.box("http://127.0.0.1:\(stub.port)", renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+        try BoxLink.write([kept], to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+
+        await boxes.readCalls()
+        #expect(boxes.links.count == 1 && boxes.notice == nil && boxes.talkHomes.isEmpty)
+        let refused = await #expect(throws: PeelError.self) { try await boxes.talk(TalkHome(box: kept, name: kept.title), voice: nil) }
+        #expect(refused?.description == "127.0.0.1 did not accept your sign-in.")
+        #expect(boxes.links.map(\.token) == ["strut-person.renewed"] && boxes.notice == nil)
+        #expect(try Self.kept(profile) == ["strut-person.renewed"])
+    }
+
+    /// A box forgotten while Talk is calling joins no room: its answer,
+    /// once it comes, is refused.
+    @Test func aBoxForgottenWhileCallingJoinsNoRoom() async throws {
+        let answer = talkAnswer()
+        let stub = try await Self.strut(token: { _ in (200, BoxFixture.answer(exp: BoxFixture.later)) }, voice: { _ in
+            Thread.sleep(forTimeInterval: 0.6)
+            return (200, answer)
+        })
+        defer { stub.stop() }
+        let profile = try profile()
+        let kept = BoxFixture.box("http://127.0.0.1:\(stub.port)", renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+        try BoxLink.write([kept], to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+        let calling = Task { try await boxes.talk(TalkHome(box: kept, name: kept.title), voice: nil) }
+        await until { stub.requests.contains { $0.hasPrefix("POST /voice/calls ") } }
+        boxes.forget(kept)
+        await #expect(throws: PeelError.self) { _ = try await calling.value }
+    }
+
+    /// A stand-in strut: a renewal's challenge for 127.0.0.1, a link's
+    /// answer to `POST /people/link`, `token`'s answer to `POST
+    /// /people/token`, `apps`' to `GET /apps`, `places`' to
+    /// `/people/places`, and `voice`'s to `/voice/calls` and its ticket.
     private static func strut(
         token: @escaping @Sendable (String) -> (Int, String),
         apps: @escaping @Sendable (String) -> (Int, String) = { _ in (200, #"{"apps":[]}"#) },
@@ -341,11 +593,13 @@ struct BoxesTests {
         voice: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) }
     ) async throws -> HTTPStub {
         try await HTTPStub(respond: { _, request in
-            let line = request.prefix(while: { $0 != "\r" })
+            // The request line alone ("\r\n" is one Character, so it is split on as a string).
+            let line = request.components(separatedBy: "\r\n").first ?? ""
             if line.contains(" /people/challenge ") || line.contains("/people/challenge HTTP") {
                 let challenge = BoxFixture.challenge(host: "127.0.0.1", actor: nil, name: nil, exp: BoxFixture.later)
                 return (200, #"{"challenge":"\#(challenge)","exp":1}"#)
             }
+            if line.contains("/people/link") { return (200, BoxFixture.answer(exp: BoxFixture.later)) }
             if line.contains("/people/token") { return token(request) }
             if line.contains("/people/places") { return places(request) }
             if line.contains("/voice/calls") { return voice(request) }

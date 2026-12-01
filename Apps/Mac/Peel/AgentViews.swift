@@ -6,11 +6,11 @@ import PeelUI
 
 // MARK: - Pieces
 
-/// Peel's row at the top of Direct messages: "Set up" in link blue until the
-/// agent has its own account, then AGENT ("Needs a model" beside it, quiet,
-/// while none is connected); bold with a count for replies that
-/// came while it was not open; "Waiting on you" in orange while a send's
-/// card waits for an answer.
+/// Peel's row, first in the chat list: AGENT beside its name; at its
+/// preview line's end "Set up" in link blue until the agent has its own
+/// account, "Needs a model", quiet, while none is connected, a count for
+/// replies that came while it was not open, and "Waiting on you" in orange
+/// while a send's card waits for an answer.
 struct AgentLink: View {
     @Environment(AppModel.self) private var model
     let agent: AgentSession
@@ -20,29 +20,28 @@ struct AgentLink: View {
     var body: some View {
         let unread = model.agentUnread
         SidebarLink(agent.name, to: model.agentDestination, unread: unread > 0,
-                    preview: conversation?.previewLine, previewDate: conversation?.dateLabel()) {
+                    preview: conversation?.previewLine, previewDate: conversation?.dateLabel(), showsAgentTag: true) {
             PeelLogo(size: 18)
         } accessory: {
             if model.agentWaiting {
                 Text("Waiting on you")
                     .font(Theme.font(12, .medium))
                     .foregroundStyle(Theme.attention)
+                    .lineLimit(1)
+                    .fixedSize()
             } else if unread > 0 {
                 Badge(count: unread)
             } else if model.agentChat == nil && (agent.connection == nil || model.agentSetUp.action != nil) {
                 Text("Set up")
                     .font(Theme.font(12, .medium))
                     .foregroundStyle(Theme.link)
-            } else {
-                HStack(spacing: 6) {
-                    if model.agentNeedsModel {
-                        Text("Needs a model")
-                            .font(Theme.font(12))
-                            .foregroundStyle(Theme.secondaryText)
-                            .lineLimit(1)
-                    }
-                    AgentTag()
-                }
+                    .lineLimit(1)
+                    .fixedSize()
+            } else if model.agentNeedsModel {
+                Text("Needs a model")
+                    .font(Theme.font(12))
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
             }
         }
     }
@@ -278,10 +277,11 @@ private struct AgentJobLine: View {
 
 /// Something an agent's message points to: its label and title, a line of
 /// what is in it, and Open: a deliverable Peel's own strut shows (its
-/// handle; an org's file or app, read through to it) in the web pane beside
-/// the chat, with the org it lives on, or else an https link as any link.
-/// Under the agent's DM replies, Jamie's in a call's chat, and a member's
-/// in a tribe (`inTribe`).
+/// handle; an org's file or app, read through to it), or one on a box linked
+/// here (that box's own strut UI, as its member), in the web pane beside
+/// the chat, with the org or box it lives on, or else an https link as any
+/// link. Under the agent's DM replies, Jamie's in a call's chat, and a
+/// member's in a tribe (`inTribe`).
 struct AgentArtifactLine: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
@@ -292,7 +292,7 @@ struct AgentArtifactLine: View {
     var stacked = false
     /// Sent in a tribe, where anyone could have written it
     /// (docs/hive-tribes.md): a handle opens only on one of your own live
-    /// Stadeum workspaces, and an app only after a confirm.
+    /// Stadeum workspaces or linked boxes, and an app only after a confirm.
     var inTribe = false
 
     var body: some View {
@@ -337,24 +337,23 @@ struct AgentArtifactLine: View {
     }
 
     @ViewBuilder private var open: some View {
-        if let handle = artifact.handle, model.memoryServer != nil, !inTribe || model.stadeum.opensFromTribe(handle) {
+        if let handle = artifact.handle, handle.box != nil, let box = handle.link(in: model.boxes.links) {
+            // On a box linked here at the address its post named: the box's own strut UI
+            // showing it, as its member, in the web pane (`AppModel.openOnBox`).
+            openButton(on: box.title, help: box.host) {
+                guard model.openOnBox(handle, title: artifact.title) else { return }
+                openWindow(id: MainWindow.id, value: MainWindow.Key.main)
+            }
+            Text(box.title).fixedSize()
+        } else if let handle = artifact.handle, handle.box == nil, model.memoryServer != nil,
+                  !inTribe || model.stadeum.opensFromTribe(handle) {
             // Made again on the click: strut may have started again on another port and key.
             // An app the Apps list has opens there, as from the sidebar; else
             // the page, in the web pane (`AppModel.open`). Both are the main window's: from the
             // call's chat, that window comes to the front (opened again if closed).
-            let openIt = {
+            openButton(on: model.stadeum.workspaceName(handle.peer ?? ""), help: StrutPage.name(artifact.title, on: handle.peer)) {
                 guard model.open(handle, title: artifact.title) else { return }
                 openWindow(id: MainWindow.id, value: MainWindow.Key.main)
-            }
-            if artifact.asksBeforeOpening(inTribe: inTribe) {
-                InlineConfirm(trigger: String(localized: "Open"), prompt: artifact.tribeAppQuestion(on: model.stadeum.workspaceName(handle.peer ?? "")),
-                              confirm: String(localized: "Open app"), confirmKind: .primary, style: .text) { openIt() }
-                    .foregroundStyle(Theme.link)
-                    .help(StrutPage.name(artifact.title, on: handle.peer))
-            } else {
-                Button("Open", action: openIt)
-                    .buttonStyle(.peel(.link))
-                    .help(StrutPage.name(artifact.title, on: handle.peer))
             }
             if let peer = handle.peer { Text("@\(peer)").fixedSize() }
         } else if let url = artifact.url {
@@ -363,9 +362,27 @@ struct AgentArtifactLine: View {
                 .buttonStyle(.peel(.link))
                 .help(url.absoluteString)
             if let host = url.host() { Text(host).fixedSize() }
+        } else if let notLinked = artifact.handle?.notLinked {
+            // A box not linked here: the title only.
+            Text(notLinked).fixedSize()
         } else if inTribe, let handle = artifact.handle, let peer = handle.peer, !model.stadeum.opensFromTribe(handle) {
             // Someone else's workspace, or one not connected here: the title only.
             Text("@\(peer) isn't connected here").fixedSize()
+        }
+    }
+
+    /// Open, or for an app sent in a tribe its confirm first, naming the
+    /// app and `place`, the workspace or box it opens on.
+    @ViewBuilder private func openButton(on place: String, help: String, _ openIt: @escaping () -> Void) -> some View {
+        if artifact.asksBeforeOpening(inTribe: inTribe) {
+            InlineConfirm(trigger: String(localized: "Open"), prompt: artifact.tribeAppQuestion(on: place),
+                          confirm: String(localized: "Open app"), confirmKind: .primary, style: .text) { openIt() }
+                .foregroundStyle(Theme.link)
+                .help(help)
+        } else {
+            Button("Open", action: openIt)
+                .buttonStyle(.peel(.link))
+                .help(help)
         }
     }
 }

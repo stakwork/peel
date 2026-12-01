@@ -6,19 +6,10 @@ import PeelUI
 import AppKit
 #endif
 
-// MARK: - Sidebar
+// MARK: - Chat list
 
-/// The end of Direct messages: invites waiting to be used, then Add contact
-/// and Invite someone.
-struct ContactsSidebarRows: View {
-    var body: some View {
-        PendingInviteRows()
-        SidebarActionLink(title: String(localized: "Add contact")) { AddContactForm(done: $0) }
-        SidebarActionLink(title: String(localized: "Invite someone")) { InviteForm(done: $0) }
-    }
-}
-
-private struct PendingInviteRows: View {
+/// Invites with sats waiting to be used, at the top of the chat list.
+struct PendingInviteRows: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -379,7 +370,7 @@ private struct InviteDetail: View {
     @ViewBuilder private func content(_ invite: InviteRecord) -> some View {
         Card {
             HStack(alignment: .top, spacing: 14) {
-                QRCodeTile(text: invite.status == .ready ? invite.link : nil, label: String(localized: "QR code of the invite"))
+                QRCodeTile(text: invite.status == .ready ? invite.shareLink : nil, label: String(localized: "QR code of the invite"))
                 VStack(alignment: .leading, spacing: Theme.Space.xs) {
                     Text(Sats.format(msat: invite.amountMsat))
                         .font(Theme.font(15, .semibold))
@@ -404,11 +395,11 @@ private struct InviteDetail: View {
                 Text("Anyone with this invite can claim its sats.")
                     .muted()
                 HStack(spacing: Theme.Space.sm) {
-                    CopyButton(String(localized: "Copy invite"), text: InviteShare.message(link: invite.link, inviterAlias: model.myAlias, note: invite.message))
-                    CopyButton("Copy QR", systemImage: "qrcode") { QRCode.copyImage(invite.link) }
+                    CopyButton(String(localized: "Copy invite"), text: InviteShare.message(link: invite.shareLink, inviterAlias: model.myAlias, note: invite.message))
+                    CopyButton("Copy QR", systemImage: "qrcode") { QRCode.copyImage(invite.shareLink) }
                     // The system's share menu would hand it to another app.
                     if !Offscreen.isOn {
-                        ShareLink(item: InviteShare.message(link: invite.link, inviterAlias: model.myAlias, note: invite.message)) { Image(systemName: "square.and.arrow.up") }
+                        ShareLink(item: InviteShare.message(link: invite.shareLink, inviterAlias: model.myAlias, note: invite.message)) { Image(systemName: "square.and.arrow.up") }
                             .help("Share the invite")
                             .accessibilityLabel("Share the invite")
                     }

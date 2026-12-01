@@ -44,6 +44,14 @@ public struct CallEncryption: Equatable, Sendable {
         }
     }
 
+    /// Forgets failures of tracks no longer in the room (their publisher left,
+    /// unpublished or republished under a new id): LiveKit says nothing more of
+    /// a gone track, so its failure would otherwise be said for good.
+    public mutating func keepTracks(_ ids: Set<String>) {
+        failing = failing.filter { ids.contains($0.key) }
+        order.removeAll { !ids.contains($0) }
+    }
+
     /// A data packet (the call's chat, Jamie's replies) would not decrypt.
     public mutating func dataFailedToDecrypt() { dataFailed = true }
 

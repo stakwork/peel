@@ -100,20 +100,37 @@ its box goes.
 
 A box's own Jamie answers in the tribes its people add there as places:
 the tribe's Jamie row offers each linked box beside Stadeum's orgs
-(`docs/hive-tribes.md`, "From a box").
+(`docs/hive-tribes.md`, "From a box"), and the deliverables in its replies
+open on the box as the member, from the box linked at that address only.
+The proposals its Jamie posts there are filled from the box and decided on
+it as the member, by the person strut's record names
+(`Boxes.proposals(on:_:)` over PeelCore's `StrutProposalClient`, which a
+Hive workspace's proposals share; `docs/box-proposals.md`), and on the Mac
+the person's own pending ones there join the workspaces' at the end of the
+agent chat.
 
 ## Decided
 
 - **Opening a box's apps: the box's own strut UI, as the member.** Open
   loads the UI's folder (`<base>/`), which lists the box's apps and opens
-  them in place; Peel does not list them itself. This is the simplest path
+  them in place. This is the simplest path
   that is the same on both devices: treating a box as a Stadeum org peer
   would put it into `Stadeum.live`, which Hive's calls, tribe Jamie links,
   Talk and the Mac's strut peers all read, and on the Mac the org apps list
   is read through Peel's own strut, which speaks for one Hive actor. A box
-  is not an org; it stays beside Stadeum, not in it.
-- **"A 401 on use"** is checked at Open (`GET /apps` with the token): the
-  only place Peel uses the token outside the web view. A page already open
+  is not an org; it stays beside Stadeum, not in it. Since 2026-11-30 Apps
+  also lists a linked box's apps beside Hive's, read by `Boxes` and never
+  put in `Stadeum` ([box-apps.md](box-apps.md)); Open still shows the
+  box's own UI.
+- **The agent asks a box's Jamie through Peel's strut, the box still out
+  of `Stadeum.live`** ([box-agent-peer.md](box-agent-peer.md)). On the Mac
+  each linked box goes on Peel's own strut as a peer under its short name,
+  with the member's token, beside the workspaces (`BoxLink.peers`,
+  `syncPeers`), and follows each renewal, Forget and let-go through
+  `Boxes.linksChanged`. `＠peel` in the agent's DM hands the turn to its
+  Jamie behind the workspace card, in the member's own thread there.
+- **"A 401 on use"** is checked at Open (`GET /apps` with the token), the
+  read Apps' list of the box's apps makes too. A page already open
   that the box stops answering is not watched; the next Open renews. strut
   has no lighter read for a person token, so the check reads the app list.
 - **A renewal's challenge is not checked for its end**: it lives a minute,
@@ -128,6 +145,10 @@ the tribe's Jamie row offers each linked box beside Stadeum's orgs
 - **Forget is local.** Peel has no route to remove its own link (strut's
   `account/unlink` is for the box's own app); the words say to remove it in
   Connect there too.
+- **Talk reaches a box** (2026-11-30, [box-talk.md](box-talk.md)): a box
+  whose voice service answers gets a Talk to Jamie row, its home built by
+  `Boxes` (`TalkHome(box:)`, `Boxes.talkHomes`) and started there as the
+  member. Still never through `Stadeum.live`: a box stays beside Stadeum.
 - **No app wallet on a box's page on the Mac**: the Mac's wallet handler is
   for Peel's own strut's pages (`StrutWalletBridge`). On the iPhone a box's
   page gets the wallet keyed `org:box:<url>`, as an org's page does.

@@ -32,6 +32,28 @@ extension Engine {
         try Sphinxrs.mnemonicToSeed(mnemonic: normalise(mnemonic: mnemonic))
     }
 
+    /// Why an invite cannot sign up an account, found before anything is
+    /// made: what onboarding checks on the invite step, and what sends it
+    /// back to the start when signing up fails over the invite.
+    public struct InviteProblem: Error, CustomStringConvertible, Sendable {
+        public let description: String
+    }
+
+    /// The invite in `text` when it can sign up an account: any form an
+    /// invite comes in (`peel://join`, `sphinx.chat://`, strut's join link,
+    /// as its `peel://join` link) that the core reads, naming a server Peel
+    /// connects to. No network: it says the invite is well formed, not that
+    /// the server still holds it. Throws `InviteProblem`.
+    public static func signupInvite(_ text: String) throws -> Invite {
+        guard let invite = try? parseInvite(InviteLink.normalized(text)) else {
+            throw InviteProblem(description: String(localized: "That doesn't look like a Peel invite.", table: "Shared"))
+        }
+        guard let server = invite.server?.nilIfEmpty, (try? ServerAddress.named(server)) != nil else {
+            throw InviteProblem(description: String(localized: "the invite does not say which server to use", table: "Shared"))
+        }
+        return invite
+    }
+
     public static func parseInvite(_ text: String) throws -> Invite {
         // A shared message, or a join link, becomes the invite link in it; a bare `d=…` code goes on as typed.
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

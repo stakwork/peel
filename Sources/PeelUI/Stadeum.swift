@@ -875,6 +875,27 @@ public struct OrgPageRequest: Identifiable, Equatable, Sendable, CustomStringCon
         return OrgPageRequest(url: there, token: token, peer: peer, workspace: workspace)
     }
 
+    /// A file (`?artifact=`) or an app (`?app=`) of this strut's alone, as a
+    /// page of its own loaded as this one is, named `title`: a box Jamie's
+    /// deliverable in a tribe (`Boxes.page(showing:title:)`). Nil for any
+    /// other handle.
+    public func showing(_ shown: AgentArtifact.Handle, title: String) -> OrgPageRequest? {
+        let there: URL?
+        switch shown {
+        case .file(let path): there = StrutUI.page(on: url, "artifact", path)
+        case .app(let app): there = StrutUI.page(on: url, "app", app)
+        case .box: there = nil
+        }
+        return there.map { OrgPageRequest(url: $0, token: token, peer: peer, workspace: workspace, title: title) }
+    }
+
+    /// An org's page (`OrgPage`: a file or an app, the hop naming the org
+    /// taken off) on this strut alone, named `title`: a linked server's
+    /// deliverable from the agent's DM (`Boxes.page(on:showing:title:)`).
+    public func showing(_ page: OrgPage, title: String) -> OrgPageRequest? {
+        page.url(on: url).map { OrgPageRequest(url: $0, token: token, peer: peer, workspace: workspace, title: title) }
+    }
+
     private func request(to target: URL) -> URLRequest {
         var request = URLRequest(url: target)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -898,9 +919,12 @@ public struct OrgPageRequest: Identifiable, Equatable, Sendable, CustomStringCon
 }
 
 extension WorkspaceApp {
-    /// Where it comes from, as the person reads it: `@workspace`, Yours, or
+    /// Where it comes from, as the person reads it: `@workspace`, a linked
+    /// Stadeum server's short name (`BoxLink.title`, no `@`), Yours, or
     /// Built-in for one strut seeds.
-    public var source: String { peer.map { "@\($0)" } ?? (builtIn ? Self.builtInSource : Self.yours) }
+    public var source: String {
+        peer.map { "@\($0)" } ?? box.map { BoxLink.title(of: $0) } ?? (builtIn ? Self.builtInSource : Self.yours)
+    }
     public static let yours = String(localized: "Yours", table: "Shared")
     public static let builtInSource = String(localized: "Built-in", table: "Shared")
 
@@ -919,11 +943,12 @@ extension WorkspaceApp {
 
     /// The sources `apps` come from, as the person reads them: Yours first
     /// when any is the person's own, then Built-in when strut seeds any,
-    /// then each workspace's `@peer` A–Z.
+    /// then each workspace's `@peer` A–Z, then each linked server's name A–Z.
     public static func sources(of apps: [WorkspaceApp]) -> [String] {
         let peers = Set(apps.compactMap(\.peer)).sorted().map { "@\($0)" }
-        let own = [yours, builtInSource].filter { name in apps.contains { $0.peer == nil && $0.source == name } }
-        return own + peers
+        let own = [yours, builtInSource].filter { name in apps.contains { $0.isOwn && $0.source == name } }
+        let servers = Set(apps.filter { $0.box != nil }.map(\.source)).sorted()
+        return own + peers + servers
     }
 
     /// `apps` from `source` (all when nil) that a search for `query` finds,

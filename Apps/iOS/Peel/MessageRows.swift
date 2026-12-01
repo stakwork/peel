@@ -33,6 +33,7 @@ struct ConversationRow: View, Equatable {
                 if !row.agentTools.isEmpty { AgentToolLines(tools: row.agentTools) }
                 MessageRowView(row: row, composer: composer, flashed: flashed)
                 if !row.agentArtifacts.isEmpty { AgentArtifactLines(artifacts: row.agentArtifacts, inTribe: row.inTribe) }
+                if row.strutProposals != nil { TribeProposalCards(row: row) }
             }
         case .payment:
             PaymentRowView(row: row, composer: composer, flashed: flashed)
@@ -205,8 +206,8 @@ struct RunHeaderLine: View {
                 .monospacedDigit()
                 .foregroundStyle(Theme.quietText(on: surface))
                 .fixedSize()
-            if row.message.fromMe, row.message.delivery == .delivered {
-                DeliveredBolt()
+            if row.message.fromMe {
+                DeliveredBolt(delivered: row.message.delivery == .delivered)
             }
         }
     }
@@ -214,8 +215,11 @@ struct RunHeaderLine: View {
 
 /// The green bolt after the time on a delivered message of ours, in a
 /// `.firstTextBaseline` row. Its centre goes to the middle of the time's
-/// capitals and digits, from that font's own metrics.
+/// capitals and digits, from that font's own metrics. Laid out on every
+/// message of ours, so nothing moves when it arrives: it grows in as the
+/// server confirms (`arrival`), and a row drawn delivered shows it at once.
 struct DeliveredBolt: View {
+    let delivered: Bool
     /// The time's font beside it, `PhoneTheme`'s `.time` (12).
     private static let timeCapHeight = UIFont.systemFont(ofSize: 12).capHeight
 
@@ -223,8 +227,10 @@ struct DeliveredBolt: View {
         Image(systemName: "bolt.fill")
             .font(.system(size: 9))
             .foregroundStyle(Theme.confirmed)
+            .arrival(delivered, mark: true)
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + Self.timeCapHeight / 2 }
             .accessibilityLabel("Delivered")
+            .accessibilityHidden(!delivered)
     }
 }
 
@@ -544,6 +550,7 @@ private struct BoostChipView: View {
     let inTribe: Bool
 
     @State private var showing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let shownBoosters = 3
     private static let overlap: CGFloat = 5
@@ -566,9 +573,12 @@ private struct BoostChipView: View {
                 Image(systemName: "bolt.fill")
                     .font(.system(size: 10))
                     .foregroundStyle(Theme.attention.opacity(pending ? 0.5 : 1))
+                    .popOnce(when: mine)
                 Text("\(Sats.number(msat: boosts.totalMsat)) sats")
                     .fontWeight(.semibold)
                     .foregroundStyle(mine ? Theme.boostMineText : Theme.text)
+                    .contentTransition(reduceMotion ? .identity : .numericText(value: Double(boosts.totalMsat)))
+                    .animation(.arrive(0.3), value: boosts.totalMsat)
                 HStack(spacing: -Self.overlap) {
                     ForEach(Array(people.prefix(Self.shownBoosters).enumerated()), id: \.offset) { index, boost in
                         let avatar = model.avatar(fromMe: boost.fromMe, alias: boost.alias, photoURL: boost.photoURL,
@@ -844,12 +854,16 @@ struct AgentToolLines: View {
 
 /// What an agent's reply points to, one quiet line each as on the Mac: its
 /// label and title, and where it opens. An org's file or app opens on that
-/// org's own strut in a sheet (`Stadeum.opening`, `OrgPageSheet`), else its
+/// org's own strut in a sheet (`Stadeum.opening`, `OrgPageSheet`), one on a
+/// box linked here on that box's (`Boxes.page(showing:title:)`), one in the
+/// agent's DM from a linked server's Jamie on that server's
+/// (`Boxes.page(onServer:)`, docs/box-agent-peer.md), else its
 /// https link in the system's browser; with neither, the line says why (one
 /// on the Mac's own strut, which only the Mac reaches). In a tribe
 /// (`inTribe`, Jamie's deliverables, docs/hive-tribes.md) the same, but
 /// anyone could have sent it: `Stadeum.opening` already opens only your
-/// own workspaces', and an app asks first.
+/// own workspaces', a box only at a linked box's own address, and an app
+/// asks first.
 struct AgentArtifactLines: View {
     let artifacts: [AgentArtifact]
     var inTribe = false
@@ -879,7 +893,9 @@ struct AgentArtifactLine: View {
     @State private var asking = false
 
     var body: some View {
-        if let open {
+        let server = server
+        let whereTo = whereTo(server)
+        if let open = open(server) {
             Button(action: asksFirst ? { asking = true } : open) { line(where: whereTo, opens: true) }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens it")
@@ -893,11 +909,34 @@ struct AgentArtifactLine: View {
         }
     }
 
-    /// Whether it opens on its org's strut as an app sent in a tribe: asked first.
+    /// Whether it opens on its org's strut or its box as an app sent in a tribe: asked first.
     private var asksFirst: Bool {
-        guard artifact.asksBeforeOpening(inTribe: inTribe), let handle = artifact.handle,
-              case .page = model.stadeum.opening(handle) else { return false }
+        guard artifact.asksBeforeOpening(inTribe: inTribe), let handle = artifact.handle else { return false }
+        if handle.box != nil { return linkedBox != nil }
+        guard case .page = model.stadeum.opening(handle) else { return false }
         return true
+    }
+
+    /// The box linked here that its post named, for one on a box; nil for
+    /// any other (which never reads the boxes, so never redraws with them).
+    private var linkedBox: BoxLink? {
+        guard let handle = artifact.handle, handle.box != nil else { return nil }
+        return handle.link(in: model.boxes.links)
+    }
+
+    /// The linked server a deliverable from the agent's DM is on, its first
+    /// hop naming it (docs/box-agent-peer.md); nil in a tribe, where anyone
+    /// could have named it, and for one a workspace here opens (which never
+    /// reads the servers, so never redraws with them).
+    private var server: BoxLink? {
+        guard !inTribe, let handle = artifact.handle else { return nil }
+        if case .page = model.stadeum.opening(handle) { return nil }
+        return model.server(of: handle)
+    }
+
+    /// A page shown where this line's taps go: the Talk screen's own sheet, else the root's.
+    private func show(_ page: OrgPageRequest) {
+        if let talkOpener { talkOpener.opened = .page(page) } else { router.orgPage = page }
     }
 
     private func line(where place: String?, opens: Bool) -> some View {
@@ -923,21 +962,32 @@ struct AgentArtifactLine: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// How it opens here, if it does: on its org's strut, else its link.
-    /// Made again on the tap: the tokens may have been renewed since.
-    private var open: (() -> Void)? {
+    /// How it opens here, if it does: on its org's strut, its linked box or
+    /// its linked `server`, else its link. Made again on the tap: the tokens
+    /// may have been renewed since.
+    private func open(_ server: BoxLink?) -> (() -> Void)? {
+        if let handle = artifact.handle, linkedBox != nil {
+            // As the box's member, the token checked on the tap as Open checks it.
+            return { Task { if let page = await model.boxes.page(showing: handle, title: artifact.title) { show(page) } } }
+        }
+        if let handle = artifact.handle, let server {
+            // As the server's member, the token checked on the tap as Open checks it.
+            return { Task { if let page = await model.boxes.page(on: server, showing: handle, title: artifact.title) { show(page) } } }
+        }
         if let handle = artifact.handle, case .page = model.stadeum.opening(handle, title: artifact.title) {
             return {
                 guard case .page(let page) = model.stadeum.opening(handle, title: artifact.title) else { return }
-                if let talkOpener { talkOpener.opened = .page(page) } else { router.orgPage = page }
+                show(page)
             }
         }
         return artifact.url.map { url in { if let talkOpener { talkOpener.opened = .link(url) } else { openURL(url) } } }
     }
 
-    /// Where it is: the workspace, the link's host, or why it does not open here.
-    private var whereTo: String? {
+    /// Where it is: the workspace, box or `server`, the link's host, or why it does not open here.
+    private func whereTo(_ server: BoxLink?) -> String? {
         guard let handle = artifact.handle else { return artifact.url?.host() }
+        if handle.box != nil { return linkedBox?.title ?? artifact.url?.host() ?? handle.notLinked }
+        if let server { return server.title }
         switch model.stadeum.opening(handle) {
         case .page(let page): return page.workspace
         case _ where artifact.url != nil: return artifact.url?.host()

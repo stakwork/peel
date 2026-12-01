@@ -26,6 +26,14 @@ struct OnboardingView: View {
     @State private var working = false
     @State private var problem: String?
 
+    /// An invite a tapped `peel://join` link brought fills the invite step, once, while onboarding is on its welcome screen.
+    private func takeLinkedInvite() {
+        guard step == .welcome, let link = model.takePendingInvite() else { return }
+        invite = link
+        path = .newAccount
+        go(.invite)
+    }
+
     var body: some View {
         OnboardingPage(progress: progress, problem: problem ?? model.notice) {
             switch step {
@@ -44,6 +52,8 @@ struct OnboardingView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.usesFileSecrets { FileSecretsBanner() }
         }
+        .onAppear(perform: takeLinkedInvite)
+        .onChange(of: model.pendingInvite) { takeLinkedInvite() }
     }
 
     // MARK: Steps
@@ -80,7 +90,7 @@ struct OnboardingView: View {
         StepBody(title: String(localized: "Paste your invite"),
                  detail: String(localized: "The link or code someone sent you.")) {
             FormItem(label: String(localized: "Invite")) {
-                FormTextField(label: String(localized: "Invite"), prompt: "sphinx.chat/?action=i&d=…", text: $invite, axis: .vertical)
+                FormTextField(label: String(localized: "Invite"), prompt: "peel://join?action=i&d=…", text: $invite, axis: .vertical)
             }
         } footer: {
             footer(next: String(localized: "Continue"), enabled: !invite.trimmed.isEmpty) { go(.name) }

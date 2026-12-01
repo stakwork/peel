@@ -367,23 +367,6 @@ private struct CallTileView: View {
                 // When paused the track is muted, so the last frame stays.
                 SwiftUIVideoView(video, layoutMode: tile.isScreen ? .fit : .fill)
                     .allowsHitTesting(false)
-                    .overlay(alignment: .bottomTrailing) {
-                        if tile.paused {
-                            Image(systemName: "pause.circle.fill")
-                                .font(.system(size: 18))
-                                .foregroundStyle(Theme.secondaryText)
-                                .padding(8)
-                        }
-                    }
-            } else if tile.paused {
-                VStack(spacing: 6) {
-                    Image(systemName: "pause.circle")
-                        .font(.system(size: 28))
-                    Text("Sharing paused")
-                        .font(Theme.font(13, .medium))
-                }
-                .foregroundStyle(Theme.secondaryText)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Avatar(name: shown.avatarName, url: shown.photoURL, size: avatarSize, hue: shown.hue)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -604,7 +587,7 @@ private struct CallControls: View {
         }
         if let sharing = call.sharing {
             if call.sharePaused {
-                note(String(localized: "Sharing paused: no one sees your screen"), action: String(localized: "Resume"), perform: call.resumeScreenShare)
+                note(String(localized: "Sharing paused: others see the last frame"), action: String(localized: "Resume"), perform: call.resumeScreenShare)
             } else {
                 note(sharing.note(includingPeel: call.sharingIncludesPeel), action: String(localized: "Stop"), perform: call.stopScreenShare)
             }

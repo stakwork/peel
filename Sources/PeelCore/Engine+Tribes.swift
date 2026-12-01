@@ -405,19 +405,16 @@ extension Engine {
         let list = try await poll(timeout: patience, failure: .sendersNotShown) {
             tribeWork.memberLists[pubkey].flatMap { $0.confirmed(key)?.seesSenders == on ? $0 : nil }
         }
-        try settleSenders(key, in: pubkey, settled: true)
         return try members(of: pubkey, from: list)
     }
 
     /// An unlink's half: `member` is no longer told who is speaking in
-    /// `pubkey`, sent without waiting on the tribes server's answer, and
-    /// this device no longer counts the tribe settled (`markSendersOnce`).
+    /// `pubkey`, sent without waiting on the tribes server's answer.
     public func stopShowingSenders(_ member: String, in pubkey: String) async throws {
         guard member.isPubkey else { throw Failure.notAMemberKey }
         let key = member.lowercased()
         try await changeOwnedTribe(pubkey) { _, _, server in
             try await sendShowSenders(key, in: pubkey, on: false, server: server)
-            try settleSenders(key, in: pubkey, settled: false)
         }
     }
 
@@ -431,67 +428,43 @@ extension Engine {
         }
     }
 
-    /// Marks `member` once in each tribe of `linked` this account owns that
-    /// this device has not settled yet (`Setting.sendersMarked`): the tribes
-    /// linked to Jamie before Peel marked it at linking, at the first launch
-    /// that can, and after that only those still unsettled. Each: its member
-    /// list, read once; the member confirmed and unmarked is marked
-    /// (`showSenders`), marked already is settled as it is. Not confirmed,
-    /// or a tribes server that does not answer the mark (one from before
-    /// it): nothing is settled, and the next launch asks again. A list that
-    /// could not be read (no connection yet, the server slow) leaves the
-    /// sweep not `complete`, for the next connection to run again.
-    public func markSendersOnce(_ member: String, in linked: [String]) async -> SendersSweep {
+    /// Marks each of `jamies`, a Jamie's key in a tribe this account owns,
+    /// where the tribes server lists it in and not marked: Jamie knows who
+    /// is speaking in every tribe it is in, never a setting
+    /// (docs/hive-tribes.md, "The mark"). Each: the tribe's member list,
+    /// read once; Jamie confirmed and unmarked is marked (`showSenders`),
+    /// marked already is left as it is. Not listed in yet (a private
+    /// tribe's request waiting), a list that could not be read, or a tribes
+    /// server that does not answer the mark (one from before it, `silent`):
+    /// the next sweep asks again (`AppModel.markLinkedJamies`).
+    public func markSenders(_ jamies: [(member: String, tribe: String)]) async -> SendersSweep {
         var sweep = SendersSweep()
-        guard member.isPubkey else { return sweep }
-        let key = member.lowercased()
-        let settled = (try? sendersSettled()) ?? []
-        for pubkey in linked where tribes[pubkey]?.canManage == true && tribes[pubkey]?.host != nil
-            && !settled.contains(Self.sendersKey(key, in: pubkey)) {
+        for (member, pubkey) in jamies where tribes[pubkey]?.canManage == true && tribes[pubkey]?.host != nil {
             do {
-                // Marked now or already, it is settled; not listed in, it is not.
-                guard let members = try await showSendersOnceConfirmed(key, in: pubkey, tries: 1, every: .zero,
+                guard let members = try await showSendersOnceConfirmed(member, in: pubkey, tries: 1, every: .zero,
                                                                        patience: Self.sweepPatience) else { continue }
                 sweep.members[pubkey] = members
             } catch Failure.sendersNotShown {
                 sweep.silent.append(pubkey)
             } catch {
-                sweep.unread.append(pubkey)
+                continue
             }
         }
         return sweep
     }
 
-    /// How long `markSendersOnce` waits for each answer: a tribes server
-    /// from before `ShowSenders` (every one at first) answers it nothing,
-    /// and each launch would wait that out, tribe after tribe.
+    /// How long `markSenders` waits for each answer: a tribes server from
+    /// before `ShowSenders` answers it nothing, and each sweep would wait
+    /// that out, tribe after tribe.
     static let sweepPatience: Duration = .seconds(3)
 
-    /// What `markSendersOnce` did, by tribe.
+    /// What `markSenders` did, by tribe.
     public struct SendersSweep: Sendable, Equatable {
-        /// The lists read, the member marked in them (now or already).
+        /// The lists read, Jamie marked in them (now or already).
         public var members: [String: TribeMembers] = [:]
         /// The tribes whose server did not answer the mark.
         public var silent: [String] = []
-        /// The tribes whose list could not be read.
-        public var unread: [String] = []
-        /// Every list was read: the sweep need not run again this run of Peel.
-        public var complete: Bool { unread.isEmpty }
     }
-
-    /// The "<tribe> <member>" keys this device has settled (`Setting.sendersMarked`).
-    private func sendersSettled() throws -> Set<String> {
-        JSON.decode(Set<String>.self, from: try storage.value(for: .sendersMarked)) ?? []
-    }
-
-    private func settleSenders(_ member: String, in pubkey: String, settled: Bool) throws {
-        var keys = try sendersSettled()
-        let key = Self.sendersKey(member, in: pubkey)
-        guard settled ? keys.insert(key).inserted : keys.remove(key) != nil else { return }
-        try storage.set(String(decoding: try JSONEncoder().encode(keys.sorted()), as: UTF8.self), for: .sendersMarked)
-    }
-
-    private static func sendersKey(_ member: String, in pubkey: String) -> String { "\(pubkey.lowercased()) \(member)" }
 
     /// Marks `member` (`showSenders`) once the tribes server lists it as a
     /// confirmed member of `pubkey`, asking for the list up to `tries` times,
@@ -500,8 +473,7 @@ extension Engine {
     /// list that does not come within `patience` is tried again as an
     /// empty one is; only the last try's silence is thrown
     /// (`tribeServerTimedOut`). The list it is marked on; nil when it was
-    /// not listed in time. One marked already is left as it is, and settled
-    /// (`Setting.sendersMarked`).
+    /// not listed in time. One marked already is left as it is.
     public func showSendersOnceConfirmed(
         _ member: String, in pubkey: String, tries: Int, every: Duration, patience: Duration = .seconds(15)
     ) async throws -> TribeMembers? {
@@ -521,7 +493,6 @@ extension Engine {
             }
             guard let listed = list.confirmed(key) else { continue }
             guard listed.seesSenders else { return try await showSenders(key, in: pubkey, on: true, patience: patience) }
-            try settleSenders(key, in: pubkey, settled: true)
             return try members(of: pubkey, from: list)
         }
         return nil

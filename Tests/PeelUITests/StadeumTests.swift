@@ -667,8 +667,8 @@ struct StadeumTests {
     }
 }
 
-/// The sweep for the tribes an older Peel linked (`JamieSweep`, what
-/// `AppModel.markLinkedJamies` runs as the account opens and on each
+/// The sweep that keeps each Jamie knowing who is speaking (`JamieSweep`,
+/// what `AppModel.markLinkedJamies` runs as the account opens and on each
 /// connection), on a real engine and a stand-in tribes server.
 /// Each test a minute at most: one that stops answering fails by its name
 /// rather than holding up the whole run.
@@ -677,30 +677,42 @@ struct JamieSweepTests {
     let profile = TempProfile()
 
     /// On the Mac the account opens before the engine connects: that sweep
-    /// does nothing and records nothing. One run on a connection whose
-    /// lists cannot be read (none yet) records nothing either; the
-    /// connection then marks Jamie once, and a later one sends nothing more.
-    @Test func theSweepWaitsForTheConnectionAndMarksOnce() async throws {
+    /// does nothing and asks nobody which tribes have Jamie. The connection
+    /// then marks Jamie.
+    @Test func theSweepWaitsForTheConnection() async throws {
         let (club, jamie) = (strangerKey, key3G)
         let server = TribesServer(tribe: club, jamie: jamie, listed: [.confirmed])
         let engine = try testEngine(try ownedTribeStorage(profile, tribe: club))
         server.engine = engine
-        let links = JamieLinks(jamie: JamieAccount(pubkey: jamie, alias: "Jamie"),
-                               tribes: [JamieLink(pubkey: club, host: "tribes.test", workspace: "acme")])
+        await engine.useTransportForTesting(server.transport)
         let sweep = JamieSweep()
+        var asked = 0
         func run(connected: Bool) async -> Engine.SendersSweep? {
-            await sweep.run(on: engine, pairing: "hivedev_abc", connected: connected, owns: { true }, links: { links })
+            await sweep.run(on: engine, connected: connected, jamies: {
+                asked += 1
+                return [(jamie, club)]
+            })
         }
         #expect(await run(connected: false) == nil)
-        // No connection under the engine yet: the list is not read, nothing is settled.
-        let unread = await run(connected: true)
-        #expect(unread?.unread == [club] && unread?.complete == false && server.commands.isEmpty)
-        await engine.useTransportForTesting(server.transport)
+        #expect(asked == 0 && server.commands.isEmpty)
         let marked = await run(connected: true)
         // Shut down whatever the expectations say: mqtt-nio requires it before its client is freed.
         await engine.disconnect()
-        #expect(marked?.complete == true && marked?.members[club]?.member(jamie)?.seesSenders == true)
+        #expect(marked?.members[club]?.member(jamie)?.seesSenders == true)
         #expect(server.commands == ["ListMembers", "ShowSenders on"])
-        #expect(await run(connected: true) == nil && server.commands.count == 2)
+    }
+
+    /// The Jamies a sweep marks: Hive's in each tribe the paired org links,
+    /// and each box's in each tribe the person added there. A box with no
+    /// Sphinx host ready has no Jamie to mark.
+    @Test func theSweepMarksHivesJamieAndEachBoxs() {
+        let hive = JamieLinks(jamie: JamieAccount(pubkey: "hive-jamie", alias: "Jamie"),
+                              tribes: [JamieLink(pubkey: "tribe-a", host: "tribes.test", workspace: "acme")])
+        let boxes = [BoxPlaces(jamie: "box-jamie", tribes: ["tribe-c", "tribe-b"]),
+                     BoxPlaces(jamie: nil, tribes: ["tribe-d"])]
+        let said = { (jamies: [(member: String, tribe: String)]) in jamies.map { "\($0.member) \($0.tribe)" } }
+        #expect(said(JamieSweep.jamies(hive: hive, boxes: boxes))
+            == ["hive-jamie tribe-a", "box-jamie tribe-b", "box-jamie tribe-c"])
+        #expect(said(JamieSweep.jamies(hive: nil, boxes: boxes)) == ["box-jamie tribe-b", "box-jamie tribe-c"])
     }
 }

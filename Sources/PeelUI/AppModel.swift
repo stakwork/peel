@@ -734,10 +734,10 @@ public final class AppModel {
     @ObservationIgnored private var readingMembers: Set<String> = []
     /// Jamie's approvals and marks this session (`approveJamie`, `markJamie`).
     @ObservationIgnored var jamieApprovals = JamieApprovals()
-    /// The sweep for the tribes an older Peel linked (`markLinkedJamies`).
+    /// The sweep that keeps Jamie knowing who is speaking (`markLinkedJamies`).
     @ObservationIgnored let jamieSweep = JamieSweep()
     /// What marking Jamie to know who is speaking said this session, by
-    /// tribe, for its Jamie row (`markJamie`, `setJamieSeesSenders`).
+    /// tribe, for its Jamie row (`markJamie`, `markLinkedJamies`).
     public internal(set) var jamieMarkNotes: [String: String] = [:]
     /// The open tribe's pinned message, read from storage however old.
     public private(set) var pinnedMessage: Message?
@@ -1979,7 +1979,7 @@ public final class AppModel {
                     if notice != nil, notice == serverCheckNotice { notice = nil }
                     // What failed to download while offline is tried again.
                     retryPendingMedia()
-                    // The tribes an older Peel linked: their lists need the connection.
+                    // Jamie knowing who is speaking in each tribe: the lists need the connection.
                     markLinkedJamies()
                     Task { await engine.refreshReadsAndMutes() }
                 }

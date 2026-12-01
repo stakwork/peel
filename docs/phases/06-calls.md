@@ -1706,6 +1706,22 @@ sphinx-rs v0.8.41. Details in `../hive-tribes.md`, "Who is asking".
     second POST; on the Mac `open` registers in parallel with the renewal
     that would say whether it is needed.
 
+### Jamie always knows who is speaking (2026-12-01)
+
+- Found live: on the box peel.stadeum.ai, Jamie was approved in two of
+  the owner's tribes in the same minute and marked in one. In the other,
+  every `@jamie` ran as the owner, so a member's pull request came out as
+  the owner's. A mark missed at linking was never asked again for a box's
+  tribe (the launch sweep read Hive's links only), and a tribe this
+  device had settled was never looked at again.
+- Done (Evan: it is not a setting): the owner's switch is gone; every
+  connection reads the list of each tribe the person owns with their
+  Jamie in it, Hive's or a box's, and marks Jamie where it is not
+  (`JamieSweep`, `Engine.markSenders`). `Setting.sendersMarked` is gone,
+  and with it "the sweep undoes the owner's off" above. Details in
+  `../hive-tribes.md`, "Never a setting".
+- Open: Peel Android has no mark at all; the live check on a box.
+
 ## Shared screen at full size (2026-10-30)
 
 Tom found a shared screen soft and jumpy on the other end. The share was

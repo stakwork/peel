@@ -349,7 +349,7 @@ check waits for all four.
 
 | # | Question | Decided | Why |
 |---|---|---|---|
-| D1 | How Peel decides a box's tribe card | **On the box with the person's token**, in every tribe | It works where the tribe doesn't name senders (Android has no "Knows who is speaking"; a box's Jamie may not be marked), strut is the gate, and nothing depends on matching words. The alternative is Hive's path, a reply the daemon decides, which only works where the tribe names senders |
+| D1 | How Peel decides a box's tribe card | **On the box with the person's token**, in every tribe | It works where the tribe doesn't name senders (Android does not mark Jamie to know who is speaking; a box's Jamie may not be marked yet), strut is the gate, and nothing depends on matching words. The alternative is Hive's path, a reply the daemon decides, which only works where the tribe names senders |
 | D2 | The post's text | **"in Peel or the Jamie app"** where it says "in the Jamie app"; otherwise unchanged | It tells the decider where they can answer. The alternative is to leave the text as it is |
 | D3 | The daemon's reply-to-decide | **Kept**, for the official apps; its outcome gains metadata | Already built, and the only path for a reader without Peel. Peel never uses it for a box |
 | D4 | Mac and iPhone | **One PR** | The model is shared; the iPhone adds a card and a tap. The alternative is two PRs, the iPhone's after the Mac's merges |

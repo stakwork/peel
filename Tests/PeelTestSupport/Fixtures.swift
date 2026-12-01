@@ -253,6 +253,9 @@ final class TribesServer: @unchecked Sendable {
     var commands: [String] { lock.withLock { heard } }
     func upgrade() { lock.withLock { knows = true } }
     func list(_ listed: Listed) { lock.withLock { lists = [listed] } }
+    /// Jamie left and joined again: the server keeps no record of a leaver
+    /// (stakwork/sphinx#420), so its new one carries no mark.
+    func rejoin() { lock.withLock { marked = false } }
 
     /// Every answer sent so far is in the engine: a command the engine does
     /// not wait on (`stopShowingSenders`) has its answer in before the next step.

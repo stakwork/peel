@@ -81,8 +81,8 @@ public final class Stadeum {
     /// (`AppModel`); nil while it has none open. A test's stand-in.
     @ObservationIgnored public var sphinxProof: (@MainActor () async throws -> SphinxProof?)?
     /// Called as the account opens with a pairing in use (`open`), once
-    /// what it kept is read: `AppModel` marks Jamie in the tribes linked
-    /// before Peel did at linking (`markLinkedJamies`), once connected.
+    /// what it kept is read: `AppModel` marks Jamie, once connected, in
+    /// each tribe where it does not know who is speaking (`markLinkedJamies`).
     @ObservationIgnored public var opened: (@MainActor () -> Void)?
     /// Whether a read of `apps` is under way.
     public private(set) var readingApps = false

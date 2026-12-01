@@ -90,7 +90,7 @@ public enum InviteCheck {
     private static let session = Web.session(requestTimeout: 10, resourceTimeout: 10) { _, _ in nil }
 
     /// The real POST: no redirect, no cache, no cookies, 10 s, a small reply.
-    @Sendable static func send(_ url: URL, _ body: Data) async throws -> (status: Int, data: Data) {
+    @Sendable public static func send(_ url: URL, _ body: Data) async throws -> (status: Int, data: Data) {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = 10

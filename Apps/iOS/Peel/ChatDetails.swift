@@ -353,7 +353,6 @@ private struct TribeJamie: View {
     /// "Answers from": the pick and what else there is, once every source has said.
     @ViewBuilder private func answersFrom(_ choices: JamieChoices) -> some View {
         if let pick = choices.pick(of: tribe.pubkey) {
-            let seesSenders = model.jamieSeesSenders(in: tribe.pubkey)
             PhoneCard {
                 HStack(spacing: Theme.Space.md) {
                     Text("Answers from").phoneFont(.row)
@@ -380,17 +379,11 @@ private struct TribeJamie: View {
                 .buttonStyle(.peel(.outline, size: .touch))
                 .disabled(picker.working)
             }
-            if let seesSenders {
-                SwitchRow(label: TribeJamiePicker.showsSenders, detail: model.jamieMarkNotes[tribe.pubkey],
-                          isOn: Binding(get: { seesSenders }, set: { on in
-                              Task { await picker.showSenders(on, in: tribe, with: model) }
-                          }))
-                    .disabled(picker.working)
-            }
             if let problem = picker.problem ?? model.jamieTwice(in: tribe.pubkey) ?? model.othersJamie(in: tribe.pubkey) ?? model.jamieProblem {
                 ProblemText(problem)
             } else {
-                note(TribeJamiePicker.helper(pick: pick, in: tribe, choices: choices, seesSenders: seesSenders))
+                note(TribeJamiePicker.helper(pick: pick, in: tribe, choices: choices, seesSenders: model.jamieSeesSenders(in: tribe.pubkey),
+                                             markNote: model.jamieMarkNotes[tribe.pubkey]))
             }
         } else if let problem = model.jamieProblem {
             ProblemText(problem)

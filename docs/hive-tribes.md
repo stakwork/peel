@@ -170,34 +170,41 @@ their delegation, their access. Anyone else asks with the owner's, as before.
   absent is false). Unlinking sends it off once Hive has unlinked the
   tribe (`Engine.stopShowingSenders`), not waiting: the server drops the
   mark with the member anyway once Jamie leaves. An unlink Hive refuses
-  leaves Jamie linked and marked, and the switch on.
-- **Tribes linked before.** As the account opens and on each connection,
+  leaves Jamie linked and marked.
+- **Never a setting** (Evan, 2026-12-01). Jamie in a tribe knows who is
+  speaking there; to stop it, take Jamie out. Until then a mark missed at
+  linking left every turn there running as the linker for good: on a box
+  (peel.stadeum.ai, "Sphinx & Stak") Jamie was approved in two of the
+  owner's tribes in the same minute and marked in one, so a member's
+  `@jamie` for a pull request ran as the owner and the PR came out as
+  theirs. The owner's switch (Knows who is speaking) is gone with it.
+- **Every connection.** As the account opens and on each connection,
   only while connected (the lists need it; on the Mac the account opens
-  before the engine connects), the tribes this person linked and owns are
-  looked at (`markLinkedJamies`, `JamieSweep`, `Engine.markSendersOnce`):
-  one this device has not settled (`Setting.sendersMarked`, per tribe and
-  Jamie key) gets its member list read; Jamie confirmed and unmarked is
-  marked, marked already is settled. A sweep that could not read a list
-  records nothing and runs again at the next connection; once one has read
-  them all, none runs again this run of Peel. So the first launch after
-  updating marks every tribe linked by an older Peel, and later launches
-  send nothing. Hive is asked for the links only when the account owns a
-  tribe.
+  before the engine connects), one sweep at a time looks at every Jamie
+  the person put in a tribe they own (`markLinkedJamies`, `JamieSweep`,
+  `Engine.markSenders`): Hive's in each tribe the paired org links, and
+  each box's in each tribe the person added there (its places). Each
+  tribe's member list is read; Jamie confirmed and unmarked is marked,
+  marked already gets no command. Nothing is recorded on the device: a
+  mark missed at linking (Jamie approved after the minute, a list that
+  did not come), or lost since (Jamie left and joined again, and its new
+  record carries none), is put back at the next connection. Hive and the
+  boxes are asked (each at most once a minute) only when the account owns
+  a tribe Jamie can be in.
 - **An older tribes server** knows no `ShowSenders` and answers nothing;
   nor does one whose broker takes no commands, or one asked about someone
-  not in the tribe. After 15 seconds at linking or the switch, 3 in the
-  launch's sweep (`Engine.sweepPatience`), that is `sendersNotShown`: the
-  Jamie row says "This tribe's server can't tell Jamie who is speaking yet,
-  so everyone here asks with your access." The link stands, nothing is
-  settled, and the next launch asks again. The command goes under the
-  tribe's change lock and its answer is waited for outside it, so an edit
-  of the tribe meanwhile is not refused.
+  not in the tribe. After 15 seconds at linking, 3 in a sweep
+  (`Engine.sweepPatience`), that is `sendersNotShown`: the Jamie row says
+  "This tribe's server can't tell Jamie who is speaking yet, so everyone
+  here asks with your access." The link stands, and the next connection
+  asks again. The command goes under the tribe's change lock and its
+  answer is waited for outside it, so an edit of the tribe meanwhile is
+  not refused.
 - **The row.** Once Jamie is in, the owner's Jamie row says "Jamie knows
-  who is speaking here" in its line when the list says so, and has a switch,
-  Knows who is speaking (`TribeJamiePicker.showSenders`). The switch shows
-  the list, never the settled flag. Only the owner sees the row: a
-  member's Peel cannot read the list (the server gives it to the owner
-  alone), so it shows nothing of the mark, nor do the official apps.
+  who is speaking here" in its line when the list says so, and why not
+  when a mark failed (`AppModel.jamieMarkNotes`). Only the owner sees the
+  row: a member's Peel cannot read the list (the server gives it to the
+  owner alone), so it shows nothing of the mark, nor do the official apps.
 - **Types 35–38.** An upgraded tribes server sends its signed record (35)
   on a join and on every change, and a marked member `SentBy` (38); 36 and
   37 are commands and answers as onions. Each is stored as every type is,
@@ -300,8 +307,9 @@ What Peel says when the box refuses:
     host of the tribe's app or second brain.
 - `AppModel.setJamie(_:for:)` follows the plan, marks the new Jamie by its
   own key (`markJamie(_:in:)`) and unmarks the one that left.
-  `jamieSeesSenders` and the switch read the picked Jamie's key: Hive's, or
-  the box's.
+  `jamieSeesSenders` and the row's line read the picked Jamie's key:
+  Hive's, or the box's. Every connection marks a box's Jamie where it is
+  not, as it does Hive's ("Never a setting", above).
 - **Approving.** A member request in a tribe the person owns approves, by
   key and once a session, Hive's Jamie as before, and a box's Jamie only
   where the person added the tribe on that box from this device this
@@ -428,10 +436,6 @@ reads as none of a box's and shows its text, as before.
   it (D7), answered by a reply as on the Mac.
 
 **Not built.**
-- The launch's sweep (`markLinkedJamies`) marks Hive's tribes only. A box's
-  Jamie is marked when it is added, after its approval, and by the switch;
-  one whose tribes server did not answer then is not asked again at the
-  next launch.
 - A box's Jamie in a tribe for someone else's place (another person on that
   box added the owner's tribe), or added on the other device, is not
   approved unasked, and nothing says why: its request waits in Members.
@@ -666,18 +670,19 @@ in `docs/testing.md`, "Proposal cards in a tribe".
   does not know it, a 404 asked again, a 409 said once and never asked
   again for that key, nothing once a renewal says Stadeum knows it; an
   unlink Hive refuses keeping the link, only a taken one naming Jamie.
-  `JamieSweepTests` (same file): the sweep before the connection doing and
-  recording nothing, one whose list could not be read recording nothing,
-  the connection marking once, a later one nothing more.
+  `JamieSweepTests` (same file): the sweep before the connection doing
+  nothing and asking nobody, the connection marking; the Jamies it marks,
+  Hive's and each box's, none for a box with no Sphinx host.
 - `TribeSendersTests` (in `TribeTests.swift`, against a stand-in tribes
   server on the transport, `TribesServer` in PeelTestSupport): Jamie
   marked once listed in, public (absent first) or private (pending first),
   and not before; a list that does not come asked for again until the
-  tries run out; the lists with and without `sees_senders`; a tribe linked
-  before marked once and not at the next launch, one marked already
-  settled with no command, an unlink unsettling it; a server from before
-  the command leaving it unmarked, `sendersNotShown`, and the next launch
-  asking again; an edit while the mark waits not refused.
+  tries run out; the lists with and without `sees_senders`; every sweep
+  reading the list, marked already sending no command, a mark lost since
+  (Jamie joined again) put back, a tribe not owned left alone, an unlink
+  sending it off; a server from before the command leaving it unmarked,
+  `sendersNotShown`, and the next sweep asking again; an edit while the
+  mark waits not refused.
 - `AuditSecretsTests`: no memes challenge under 8 bytes (a Hive token's 4)
   signed, the real server's and the stub's signed as before.
 - `SenderTests`: types 35 and 38 stored, live or from history, yet no line,
@@ -699,10 +704,10 @@ in `docs/testing.md`, "Proposal cards in a tribe".
 - Who is asking, live: a tribe on a tribes server with sphinx#419 and a
   Hive with #5688, a member paired with the org asking `@jamie` as
   themself and answering their own card, another member refused; the mark
-  at linking and at the first launch after updating; an older tribes
-  server's line. `AppModel`'s part (`setJamie`, `markJamie`,
-  `markLinkedJamies`, `Stadeum.opened`) has no test of its own; the engine
-  and Stadeum parts it calls do.
+  at linking and at the next connection; an older tribes server's line.
+  `AppModel`'s part (`setJamie`, `markJamie`, `markLinkedJamies`,
+  `Stadeum.opened`) has no test of its own; the engine, the sweep and the
+  Stadeum parts it calls do.
 - The iPhone's Jamie row and You › Stadeum line were not compiled here (the
   iOS slices of the core were not built). Since "From a box" both apps
   build, the iPhone's for the simulator.

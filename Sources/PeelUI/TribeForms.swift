@@ -293,26 +293,15 @@ public final class TribeJamiePicker {
         }
     }
 
-    /// The owner's switch: whether Jamie knows who is speaking here
-    /// (`AppModel.setJamieSeesSenders`).
-    public func showSenders(_ on: Bool, in tribe: Tribe, with model: AppModel) async {
-        guard !working else { return }
-        working = true
-        problem = nil
-        defer { working = false }
-        do {
-            try await model.setJamieSeesSenders(on, in: tribe.pubkey)
-        } catch {
-            problem = PeelError.noted(error, couldNot: on ? String(localized: "tell Jamie who is speaking", table: "Shared") : String(localized: "stop telling Jamie who is speaking", table: "Shared"))
-        }
-    }
-
     /// The line under the row: where Jamie answers `@jamie` from here, and
     /// whose access its turns use: the person asking, when the tribe tells
     /// Jamie who is speaking (`seesSenders`) and the org or box knows them,
-    /// else the person who linked it; or what a pick does. Jamie itself
-    /// always posts the reply.
-    public static func helper(pick: JamieSource, in tribe: Tribe, choices: JamieChoices, seesSenders: Bool?) -> String {
+    /// else the person who linked it, or why the tribe does not tell it yet
+    /// (`markNote`, `AppModel.jamieMarkNotes`); or what a pick does. Jamie
+    /// itself always posts the reply.
+    public static func helper(
+        pick: JamieSource, in tribe: Tribe, choices: JamieChoices, seesSenders: Bool?, markNote: String?
+    ) -> String {
         guard pick != .noJamie else {
             let boxes = choices.options(for: tribe.pubkey).contains { JamieSource(id: $0.id).isBox }
             switch (choices.orgs != nil, boxes) {
@@ -326,13 +315,10 @@ public final class TribeJamiePicker {
         }
         let org = choices.name(of: pick)
         guard seesSenders == true else {
-            return String(localized: "Anyone in #\(tribe.displayName) can ask @jamie. Jamie answers from \(org), using your access to it.", table: "Shared")
+            return markNote ?? String(localized: "Anyone in #\(tribe.displayName) can ask @jamie. Jamie answers from \(org), using your access to it.", table: "Shared")
         }
         return String(localized: "Jamie knows who is speaking here. Anyone in #\(tribe.displayName) can ask @jamie: someone in \(org) asks as themself, anyone else with your access.", table: "Shared")
     }
-
-    /// The switch's label in the Jamie row.
-    public static let showsSenders = String(localized: "Knows who is speaking", table: "Shared")
 }
 
 /// A chat's time zone switch and zone, on the Mac and the iPhone: whether

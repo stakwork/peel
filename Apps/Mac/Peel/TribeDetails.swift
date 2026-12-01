@@ -276,9 +276,10 @@ private struct TribeJamieSection: View {
     /// "Answers from": the pick and what else there is, once every source has said.
     @ViewBuilder private func answersFrom(_ choices: JamieChoices) -> some View {
         if let pick = choices.pick(of: tribe.pubkey) {
-            let seesSenders = model.jamieSeesSenders(in: tribe.pubkey)
             FormItem(label: String(localized: "Answers from"),
-                     helper: TribeJamiePicker.helper(pick: pick, in: tribe, choices: choices, seesSenders: seesSenders),
+                     helper: TribeJamiePicker.helper(pick: pick, in: tribe, choices: choices,
+                                                     seesSenders: model.jamieSeesSenders(in: tribe.pubkey),
+                                                     markNote: model.jamieMarkNotes[tribe.pubkey]),
                      problem: picker.problem ?? model.jamieTwice(in: tribe.pubkey) ?? model.othersJamie(in: tribe.pubkey) ?? model.jamieProblem) {
                 HStack(spacing: Theme.Space.sm) {
                     PeelDropdown(selection: pick.id, options: choices.options(for: tribe.pubkey).map { (value: $0.id, label: $0.name) }) { id in
@@ -296,13 +297,6 @@ private struct TribeJamieSection: View {
                         ProgressView().controlSize(.small)
                     }
                 }
-            }
-            if let seesSenders {
-                FormSwitchRow(label: TribeJamiePicker.showsSenders, detail: model.jamieMarkNotes[tribe.pubkey],
-                              isOn: Binding(get: { seesSenders }, set: { on in
-                                  Task { await picker.showSenders(on, in: tribe, with: model) }
-                              }))
-                    .disabled(picker.working)
             }
         } else {
             let problem = model.jamieProblem

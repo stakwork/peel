@@ -5455,23 +5455,6 @@
         }
       }
     },
-    "Jamie isn't in this tribe." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jamie isn't in this tribe."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jamie no está en esta tribu."
-          }
-        }
-      }
-    },
     "Jamie isn't switched on in Hive yet." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5706,23 +5689,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keysend"
-          }
-        }
-      }
-    },
-    "Knows who is speaking" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Knows who is speaking"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sabe quién habla"
           }
         }
       }
@@ -10517,23 +10483,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dejar de hablar"
-          }
-        }
-      }
-    },
-    "stop telling Jamie who is speaking" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "stop telling Jamie who is speaking"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dejar de decirle a Jamie quién habla"
           }
         }
       }

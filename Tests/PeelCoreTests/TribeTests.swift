@@ -380,32 +380,28 @@ struct TribeSendersTests {
         }
     }
 
-    /// A tribe linked before Peel marked at linking: marked at the first
-    /// launch that can, and settled, so a later launch sends nothing; one
-    /// marked already is settled without a command. Unlinking takes the
-    /// mark off without waiting and unsettles it, so it is looked at again.
-    @Test func aLinkedTribeIsMarkedOnceAndNotAgainAtTheNextLaunch() async throws {
+    /// Every sweep reads the list, whatever this device did before: Jamie
+    /// in and unmarked is marked, marked already gets no command, and a
+    /// mark lost since (Jamie left and joined again) is put back. A tribe
+    /// the account does not own is left alone. Unlinking takes the mark off
+    /// without waiting.
+    @Test func everySweepPutsBackAMissingMark() async throws {
         let server = TribesServer(tribe: club, jamie: jamie, listed: [.confirmed])
         try await withEngine(server) { engine throws in
-            let first = await engine.markSendersOnce(jamie, in: [club, key3G])
+            let first = await engine.markSenders([(jamie, club), (jamie, key3G)])
             #expect(server.commands == ["ListMembers", "ShowSenders on"] && first.silent.isEmpty)
-            #expect(first.members[club]?.members.first { $0.pubkey == jamie }?.seesSenders == true)
-            let again = await engine.markSendersOnce(jamie, in: [club])
-            #expect(server.commands.count == 2 && again.members.isEmpty)
+            #expect(first.members[club]?.member(jamie)?.seesSenders == true)
+            let marked = await engine.markSenders([(jamie, club)])
+            #expect(server.commands == ["ListMembers", "ShowSenders on", "ListMembers"])
+            #expect(marked.members[club]?.member(jamie)?.seesSenders == true)
+
+            server.rejoin()
+            let back = await engine.markSenders([(jamie, club)])
+            #expect(server.commands == ["ListMembers", "ShowSenders on", "ListMembers", "ListMembers", "ShowSenders on"])
+            #expect(back.members[club]?.member(jamie)?.seesSenders == true)
 
             try await engine.stopShowingSenders(jamie, in: club)
             #expect(server.commands.last == "ShowSenders off")
-            // The off's answer lists Jamie unmarked: in before the list changes, never read as the next sweep's.
-            await server.settled()
-            server.list(.absent)
-            _ = await engine.markSendersOnce(jamie, in: [club])
-            #expect(server.commands == ["ListMembers", "ShowSenders on", "ShowSenders off", "ListMembers"])
-        }
-        let marked = TribesServer(tribe: club, jamie: jamie, listed: [.confirmed], marked: true)
-        try await withEngine(marked, in: TempProfile()) { engine throws in
-            _ = await engine.markSendersOnce(jamie, in: [club])
-            _ = await engine.markSendersOnce(jamie, in: [club])
-            #expect(marked.commands == ["ListMembers"])
         }
     }
 
@@ -428,16 +424,16 @@ struct TribeSendersTests {
     }
 
     /// A tribes server from before the command answers nothing: the mark is
-    /// left off, said as such (`sendersNotShown`), and the next launch asks
+    /// left off, said as such (`sendersNotShown`), and the next sweep asks
     /// again, when an upgraded server takes it.
-    @Test func aServerThatDoesNotKnowTheMarkLeavesItUnmarkedAndTheNextLaunchAsksAgain() async throws {
+    @Test func aServerThatDoesNotKnowTheMarkLeavesItUnmarkedAndTheNextSweepAsksAgain() async throws {
         let server = TribesServer(tribe: club, jamie: jamie, listed: [.confirmed], knowsShowSenders: false)
         try await withEngine(server) { engine throws in
-            let first = await engine.markSendersOnce(jamie, in: [club])
+            let first = await engine.markSenders([(jamie, club)])
             #expect(first.silent == [club] && first.members.isEmpty)
             #expect(server.commands == ["ListMembers", "ShowSenders on"])
             server.upgrade()
-            let next = await engine.markSendersOnce(jamie, in: [club])
+            let next = await engine.markSenders([(jamie, club)])
             #expect(next.silent.isEmpty && next.members[club] != nil)
             #expect(server.commands == ["ListMembers", "ShowSenders on", "ListMembers", "ShowSenders on"])
         }

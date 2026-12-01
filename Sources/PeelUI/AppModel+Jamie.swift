@@ -48,8 +48,8 @@ extension AppModel {
     /// the mark off once the source has removed it (a refused removal
     /// leaves Jamie linked and marked), best effort and without waiting on
     /// the tribes server, which drops it with the member anyway once Jamie
-    /// leaves; this device then no longer counts it settled
-    /// (`Engine.markSendersOnce`). A throw is the source's refusal; a
+    /// leaves. A mark missed here is put back at the next connection
+    /// (`markLinkedJamies`). A throw is the source's refusal; a
     /// `JamieStillIn` is an old one that would not go after a new one came.
     public func setJamie(_ source: JamieSource, for tribe: Tribe) async throws {
         let choices = jamieChoices
@@ -131,44 +131,35 @@ extension AppModel {
         return member.seesSenders
     }
 
-    /// The owner's switch in a tribe's Jamie row: Jamie knows who is
-    /// speaking in `tribe`, or not. A tribes server that does not answer is
-    /// said in the row (`jamieMarkNotes`), the switch as it was; a throw is
-    /// anything else that went wrong.
-    public func setJamieSeesSenders(_ on: Bool, in tribe: String) async throws {
-        guard let jamie = pickedJamie(in: tribe) else { throw PeelError(String(localized: "Jamie isn't in this tribe.", table: "Shared")) }
-        do {
-            knownMembers[tribe] = try await signedIn().showSenders(jamie, in: tribe, on: on)
-            jamieMarkNotes[tribe] = nil
-        } catch Engine.Failure.sendersNotShown {
-            jamieMarkNotes[tribe] = Self.sendersNotShown
-        }
-    }
-
     /// What a tribe's Jamie row says when its tribes server does not answer
     /// the mark: one from before it does not know it. The link stands.
     static var sendersNotShown: String { String(localized: "This tribe's server can't tell Jamie who is speaking yet, so everyone here asks with your access.", table: "Shared") }
 
     /// As the account opens with a pairing (`Stadeum.opened`) and on each
     /// connection, only while connected (the lists need it), one at a time
-    /// per pairing, until a sweep has read every list this run of Peel
-    /// (`JamieSweep`): Jamie marked to know who is speaking
-    /// in each tribe this person linked and owns that this device has not
-    /// settled (`Engine.markSendersOnce`), which marks the tribes linked
-    /// before Peel marked at linking, the first time this build opens. One
-    /// whose server did not answer is said in its Jamie row and asked again
-    /// at the next launch. Hive is asked which tribes are linked only when
-    /// the account owns one.
+    /// (`JamieSweep`): each Jamie the person put in a tribe they own, from a
+    /// Hive org or a box, marked to know who is speaking where the tribe's
+    /// list says it is not (`Engine.markSenders`). Never a setting: a mark
+    /// missed at linking (Jamie approved after its minute, a slow list) or
+    /// lost (Jamie joined again) is put back at the next connection. One
+    /// whose server did not answer is said in its Jamie row. Hive and the
+    /// boxes are asked only when the account owns a tribe Jamie can be in.
     func markLinkedJamies() {
-        guard let engine, let credential = stadeum.link?.credential, !stadeum.revoked else { return }
+        guard let engine else { return }
         let connected = connection == .connected
         Task {
-            guard let sweep = await jamieSweep.run(
-                on: engine, pairing: credential, connected: connected,
-                owns: { (try? engine.storage.tribes())?.contains(where: self.offersJamie(in:)) == true },
-                links: { await self.stadeum.readJamieLinks(ifOlderThan: 60) }
-            ), self.engine === engine else { return }
-            for (tribe, members) in sweep.members { knownMembers[tribe] = members }
+            guard let sweep = await jamieSweep.run(on: engine, connected: connected, jamies: {
+                guard (try? engine.storage.tribes())?.contains(where: self.offersJamie(in:)) == true else { return [] }
+                let hive = await self.stadeum.readJamieLinks(ifOlderThan: 60)
+                await self.boxes.readPlaces(ifOlderThan: 60)
+                // One a link is marking now (`markJamie`) is its own: two at once would refuse each other.
+                return JamieSweep.jamies(hive: hive, boxes: self.boxes.places.values)
+                    .filter { !self.jamieApprovals.marking.contains("\($0.tribe.lowercased()) \($0.member)") }
+            }), self.engine === engine else { return }
+            for (tribe, members) in sweep.members {
+                knownMembers[tribe] = members
+                jamieMarkNotes[tribe] = nil
+            }
             for tribe in sweep.silent { jamieMarkNotes[tribe] = Self.sendersNotShown }
         }
     }
@@ -316,33 +307,36 @@ struct JamieApprovals {
     var marking: Set<String> = []
 }
 
-/// The sweep for the tribes an older Peel linked (`AppModel.markLinkedJamies`),
-/// as the account opens and on each connection: it runs only while
-/// connected (the tribes server's lists need the connection), one at a
-/// time per pairing, and until one has read every list this run of Peel;
-/// a sweep that could not read one (no connection yet, a slow server)
-/// records nothing and leaves it for the next.
+/// The sweep that keeps each of the person's Jamies knowing who is speaking
+/// (`AppModel.markLinkedJamies`), as the account opens and on each
+/// connection: it runs only while connected (the tribes server's lists need
+/// the connection), one at a time, and reads every list each time, so a
+/// mark missed or lost since is put back.
 @MainActor
 final class JamieSweep {
-    /// The pairings (by credential) whose sweep read every list, and those under way.
-    private var swept: Set<String> = []
-    private var sweeping: Set<String> = []
+    private var sweeping = false
 
-    /// One sweep for `pairing` on `engine` (`Engine.markSendersOnce`), with
-    /// Hive's links (`links`), read only when the account `owns` a tribe
-    /// Jamie can be in. Nil when it did not run, or read no links.
+    /// One sweep on `engine` (`Engine.markSenders`) over `jamies`, each
+    /// Jamie's key and a tribe it is in. Nil when it did not run.
     func run(
-        on engine: Engine, pairing: String, connected: Bool, owns: () -> Bool, links: () async -> JamieLinks?
+        on engine: Engine, connected: Bool, jamies: () async -> [(member: String, tribe: String)]
     ) async -> Engine.SendersSweep? {
-        guard connected, !swept.contains(pairing), sweeping.insert(pairing).inserted else { return nil }
-        defer { sweeping.remove(pairing) }
-        guard owns() else {
-            swept.insert(pairing)
-            return nil
+        guard connected, !sweeping else { return nil }
+        sweeping = true
+        defer { sweeping = false }
+        let jamies = await jamies()
+        guard !jamies.isEmpty else { return nil }
+        return await engine.markSenders(jamies)
+    }
+
+    /// The Jamies the person put in tribes: Hive's in each tribe it links
+    /// to the paired org, and each box's in each tribe the person added
+    /// there (`BoxPlaces`).
+    static func jamies(hive: JamieLinks?, boxes: some Sequence<BoxPlaces>) -> [(member: String, tribe: String)] {
+        let fromHive = hive.map { links in links.tribes.map { (member: links.jamie.pubkey, tribe: $0.pubkey) } } ?? []
+        let fromBoxes = boxes.flatMap { places in
+            places.jamie.map { jamie in places.tribes.sorted().map { (member: jamie, tribe: $0) } } ?? []
         }
-        guard let links = await links() else { return nil }
-        let sweep = await engine.markSendersOnce(links.jamie.pubkey, in: links.tribes.map(\.pubkey))
-        if sweep.complete { swept.insert(pairing) }
-        return sweep
+        return fromHive + fromBoxes
     }
 }

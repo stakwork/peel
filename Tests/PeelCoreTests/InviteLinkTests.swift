@@ -4,10 +4,12 @@ import Testing
 
 /// A worker's invite as a link (docs/phases/13-worker-invite-iphone.md):
 /// `peel://join?…` as strut's join page opens Peel, the clipboard's whole
-/// `sphinx.chat://?action=i&…` link or strut's join link, and the `a=` that
-/// names the app to open. The cases are Android's `InviteLinkTest`.
+/// `sphinx.chat://?action=i&…` link or strut's join link, each taken as its
+/// `peel://join?…` link, and the `a=` that names the app to open. The cases
+/// are Android's `InviteLinkTest`.
 struct InviteLinkTests {
-    let link = "sphinx.chat://?action=i&d=abc"
+    let link = "peel://join?action=i&d=abc"
+    let sphinxLink = "sphinx.chat://?action=i&d=abc"
     /// A worker's Tasks address, percent-encoded as it rides in `a=`.
     let worker = "https%3A%2F%2Facme.example.com%2Fpublic%2F%3Fapp%3Dworker"
     let tasks = "https%3A%2F%2Fs.example%2F%3Fapp%3Dstrut%252Fworker%26solo%3D1%26public%3D1%26input%3Dinvite%253Dstrut-invite.eyJ9.sig%2526type%253Dbook-scan-page"
@@ -17,22 +19,26 @@ struct InviteLinkTests {
 
     // MARK: peel:// links made and read
 
-    @Test func aCoreInviteLinkIsSharedAsAPeelLink() throws {
-        #expect(InviteLink.peelLink(from: "sphinx.chat://?action=i&d=abc") == "peel://join?action=i&d=abc")
+    @Test func anInviteLinkOfEitherFormIsSharedAsAPeelLink() throws {
+        #expect(InviteLink.peelLink(from: sphinxLink) == link)
         #expect(InviteLink.peelLink(from: "sphinx.chat://?action=i&d=abc&a=x%2Fy") == "peel://join?action=i&d=abc&a=x%2Fy")
-        // What is made reads back as the core's link.
-        #expect(try peel(#require(InviteLink.peelLink(from: link))) == link)
+        // A peel://join link, as the core makes it since v0.8.46, is shared as made.
+        #expect(InviteLink.peelLink(from: link) == link)
+        #expect(InviteLink.peelLink(from: "PEEL://JOIN?action=i&d=abc") == link)
+        // What is made reads back as itself.
+        #expect(try peel(#require(InviteLink.peelLink(from: sphinxLink))) == link)
     }
 
     @Test(arguments: [
         "", "hello", "sphinx.chat://?action=i", "sphinx.chat://?action=i&d=", "sphinx.chat://?action=i&action=i&d=abc",
-        "sphinx.chat://?action=i&d=abc#x", "sphinx.chat://?action=tribeV2&d=abc", "peel://join?action=i&d=abc",
+        "sphinx.chat://?action=i&d=abc#x", "sphinx.chat://?action=tribeV2&d=abc", "peel://join?action=i",
+        "peel://join?action=i&d=abc#x", "peel://join?d=abc",
     ])
     func onlyAnInviteIsMadeIntoAPeelLink(_ text: String) {
         #expect(InviteLink.peelLink(from: text) == nil)
     }
 
-    @Test func aPeelLinkOnTheClipboardIsTakenAsTheCoreLink() {
+    @Test func aPeelLinkOnTheClipboardIsTakenAsItIs() {
         #expect(InviteLink.fromClipboard("peel://join?action=i&d=abc") == link)
         #expect(InviteLink.fromClipboard("  PEEL://join?action=i&d=abc\n") == link)
         #expect(InviteLink.fromClipboard("peel://join?action=i&action=i&d=abc") == nil)
@@ -44,13 +50,24 @@ struct InviteLinkTests {
 
     // MARK: peel://join
 
-    @Test func aPeelJoinLinkIsTheSphinxLinkWithTheSameQuery() throws {
-        #expect(try peel("peel://join?action=i&d=abc&c=BBBB&a=\(worker)") == "sphinx.chat://?action=i&d=abc&c=BBBB&a=\(worker)")
+    @Test func aPeelJoinLinkIsKeptWithItsQuery() throws {
+        #expect(try peel("peel://join?action=i&d=abc&c=BBBB&a=\(worker)") == "peel://join?action=i&d=abc&c=BBBB&a=\(worker)")
         #expect(try peel("PEEL://JOIN?action=i&d=abc") == link)
         #expect(try peel("peel://join/?action=i&d=abc") == link)
-        // The a= rides through whole, so the app is read from the converted link.
-        let converted = try #require(try peel("peel://join?action=i&d=abc&a=\(tasks)"))
-        #expect(InviteLink.appOf(converted)?.url.absoluteString == tasksURL)
+        // The a= rides through whole, so the app is read from the link.
+        let kept = try #require(try peel("peel://join?action=i&d=abc&a=\(tasks)"))
+        #expect(InviteLink.appOf(kept)?.url.absoluteString == tasksURL)
+    }
+
+    /// Whatever form came, the invite field and the core get the peel://join link.
+    @Test func everyFormIsNormalizedToThePeelLink() {
+        #expect(InviteLink.normalized(sphinxLink) == link)
+        #expect(InviteLink.normalized("  \(link)\n") == link)
+        #expect(InviteLink.normalized("https://s.example/public/join#action=i&d=abc") == link)
+        #expect(InviteLink.normalized("SPHINX.CHAT://?action=i&d=abc") == link)
+        // Not an invite: trimmed, for the caller to refuse.
+        #expect(InviteLink.normalized(" hello ") == "hello")
+        #expect(InviteLink.normalized("d=abc") == "d=abc")
     }
 
     /// Any page can open a `peel:` link, so only a well-formed invite does.
@@ -70,10 +87,11 @@ struct InviteLinkTests {
     @Test func anInviteLinkOnTheClipboardIsTakenWholeWithItsApp() {
         let app = "https%3A%2F%2Fs.example%2F%3Fapp%3Dstrut%252Fworker%26solo%3D1%26public%3D1"
         let copied = "sphinx.chat://?action=i&d=abc&c=BBBB&a=\(app)"
-        #expect(InviteLink.fromClipboard(copied) == copied)
-        #expect(InviteLink.fromClipboard("  \(copied)\n") == copied)
+        let asPeel = "peel://join?action=i&d=abc&c=BBBB&a=\(app)"
+        #expect(InviteLink.fromClipboard(copied) == asPeel)
+        #expect(InviteLink.fromClipboard("  \(copied)\n") == asPeel)
         #expect(InviteLink.appOf(InviteLink.fromClipboard(copied)!)?.url.absoluteString == "https://s.example/?app=strut%2Fworker&solo=1&public=1")
-        #expect(InviteLink.fromClipboard("SPHINX.CHAT://?action=i&d=abc") == "SPHINX.CHAT://?action=i&d=abc")
+        #expect(InviteLink.fromClipboard("SPHINX.CHAT://?action=i&d=abc") == link)
     }
 
     @Test(arguments: [
@@ -94,7 +112,7 @@ struct InviteLinkTests {
 
     /// The link a worker is sent is strut's join page, the invite after its `#`.
     @Test func strutsJoinLinkIsTakenAsTheLinkThePageOpensPeelWith() {
-        let asTapped = "sphinx.chat://?action=i&d=abc&c=BBBB&a=\(tasks)"
+        let asTapped = "peel://join?action=i&d=abc&c=BBBB&a=\(tasks)"
         let join = "https://s.example/public/join#action=i&d=abc&c=BBBB&a=\(tasks)"
         #expect(InviteLink.fromClipboard(join) == asTapped)
         #expect(InviteLink.fromClipboard("\n\(join) ") == asTapped)

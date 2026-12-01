@@ -335,7 +335,7 @@ extension AppModel {
                 notice = String(localized: "Open Peel's account first, then open the tribe link again.")
             }
         } else if url.host?.lowercased() == "join" {
-            // An invite, as a `sphinx.chat://` one pasted into onboarding is (`InviteLink`): held for the
+            // An invite, as its `peel://join?…` link (`InviteLink`): held for the
             // invite step, which Mac has no deep link into. Strict: one `action=i` and a `d=`, no path.
             if let invite = InviteLink.fromPeelLink(url) {
                 take(invite: invite)

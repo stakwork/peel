@@ -138,6 +138,7 @@ struct Onboarding: View {
                 }
             } actions: {
                 continueButton(enabled: !invite.trimmed.isEmpty) {
+                    guard inviteIsUsable() else { return }
                     router.takeInviteApp(from: invite)
                     go(.name)
                 }
@@ -177,13 +178,15 @@ struct Onboarding: View {
                             pasteInstead: String(localized: "paste the invite"), cancel: { scanningInvite = false }
                         ) { code in
                             guard !code.trimmed.isEmpty else { return String(localized: "That code is empty.") }
+                            // Only a well-formed invite fills the field; anything else stays on the scanner, said.
+                            do { _ = try Engine.signupInvite(code) } catch { return PeelError.problem(error) }
                             invite = InviteLink.normalized(code)
                             scanningInvite = false
                             return nil
                         }
                     }
                     // Apple's own paste control: pasting from it asks nothing ("Allow Paste?"), unlike reading the
-                    // clipboard unasked. A strut https join link becomes the link the core reads, as the clipboard path does.
+                    // clipboard unasked. Any invite (a sphinx.chat:// or strut https join link too) shows as its peel://join link.
                     PasteButton(payloadType: String.self) { strings in
                         guard let text = strings.first else { return }
                         invite = InviteLink.normalized(text)
@@ -194,6 +197,7 @@ struct Onboarding: View {
                 continueButton(enabled: !invite.trimmed.isEmpty) {
                     // A worker's invite also names the app to open once the account is ready, wherever the invite came from.
                     invite = InviteLink.normalized(invite)
+                    guard inviteIsUsable() else { return }
                     router.takeInviteApp(from: invite)
                     go(.name)
                 }
@@ -304,6 +308,31 @@ struct Onboarding: View {
         steps.append(step)
     }
 
+    /// The invite step's check before Continue: an invite that is not well
+    /// formed (`Engine.signupInvite`) stays on this step, saying why.
+    private func inviteIsUsable() -> Bool {
+        do {
+            _ = try Engine.signupInvite(invite)
+            return true
+        } catch {
+            problem = PeelError.problem(error)
+            return false
+        }
+    }
+
+    /// Signing up failed over the invite: back to the welcome screen with
+    /// everything typed forgotten, the linked invite too, and why on it.
+    private func startOver(saying why: String) {
+        inviteFromLink = false
+        invite = ""
+        name = ""
+        pin = ""
+        confirmation = ""
+        words = Array(repeating: "", count: 12)
+        steps = []
+        model.notice = why
+    }
+
     private func confirmPin() async {
         guard !working, confirmation.count == PIN.length else { return }
         guard confirmation == pin else {
@@ -327,6 +356,8 @@ struct Onboarding: View {
             }
             pin = ""
             confirmation = ""
+        } catch let refused as Engine.InviteProblem {
+            startOver(saying: PeelError.problem(refused))
         } catch {
             problem = PeelError.problem(error)
             confirmation = ""

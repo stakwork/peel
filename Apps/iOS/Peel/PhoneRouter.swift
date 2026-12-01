@@ -117,8 +117,8 @@ final class PhoneRouter {
     var waitingLinkInvited = false
     /// A `peel://tribe` link that came while Peel was locked: opened once Peel is ready (`openWaitingLink`).
     var waitingTribe: String?
-    /// The invite a tapped `peel://join` link or the clipboard brought, as the
-    /// `sphinx.chat://?…` link the core reads, for onboarding to fill in
+    /// The invite a tapped `peel://join` link or the clipboard brought, as its
+    /// `peel://join?…` link (`InviteLink`), for onboarding to fill in
     /// (`take(invite:)`). Held in memory only and never logged: an invite is a
     /// secret until it is used.
     var pendingInvite: String?

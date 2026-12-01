@@ -93,7 +93,16 @@ struct OnboardingView: View {
                 FormTextField(label: String(localized: "Invite"), prompt: "peel://join?action=i&d=…", text: $invite, axis: .vertical)
             }
         } footer: {
-            footer(next: String(localized: "Continue"), enabled: !invite.trimmed.isEmpty) { go(.name) }
+            footer(next: String(localized: "Continue"), enabled: !invite.trimmed.isEmpty) {
+                // An invite that is not well formed stays on this step, saying why.
+                do {
+                    _ = try Engine.signupInvite(invite)
+                    invite = InviteLink.normalized(invite)
+                    go(.name)
+                } catch {
+                    problem = PeelError.problem(error)
+                }
+            }
         }
     }
 
@@ -267,6 +276,15 @@ struct OnboardingView: View {
             }
             pin = ""
             confirmation = ""
+        } catch let refused as Engine.InviteProblem {
+            // Signing up failed over the invite: back to the welcome screen with everything typed forgotten, and why on it.
+            invite = ""
+            name = ""
+            pin = ""
+            confirmation = ""
+            words = Array(repeating: "", count: 12)
+            go(.welcome)
+            problem = PeelError.problem(refused)
         } catch {
             problem = PeelError.problem(error)
             confirmation = ""

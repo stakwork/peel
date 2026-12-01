@@ -1200,13 +1200,13 @@ public final class AppModel {
     }
 
     /// Creates an account from an invite and returns its twelve words, to show
-    /// once. The app opens when the user confirms they wrote them down.
+    /// once. The app opens when the user confirms they wrote them down. An
+    /// invite that cannot sign up throws `Engine.InviteProblem`, before
+    /// anything is made, for onboarding to start again.
     public func createAccount(invite input: String, name: String, pin: String) async throws -> [String] {
         guard let profile else { throw PeelError("no profile") }
         try PIN.validate(pin)
-        guard let invite = try? Engine.parseInvite(InviteLink.normalized(input)) else {
-            throw PeelError(String(localized: "That doesn't look like a Sphinx invite.", table: "Shared"))
-        }
+        let invite = try Engine.signupInvite(input)
         // Face ID and a kept PIN left by an account forgotten part-way.
         try? profile.biometrics?.turnOff()
         profile.rememberedPIN?.forget()

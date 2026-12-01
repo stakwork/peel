@@ -25,9 +25,12 @@ public enum ContactCode: Sendable, Equatable {
         if text.lowercased().hasPrefix("sphinx.chat://") {
             return try link(text)
         }
-        // Peel's own links: a tribe's, or an invite's (read as its `sphinx.chat://` form).
+        // Peel's own links: a tribe's, or an invite's, which the core reads as it is.
         if text.lowercased().hasPrefix("peel://") {
-            if let url = URL(string: text), let invite = InviteLink.fromPeelLink(url) { return try link(invite) }
+            if let url = URL(string: text), let invite = InviteLink.fromPeelLink(url) {
+                guard let parsed = try? Engine.parseInvite(invite) else { throw Engine.Failure.notAContactCode }
+                return try inviter(parsed)
+            }
             guard let tribe = TribeLink(text) else { throw Engine.Failure.notAContactCode }
             return .tribe(tribe)
         }
@@ -252,8 +255,9 @@ public struct InviteRecord: Codable, Sendable, Equatable, Identifiable, Fetchabl
 
     /// The code the server knows it by: 64 hex characters.
     public var code: String
-    /// The whole invite as the core made it (`sphinx.chat://?action=i&…`);
-    /// `shareLink` is what is shown. Kept as made. Like the words, never logged.
+    /// The whole invite as the core made it: `peel://join?action=i&…` since
+    /// sphinx-rs v0.8.46, `sphinx.chat://?action=i&…` before. `shareLink` is
+    /// what is shown. Kept as made. Like the words, never logged.
     public var link: String
     /// What was paid into it; the server may keep part as its fee.
     public var amountMsat: Int64
@@ -268,7 +272,7 @@ public struct InviteRecord: Codable, Sendable, Equatable, Identifiable, Fetchabl
     public var usedBy: String?
 
     /// The invite as a link to share, for the QR code and to copy: the
-    /// `peel://join?…` form, also for an invite made before Peel wrote it.
+    /// `peel://join?…` form, also for an invite made as `sphinx.chat://?…`.
     public var shareLink: String { InviteLink.peelLink(from: link) ?? link }
 
     public var id: String { code }

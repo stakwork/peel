@@ -41,6 +41,8 @@ struct Onboarding: View {
         // A worker's invite that came by a tapped link or the clipboard
         // (`PhoneRouter.take(invite:)`): the invite step filled in, on the new-account path.
         .onAppear { fillInInvite() }
+        // Editing the invite clears what the last check said.
+        .onChange(of: invite) { _, _ in problem = nil }
         .onChange(of: router.pendingInvite) { _, _ in fillInInvite() }
         .onChange(of: steps) { old, new in
             problem = problemAfterBack
@@ -140,11 +142,9 @@ struct Onboarding: View {
                     .buttonBorderShape(.capsule)
                 }
             } actions: {
-                continueButton(enabled: !invite.trimmed.isEmpty) {
-                    // A worker's invite also names the app to open once the account is ready, wherever the invite came from.
-                    router.takeInviteApp(from: invite)
-                    go(.name)
-                }
+                Button { Task { await checkInvite() } } label: { ActionLabel(String(localized: "Continue"), working: working) }
+                    .primaryAction()
+                    .disabled(invite.trimmed.isEmpty || working)
             }
         case .enterWords:
             StepPage(title: String(localized: "Restore with recovery words"), detail: String(localized: "Type them in order, or paste all twelve."),
@@ -220,6 +220,23 @@ struct Onboarding: View {
     }
 
     // MARK: Actions
+
+    /// Continue on the invite step: the invite is checked here, with its problem shown on this screen,
+    /// before a name and two PINs are asked for. The register at the end still redeems it.
+    private func checkInvite() async {
+        guard !working, !invite.trimmed.isEmpty else { return }
+        working = true
+        defer { working = false }
+        problem = nil
+        do {
+            try await model.checkInvite(invite)
+            // A worker's invite also names the app to open once the account is ready, wherever the invite came from.
+            router.takeInviteApp(from: invite)
+            go(.name)
+        } catch {
+            problem = PeelError.problem(error)
+        }
+    }
 
     /// The numbered steps of the current path; confirming the PIN counts as
     /// the PIN step.

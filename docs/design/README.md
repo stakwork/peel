@@ -343,6 +343,15 @@ Approved by Tom on 2026-10-07; mocks on the "Peel layout directions" canvas
   twelve words. "I've written them down" then asks for three of them, at
   random places, typed back; Peel opens once they match (finding N5,
   2026-10-11). A wrong word is named by its place, never shown.
+- **The invite is checked on the invite screen:** Continue reads it (an
+  invite with a code, a usable server and an inviter), then asks the mixer's
+  `POST /api/invite/check` (derived from the broker host: `mqtt-broker.X` →
+  `https://mixer.X`; other hosts skip it) whether the code is still good, so a
+  used invite is found before the name and PINs. A used one, rate limiting
+  (429) and being offline stay on the screen with a plain line; it fails open
+  if the endpoint is missing (404/405) or unreachable, and the register at the
+  end still redeems the code, unchanged. The code is only in the body, never
+  in a URL or a log (`InviteCheck`).
 - **The words checked** are a setting of the account (`wordsConfirmed`),
   never the words: set by that check, by the same check from Account's
   "Twelve words" row (after the PIN), or by a restore. Accounts from

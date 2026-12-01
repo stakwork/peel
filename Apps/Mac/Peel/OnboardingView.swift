@@ -41,6 +41,8 @@ struct OnboardingView: View {
             case .restoreName: restoreNameStep
             }
         }
+        // Editing the invite clears what the last check said.
+        .onChange(of: invite) { _, _ in problem = nil }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.usesFileSecrets { FileSecretsBanner() }
         }
@@ -83,7 +85,9 @@ struct OnboardingView: View {
                 FormTextField(label: String(localized: "Invite"), prompt: "sphinx.chat/?action=i&d=…", text: $invite, axis: .vertical)
             }
         } footer: {
-            footer(next: String(localized: "Continue"), enabled: !invite.trimmed.isEmpty) { go(.name) }
+            footer(next: String(localized: "Continue"), enabled: !invite.trimmed.isEmpty && !working) {
+                Task { await checkInvite() }
+            }
         }
     }
 
@@ -231,6 +235,20 @@ struct OnboardingView: View {
             name = ""
             words = Array(repeating: "", count: 12)
             go(.welcome)
+        }
+    }
+
+    /// Continue on the invite step: checked here, the problem shown on this screen.
+    private func checkInvite() async {
+        guard !working, !invite.trimmed.isEmpty else { return }
+        working = true
+        defer { working = false }
+        problem = nil
+        do {
+            try await model.checkInvite(invite)
+            go(.name)
+        } catch {
+            problem = PeelError.problem(error)
         }
     }
 

@@ -663,10 +663,12 @@ final class IOSCallSession {
     }
 
     /// The screen they share, or their camera: the first video that is not
-    /// a screen share, since some clients publish it with no source.
+    /// a screen share, since some clients publish it with no source. A paused
+    /// (muted) screen keeps its track, so its last frame stays up; a muted
+    /// camera has none to show.
     private static func video(of participant: Participant, screen: Bool) -> VideoTrack? {
         participant.videoTracks
-            .first { ($0.source == .screenShareVideo) == screen && !$0.isMuted && $0.isSubscribed }
+            .first { ($0.source == .screenShareVideo) == screen && (screen || !$0.isMuted) && $0.isSubscribed }
             .flatMap { $0.track as? VideoTrack }
     }
 
@@ -698,6 +700,7 @@ extension IOSCallSession {
     fileprivate func refreshEncryption() {
         guard !leaving else { return }
         let published = room.publishing()
+        encryption.keepTracks(room.publicationIds)
         if link.encryptionKey != nil {
             encryption.published(clear: published.clear, othersEncrypt: false)
         } else {

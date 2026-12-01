@@ -107,8 +107,9 @@ extension Engine {
         // The official apps also pass the tribes host and the config's
         // default tribe; with no default tribe (production's is empty) the
         // core leaves the tribe out, so neither is passed. The inviter is
-        // this account, which the core fills in.
-        let result = try Sphinxrs.makeInvite(
+        // this account, which the core fills in. The link comes back as
+        // `peel://join?action=i&…` (sphinx-rs v0.8.46), kept and shared as made.
+        let result = try Sphinxrs.makePeelInvite(
             seed: seed, uniqueTime: time, state: StateCodec.encode(state), host: "\(server.host):\(server.port)",
             amtMsat: amountMsat, myAlias: alias, tribeHost: nil, tribePubkey: nil, inviterPubkey: nil,
             inviterRouteHint: nil

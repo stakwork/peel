@@ -257,10 +257,12 @@ is a short plan. Update the status and the journal when you finish something.
     `problems` (a port of strut's `creditPurchaseProblems`, held to its
     `credit_purchases` vectors)
   - `InviteLink.swift` — a worker's invite as a link
-    (`docs/phases/13-worker-invite-iphone.md`): `fromPeelLink`
-    (`peel://join?…` → `sphinx.chat://?…`; Peel never registers
-    `sphinx.chat`), `fromClipboard` (a whole `sphinx.chat://?action=i&…`
-    link or strut's `…/public/join#action=i&…`), `appOf` (the single `a=`:
+    (`docs/phases/13-worker-invite-iphone.md`): every form is taken as its
+    `peel://join?…` link, which the core reads (sphinx-rs v0.8.46) and makes
+    (`makePeelInvite`): `fromPeelLink` (Peel never registers `sphinx.chat`),
+    `fromClipboard` and `normalized` (a whole `peel://join` or
+    `sphinx.chat://?action=i&…` link, or strut's `…/public/join#action=i&…`),
+    `peelLink(from:)` (what is shared), `appOf` (the single `a=`:
     the app to open after signup, as `PublicAppLink`); tested in
     `InviteLinkTests`. Never logged or stored
   - `Storage+PublicApps.swift` — the public apps opened here (`publicApp`,

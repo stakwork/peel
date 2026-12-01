@@ -49,8 +49,9 @@ struct OnboardingView: View {
             case .restoreName: restoreNameStep
             }
         }
-        // Editing the invite clears what the last check said.
-        .onChange(of: invite) { _, _ in problem = nil }
+        // Editing the invite clears what the last check said. Only on the invite step: starting over
+        // after a refused invite empties it on the welcome screen, where the reason must stay.
+        .onChange(of: invite) { _, _ in if step == .invite { problem = nil } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.usesFileSecrets { FileSecretsBanner() }
         }
@@ -256,6 +257,7 @@ struct OnboardingView: View {
         problem = nil
         do {
             try await model.checkInvite(invite)
+            invite = InviteLink.normalized(invite)
             go(.name)
         } catch {
             problem = PeelError.problem(error)
@@ -285,6 +287,15 @@ struct OnboardingView: View {
             }
             pin = ""
             confirmation = ""
+        } catch let refused as Engine.InviteProblem {
+            // Signing up failed over the invite: back to the welcome screen with everything typed forgotten, and why on it.
+            invite = ""
+            name = ""
+            pin = ""
+            confirmation = ""
+            words = Array(repeating: "", count: 12)
+            go(.welcome)
+            problem = PeelError.problem(refused)
         } catch {
             problem = PeelError.problem(error)
             confirmation = ""

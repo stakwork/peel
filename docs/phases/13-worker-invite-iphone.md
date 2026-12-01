@@ -28,6 +28,13 @@ link, or the worker copies the https join link); both are taken.
 **Strut's side:** the join page must open `peel://join?…` for an iPhone (it opens `intent://…sphinx.chat…` for Android).
 That is stakwork/strut's change, not made here.
 
+**Since 2026-12-01 (sphinx-rs v0.8.46, stakwork/sphinx#453):** the core reads `peel://join?action=i&…` itself and
+makes it (`make_peel_invite`), so Peel no longer converts: every form an invite comes in (a `peel://join` link,
+a `sphinx.chat://?…` link, strut's join link) is shown and handed to the core as its `peel://join?…` link
+(`InviteLink.normalized`), and Peel's own invites are made as `peel://join?…` (`Engine.createInvite`). The
+scanner calls an invite "Peel invite". `sphinx.chat://?…` invites (the Sphinx apps', strut's, older Peel's) still
+work.
+
 ## Built
 
 - **`InviteLink`** (`Sources/PeelCore/InviteLink.swift`, tested in `InviteLinkTests`, Android's `InviteLinkTest` cases):

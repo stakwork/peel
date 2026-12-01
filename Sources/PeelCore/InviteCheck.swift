@@ -101,18 +101,11 @@ public enum InviteCheck {
         return (response.statusCode, data)
     }
 
-    /// The checks that need no network, in order: the text parses as an
-    /// invite, has a code, names a server Peel can use, and names an inviter.
+    /// The checks that need no network: the invite is well formed and names
+    /// a server Peel can use (`Engine.signupInvite`, the same check signup
+    /// makes), and it names an inviter.
     static func validateLocally(_ text: String) throws -> Engine.Invite {
-        guard let invite = try? Engine.parseInvite(text) else {
-            throw PeelError(String(localized: "That doesn't look like a Sphinx invite.", table: "Shared"))
-        }
-        guard !invite.code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw PeelError(String(localized: "That doesn't look like a Sphinx invite.", table: "Shared"))
-        }
-        guard let server = invite.server, (try? ServerAddress.named(server)) != nil else {
-            throw PeelError(String(localized: "the invite does not say which server to use", table: "Shared"))
-        }
+        let invite = try Engine.signupInvite(text)
         guard invite.inviterContactInfo.flatMap(ContactCode.contactInfo) != nil else {
             throw Engine.Failure.inviteWithoutInviter
         }

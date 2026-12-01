@@ -17787,40 +17787,6 @@
         }
       }
     },
-    "Sharing paused" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sharing paused"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uso compartido en pausa"
-          }
-        }
-      }
-    },
-    "Sharing paused: no one sees your screen" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sharing paused: no one sees your screen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uso compartido en pausa: nadie ve tu pantalla"
-          }
-        }
-      }
-    },
     "Show" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22176,74 +22142,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Estás en esta llamada"
-          }
-        }
-      }
-    },
-    "You're sharing a window" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You're sharing a window"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estás compartiendo una ventana"
-          }
-        }
-      }
-    },
-    "You're sharing an app" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You're sharing an app"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estás compartiendo una app"
-          }
-        }
-      }
-    },
-    "You're sharing your screen, with Peel's windows" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You're sharing your screen, with Peel's windows"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estás compartiendo tu pantalla, con las ventanas de Peel"
-          }
-        }
-      }
-    },
-    "You're sharing your screen, without Peel's windows" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You're sharing your screen, without Peel's windows"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estás compartiendo tu pantalla, sin las ventanas de Peel"
           }
         }
       }

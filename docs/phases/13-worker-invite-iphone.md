@@ -103,7 +103,7 @@ recorded onboarding seemed to fail on a long link altered in the field (one chan
 Back to Welcome then "Join with an invite" showed an empty field, since the router's pending invite was already taken. A linked
 invite now survives Back (`Onboarding.inviteFromLink`); a new link replaces it; restore does not use it. A link that does not
 parse shows "This invite link doesn't work. Ask for a new invite." The person still taps Continue, names themself and sets a
-PIN. Same as Android (stakwork/peel-android PR #160, its `docs/phases/61-locked-link-invite.md`). Strings in English and
+PIN. Same as Android (stakwork/peel-android PR #160, its `docs/phases/63-locked-link-invite.md`). Strings in English and
 Spanish. Not run: no Swift toolchain; on a device, check the applied step (VoiceOver reads "Invited by …"), Back and
 forth from Welcome, a second link replacing the first, and "Use a different invite".
 

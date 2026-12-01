@@ -121,14 +121,14 @@ public enum InviteCheck {
 
     /// The whole check for the invite screen: local checks, then the mixer.
     /// Throws the words to show; returns when the user may go on.
-    public static func run(_ text: String, post: Post = InviteCheck.send, log: (String) -> Void = { _ in }) async throws {
+    public static func run(_ text: String, post: Post = InviteCheck.send, log: @Sendable (String) -> Void = { _ in }) async throws {
         let invite = try validateLocally(text)
         let outcome = await check(code: invite.code, server: invite.server ?? "", post: post)
         try accept(outcome, log: log)
     }
 
     /// Logs the outcome, and throws for the ones that keep the user here.
-    static func accept(_ outcome: Outcome, log: (String) -> Void = { _ in }) throws {
+    static func accept(_ outcome: Outcome, log: @Sendable (String) -> Void = { _ in }) throws {
         log(outcome.logLine)
         switch outcome {
         case .valid, .unavailable: return

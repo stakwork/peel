@@ -953,6 +953,7 @@ extension CallSession {
     fileprivate func refreshEncryption() {
         guard !leaving else { return }
         let published = room.publishing()
+        encryption.keepTracks(room.publicationIds)
         if link.encryptionKey != nil {
             encryption.published(clear: published.clear, othersEncrypt: false)
         } else {

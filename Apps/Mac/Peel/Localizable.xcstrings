@@ -17787,36 +17787,19 @@
         }
       }
     },
-    "Sharing paused" : {
+    "Sharing paused: others see the last frame" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sharing paused"
+            "value" : "Sharing paused: others see the last frame"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uso compartido en pausa"
-          }
-        }
-      }
-    },
-    "Sharing paused: no one sees your screen" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sharing paused: no one sees your screen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uso compartido en pausa: nadie ve tu pantalla"
+            "value" : "Uso compartido en pausa: los demás ven el último fotograma"
           }
         }
       }

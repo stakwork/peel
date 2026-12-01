@@ -80,7 +80,7 @@ struct LockScreen: View {
                 }
                 .disabled(working)
                 .sensoryFeedback(.error, trigger: refusals)
-                PeelSpinner(active: working)
+                ProgressView().opacity(working ? 1 : 0)
             }
             .padding(.horizontal, Theme.phoneGutter)
             .padding(.top, 56)

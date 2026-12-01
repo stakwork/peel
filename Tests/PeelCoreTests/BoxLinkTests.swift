@@ -129,7 +129,7 @@ struct BoxLinkTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let hive = MemoryItem(Data("hive pairing".utf8))
-        let profile = Profile(developmentAt: folder, hive: hive, keepsHive: true)
+        let profile = Profile(developmentAt: folder, hive: hive)
         #expect(try BoxLink.read(from: profile.boxes).isEmpty)
         let boxes = [BoxFixture.box("https://one.example.com"), BoxFixture.box("https://two.example.com/lab")]
         try BoxLink.write(boxes, to: profile.boxes)
@@ -140,7 +140,8 @@ struct BoxLinkTests {
         try BoxLink.write(boxes, to: profile.boxes)
         try profile.delete()
         #expect(try profile.boxes.read() == nil)
-        #expect(hive.value == Data("hive pairing".utf8))
+        // Forgetting the account removes Hive's pairing too.
+        #expect(hive.value == nil)
     }
 
     /// A box link is never described with its token.

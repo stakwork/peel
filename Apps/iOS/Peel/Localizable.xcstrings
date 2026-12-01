@@ -4343,6 +4343,23 @@
         }
       }
     },
+    "Invited by %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invited by %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitación de %@"
+          }
+        }
+      }
+    },
     "Invoice" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9477,6 +9494,23 @@
         }
       }
     },
+    "This invite link doesn't work. Ask for a new invite." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invite link doesn't work. Ask for a new invite."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este enlace de invitación no funciona. Pide una nueva invitación."
+          }
+        }
+      }
+    },
     "This invoice has expired" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9983,6 +10017,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Subiendo…"
+          }
+        }
+      }
+    },
+    "Use a different invite" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use a different invite"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar otra invitación"
           }
         }
       }
@@ -10548,6 +10599,23 @@
         }
       }
     },
+    "You're invited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're invited"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te han invitado"
+          }
+        }
+      }
+    },
     "You're on this call" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10595,6 +10663,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tu información de contacto"
+          }
+        }
+      }
+    },
+    "Your invite is ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your invite is ready"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu invitación está lista"
           }
         }
       }
@@ -10935,6 +11020,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "en %@"
+          }
+        }
+      }
+    },
+    "invited you to Peel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "invited you to Peel"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "te invitó a Peel"
           }
         }
       }

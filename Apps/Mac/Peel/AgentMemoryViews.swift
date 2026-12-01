@@ -267,7 +267,7 @@ struct MemoryPanelView: View {
                         case .episode(let episode): EpisodeDetail(episode: episode)
                         }
                     } else {
-                        PeelSpinner(size: 16)
+                        ProgressView().controlSize(.small)
                             .frame(maxWidth: .infinity)
                     }
                 }

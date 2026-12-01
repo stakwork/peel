@@ -168,7 +168,7 @@ struct AddContactForm: View {
                 .disabled(reading || attempt.working)
             }
             Spacer(minLength: 0)
-            if reading { PeelSpinner(size: 16) }
+            if reading { ProgressView().controlSize(.small) }
         }
         .padding(10)
         .background(
@@ -360,7 +360,7 @@ private struct InviteDetail: View {
             if let invite {
                 content(invite)
             } else {
-                PeelSpinner(size: 16).padding(.vertical, Theme.Space.md)
+                ProgressView().controlSize(.small).padding(.vertical, Theme.Space.md)
             }
         } footer: {
             if let invite { footer(invite) }
@@ -370,7 +370,7 @@ private struct InviteDetail: View {
     @ViewBuilder private func content(_ invite: InviteRecord) -> some View {
         Card {
             HStack(alignment: .top, spacing: 14) {
-                QRCodeTile(text: invite.status == .ready ? invite.link : nil, label: String(localized: "QR code of the invite"))
+                QRCodeTile(text: invite.status == .ready ? invite.shareLink : nil, label: String(localized: "QR code of the invite"))
                 VStack(alignment: .leading, spacing: Theme.Space.xs) {
                     Text(Sats.format(msat: invite.amountMsat))
                         .font(Theme.font(15, .semibold))
@@ -395,11 +395,11 @@ private struct InviteDetail: View {
                 Text("Anyone with this invite can claim its sats.")
                     .muted()
                 HStack(spacing: Theme.Space.sm) {
-                    CopyButton(String(localized: "Copy invite"), text: invite.link)
-                    CopyButton("Copy QR", systemImage: "qrcode") { QRCode.copyImage(invite.link) }
+                    CopyButton(String(localized: "Copy invite"), text: invite.shareLink)
+                    CopyButton("Copy QR", systemImage: "qrcode") { QRCode.copyImage(invite.shareLink) }
                     // The system's share menu would hand it to another app.
                     if !Offscreen.isOn {
-                        ShareLink(item: invite.link) { Image(systemName: "square.and.arrow.up") }
+                        ShareLink(item: invite.shareLink) { Image(systemName: "square.and.arrow.up") }
                             .help("Share the invite")
                             .accessibilityLabel("Share the invite")
                     }

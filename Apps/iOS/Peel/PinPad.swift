@@ -125,7 +125,7 @@ struct PinPrompt: View {
                 }
                 PinPad(pin: $pin, biometry: biometry, complete: complete)
                     .disabled(working)
-                PeelSpinner(active: working)
+                ProgressView().opacity(working ? 1 : 0)
             }
             .padding(.horizontal, Theme.phoneGutter)
             .padding(.top, Theme.Space.xl)

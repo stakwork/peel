@@ -590,28 +590,26 @@ checked under its field) stays where it is.
 
 ### Peel's spinner
 
-Tom picked it on 2026-11-27 (the motion board, "Wind"). `PeelSpinner`
+Tom picked it on 2026-11-27 (the motion board, "Wind") and narrowed where
+it goes on 2026-11-30 (board 2b): the glyph inline, in buttons and while
+joining a call read as a gimmick. `PeelSpinner`
 (`Apps/Shared/UI/PeelSpinner.swift`) draws the peel's spiral from the app
 icon as a line glyph (`PeelGlyph`) over a faint copy of itself: the line
 winds out from the centre to the tail, rests a beat, and draws back to the
-centre, 2.4 s a cycle, eased in and out. Under Reduce Motion the whole
+centre, 1.6 s a cycle, eased in and out. Under Reduce Motion the whole
 glyph breathes between full and 40% opacity. VoiceOver reads "Loading".
 
-- It is every indeterminate spinner in both apps; a system `ProgressView()`
-  is no longer used (a bar with a value still is). Sizes follow the old
-  control sizes: 12 for mini, 16 for small, 20 for the iPhone's default,
-  32 on the Mac where a pane waits (launch, the image viewer).
-- It stands for a wait, so on its own (a sheet, a list or a picture
-  loading) it shows only once the wait passes 400 ms and then stays at
-  least 400 ms: a quick answer never flickers it (`active:` where its
-  frame stays laid out). Beside words that already say it is waiting
-  ("Searching…", "Paying…", "Loading older payments") and in the place of
-  a control or a label (`buttonProgress`, a restore step, a member's
-  Approve and Decline, a voice note's play button) it shows at once
-  (`delayed: false`).
-- On a fill or over a picture it takes that surface's text colour: the
-  button's on a filled button or the voice note's play button, white in
-  the image viewer, over a picture being uploaded and in the dictation pill.
+- It is only for rare waits where it is the only thing on screen: launch
+  (32 on the Mac, 28 on the iPhone), a restore step, a photo opening in the
+  image viewer, chat details or a thread opening on the iPhone, Apps before
+  any are read, and for now the dictation pill.
+- Every other wait keeps the system `ProgressView()`: in buttons
+  (`buttonProgress`), beside words ("Searching…", "Paying…"), the PIN
+  check, "Linking Peel…", rows, photo and video tiles in a chat, calls and
+  voice. Anything seen many times a day stays plain.
+- On its own it shows only once the wait passes 400 ms, so a quick answer
+  never flickers it; in a restore step's place and in the dictation pill it
+  shows at once (`delayed: false`). In the image viewers it is white.
 
 ### Rare moments
 
@@ -627,7 +625,7 @@ each only fades, and the shake and the pop do nothing.
   then 2 pt over 360 ms, with the error haptic on the iPhone; focus stays,
   so you can retype mid-shake. Only the lock screen shakes; other PIN
   prompts (Change PIN, the words) keep their line of text. While it is
-  checked nothing new moves: the keypad dims and Peel's spinner shows. A
+  checked nothing new moves: the keypad dims and the spinner shows. A
   right PIN fades the lock out as the app comes in: Chats from 98% over
   250 ms on the iPhone, a 200 ms fade on the Mac. Locking, launch,
   onboarding and Forget still cut. On the Mac the next box's ring moves as

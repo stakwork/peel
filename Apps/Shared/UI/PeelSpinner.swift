@@ -1,31 +1,29 @@
 import SwiftUI
 
-/// Peel's loading spinner, in place of the system's: the peel's spiral from
-/// the app icon as a line glyph, drawn on a faint copy of itself. It winds
-/// out from the centre to the tail, rests a beat, and draws back to the
-/// centre, 2.4 s a cycle. Under Reduce Motion the whole glyph breathes
-/// between full and 40% opacity instead.
+/// Peel's own spinner, for the few rare waits where it is the only thing on
+/// screen (launch, a restore step, a photo, video or pane opening); every
+/// other wait keeps the system's `ProgressView`. The peel's spiral from the
+/// app icon as a line glyph, drawn on a faint copy of itself: it winds out
+/// from the centre to the tail, rests a beat, and draws back to the centre,
+/// 1.6 s a cycle. Under Reduce Motion the whole glyph breathes between full
+/// and 40% opacity instead.
 ///
-/// It shows only while `active`, and with `delayed` (the default) only once
-/// the wait has passed 400 ms, then stays at least 400 ms, so a quick answer
-/// never flickers it. Its frame is always laid out, so nothing moves when it
-/// comes and goes. Nothing animates while it is hidden.
+/// With `delayed` (the default) it shows only once the wait has passed
+/// 400 ms, so a quick answer never flickers it. Its frame is always laid
+/// out, so nothing moves when it comes. Nothing animates while it is hidden.
 struct PeelSpinner: View {
     let size: CGFloat
-    let active: Bool
     let delayed: Bool
     let tint: Color
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible: Bool
-    @State private var shownAt = Date.now
 
-    init(size: CGFloat = 20, active: Bool = true, delayed: Bool = true, tint: Color = Theme.secondaryText) {
+    init(size: CGFloat = 20, delayed: Bool = true, tint: Color = Theme.secondaryText) {
         self.size = size
-        self.active = active
         self.delayed = delayed
         self.tint = tint
-        _visible = State(initialValue: active && !delayed)
+        _visible = State(initialValue: !delayed)
     }
 
     /// The cycle's two halves: ease in and out, as the board's Wind does.
@@ -40,7 +38,11 @@ struct PeelSpinner: View {
         .frame(width: size, height: size)
         .foregroundStyle(tint)
         .animation(.easeOut(duration: 0.15), value: visible)
-        .task(id: active) { await follow() }
+        .task {
+            guard !visible else { return }
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { visible = true }
+        }
         .accessibilityElement()
         .accessibilityLabel(String(localized: "Loading", table: "Shared"))
         .accessibilityHidden(!visible)
@@ -64,33 +66,12 @@ struct PeelSpinner: View {
                     PeelGlyph().trim(from: 0, to: drawn).stroke(style: style)
                 } keyframes: { _ in
                     KeyframeTrack {
-                        LinearKeyframe(1, duration: 1.08, timingCurve: Self.wind)
-                        LinearKeyframe(1, duration: 0.24)
-                        LinearKeyframe(0, duration: 1.08, timingCurve: Self.wind)
+                        LinearKeyframe(1, duration: 0.72, timingCurve: Self.wind)
+                        LinearKeyframe(1, duration: 0.16)
+                        LinearKeyframe(0, duration: 0.72, timingCurve: Self.wind)
                     }
                 }
             }
-        }
-    }
-
-    /// Shows after the delay once `active`; hides once it has been up 400 ms.
-    /// A change of `active` cancels the wait in progress.
-    private func follow() async {
-        if active {
-            guard !visible else { return }
-            if delayed {
-                try? await Task.sleep(for: .milliseconds(400))
-                if Task.isCancelled { return }
-            }
-            shownAt = .now
-            visible = true
-        } else if visible {
-            let left = 0.4 - Date.now.timeIntervalSince(shownAt)
-            if left > 0 {
-                try? await Task.sleep(for: .seconds(left))
-                if Task.isCancelled { return }
-            }
-            visible = false
         }
     }
 }

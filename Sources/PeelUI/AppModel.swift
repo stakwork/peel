@@ -337,6 +337,25 @@ public final class AppModel {
     /// The latest error that belongs to no conversation (the engine's own,
     /// a failed observation), shown across the main window until dismissed.
     public var notice: String?
+    /// The invite a tapped `peel://join` link brought, as the `sphinx.chat://?…` link the core reads,
+    /// for onboarding to fill in (`takePendingInvite`). In memory only and never logged: an invite is a
+    /// secret until it is used.
+    public private(set) var pendingInvite: String?
+
+    /// Holds `link` for onboarding, or says why not when this Peel already has an account.
+    public func take(invite link: String) {
+        if profile?.hasAccount == true {
+            notice = String(localized: "This Peel already has an account, so the invite wasn't used.")
+        } else {
+            pendingInvite = link
+        }
+    }
+
+    /// The invite waiting for onboarding, once.
+    public func takePendingInvite() -> String? {
+        defer { pendingInvite = nil }
+        return pendingInvite
+    }
     /// A tribe link to join that is waiting for its form (`openTribeLink`): the Join form over the window
     /// (the Mac's popover, the iPhone's sheet) with it filled in, until it closes.
     public var joiningTribeLink: String?
@@ -563,6 +582,10 @@ public final class AppModel {
         } catch {
             notice = PeelError.noted(error)
         }
+        // A reinstall finds the Keychain of the app that was deleted: clear it before the profile is used.
+        #if canImport(Security)
+        if let profile { FreshInstall.run(profile: profile, wiper: SystemKeychainWiper()) }
+        #endif
         talk.developmentHome = profile.flatMap { TalkHome.development(for: $0) }
         // One call at a time: Talk and a group call each wait for the other.
         talk.otherCall = { [weak self] in self?.calls.call?.title }
@@ -748,6 +771,11 @@ public final class AppModel {
         guard phase == .loading, let profile else { return }
         Diagnostics.setAction(.launch)
         defer { Diagnostics.setAction(.other) }
+        // Words with no database are what a deleted app left in the Keychain: start over.
+        if FreshInstall.clearLeftovers(of: profile) {
+            phase = .onboarding
+            return
+        }
         guard profile.hasAccount else {
             phase = .onboarding
             return
@@ -1184,7 +1212,7 @@ public final class AppModel {
     public func createAccount(invite input: String, name: String, pin: String) async throws -> [String] {
         guard let profile else { throw PeelError("no profile") }
         try PIN.validate(pin)
-        guard let invite = try? Engine.parseInvite(input) else {
+        guard let invite = try? Engine.parseInvite(InviteLink.normalized(input)) else {
             throw PeelError(String(localized: "That doesn't look like a Sphinx invite.", table: "Shared"))
         }
         // Face ID and a kept PIN left by an account forgotten part-way.
@@ -1209,7 +1237,7 @@ public final class AppModel {
         restoreProgress = RestoreProgress()
         await attach(engine)
         rememberPIN(pin)
-        // A pairing kept from before the account was removed stays only if it was this account's.
+        // Forgetting removed the pairing, so a restored account shows the reconnect hint until it pairs again.
         stadeum.accountRestored()
     }
 

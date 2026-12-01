@@ -253,7 +253,7 @@ private struct PayInvoiceForm: View {
             ProblemText(PaymentItem.notSettled + ".")
         default:
             HStack(spacing: Theme.Space.sm) {
-                PeelSpinner(delayed: false)
+                ProgressView()
                 Text("Paying \(Sats.format(msat: payment.amountMsat))…")
                     .phoneFont(.row)
                     .monospacedDigit()

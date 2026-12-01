@@ -404,7 +404,7 @@ struct PaymentRequestRow: View {
                 .muted()
         case .paying:
             HStack(spacing: 6) {
-                PeelSpinner(size: 12, delayed: false)
+                ProgressView().controlSize(.mini)
                 Text("Paying…")
             }
             .muted()

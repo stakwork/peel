@@ -200,7 +200,7 @@ private struct ProposalStatus: View {
         if let label = shown.label {
             if shown.isWorking {
                 HStack(spacing: 6) {
-                    PeelSpinner(size: 12, delayed: false)
+                    ProgressView().controlSize(.mini)
                     Text(label).muted()
                 }
                 .fixedSize()

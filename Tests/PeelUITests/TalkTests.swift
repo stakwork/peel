@@ -203,6 +203,17 @@ struct CallEncryptionTests {
         #expect(encryption.notice == "This call's encryption failed: some messages can't be read.")
     }
 
+    /// A track that left the room never reports again: its failure goes with it.
+    @Test func forgetsFailuresOfTracksGone() {
+        var encryption = CallEncryption()
+        encryption.track("TR_bob", whose: .theirs("Bob"), failed: true)
+        encryption.track("TR_ann", whose: .theirs("Ann"), failed: true)
+        encryption.keepTracks(["TR_ann"])
+        #expect(encryption.notice == "This call's encryption failed: you can't hear Ann.")
+        encryption.keepTracks([])
+        #expect(encryption.notice == nil)
+    }
+
     /// LiveKit plays a track in the clear on an encrypted call without a
     /// word: who publishes so is said, yours first of all; and on a call in
     /// the clear, that others encrypt it (its link posted without the key).

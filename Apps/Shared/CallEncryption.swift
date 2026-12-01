@@ -72,6 +72,13 @@ extension Room {
         remoteParticipants.values.first { $0.trackPublications.keys.contains { $0.stringValue == sid } }?.name
     }
 
+    /// The ids of every track publication in the room now, this side's and the others'.
+    var publicationIds: Set<String> {
+        var ids = Set(localParticipant.trackPublications.keys.map(\.stringValue))
+        for participant in remoteParticipants.values { ids.formUnion(participant.trackPublications.keys.map(\.stringValue)) }
+        return ids
+    }
+
     /// What `CallEncryption.published` takes from the room as it is: whose
     /// tracks are in the clear (this side's own, then the others by name, in
     /// the order they joined) and whether anyone else publishes encrypted.

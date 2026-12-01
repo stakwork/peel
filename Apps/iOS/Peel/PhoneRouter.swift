@@ -2,18 +2,17 @@ import Observation
 import PeelCore
 import PeelUI
 import SwiftUI
+import UIKit
 
 /// The phone's tabs (docs/design/iphone.md, decision 1): Chats, Payments,
-/// You, and the system's separate search tab.
+/// Apps, You. Searching chats is a button in Chats' own bar (`ChatsTab`).
 enum PhoneTab: Hashable {
-    case chats, payments, you, search
+    case chats, payments, apps, you
 }
 
-/// What Chats (and Search, which opens chats too) can push.
+/// What Chats can push.
 enum ChatsRoute: Hashable {
     case automations, threads, mentions
-    /// The Stadeum workspaces' pinned apps (`AppsScreen`).
-    case apps
     /// A tribe or a direct message, by its chat id. The agent is a DM, so
     /// its chat is one of these too.
     case chat(String)
@@ -26,7 +25,6 @@ enum ChatsRoute: Hashable {
     var destination: AppModel.Destination {
         switch self {
         case .automations: .automations
-        case .apps: .apps
         case .threads: .threads
         case .mentions: .mentions
         case .chat(let chat), .details(let chat), .members(let chat): .chat(chat)
@@ -37,11 +35,10 @@ enum ChatsRoute: Hashable {
     init?(_ destination: AppModel.Destination) {
         switch destination {
         case .automations: self = .automations
-        case .apps: self = .apps
         case .threads: self = .threads
         case .mentions: self = .mentions
         case .chat(let chat): self = .chat(chat)
-        case .payments, .account, .agent, .app, .segments: return nil
+        case .payments, .apps, .account, .agent, .app, .boxApp, .segments: return nil
         }
     }
 
@@ -50,7 +47,7 @@ enum ChatsRoute: Hashable {
     var isConversation: Bool {
         switch self {
         case .chat, .details, .members: true
-        case .automations, .apps, .threads, .mentions: false
+        case .automations, .threads, .mentions: false
         }
     }
 }
@@ -61,9 +58,31 @@ enum PaymentsRoute: Hashable {
     case payment(PaymentItem.ID)
 }
 
+/// What Apps can push: an app, opened inside the tab like any screen of
+/// Peel's, with ‹ to leave it, rather than a sheet over everything. Apps is
+/// every app's home, so whichever way one is opened (its row, a worker's
+/// invite, a `peel://open` link) it is shown here.
+enum AppsRoute: Hashable {
+    /// A Stadeum workspace's app, with the person's token.
+    case org(OrgPageRequest)
+    /// A public app, with no credential (strut's R7).
+    case visit(PublicPage)
+
+    /// One page is one route: the pages are compared by id.
+    private var key: String {
+        switch self {
+        case .org(let page): "org:\(page.id)"
+        case .visit(let page): "visit:\(page.id)"
+        }
+    }
+
+    static func == (a: Self, b: Self) -> Bool { a.key == b.key }
+    func hash(into hasher: inout Hasher) { hasher.combine(key) }
+}
+
 /// What You can push.
 enum YouRoute: Hashable {
-    case agent, words, changePIN, boostAmount, server, connectedApps
+    case agent, voice, words, changePIN, boostAmount, server, connectedApps, siteLocation, diagnostics
 }
 
 /// Which tab is shown and each tab's stack: the one place the phone's
@@ -82,12 +101,30 @@ final class PhoneRouter {
         didSet { if tab != oldValue { changedTab(from: oldValue) } }
     }
     var chats: [ChatsRoute] = [] { didSet { publish() } }
-    var search: [ChatsRoute] = [] { didSet { publish() } }
     var payments: [PaymentsRoute] = []
+    var apps: [AppsRoute] = []
     var you: [YouRoute] = []
-    /// An org's page over everything (`OrgPageSheet`): a deliverable from
-    /// the agent's DM, or a workspace's app.
+    /// An org's page over everything (`OrgPageSheet`, full screen): a
+    /// deliverable from the agent's DM, or a link tapped in a message. An
+    /// app opened from Apps is pushed there instead (`openInApps`).
     var orgPage: OrgPageRequest?
+    /// Such a link that came while Peel was locked (or, for a new account,
+    /// before it exists): opened once Peel is ready.
+    var waitingLink: PublicAppLink?
+    /// Whether `waitingLink` is the app a worker's invite named (`a=`): its
+    /// page signs the account in with no question (`WalletHost.grantInvitePage`).
+    /// Only that link: never carried to another one, and dropped with it.
+    var waitingLinkInvited = false
+    /// A `peel://tribe` link that came while Peel was locked: opened once Peel is ready (`openWaitingLink`).
+    var waitingTribe: String?
+    /// The invite a tapped `peel://join` link or the clipboard brought, as the
+    /// `sphinx.chat://?…` link the core reads, for onboarding to fill in
+    /// (`take(invite:)`). Held in memory only and never logged: an invite is a
+    /// secret until it is used.
+    var pendingInvite: String?
+    /// Whether this process has looked on the clipboard for an invite
+    /// (`takeClipboardInvite`): once, not again.
+    @ObservationIgnored private var clipboardChecked = false
     /// The call screen is up over everything (`IOSCallScreen`); the call
     /// goes on, with its bar over the tabs, while it is down.
     var callShown = false
@@ -96,7 +133,7 @@ final class PhoneRouter {
     var talkMinimized = false
 
     @ObservationIgnored private let model: AppModel
-    /// The thread open over a chat when its tab (Chats or Search) was
+    /// The thread open over a chat when its tab (Chats) was
     /// left, opened again on coming back to that chat: leaving clears the
     /// model's, as the destination moves.
     @ObservationIgnored private var threadAway: [PhoneTab: ThreadRef] = [:]
@@ -114,8 +151,8 @@ final class PhoneRouter {
     var shown: AppModel.Destination? {
         switch tab {
         case .chats: chats.last?.destination
-        case .search: search.last?.destination
         case .payments: .payments
+        case .apps: .apps
         case .you: .account
         }
     }
@@ -123,16 +160,169 @@ final class PhoneRouter {
     /// Back to a fresh Chats tab with nothing pushed: onboarding (an account
     /// forgotten from You, or a restore) must not reopen on the tab the last
     /// account was left on (Profile).
-    func reset() {
+    ///
+    /// `keepingInvite`: onboarding starting is the one reset that leaves an
+    /// invite link's waiting app and its invite, which came before it (a cold
+    /// launch by the link) and are what onboarding is for.
+    func reset(keepingInvite: Bool = false) {
         holding = true
         tab = .chats
         chats = []
-        search = []
         payments = []
+        apps = []
         you = []
         orgPage = nil
+        waitingTribe = nil
+        if !keepingInvite {
+            pendingInvite = nil
+            waitingLink = nil
+            waitingLinkInvited = false
+        } else if !waitingLinkInvited {
+            waitingLink = nil
+        }
         holding = false
         publish()
+    }
+
+    /// A `peel://open?url=<address>` link (`PublicAppLink`): the app at that
+    /// address over everything, loaded directly (strut's R7), once Peel is
+    /// unlocked. A box's `peel://strut/link?…` (`BoxLinkOffer`): its
+    /// question over You once Peel is unlocked (`MainTabs`), or why Peel
+    /// won't sign it there. False for any other link.
+    func open(peelLink url: URL) -> Bool {
+        if let offer = BoxLinkOffer(peelLink: url) {
+            model.boxes.take(offer)
+            // You's own page, where the boxes are listed.
+            tab = .you
+            you = []
+            return true
+        }
+        if let invite = InviteLink.fromPeelLink(url) {
+            take(invite: invite)
+            return true
+        }
+        // A tribe's `peel://tribe?pubkey=…&host=…`: its chat when this account is in it, else the Join sheet
+        // filled in (`AppModel.openTribeLink`), once Peel is unlocked.
+        if url.scheme?.lowercased() == "peel", url.host?.lowercased() == "tribe" {
+            if TribeLink(peelLink: url) == nil {
+                model.notice = String(localized: "That tribe link doesn't work: it needs the tribe's key and its tribes server.")
+            } else if model.phase == .ready {
+                model.openTribeLink(url.absoluteString)
+            } else {
+                waitingTribe = url.absoluteString
+            }
+            return true
+        }
+        guard let link = PublicAppLink(peelLink: url) else { return false }
+        if model.phase == .ready {
+            show(link, invited: false)
+        } else {
+            waitingLink = link
+            waitingLinkInvited = false
+        }
+        return true
+    }
+
+    /// Peel ready: the link that waited for it opens.
+    func openWaitingLink() {
+        if model.phase == .ready, let tribe = waitingTribe {
+            waitingTribe = nil
+            model.openTribeLink(tribe)
+        }
+        guard model.phase == .ready, let link = waitingLink else { return }
+        let invited = waitingLinkInvited
+        waitingLink = nil
+        waitingLinkInvited = false
+        show(link, invited: invited)
+    }
+
+    /// A public app over everything, from a link or Apps' list. Kept for Apps
+    /// first and, when a worker's invite named it, granted its sign-in, both
+    /// before the page loads (`AppModel.openingPublicApp`).
+    func open(_ link: PublicAppLink, invited: Bool = false) {
+        show(link, invited: invited)
+    }
+
+    /// Shown inside Apps (`AppsRoute.visit`), its store listed for Forget
+    /// (`PhoneWeb.remember`).
+    private func show(_ link: PublicAppLink, invited: Bool) {
+        model.openingPublicApp(link, invited: invited)
+        let page = PublicPage(link)
+        PhoneWeb.remember(page, in: model.profile)
+        orgPage = nil
+        tab = .apps
+        apps = [.visit(page)]
+    }
+
+    /// A workspace's app from its row in Apps, pushed there.
+    func openInApps(_ page: OrgPageRequest) {
+        orgPage = nil
+        tab = .apps
+        apps = [.org(page)]
+    }
+
+    // MARK: Worker invites
+
+    /// A worker's invite (`InviteLink`), tapped as `peel://join?…` or taken
+    /// off the clipboard: for a new account it is held for onboarding, which
+    /// fills in its invite step, and the app it names (`a=`) waits to open
+    /// once the account is ready; an account already here ignores the invite
+    /// and only opens the app (now if unlocked, else after the PIN), as Android
+    /// does. A tapped link wins over the clipboard, which is then not read.
+    func take(invite link: String) {
+        clipboardChecked = true
+        let hasAccount = model.profile?.hasAccount == true
+        pendingInvite = hasAccount ? nil : link
+        guard let app = InviteLink.appOf(link) else { return }
+        if model.phase == .ready {
+            show(app, invited: true)
+        } else {
+            waitingLink = app
+            waitingLinkInvited = true
+        }
+    }
+
+    /// The invite step's Continue: the app its text names (`a=`) waits to open
+    /// once the account is ready, whatever brought the invite (pasted, scanned,
+    /// tapped or off the clipboard; for a tapped link, the same one again).
+    func takeInviteApp(from text: String) {
+        guard let app = InviteLink.appOf(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+        waitingLink = app
+        waitingLinkInvited = true
+    }
+
+    /// The invite waiting for onboarding, once: taken as it fills the invite
+    /// step, so Back to the welcome screen and in again starts empty.
+    func takePendingInvite() -> String? {
+        defer { pendingInvite = nil }
+        return pendingInvite
+    }
+
+    /// The invite strut's join page copied as it sent the worker to install
+    /// Peel: nothing carries a tapped link across an install, so a Peel with
+    /// no account and no invite in hand looks on the clipboard, once a
+    /// process, as it first comes to the front. Nothing is read from an empty
+    /// clipboard (`hasStrings`, which iOS does not ask about), and only a whole
+    /// invite link is taken (`InviteLink.fromClipboard`), as a tapped one is,
+    /// then cleared from the clipboard if it still holds it. Never logged or stored.
+    /// Waits while Peel is still opening, and ends with an account found.
+    func takeClipboardInvite() {
+        guard !clipboardChecked, pendingInvite == nil else { return }
+        switch model.phase {
+        case .loading: return
+        case .onboarding where model.profile?.hasAccount != true: break
+        default:
+            clipboardChecked = true
+            return
+        }
+        guard UIApplication.shared.applicationState == .active else { return }
+        clipboardChecked = true
+        let pasteboard = UIPasteboard.general
+        guard pasteboard.hasStrings else { return }
+        let count = pasteboard.changeCount
+        guard let text = pasteboard.string, let link = InviteLink.fromClipboard(text) else { return }
+        take(invite: link)
+        if pasteboard.changeCount == count { pasteboard.items = [] }
     }
 
     // MARK: Opening things
@@ -166,17 +356,12 @@ final class PhoneRouter {
         changeChatStack { $0.append(.members(chat)) }
     }
 
-    /// Changes the stack chats are shown in: Search's while it is the tab,
-    /// else Chats', which it brings to the front.
+    /// Changes Chats' stack, and brings Chats to the front.
     private func changeChatStack(_ change: (inout [ChatsRoute]) -> Void) {
-        if tab == .search {
-            change(&search)
-        } else {
-            var stack = chats
-            change(&stack)
-            tab = .chats
-            chats = stack
-        }
+        var stack = chats
+        change(&stack)
+        tab = .chats
+        chats = stack
     }
 
     /// A thread: its chat with the thread sheet over it.
@@ -231,11 +416,9 @@ final class PhoneRouter {
     }
 
     private func changedTab(from old: PhoneTab) {
-        if old == .chats || old == .search, let thread = model.openThread {
+        if old == .chats, let thread = model.openThread {
             threadAway[old] = thread
         }
-        // Search's words filter the chat list everywhere (`sidebarSections`).
-        if old == .search { model.searchQuery = "" }
         publish()
     }
 
@@ -250,14 +433,16 @@ final class PhoneRouter {
         switch destination {
         case .chat(let chat):
             changeChatStack { $0 = $0.filter { !$0.isConversation } + [.chat(chat)] }
-        case .threads, .mentions, .automations, .apps:
+        case .threads, .mentions, .automations:
             tab = .chats
             chats = destination.flatMap(ChatsRoute.init).map { [$0] } ?? []
         case .payments:
             tab = .payments
+        case .apps:
+            tab = .apps
         case .account:
             tab = .you
-        case .agent, .app, .segments:
+        case .agent, .app, .boxApp, .segments:
             // The Mac's own agent chat and an app in its detail column; on the
             // phone the agent is a DM and an app opens over everything
             // (`orgPage`), so the model is put back on what Chats shows.
@@ -265,7 +450,6 @@ final class PhoneRouter {
         case nil:
             // What was open is gone (a chat removed): back to its list.
             chats.removeAll { $0.isConversation }
-            search.removeAll { $0.isConversation }
         }
         holding = false
         publish()

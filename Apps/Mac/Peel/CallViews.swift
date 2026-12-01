@@ -33,19 +33,19 @@ struct CallCard: View {
                             Image(systemName: link.audioOnly ? "phone" : "video")
                                 .font(.system(size: 13))
                                 .foregroundStyle(Theme.secondaryText)
-                            Text(link.audioOnly ? "Audio call" : "Video call")
+                            Text(link.audioOnly ? String(localized: "Audio call") : String(localized: "Video call"))
                                 .font(Theme.font(14, .semibold))
                         }
                         if notSent {
-                            line("Not sent")
+                            line(String(localized: "Not sent"))
                         } else if onIt {
-                            who(presence.people ?? [], "You're on this call")
+                            who(presence.people ?? [], String(localized: "You're on this call"))
                         } else {
                             switch presence {
                             case .live(let people) where !people.isEmpty:
-                                who(people, "\(people.count) on the call")
-                            case .live: line("No one on the call")
-                            case .ended: line("Call ended")
+                                who(people, String(localized: "\(people.count) on the call"))
+                            case .live: line(String(localized: "No one on the call"))
+                            case .ended: line(String(localized: "Call ended"))
                             case .unknown:
                                 // So the card does not grow under the reader when it does.
                                 if CallLink.isRecent(message.date) { Color.clear.frame(height: Self.lineHeight) }
@@ -84,7 +84,7 @@ struct CallCard: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(link.audioOnly ? "Audio call" : "Video call")
+        .accessibilityLabel(link.audioOnly ? Text("Audio call") : Text("Video call"))
         // Only while the card is drawn, and only for a recent call.
         .task(id: link.room) {
             guard CallLink.mayBeLive(message) else { return }
@@ -159,8 +159,9 @@ struct CallCard: View {
 /// Video call (⌥⌘V). While a recent call here has someone on it, "● Join · N"
 /// joins the newest such call instead, with "Start a new call" behind its
 /// chevron. On another call, either asks in place to leave it first (C5).
-/// With Stadeum connected, the menu also picks who a call here brings
-/// Jamie from: one of the person's workspaces, or none (docs/hive-calls.md).
+/// The menu also picks who a call here brings Jamie from: one of the
+/// person's Stadeum workspaces, a box Peel is linked to (whose call is
+/// encrypted, and may record on the canvas), or none (docs/hive-calls.md).
 struct CallHeaderButton: View {
     @Environment(AppModel.self) private var model
     @Environment(\.menuPresenter) private var presenter
@@ -213,6 +214,8 @@ struct CallHeaderButton: View {
         // A tribe's header is kept when another tribe opens: a question
         // asked in one chat is never answered in the next.
         .onChange(of: chat) { pending = nil }
+        // The boxes whose Jamie can join a call now, for the menu.
+        .task(id: chat) { await model.readCallBoxes() }
         // The header's own watch, while the chat is open: `CallStore` watches
         // only each chat's newest call, this the next two.
         .task(id: recent.map(\.room)) {
@@ -237,15 +240,15 @@ struct CallHeaderButton: View {
             } label: {
                 HStack(spacing: 7) {
                     OnlineDot()
-                    Text("\(onIt ? "Open" : "Join") · \(count)")
+                    Text(onIt ? String(localized: "Open · \(count)") : String(localized: "Join · \(count)"))
                         .monospacedDigit()
                 }
                 .buttonProgress(joining || model.calls.startingIn == chat)
             }
             .buttonStyle(.peel(.ghost, size: .sm))
             .disabled(model.calls.joiningRoom != nil && !joining)
-            .help(onIt ? "Bring the call window forward" : "Join the newest live call")
-            .accessibilityLabel(onIt ? "Open the call, \(count) on it" : "Join the call, \(count) on it")
+            .help(onIt ? Text("Bring the call window forward") : Text("Join the newest live call"))
+            .accessibilityLabel(onIt ? Text("Open the call, \(count) on it") : Text("Join the call, \(count) on it"))
             Theme.inputBorder.frame(width: 1, height: PeelButton.Size.sm.height)
             IconButton(help: "Start a new call", lit: menuOpen) {
                 showMenu(header: true)
@@ -263,22 +266,37 @@ struct CallHeaderButton: View {
     /// Its menu is open: the button that opened it is lit.
     private var menuOpen: Bool { presenter?.isOpen(from: menuSource) == true }
 
-    private func showMenu(header: Bool) {
+    /// The menu's entries. Choosing a Jamie or the canvas option keeps the menu
+    /// open (it redraws with the new choice checked), so the options can be
+    /// set and the call started without opening the menu again.
+    private func menuEntries(header: Bool) -> [MenuEntry] {
         let jamie = model.callJamie(in: chat)
-        let with = jamie.map { "With Jamie from \($0.name)" }
+        let with = jamie.map { String(localized: "With Jamie from \(model.name(of: $0))") }
         let items: [MenuEntry] = [
             .button("Audio call", subtitle: with, systemImage: "phone", shortcut: .optionCommand("a")) { start(audioOnly: true) },
             .button("Video call", subtitle: with, systemImage: "video", shortcut: .optionCommand("v")) { start(audioOnly: false) },
         ]
-        let workspaces = model.stadeum.live
-        let picks: [MenuEntry] = workspaces.isEmpty ? [] : [.header("Jamie")]
-            + workspaces.map { peer in
-                .button(peer.name, checked: peer.id == jamie?.id) { model.calls.pickJamie(peer, in: chat) }
+        let jamies = model.callJamies(in: chat)
+        let picks: [MenuEntry] = jamies.isEmpty ? [] : [.header("Jamie")]
+            + jamies.map { choice in
+                .button(model.name(of: choice), checked: choice == jamie, keepOpen: true) { model.calls.pickJamie(choice.source, in: chat) }
             }
-            + [.button("No Jamie", checked: jamie == nil) { model.calls.pickJamie(nil, in: chat) }]
+            + [.button("No Jamie", checked: jamie == nil, keepOpen: true) { model.calls.pickJamie(.noJamie, in: chat) }]
+        // A box's Jamie may keep what is said on its canvas.
+        let records = model.calls.recordsOnCanvas.contains(chat)
+        let canvas: [MenuEntry] = model.offersRecording(in: chat)
+            ? [.button("Record on the canvas", checked: records, keepOpen: true) { model.calls.setRecordsOnCanvas(!records, in: chat) }]
+            : []
+        return .sections((header ? [.header("Start a new call")] : []) + items, picks, canvas)
+    }
+
+    private func showMenu(header: Bool) {
         presenter?.show(
-            .sections((header ? [.header("Start a new call")] : []) + items, picks), at: header ? chevron : anchor, source: menuSource
+            menuEntries(header: header), at: header ? chevron : anchor, source: menuSource,
+            rebuild: { menuEntries(header: header) }
         )
+        // A box that got ready since is in the menu next time.
+        Task { await model.readCallBoxes() }
     }
 
     private func start(audioOnly: Bool) {
@@ -318,9 +336,8 @@ struct CallSwitchConfirm: View {
     let confirm: () -> Void
 
     var body: some View {
-        let text = Text("Leave the call in ") + Text(other).fontWeight(.semibold)
-            + Text(joining ? " and join?" : " and start a new one?")
-        let commit = joining ? "Leave and join" : "Leave and start"
+        let text = joining ? Text("Leave the call in \(other) and join?") : Text("Leave the call in \(other) and start a new one?")
+        let commit = joining ? String(localized: "Leave and join") : String(localized: "Leave and start")
         let buttons = HStack(spacing: Theme.Space.sm) {
             Button("Cancel", action: cancel)
                 .buttonStyle(.peel(.outline, size: .sm))
@@ -403,7 +420,7 @@ struct OnCallBar: View {
                 HStack(spacing: 7) {
                     if call.isRecording { RecordingIndicator() }
                     CallPeopleStack(people: people, size: Theme.AvatarSize.sm, border: Theme.quote)
-                    Text(people.count == 1 ? "Only you" : "\(people.count) on the call")
+                    Text(people.count == 1 ? String(localized: "Only you") : String(localized: "\(people.count) on the call"))
                         .font(Theme.font(12))
                         .monospacedDigit()
                         .foregroundStyle(Theme.secondaryText)
@@ -411,8 +428,8 @@ struct OnCallBar: View {
                 }
                 .frame(minHeight: 20)
                 HStack(spacing: 6) {
-                    let label = call.micOn ? "Mute" : "Unmute"
-                    IconButton(help: "\(label) (⌘⇧A)", variant: .outline, action: call.toggleMicrophone) {
+                    let label = call.micOn ? String(localized: "Mute") : String(localized: "Unmute")
+                    IconButton(help: String(localized: "\(label) (⌘⇧A)"), variant: .outline, action: call.toggleMicrophone) {
                         Image(systemName: call.micOn ? "mic" : "mic.slash")
                             .foregroundStyle(call.micOn ? Theme.text : Theme.secondaryText)
                     }
@@ -432,5 +449,52 @@ struct OnCallBar: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("On a call in \(call.title)")
+    }
+}
+
+// MARK: - Jamie picker in the call chat
+
+/// A card shown at the top of the call chat to let the person choose who
+/// calls in this chat bring Jamie from: a Stadeum workspace or a box
+/// (`AppModel.callJamies`). Shows what the room has: Jamie's source while
+/// Jamie is in the call, No Jamie otherwise; No Jamie takes Jamie out.
+struct JamiePickCard: View {
+    @Environment(AppModel.self) private var model
+    let call: CallSession
+    let jamies: [CallJamie]
+
+    private var selection: String {
+        guard call.jamieShown else { return "" }
+        return model.callJamie(in: call.chat)?.id ?? jamies.first?.id ?? ""
+    }
+
+    var body: some View {
+        let options: [(value: String, label: String)] = [("", String(localized: "No Jamie"))]
+            + jamies.map { (value: $0.id, label: model.name(of: $0)) }
+        Card(.inset) {
+            HStack(spacing: Theme.Space.sm) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.secondaryText)
+                // Never wraps or shrinks: the picker beside it truncates instead.
+                Text("Jamie")
+                    .font(Theme.font(13, .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                Spacer(minLength: 0)
+                // What the room has, not the start preference: Jamie's source
+                // while Jamie is in the call, else No Jamie.
+                PeelDropdown(selection: selection, options: options) { id in
+                    if id.isEmpty, call.jamieInCall {
+                        Task { await call.removeJamie { room in try await model.removeJamie(room: room, in: call.chat) } }
+                    } else if !call.jamieInCall {
+                        // Not in the call: only what the next call brings.
+                        model.calls.pickJamie(JamieSource(id: id), in: call.chat)
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, Theme.Space.sm)
+        }
     }
 }

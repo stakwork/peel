@@ -151,7 +151,7 @@ public final class BundledBridge: CustomReflectable {
             try await launched(account, strut: strut, invite: nil, alias: alias)
             _ = try await agentContactInfo()
             guard try await contact()?.contactKey != nil else {
-                throw PeelError("Your assistant has not answered your key exchange yet. Try again in a minute.")
+                throw PeelError(String(localized: "Your assistant has not answered your key exchange yet. Try again in a minute.", table: "Shared"))
             }
             return account
         }
@@ -169,13 +169,13 @@ public final class BundledBridge: CustomReflectable {
             } catch {}
         }.value
         guard balance >= Self.answerMsat else {
-            throw PeelError("Your assistant has no sats to answer your key exchange: its account was made before, without this invite.")
+            throw PeelError(String(localized: "Your assistant has no sats to answer your key exchange: its account was made before, without this invite.", table: "Shared"))
         }
         // The person's "Set up" showed this cost: no second confirmation.
         _ = try await Self.online { try await engine.addContact(code: info, alias: alias, confirmedMsat: Engine.keyExchangeMsat) }
         let deadline = ContinuousClock.now + .seconds(30)
         while try await contact()?.contactKey == nil {
-            guard ContinuousClock.now < deadline else { throw PeelError("Your assistant has not answered your key exchange yet. Try again in a minute.") }
+            guard ContinuousClock.now < deadline else { throw PeelError(String(localized: "Your assistant has not answered your key exchange yet. Try again in a minute.", table: "Shared")) }
             try await Task.sleep(for: .milliseconds(500))
         }
         return account
@@ -200,7 +200,7 @@ public final class BundledBridge: CustomReflectable {
         let file = Self.inviteFile(in: data)
         if let kept = try? String(contentsOf: file, encoding: .utf8),
            let status = try engine.storage.invite(code: kept)?.status, [.sending, .ready].contains(status) {
-            guard status == .ready else { throw PeelError("The server has not confirmed your agent's invite yet. Try again in a minute.") }
+            guard status == .ready else { throw PeelError(String(localized: "The server has not confirmed your agent's invite yet. Try again in a minute.", table: "Shared")) }
             return kept
         }
         try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -212,7 +212,7 @@ public final class BundledBridge: CustomReflectable {
             }
         }.value
         try Data(made.code.utf8).write(to: file, options: .atomic)
-        guard made.status == .ready else { throw PeelError("The server has not confirmed your agent's invite yet. Try again in a minute.") }
+        guard made.status == .ready else { throw PeelError(String(localized: "The server has not confirmed your agent's invite yet. Try again in a minute.", table: "Shared")) }
         return made.code
     }
 
@@ -240,20 +240,20 @@ public final class BundledBridge: CustomReflectable {
     private func registered(within timeout: Duration = .seconds(30), balance: Bool = true) async throws -> (info: String, balanceMsat: UInt64) {
         let deadline = ContinuousClock.now + timeout
         while ContinuousClock.now < deadline {
-            guard let server, let admin else { throw PeelError("Peel's bridge stopped before the agent's account registered.") }
+            guard let server, let admin else { throw PeelError(String(localized: "Peel's bridge stopped before the agent's account registered.", table: "Shared")) }
             if let (status, body) = try? await Web.requestStrut(
                 "GET", server.base.appending(path: "contact_info"), headers: ["x-admin-token": admin.token], limit: 4096,
                 what: "the agent's contact info", timeout: 5
             ), status == 200 {
                 guard let info = Self.contactInfo(in: body, agent: admin.agent) else {
-                    throw PeelError("Peel's bridge holds an account that is not your agent's.")
+                    throw PeelError(String(localized: "Peel's bridge holds an account that is not your agent's.", table: "Shared"))
                 }
                 if !balance { return (info, 0) }
                 if let msat = Self.balanceMsat(in: body) { return (info, msat) }
             }
             try await Task.sleep(for: .milliseconds(200))
         }
-        throw PeelError("The agent's account did not register in \(Int(timeout.components.seconds)) seconds.")
+        throw PeelError(String(localized: "The agent's account did not register in \(Int(timeout.components.seconds)) seconds.", table: "Shared"))
     }
 
     /// Stops it: its stdin closed, SIGTERM, then SIGKILL if it is still there
@@ -355,15 +355,54 @@ public final class BundledBridge: CustomReflectable {
         clear(quietly: false)
     }
 
-    /// Hands runner the person's org tokens (`PUT /peers`, sphinx#390), which
-    /// strut never returns: it holds a room on each org's strut with them,
-    /// for the jobs that end there. Replaces what it held; no tokens clears
-    /// them.
-    public func usePeers(actor: String, tokens: [String: String]) async throws {
-        guard let server, let admin else { throw PeelError("Peel's bridge is not running.") }
-        try await Self.admin(server.base, "peers", ["actor": actor, "tokens": tokens], token: admin.token, method: "PUT",
-                             refused: "your Stadeum workspaces")
+    /// Hands runner the person's tokens for the peers on Peel's strut
+    /// (`PUT /peers`, sphinx#390, #450), which strut never returns: it holds
+    /// a room on each peer's strut with them, for the jobs that end there.
+    /// `actor` is who the person is on their Hive workspaces (none without a
+    /// pairing); `actors`, by the same id as `tokens`, who they are on a peer
+    /// where that differs: a linked Stadeum server's member
+    /// (docs/box-agent-peer.md). Replaces what it held; no tokens clears them.
+    public func usePeers(actor: String?, tokens: [String: String], actors: [String: String] = [:]) async throws {
+        guard let server, let admin else { throw PeelError(String(localized: "Peel's bridge is not running.", table: "Shared")) }
+        var body: [String: Any] = ["tokens": tokens, "actors": actors]
+        if let actor { body["actor"] = actor }
+        try await Self.admin(server.base, "peers", body, token: admin.token, method: "PUT",
+                             refused: "your Hive workspaces and Stadeum servers")
     }
+
+    /// Gives the running agent's account a new nickname at once (`PUT /alias`,
+    /// sphinx#443), so no restart is needed: runner takes `RUNNER_ALIAS` at
+    /// launch and this call after. `announce` has runner send one note from
+    /// the agent to its owner, so every client sees the alias (see
+    /// `AliasAnnouncement`). True only when runner applied it. False for
+    /// anything else (404 from a bundled runner older than the route, 503
+    /// before the account registered, 400 for a bad alias, no connection, no
+    /// bridge running): the caller starts the bridge again with the new alias.
+    public func setAlias(_ alias: String, announce: Bool) async -> Bool {
+        await aliasStatus(alias, announce: announce).map(Self.aliasApplied) ?? false
+    }
+
+    /// The status runner answered `PUT /alias` with; nil when none came.
+    public func aliasStatus(_ alias: String, announce: Bool) async -> Int? {
+        guard let server, let admin else { return nil }
+        return await Self.putAlias(alias, announce: announce, base: server.base, token: admin.token)
+    }
+
+    nonisolated static func setAlias(_ alias: String, announce: Bool, base: URL, token: String) async -> Bool {
+        await putAlias(alias, announce: announce, base: base, token: token).map(aliasApplied) ?? false
+    }
+
+    nonisolated static func putAlias(_ alias: String, announce: Bool, base: URL, token: String) async -> Int? {
+        guard let body = try? JSONSerialization.data(withJSONObject: ["alias": alias, "announce": announce] as [String: Any]),
+              let (status, _) = try? await Web.requestStrut(
+                "PUT", base.appending(path: "alias"), json: body,
+                headers: ["x-admin-token": token], limit: 4096, what: "the bridge's alias", timeout: 10
+              ) else { return nil }
+        return status
+    }
+
+    /// Whether runner's answer to `PUT /alias` means the name is live.
+    nonisolated static func aliasApplied(status: Int) -> Bool { status == 200 }
 
     /// One admin call, `POST /<route>` (or `method`) with the admin token:
     /// refused unless it answers 200 (or a status in `allowing`: the seed
@@ -378,7 +417,7 @@ public final class BundledBridge: CustomReflectable {
         )
         guard status == 200 || allowing.contains(status) else {
             let what = refused ?? (route == "seed" ? "the agent's account" : "its owner")
-            throw PeelError("Peel's bridge refused \(what) (HTTP \(status)).")
+            throw PeelError(String(localized: "Peel's bridge refused \(what) (HTTP \(status)).", table: "Shared"))
         }
     }
 
@@ -423,7 +462,7 @@ public final class BundledBridge: CustomReflectable {
     /// The settings that make it this agent wherever it runs, which a move
     /// of Peel Home carries (`PeelHomeMove`): its broker, the device its
     /// requests name (this Mac's, still), its name, the workflow it runs,
-    /// and the owner's actor on their orgs. Never its seed: that is in its store.
+    /// the account's memes host and the owner's actor on their orgs. Never its seed: that is in its store.
     public nonisolated static func identity(account: AgentAccount, alias: String, actor: String?) -> [String: String] {
         var identity = [
             "BROKER_URL": account.broker,
@@ -432,6 +471,8 @@ public final class BundledBridge: CustomReflectable {
             "RUNNER_ALIAS": alias,
         ]
         if let actor { identity["BRIDGE_ACTOR"] = actor }
+        // The only host runner may fetch pictures from; none set, none fetched.
+        if let host = account.memesHost { identity["MEMES_HOST"] = host }
         return identity
     }
 

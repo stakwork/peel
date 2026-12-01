@@ -15,11 +15,14 @@ extension Engine {
     /// disk meanwhile). `priceSats` sells it, as the official apps do: the
     /// price goes in the media token and, in a direct message, the key stays
     /// out of the message until a buyer pays (see `answerPurchase`).
+    /// `modelMaySee` marks a picture the agent's model may look at, not only
+    /// read the text of (`MessageMetadata.vision`); it counts only in the
+    /// agent's own DM and is dropped anywhere else.
     /// Returns the row's id.
     @discardableResult
     public func sendAttachment(
         _ file: URL, text: String = "", to pubkey: String, replyTo: String? = nil, inThread: String? = nil,
-        priceSats: UInt64? = nil, stored: (@Sendable (Int64) -> Void)? = nil
+        priceSats: UInt64? = nil, modelMaySee: Bool = false, stored: (@Sendable (Int64) -> Void)? = nil
     ) async throws -> Int64 {
         if let priceSats, priceSats == 0 || priceSats > Self.maxAttachmentPriceSats {
             throw Failure.invalidPrice
@@ -28,19 +31,28 @@ extension Engine {
         guard tribe != nil || Self.isPerson(pubkey, in: state) == true else { throw Failure.notAChat }
         _ = try memesServer()
         let links = try links(replyTo: replyTo, inThread: inThread, in: pubkey)
+        let toAgent = pubkey == (try? agentPubkey())
         let (outgoing, plain, sealed, key) = try await Task.detached {
             let values = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
             guard values.isRegularFile == true else { throw Failure.notAFile(file.path) }
             try Self.checkSendable(file.lastPathComponent, size: values.fileSize ?? 0)
-            let plain = try Data(contentsOf: file)
-            try Self.checkSendable(file.lastPathComponent, size: plain.count)
+            var plain = try Data(contentsOf: file)
+            var name = file.lastPathComponent
+            // To the agent a picture is always a real JPEG (`AgentPicture`).
+            if toAgent, file.pathExtension.lowercased() != "pdf", let jpeg = AgentPicture.jpeg(from: plain) {
+                plain = jpeg
+                name = ((name as NSString).deletingPathExtension as NSString).appendingPathExtension("jpg") ?? "image.jpg"
+            }
+            try Self.checkSendable(name, size: plain.count)
             let key = MediaCrypto.newKey()
-            return (OutgoingFile(name: file.lastPathComponent, data: plain), plain,
+            return (OutgoingFile(name: name, data: plain), plain,
                     try MediaCrypto.encrypt(plain, key: key), key)
         }.value
+        let vision = modelMaySee && toAgent
         let body = try Self.attachmentBody(
             text: text, key: key, mediaType: outgoing.mediaType, token: nil,
-            replyTo: links.replyTo, thread: links.thread, draftPrice: priceSats
+            replyTo: links.replyTo, thread: links.thread, draftPrice: priceSats,
+            metadata: vision ? MessageMetadata.vision : nil
         )
         let draft = Message(
             type: MessageType.attachment, chat: pubkey, fromMe: true, body: body, content: text,
@@ -84,10 +96,11 @@ extension Engine {
     /// they arrive in order. When the file the caption rode on is refused,
     /// the text still goes on its own (best effort). Each file's row id or
     /// why it was refused, and whether the text went (true when there was
-    /// none). `stored` is as for `sendAttachment`, with the file.
+    /// none). `stored` is as for `sendAttachment`, with the file;
+    /// `modelMaySee` names the files the agent's model may look at.
     public func sendAttachments(
         _ files: [URL], text: String = "", to pubkey: String, replyTo: String? = nil, inThread: String? = nil,
-        priceSats: UInt64? = nil, stored: (@Sendable (URL, Int64) -> Void)? = nil
+        priceSats: UInt64? = nil, modelMaySee: Set<URL> = [], stored: (@Sendable (URL, Int64) -> Void)? = nil
     ) async -> (results: [(file: URL, result: Result<Int64, any Error>)], textSent: Bool) {
         var results: [(file: URL, result: Result<Int64, any Error>)] = []
         var textSent = text.isEmpty
@@ -98,7 +111,7 @@ extension Engine {
             do {
                 let id = try await sendAttachment(
                     file, text: caption, to: pubkey, replyTo: replyTo, inThread: inThread, priceSats: priceSats,
-                    stored: storedFile
+                    modelMaySee: modelMaySee.contains(file), stored: storedFile
                 )
                 results.append((file, .success(id)))
                 if !caption.isEmpty { textSent = true }
@@ -120,9 +133,12 @@ extension Engine {
     /// sends it to each buyer); a tribe keeps it, as the official apps do.
     /// Before the upload the row keeps the price as `price`, which never
     /// goes out: the sent JSON is made again with the token.
-    private static func attachmentBody(
+    /// `metadata` (a JSON object as text) goes as the body's `metadata` when
+    /// it is within `MessageMetadata.maxLength`; the time zone is added to it
+    /// as `deliver` sends.
+    static func attachmentBody(
         text: String?, key: String, mediaType: String?, token: String?, replyTo: String?, thread: String?,
-        withholdKey: Bool = false, draftPrice: UInt64? = nil
+        withholdKey: Bool = false, draftPrice: UInt64? = nil, metadata: String? = nil
     ) throws -> String {
         var fields = ["content": text ?? "", "mediaKeyForSelf": key]
         if !withholdKey { fields["mediaKey"] = key }
@@ -131,6 +147,7 @@ extension Engine {
         fields["mediaToken"] = token
         fields["replyUuid"] = replyTo
         fields["threadUuid"] = thread
+        if let metadata, metadata.utf8.count <= MessageMetadata.maxLength { fields["metadata"] = metadata }
         return try json(fields)
     }
 
@@ -175,7 +192,8 @@ extension Engine {
                 body = try Self.attachmentBody(
                     text: message.content, key: key, mediaType: message.mediaType, token: token,
                     replyTo: message.replyUUID, thread: message.threadUUID,
-                    withholdKey: price != nil && tribes[message.chat] == nil
+                    withholdKey: price != nil && tribes[message.chat] == nil,
+                    metadata: MessageMetadata.string(in: message.body)
                 )
                 try storage.setUpload(.done, id: id, body: body)
                 // Our own copy is in the cache from the start, as in the official apps.
@@ -188,7 +206,7 @@ extension Engine {
                 try storage.setUpload(.failed, id: id)
                 // It has no tag yet, so the row itself says it failed.
                 if let row = try storage.message(id: id) { emit.yield(.message(row, .live)) }
-                emit.yield(.conversationError(chat: message.chat, message: "Not uploaded: \(PeelError.readable(error))"))
+                emit.yield(.conversationError(chat: message.chat, message: String(localized: "Not uploaded: \(PeelError.readable(error))", table: "Shared")))
                 return nil
             }
         }
@@ -275,9 +293,12 @@ extension Engine {
 
     /// A template's picture, from this account's memes server only, checked
     /// to be an image and kept in the media cache; from there when it is.
-    public func templateImage(muid: String) async throws -> URL {
+    /// With `cachedOnly` (Auto download media is off) nothing is fetched:
+    /// `Failure.notDownloaded` when it is not in the cache.
+    public func templateImage(muid: String, cachedOnly: Bool = false) async throws -> URL {
         guard MediaToken.isSafeMUID(muid) else { throw Failure.noPaymentTemplate }
         if let cached = media.lookup(media.template(muid: muid)) { return cached }
+        if cachedOnly { throw Failure.notDownloaded }
         let memes = try memesServer()
         let data: Data
         do {
@@ -293,11 +314,11 @@ extension Engine {
 
     /// The picture a direct payment carries, sent or received; refused when
     /// its media token names a host other than this account's memes server.
-    public func templateImage(messageID: Int64) async throws -> URL {
+    public func templateImage(messageID: Int64, cachedOnly: Bool = false) async throws -> URL {
         guard let template = try storage.message(id: messageID)?.paymentTemplate else { throw Failure.noPaymentTemplate }
         // Before the cache too: another host's muid never gets this server's picture.
         guard template.host == (try memesServer()).host else { throw Failure.untrustedMediaHost(template.host) }
-        return try await templateImage(muid: template.muid)
+        return try await templateImage(muid: template.muid, cachedOnly: cachedOnly)
     }
 
     /// The media token a payment carries for a template, as the Mac app's

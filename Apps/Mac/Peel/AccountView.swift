@@ -4,14 +4,39 @@ import PeelUI
 
 /// The account screen: who others see, how to be added, money, the agent,
 /// dictation, screen recording, notifications, the words and PIN that guard the account on
-/// this Mac, and leaving it. Opened from the top of the sidebar or with ⌘,;
-/// its categories (`AccountCategories`, in `SidebarColumn`) stand where the
-/// chats were, and the chosen one fills the detail. Every change is an `AppModel` operation.
+/// this Mac, and leaving it. Opened from your photo at the rail's foot or
+/// with ⌘,; its categories (`AccountCategories`) in a column of its own,
+/// the chosen one beside them. Every change is an `AppModel` operation.
 struct AccountView: View {
     @Environment(AppModel.self) private var model
+    /// What the categories' search holds; empty each time Account opens.
+    @State private var query = ""
 
     var body: some View {
         let page = AccountPage.shown(in: model)
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        // Profile first, then the rest; the search finds any of them.
+        let found = searching ? AccountPage.matching(query, in: model) : [.profile] + AccountPage.matching("", in: model)
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                DetailHeader(title: String(localized: "Settings"))
+                SearchField(text: $query, prompt: String(localized: "Search settings"), focusRequest: model.sidebarSearchFocus)
+                    // Return: the first category found.
+                    .onSubmit { if let first = found.first { model.accountPage = first } }
+                    .padding(Theme.Space.sm)
+                AccountCategories(pages: found, searching: searching)
+                    .padding(.horizontal, Theme.Space.sm)
+            }
+            .frame(width: 220)
+            .background(Theme.sidebar)
+            Theme.divider.frame(width: 1)
+            pageView(page)
+                // Only the column at the rail keeps clear of the window's buttons.
+                .environment(\.headerLeadingInset, 0)
+        }
+    }
+
+    private func pageView(_ page: AccountPage) -> some View {
         VStack(spacing: 0) {
             DetailHeader(title: page.title)
             ScrollView {
@@ -39,15 +64,16 @@ struct AccountView: View {
     @ViewBuilder private func content(_ page: AccountPage) -> some View {
         switch page {
         case .profile:
-            IdentitySection()
-            ContactInfoSection()
+            YouCard()
             SettingsSection {
                 NameRow()
                 TimeZoneRow()
                 AutoDownloadMediaRow()
-                Fact("Server") {
+                CompressVideosRow()
+                VoiceModeRow()
+                Fact(String(localized: "Server")) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(model.myServer ?? "None")
+                        Text(model.myServer ?? String(localized: "None"))
                             .textSelection(.enabled)
                         Text(model.connection.label)
                             .muted()
@@ -56,15 +82,15 @@ struct AccountView: View {
             }
         case .payments:
             SettingsSection {
-                Fact("Balance") {
+                Fact(String(localized: "Balance")) {
                     Text(model.balanceText ?? "–")
                         .monospacedDigit()
                         .foregroundStyle(model.balanceMsat == nil ? Theme.secondaryText : Theme.text)
                 }
-                Fact("Confirm payments") {
+                Fact(String(localized: "Confirm payments")) {
                     PaymentConfirmationRow()
                 }
-                Fact("Boost amount") {
+                Fact(String(localized: "Boost amount")) {
                     BoostAmountRow()
                 }
             }
@@ -86,19 +112,16 @@ struct AccountView: View {
             }
         case .security:
             SettingsSection {
-                if model.profile?.requiresPIN == true {
-                    ChangePINRow()
-                    PINTimeoutRow()
-                }
+                // The PIN at launch, never again while Peel runs (`Platform.locksOnlyAtLaunch`): no timeout to set.
+                if model.profile?.requiresPIN == true { ChangePINRow() }
                 WordsRow()
                 WebsiteDataRow()
             }
             ForgetAccountControl(
-                trigger: "Forget this account on this Mac…",
+                trigger: String(localized: "Forget this account on this Mac…"),
                 explanation: model.brain?.moved != nil
-                    ? "Removes the account and its messages from this Mac. Your assistant still runs on your home server: "
-                        + "turn off Always on first, or wipe that box, before you sign in with your twelve words anywhere."
-                    : "Removes the account and its messages from this Mac. You need your twelve words to sign back in.",
+                    ? String(localized: "Removes the account and its messages from this Mac. Your assistant still runs on your home server: turn off Always on first, or wipe that server, before you sign in with your twelve words anywhere.")
+                    : String(localized: "Removes the account and its messages from this Mac. You need your twelve words to sign back in."),
                 section: true
             )
         }
@@ -110,14 +133,14 @@ typealias AccountPage = AppModel.AccountPage
 extension AccountPage {
     var title: String {
         switch self {
-        case .profile: "Profile"
-        case .payments: "Payments"
-        case .assistant: "Assistant"
-        case .brain: "Always on"
-        case .connections: "Connections"
-        case .dictation: "Dictation"
-        case .notifications: "Notifications"
-        case .security: "Privacy and security"
+        case .profile: String(localized: "Profile")
+        case .payments: String(localized: "Payments")
+        case .assistant: String(localized: "Assistant")
+        case .brain: String(localized: "Always on")
+        case .connections: String(localized: "Connections")
+        case .dictation: String(localized: "Dictation")
+        case .notifications: String(localized: "Notifications")
+        case .security: String(localized: "Privacy and security")
         }
     }
 
@@ -151,7 +174,7 @@ extension AccountPage {
         case .assistant: ["agent", "provider", "API key", "model", "own account", "always allowed", "may post as you",
                           "revoke", "old assistant chats"]
         case .brain: ["Peel Home", "brain", "home server", "this Mac", "move", "turn off", "restore", "sync"]
-        case .connections: ["services", "MCP server", "Stadeum", "workspaces", "pair"]
+        case .connections: ["services", "MCP server", "Hive", "workspaces", "pair", "Stadeum", "servers"]
         case .dictation: ["key", "speech", "history", "microphone", "input monitoring", "accessibility", "voice"]
         case .notifications: ["message text", "alerts"]
         case .security: ["PIN", "lock", "twelve words", "recovery", "website data", "forget account", "sign out"]
@@ -164,7 +187,7 @@ extension AccountPage {
         let query = query.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return listed(in: model).filter { $0 != .profile } }
         return listed(in: model).filter { page in
-            ([page.title] + page.keywords).contains { $0.localizedCaseInsensitiveContains(query) }
+            ([page.title] + page.keywords + page.keywords.map { String(localized: String.LocalizationValue($0)) }).contains { $0.localizedCaseInsensitiveContains(query) }
         }
     }
 
@@ -174,11 +197,11 @@ extension AccountPage {
     }
 }
 
-/// Account's categories under you (Profile): a row for each of the others,
-/// or, while the search holds something, each it found.
+/// Account's categories, Profile first: a row for each, or, while the
+/// search holds something, each it found.
 struct AccountCategories: View {
     @Environment(AppModel.self) private var model
-    /// `AccountPage.matching`: every category but Profile, or what was found.
+    /// Every category, Profile first, or what the search found.
     let pages: [AccountPage]
     let searching: Bool
 
@@ -213,61 +236,87 @@ struct AccountCategories: View {
 
 // MARK: - Identity
 
-/// Photo, name and key. A photo is chosen or dropped, uploaded at once,
-/// and removed after a second click; its link is never shown.
-private struct IdentitySection: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        PictureField(
-            picture: Avatar(name: model.me.avatarName, url: model.myPhotoURL, size: Theme.AvatarSize.xxl, hue: model.myHue),
-            upload: { try await model.uploadPhoto($0) },
-            remove: model.myPhotoURL == nil ? nil : .confirmed("Remove photo") { try await model.removePhoto() }
-        ) {
-            VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                Text(model.me.name)
-                    .font(Theme.font(24, .bold))
-                    .lineLimit(1)
-                if let key = model.myPubkey {
-                    Text(Formatting.shortKey(key))
-                        .font(.system(size: 13, design: .monospaced))
-                        .foregroundStyle(Theme.secondaryText)
-                        .help(key)
-                }
-            }
-            .padding(.leading, Theme.Space.sm)
-            Spacer(minLength: 12)
-        }
-    }
-}
-
-/// The QR code and contact info someone needs to add this account.
-private struct ContactInfoSection: View {
+/// You at the top of Profile, in one card (Tom, 2026-11-26, after the
+/// iPhone's): your photo, name and key, the QR code of your contact info
+/// behind its button, and under a line your balance. Deposit and Withdraw
+/// are Payments' (Receive and Pay an invoice), the history too, the limits
+/// Account › Payments'. A photo is chosen or dropped, uploaded at once, and
+/// removed from the ••• menu; its link is never shown.
+private struct YouCard: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         Card {
-            HStack(alignment: .center, spacing: Theme.Space.xl) {
-                QRCodeTile(text: model.myContactInfo, label: "QR code of your contact info")
-                VStack(alignment: .leading, spacing: Theme.Space.sm) {
-                    Text("Your contact info")
-                        .font(Theme.font(15, .bold))
-                    if model.myContactInfo == nil {
+            VStack(alignment: .leading, spacing: 0) {
+                PictureField(
+                    picture: Avatar(name: model.me.avatarName, url: model.myPhotoURL, size: Theme.AvatarSize.xl, hue: model.myHue),
+                    upload: { try await model.uploadPhoto($0) },
+                    remove: model.myPhotoURL == nil ? nil : .confirmed(String(localized: "Remove photo")) { try await model.removePhoto() },
+                    compact: true
+                ) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.me.name)
+                            .font(Theme.font(18, .bold))
+                            .lineLimit(1)
+                        if let key = model.myPubkey {
+                            Text(Formatting.shortKey(key))
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(Theme.secondaryText)
+                                .help(key)
+                        }
+                    }
+                    Spacer(minLength: Theme.Space.md)
+                    ContactCodeButton()
+                }
+                .padding(Theme.Space.lg)
+                Theme.divider.frame(height: 1)
+                HStack(alignment: .center, spacing: Theme.Space.md) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Balance")
+                            .font(Theme.font(12))
+                            .foregroundStyle(Theme.secondaryText)
+                        Text(model.money.shownMsat.map { Sats.format(msat: $0) } ?? String(localized: "Known once connected"))
+                            .font(Theme.font(22, .bold))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                        if model.waitingMsat > 0 {
+                            Text("\(Sats.format(msat: model.waitingMsat)) waiting for people who are offline")
+                                .font(Theme.font(12))
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(Theme.Space.lg)
+            }
+        }
+    }
+}
+
+/// The QR code of your contact info, the full `AppModel.myContactInfo`
+/// someone needs to add this account, in a card from its button, with
+/// Copy contact info under it.
+private struct ContactCodeButton: View {
+    @Environment(AppModel.self) private var model
+    @State private var showing = false
+
+    var body: some View {
+        IconButton("qrcode", help: String(localized: "Your contact info"), lit: showing) { showing = true }
+            .peelPopover(isPresented: $showing, edge: .trailing) {
+                VStack(spacing: Theme.Space.md) {
+                    QRCodeTile(text: model.myContactInfo, label: String(localized: "QR code of your contact info"), size: 180)
+                    if let info = model.myContactInfo {
+                        CopyButton(String(localized: "Copy contact info"), text: info)
+                            .buttonStyle(.peel(.outline))
+                            .id(info)
+                    } else {
                         Text("Not ready yet")
                             .font(Theme.font(13))
                             .foregroundStyle(Theme.secondaryText)
                     }
-                    if let info = model.myContactInfo {
-                        CopyButton("Copy contact info", text: info)
-                            .buttonStyle(.peel(.outline))
-                            .id(info)
-                            .padding(.top, Theme.Space.xs)
-                    }
                 }
-                Spacer(minLength: 0)
+                .padding(Theme.Space.lg)
             }
-            .padding(Theme.Space.lg)
-        }
     }
 }
 
@@ -283,8 +332,8 @@ private struct NameRow: View {
     var body: some View {
         if editing {
             VStack(alignment: .leading, spacing: 14) {
-                FormItem(label: "Name") {
-                    FormTextField(label: "Name", text: $draft)
+                FormItem(label: String(localized: "Name")) {
+                    FormTextField(label: String(localized: "Name"), text: $draft)
                         .onSubmit { Task { await save() } }
                         .disabled(working)
                 }
@@ -303,10 +352,10 @@ private struct NameRow: View {
                 .padding([.horizontal, .bottom], settingsRowPadding)
             }
         } else {
-            Fact("Name") {
+            Fact(String(localized: "Name")) {
                 // A restore settled before this Mac asked for a name can
                 // still leave it unset; the Composer disables Send for it.
-                Text(model.myAlias?.nilIfEmpty ?? "Not set")
+                Text(model.myAlias?.nilIfEmpty ?? String(localized: "Not set"))
                     .foregroundStyle(model.myAlias?.nilIfEmpty == nil ? Theme.secondaryText : Theme.text)
             } trailing: {
                 Button("Edit") {
@@ -327,7 +376,7 @@ private struct NameRow: View {
             try await model.setName(draft)
             editing = false
         } catch {
-            problem = PeelError.problem(error, couldNot: "save your name")
+            problem = PeelError.problem(error, couldNot: String(localized: "save your name"))
         }
     }
 }
@@ -390,9 +439,9 @@ private struct ChangePINRow: View {
     private var prompt: String {
         if let note { return note }
         return switch step {
-        case .old: "Enter your current PIN."
-        case .new: "Choose a new six-digit PIN."
-        default: "Enter the new PIN again."
+        case .old: String(localized: "Enter your current PIN.")
+        case .new: String(localized: "Choose a new six-digit PIN.")
+        default: String(localized: "Enter the new PIN again.")
         }
     }
 
@@ -411,36 +460,11 @@ private struct ChangePINRow: View {
         defer { working = false }
         do {
             try await model.changePIN(from: old, to: new, confirmation: confirmation)
-            reset(to: .closed, note: "PIN changed")
+            reset(to: .closed, note: String(localized: "PIN changed"))
         } catch let error as SecretStoreFailure where error == .wrongPIN {
             reset(to: .old, note: PIN.problem(error))
         } catch {
-            reset(to: .new, note: PeelError.problem(error, couldNot: "change the PIN") + " Choose the new PIN again.")
-        }
-    }
-}
-
-private struct PINTimeoutRow: View {
-    @Environment(AppModel.self) private var model
-
-    private static let choices = [0, 1, 4, 12, 24, PINTimeout.never]
-
-    var body: some View {
-        Fact("Ask for the PIN") {
-            SettingDropdown(
-                selection: model.pinTimeoutHours,
-                options: presets(Self.choices, including: model.pinTimeoutHours).map { ($0, Self.label($0)) }
-            ) { try await model.setPINTimeout(hours: $0) }
-        }
-    }
-
-    private static func label(_ hours: Int) -> String {
-        switch hours {
-        case PINTimeout.never: "Never ask for PIN"
-        case 0: "Only when Peel opens"
-        case 1: "After an hour"
-        case 24: "After a day"
-        default: "After \(hours) hours"
+            reset(to: .new, note: String(localized: "\(PeelError.problem(error, couldNot: String(localized: "change the PIN"))) Choose the new PIN again."))
         }
     }
 }
@@ -451,7 +475,7 @@ private struct PINTimeoutRow: View {
 private struct WordsRow: View {
     @Environment(AppModel.self) private var model
 
-    private static let shownFor: TimeInterval = 30
+    private static let shownFor: TimeInterval = 90
 
     @State private var askingPIN = false
     @State private var pin = ""
@@ -475,8 +499,8 @@ private struct WordsRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Fact("Twelve words") {
-                Text(model.wordsConfirmed ? "Checked" : "Not checked yet")
+            Fact(String(localized: "Twelve words")) {
+                Text(model.wordsConfirmed ? String(localized: "Checked") : String(localized: "Not checked yet"))
             } trailing: {
                 if words.isEmpty, !askingPIN {
                     HStack(spacing: 8) {
@@ -488,13 +512,13 @@ private struct WordsRow: View {
                             .buttonStyle(.peel(.outline))
                     }
                 } else {
-                    Button(words.isEmpty || checking ? "Cancel" : "Hide") { hide() }
+                    Button(words.isEmpty || checking ? String(localized: "Cancel") : String(localized: "Hide")) { hide() }
                         .buttonStyle(.peel(.outline))
                 }
             }
             if askingPIN {
                 VStack(alignment: .leading, spacing: Theme.Space.md) {
-                    prompt("Enter your PIN")
+                    prompt(String(localized: "Enter your PIN"))
                     PinField(pin: $pin) { Task { await reveal() } }
                         .frame(maxWidth: 360)
                         .disabled(working)
@@ -529,18 +553,18 @@ private struct WordsRow: View {
             }
             .privacySensitive()
             HStack(spacing: Theme.Space.sm) {
-                Button(visible ? "Mask" : "Reveal") { visible.toggle() }
+                Button(visible ? String(localized: "Mask") : String(localized: "Reveal")) { visible.toggle() }
                     .buttonStyle(.peel(.outline))
                 // Not a loss, so the second click is the commit button, not red.
                 InlineConfirm(
-                    prompt: "Other apps can see the clipboard.", confirm: "Copy words",
+                    prompt: String(localized: "Other apps can see the clipboard."), confirm: String(localized: "Copy words"),
                     confirmKind: .primary, confirming: $confirmingCopy
                 ) {
                     Clipboard.copySecret(words.joined(separator: " "), clearAfter: .seconds(60))
                     copiedAt = .now
                     CopyFeedback.announce()
                 } trigger: {
-                    CopyLabel("Copy", copiedAt: copiedAt)
+                    CopyLabel(String(localized: "Copy"), copiedAt: copiedAt)
                 }
                 Spacer(minLength: 8)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -560,7 +584,7 @@ private struct WordsRow: View {
     /// Three words typed back; the words themselves stay off the screen.
     private var boxes: some View {
         VStack(alignment: .leading, spacing: 14) {
-            prompt("Type these three words from your paper")
+            prompt(String(localized: "Type these three words from your paper"))
             WordCheckGrid(check: $check) { Task { await confirm() } }
             FormFooter(problem: nil) {
                 Button { Task { await confirm() } } label: { Text("Check").buttonProgress(working) }
@@ -655,7 +679,7 @@ private struct TimeZoneRow: View {
     private var zone: TimeZone { chosen.flatMap(TimeZoneOffset.zone) ?? .autoupdatingCurrent }
 
     var body: some View {
-        Fact("Time zone") {
+        Fact(String(localized: "Time zone")) {
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
                 Button { picking = true } label: {
                     HStack(spacing: Theme.Space.sm) {
@@ -692,7 +716,7 @@ private struct TimeZoneRow: View {
             chosen = identifier
             problem = nil
         } catch {
-            problem = PeelError.problem(error, couldNot: "change the time zone")
+            problem = PeelError.problem(error, couldNot: String(localized: "change the time zone"))
         }
     }
 }
@@ -726,9 +750,9 @@ struct ZonePicker: View {
     var body: some View {
         let query = query.trimmed.lowercased()
         let matches = query.isEmpty ? zones : zones.filter { $0.searched.contains(query) }
-        Panel("Time zone", compact: true, close: close) {
+        Panel(String(localized: "Time zone"), compact: true, close: close) {
             FormTextField(
-                label: "Search time zones", prompt: "Search cities or GMT+…", text: $query,
+                label: String(localized: "Search time zones"), prompt: String(localized: "Search cities or GMT+…"), text: $query,
                 systemImage: "magnifyingglass", focusOnAppear: true
             )
             .onSubmit { if !query.isEmpty, let first = matches.first { choose(first.id) } }
@@ -738,7 +762,7 @@ struct ZonePicker: View {
                         ZoneRow(title: "Automatic", detail: "\(TimeZone.current.identifier) · \(TimeZoneOffset.format(.current))",
                                 checked: chosen == nil) { choose(nil) }
                         Theme.divider.frame(height: 1).padding(.vertical, Theme.Space.xs)
-                        SectionHeader("All time zones")
+                        SectionHeader(String(localized: "All time zones"))
                             .padding(.horizontal, Theme.Space.sm)
                             .padding(.vertical, 2)
                     }
@@ -746,7 +770,7 @@ struct ZonePicker: View {
                         ZoneRow(title: zone.label, detail: zone.offset, checked: zone.id == chosen) { choose(zone.id) }
                     }
                     if matches.isEmpty {
-                        EmptyState("No time zone matches.", size: .sm)
+                        EmptyState(String(localized: "No time zone matches."), size: .sm)
                     }
                 }
             }
@@ -799,7 +823,7 @@ private struct NotificationsRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Fact("Notifications") {
+        Fact(String(localized: "Notifications")) {
             Text(state)
         } trailing: {
             switch model.notifier.permission {
@@ -817,10 +841,37 @@ private struct NotificationsRow: View {
 
     private var state: String {
         switch model.notifier.permission {
-        case .allowed: "On"
-        case .notAsked: "Off"
-        case .denied: "Off in System Settings"
-        case .unavailable: "Unavailable"
+        case .allowed: String(localized: "On")
+        case .notAsked: String(localized: "Off")
+        case .denied: String(localized: "Off in System Settings")
+        case .unavailable: String(localized: "Unavailable")
+        }
+    }
+}
+
+private struct VoiceModeRow: View {
+    @AppStorage(VoiceModeSetting.key) private var voiceMode = VoiceModeSetting.defaultValue
+    @AppStorage(VoiceModeInteraction.key) private var interaction = VoiceModeInteraction.defaultValue
+    @AppStorage(VoiceModeSubtitlesSetting.key) private var showSubtitles = VoiceModeSubtitlesSetting.defaultValue
+
+    var body: some View {
+        Fact(String(localized: "Voice Mode")) {
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle(isOn: $voiceMode) { Text("Voice Mode") }
+                    .labelsHidden()
+                Picker(String(localized: "Interaction mode"), selection: $interaction) {
+                    ForEach(VoiceModeInteraction.allCases, id: \.self) { mode in
+                        Text(mode.accessibilityLabel).tag(mode)
+                    }
+                }
+                .pickerStyle(.menu)
+                .fixedSize()
+                if interaction.speaksReply {
+                    Toggle(String(localized: "Show subtitles"), isOn: $showSubtitles)
+                }
+                Text("Open Peel on a mic and a text box. The grid icon at the top right turns Voice Mode off.")
+                    .muted()
+            }
         }
     }
 }
@@ -829,11 +880,34 @@ private struct AutoDownloadMediaRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Fact("Auto download media") {
-            SettingDropdown(
-                selection: model.autoDownloadsMedia,
-                options: [(true, "On"), (false, "Off")]
-            ) { try await model.setAutoDownloadsMedia($0) }
+        Fact(String(localized: "Auto download media")) {
+            VStack(alignment: .leading, spacing: 2) {
+                SettingDropdown(
+                    selection: model.autoDownloadsMedia,
+                    options: [(true, String(localized: "On")), (false, String(localized: "Off"))]
+                ) { try await model.setAutoDownloadsMedia($0) }
+                Text("Off: images, videos, voice messages and files wait for a tap.")
+                    .muted()
+            }
+        }
+    }
+}
+
+/// Compress videos for upload: a video over the send limit is compressed
+/// before it is sent (`VideoCompressor`); off, it is refused for its size.
+private struct CompressVideosRow: View {
+    @AppStorage(Engine.compressVideosKey) private var compress = true
+
+    var body: some View {
+        Fact(String(localized: "Compress videos for upload")) {
+            VStack(alignment: .leading, spacing: 2) {
+                SettingDropdown(
+                    selection: compress,
+                    options: [(true, String(localized: "On")), (false, String(localized: "Off"))]
+                ) { compress = $0 }
+                Text("Automatically compress videos larger than 100 MB before uploading.")
+                    .muted()
+            }
         }
     }
 }
@@ -842,10 +916,10 @@ private struct NotificationTextRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Fact("Message text") {
+        Fact(String(localized: "Message text")) {
             SettingDropdown(
                 selection: model.notifier.showsText,
-                options: [(true, "Show"), (false, "Hide")]
+                options: [(true, String(localized: "Show")), (false, String(localized: "Hide"))]
             ) { try await model.setNotificationShowsText($0) }
         }
     }
@@ -855,11 +929,11 @@ private struct NotificationStyleRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Fact("Notification Type") {
+        Fact(String(localized: "Notification Type")) {
             SettingDropdown(
                 selection: model.notifier.style,
-                options: [(.banner, "Banner only"), (.bannerAndSound, "Banner + Sound"),
-                          (.soundOnly, "Sound only"), (.none, "None")]
+                options: [(.banner, String(localized: "Banner only")), (.bannerAndSound, String(localized: "Banner + Sound")),
+                          (.soundOnly, String(localized: "Sound only")), (.none, String(localized: "None"))]
             ) { try await model.setNotificationStyle($0) }
         }
     }
@@ -873,10 +947,10 @@ private struct NotificationSoundRow: View {
     var body: some View {
         let sounds = Self.available()
         let chosen = sounds.contains(model.notifier.sound) ? model.notifier.sound : ""
-        Fact("Notification Sound") {
+        Fact(String(localized: "Notification Sound")) {
             SettingDropdown(
                 selection: chosen,
-                options: [("", "Default")] + sounds.map { ($0, $0) }
+                options: [("", String(localized: "Default"))] + sounds.map { ($0, $0) }
             ) {
                 try await model.setNotificationSound($0)
                 if !$0.isEmpty { NSSound(named: $0)?.play() } else { NSSound.beep() }
@@ -905,11 +979,11 @@ private struct WebsiteDataRow: View {
     @State private var cleared = false
 
     var body: some View {
-        Fact("Website data") {
-            Text(cleared ? "Cleared" : "Sign-ins from pages opened in Peel")
+        Fact(String(localized: "Website data")) {
+            Text(cleared ? String(localized: "Cleared") : String(localized: "Sign-ins from pages opened in Peel"))
                 .muted()
         } trailing: {
-            InlineConfirm(trigger: "Clear…", prompt: "Sign out of every site?", confirm: "Clear") {
+            InlineConfirm(trigger: String(localized: "Clear…"), prompt: String(localized: "Sign out of every site?"), confirm: String(localized: "Clear")) {
                 await model.web.clearWebsiteData()
                 cleared = true
             }

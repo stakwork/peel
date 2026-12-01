@@ -25,6 +25,12 @@ public enum ContactCode: Sendable, Equatable {
         if text.lowercased().hasPrefix("sphinx.chat://") {
             return try link(text)
         }
+        // Peel's own links: a tribe's, or an invite's (read as its `sphinx.chat://` form).
+        if text.lowercased().hasPrefix("peel://") {
+            if let url = URL(string: text), let invite = InviteLink.fromPeelLink(url) { return try link(invite) }
+            guard let tribe = TribeLink(text) else { throw Engine.Failure.notAContactCode }
+            return .tribe(tribe)
+        }
         if let info = contactInfo(text) { return .contact(info: info) }
         if text.isPubkey { throw Engine.Failure.keyWithoutRoute }
         // An invite without its prefix, as the core also reads them.
@@ -128,7 +134,7 @@ public enum MessageLink: Sendable, Equatable {
     }
 
     /// The card for `text`, if any: its first link outside code. Each word
-    /// is read on its own, from a `sphinx.chat://` in it (so a Markdown
+    /// is read on its own, from a `sphinx.chat://` or `peel://tribe` in it (so a Markdown
     /// `[label](link)` counts) and without the brackets, quotes and
     /// punctuation around it. Copying and quoting keep the whole text.
     public static func card(in text: String) -> Card? {
@@ -142,7 +148,8 @@ public enum MessageLink: Sendable, Equatable {
         var code: [Range<String.Index>]?
         for word in text.split(whereSeparator: \.isWhitespace) {
             var candidate: Substring
-            if let scheme = word.range(of: "sphinx.chat://", options: .caseInsensitive) {
+            if let scheme = word.range(of: "sphinx.chat://", options: .caseInsensitive)
+                ?? word.range(of: "peel://tribe", options: .caseInsensitive) {
                 candidate = word[scheme.lowerBound...]
             } else if word.count >= minContactInfoLength, word.contains("_") {
                 candidate = word
@@ -245,8 +252,8 @@ public struct InviteRecord: Codable, Sendable, Equatable, Identifiable, Fetchabl
 
     /// The code the server knows it by: 64 hex characters.
     public var code: String
-    /// The whole invite (`sphinx.chat://?action=i&…`), for the QR code and
-    /// to copy. Like the words, never logged.
+    /// The whole invite as the core made it (`sphinx.chat://?action=i&…`);
+    /// `shareLink` is what is shown. Kept as made. Like the words, never logged.
     public var link: String
     /// What was paid into it; the server may keep part as its fee.
     public var amountMsat: Int64
@@ -259,6 +266,10 @@ public struct InviteRecord: Codable, Sendable, Equatable, Identifiable, Fetchabl
     public var createdAt: Int64
     /// The pubkey of whoever joined with it.
     public var usedBy: String?
+
+    /// The invite as a link to share, for the QR code and to copy: the
+    /// `peel://join?…` form, also for an invite made before Peel wrote it.
+    public var shareLink: String { InviteLink.peelLink(from: link) ?? link }
 
     public var id: String { code }
     public var created: Date { Date(millisecondsSince1970: createdAt) }

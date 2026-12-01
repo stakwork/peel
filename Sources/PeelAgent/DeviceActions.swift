@@ -104,7 +104,7 @@ public struct DeviceActions: Sendable {
     ) {
         self.engine = engine
         tools = SphinxTools(storage: engine.storage)
-        reads = DeviceReads(storage: engine.storage, myAlias: { await engine.myAlias })
+        reads = DeviceReads(storage: engine.storage, myAlias: { await engine.myAlias }, attachments: AttachmentReader(engine: engine))
         self.rules = rules
         grants = SendGrants(beside: rules)
         self.proposals = proposals
@@ -215,7 +215,9 @@ public struct DeviceActions: Sendable {
                                                          before: request.deadline)
                 await proposals.keep(request, record)
                 guard record.status == .pending else { return .failed("strut's proposal is no longer waiting.") }
-                return record.isHandOff ? await peerCall(request, try await proposals.peer(record)) : await proposalCard(request, record)
+                return record.isHandOff
+                    ? await peerCall(request, try await proposals.peer(record), again: { try await proposals.peer(record) })
+                    : await proposalCard(request, record)
             } catch {
                 // Cut short (the account closing): asked again once it is open, never turned down for it.
                 if Task.isCancelled || error is CancellationError { return nil }
@@ -250,15 +252,15 @@ public struct DeviceActions: Sendable {
             return .done("Allowed. The automation may post to \(grant.summary).")
         }
         if let grant {
-            let who = grant.name.map { "the automation \u{201C}\($0)\u{201D}" } ?? "this automation"
+            let who = grant.name.map { String(localized: "the automation \u{201C}\($0)\u{201D}", table: "Shared") } ?? String(localized: "this automation", table: "Shared")
             let names = ListFormatter.localizedString(byJoining: grant.chats.map(\.name))
             let prefix = Self.agentPrefix.trimmingCharacters(in: .whitespaces)
             // The Mac's own words first, before the agent's.
-            intent.details.insert("Lets \(who) post as you to \(names) without asking, each message starting with \u{201C}\(prefix)\u{201D}", at: 0)
+            intent.details.insert(String(localized: "Lets \(who) post as you to \(names) without asking, each message starting with \u{201C}\(prefix)\u{201D}", table: "Shared"), at: 0)
             // Always a cost, so a grant is only made by a click, never by Return.
             intent.cost = grant.maxPriceSats > 0
-                ? "Up to \(grant.maxPriceSats) sats a message, paid from your balance."
-                : "No sats: only chats that cost nothing to post in."
+                ? String(localized: "Up to \(grant.maxPriceSats) sats a message, paid from your balance.", table: "Shared")
+                : String(localized: "No sats: only chats that cost nothing to post in.", table: "Shared")
         }
         if let refusal = await decide(request, tool: "approve", intent: intent) { return refusal.answer }
         if let dropped {
@@ -323,24 +325,60 @@ public struct DeviceActions: Sendable {
     /// What an org's "Always allow" names: that org's assistant, never another workflow there.
     public static func peerRuleTarget(_ peer: String) -> String { "\(peer)/orchestrator" }
 
-    /// The org an "Always allow" under `peerTool` is for.
+    /// The org an "Always allow" under `peerTool` is for; nil for a server's
+    /// (`isServerRule`), which never ends in `/orchestrator`.
     public static func peer(ofRule target: ToolIntent.Target) -> String? {
         target.id.hasSuffix("/orchestrator") ? String(target.id.dropLast("/orchestrator".count)) : nil
     }
 
-    /// A call to an org's assistant, on a card that shows all it sends:
-    /// refused if it holds more than the card can show. "Always allow" is
-    /// for that org's assistant only, never another workflow there.
-    private func peerCall(_ request: DeviceRequest, _ asked: PeerRequest) async -> DeviceAnswer? {
+    /// What a linked server's "Always allow" names (docs/box-agent-peer.md):
+    /// its Jamie, for that member, at that address, so it never covers a
+    /// workspace that later has its short name, or another member.
+    public static func serverRuleTarget(_ server: BoxLink) -> String {
+        "box:\(server.url.absoluteString)#\(server.actor)"
+    }
+
+    /// Whether an "Always allow" under `peerTool` is a linked server's.
+    public static func isServerRule(_ target: ToolIntent.Target) -> Bool {
+        target.id.hasPrefix("box:")
+    }
+
+    /// A call to an org's assistant, or a linked server's Jamie, on a card
+    /// that shows all it sends: refused if it holds more than the card can
+    /// show, or for a server a thread not the member's own. "Always allow"
+    /// is for that org's assistant or that server's Jamie only, never
+    /// another workflow there.
+    /// `again` reads the call once more: a server's is sent only if it
+    /// still goes to the same member there once allowed.
+    private func peerCall(_ request: DeviceRequest, _ asked: PeerRequest,
+                          again: @Sendable () async throws -> PeerRequest) async -> DeviceAnswer? {
         guard let prompt = asked.prompt, prompt.count <= SphinxTools.maxMessage, ToolIntent.isShowable(prompt), !asked.more else {
             return .failed("This request to \(asked.name) holds more than its card can show, so it was not sent.")
         }
-        var details = ["To \(asked.name)'s assistant (@\(asked.peer)) in Stadeum, as you"]
         let assistant = asked.workflow == "orchestrator"
+        var details: [String]
+        let rule: String
+        if let server = asked.server {
+            // Only the member's own thread there (its Jamie needs one): any other id is strut's `peer/<id>`, shared by whoever names it.
+            guard asked.session.map(server.ownsSession) ?? !assistant else {
+                return .failed("Not sent: a request to \(asked.name) must name the session \(server.actor)/<conversation>, the user's own thread there.")
+            }
+            details = ["To Jamie on \(server.host), as \(server.person)"]
+            rule = Self.serverRuleTarget(server)
+        } else {
+            details = ["To \(asked.name)'s assistant (@\(asked.peer)) in Hive, as you"]
+            rule = Self.peerRuleTarget(asked.peer)
+        }
         if !assistant { details.append("Runs its workflow \u{201C}\(TextLine.clean(asked.workflow, max: ChatData.maxName))\u{201D}") }
         let card = ToolIntent(action: "Send this to \(asked.name)?", content: prompt, details: details,
-                              target: assistant ? ToolIntent.Target(id: Self.peerRuleTarget(asked.peer), name: asked.name) : nil)
+                              target: assistant ? ToolIntent.Target(id: rule, name: asked.name) : nil)
         if let refusal = await decide(request, tool: Self.peerTool, intent: card) { return refusal.answer }
+        // Forgotten, or linked again as someone else, while the card waited: strut now holds another token.
+        if let server = asked.server {
+            guard let now = (try? await again())?.server, now.url == server.url, now.actor == server.actor else {
+                return .failed("Not sent: \(asked.name) changed while this waited. Ask again.")
+            }
+        }
         return .done("Allowed.")
     }
 

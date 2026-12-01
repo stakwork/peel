@@ -3,6 +3,7 @@ import Foundation
 import Testing
 @testable import PeelAgent
 @testable import PeelCore
+@testable import PeelTestSupport
 
 /// The agent's bridge Peel ships: what it trusts in runner's output, the
 /// environment it starts runner with, and, when one is staged
@@ -87,6 +88,25 @@ struct BundledBridgeTests {
                                           token: "t", alias: "Peel", data: data)["BRIDGE_ACTOR"] == nil)
     }
 
+    /// The memes host the account fetches attachments from is runner's only picture host, on the Mac
+    /// and in what a move of Peel Home carries; with none set there is no key.
+    @Test func runnerGetsTheAccountsMemesHostOnlyWhenThereIsOne() {
+        var account = account
+        account.memesHost = "memes.sphinx.chat"
+        let data = URL(filePath: "/tmp/peel-bridge")
+        let environment = BundledBridge.environment([:], account: account, strut: strut, port: 61008, admin: "a", token: "t",
+                                                    alias: "Peel", data: data)
+        #expect(environment["MEMES_HOST"] == "memes.sphinx.chat")
+        #expect(BundledBridge.identity(account: account, alias: "Peel", actor: nil)["MEMES_HOST"] == "memes.sphinx.chat")
+        // Home's move writes each identity key as `bridge.<KEY>` in the box's env file.
+        #expect(StrutMove.envFile(secretKey: "s", identity: BundledBridge.identity(account: account, alias: "Peel", actor: nil))
+            .contains("bridge.MEMES_HOST="))
+        account.memesHost = nil
+        #expect(BundledBridge.environment([:], account: account, strut: strut, port: 61008, admin: "a", token: "t",
+                                          alias: "Peel", data: data)["MEMES_HOST"] == nil)
+        #expect(BundledBridge.identity(account: account, alias: "Peel", actor: nil)["MEMES_HOST"] == nil)
+    }
+
     @Test func itsServerNeverPrintsTheToken() throws {
         let server = BundledBridge.Server(base: URL(string: "http://127.0.0.1:61008")!, token: "bridge token")
         var dumped = ""
@@ -152,6 +172,26 @@ struct BundledBridgeTests {
 
         try BundledBridge.erase(data: data)
         #expect(!FileManager.default.fileExists(atPath: data.path))
+    }
+
+    /// The staged runner takes the peers' tokens with who the person is on
+    /// each (sphinx#450, docs/box-agent-peer.md): the workspaces' under the
+    /// Hive actor, or none without a pairing, and a linked server's under
+    /// its member's own; none clears them; an actor runner would not keep is
+    /// refused.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: BundledBridge.staged.path)))
+    func theStagedRunnerTakesEachPeersActor() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "peel-bridge-peers-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bridge = try #require(BundledBridge(executable: BundledBridge.staged, data: root.appending(path: "bridge")))
+        _ = try await bridge.start(account, strut: strut, invite: String(repeating: "0a", count: 32))
+        defer { bridge.stop(quietly: true) }
+        try await bridge.usePeers(actor: "tom-1", tokens: ["acme": "lab-peer.t", "peel": "strut-person.t"], actors: ["peel": "alice"])
+        try await bridge.usePeers(actor: nil, tokens: ["peel": "strut-person.t"], actors: ["peel": "alice"])
+        try await bridge.usePeers(actor: nil, tokens: [:])
+        await #expect(throws: PeelError.self) {
+            try await bridge.usePeers(actor: nil, tokens: ["peel": "strut-person.t"], actors: ["peel": "ali\nce"])
+        }
     }
 
     /// Peel dies however it dies: its ends of runner's stdin and stdout close
@@ -221,5 +261,49 @@ struct BundledBridgeTests {
         bridge.stop(quietly: true)
         if let failure { throw failure }
         #expect(!survived)
+    }
+
+    // MARK: Live alias
+
+    @Test func onlyA200MakesTheAliasLive() {
+        #expect(BundledBridge.aliasApplied(status: 200))
+        for status in [400, 404, 503, 500, 204] { #expect(!BundledBridge.aliasApplied(status: status)) }
+    }
+
+    /// A request's JSON body as it is, `announce` a Bool (`HTTPStub.jsonBody` keeps strings only).
+    private func body(of request: String) throws -> [String: Any] {
+        let text = try #require(request.components(separatedBy: "\r\n\r\n").last)
+        return try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+    }
+
+    @Test(arguments: [true, false])
+    func setAliasPutsTheNameAndAnnounceWithTheAdminToken(announce: Bool) async throws {
+        let stub = try await HTTPStub { _ in #"{"ok":true}"# }
+        defer { stub.stop() }
+        let base = try #require(URL(string: "http://127.0.0.1:\(stub.port)"))
+        #expect(await BundledBridge.setAlias("Scout", announce: announce, base: base, token: "admin token"))
+        let request = try #require(stub.requests.first)
+        #expect(request.hasPrefix("PUT /alias "))
+        #expect(request.lowercased().contains("x-admin-token: admin token"))
+        let sent = try body(of: request)
+        #expect(sent["alias"] as? String == "Scout")
+        #expect(sent["announce"] as? Bool == announce)
+        #expect(sent.count == 2)
+    }
+
+    @Test func aRunnerWithoutTheRouteOrNotRegisteredFallsBack() async throws {
+        for status in [404, 503, 400] {
+            let stub = try await HTTPStub(status: status) { _ in "{}" }
+            defer { stub.stop() }
+            let base = try #require(URL(string: "http://127.0.0.1:\(stub.port)"))
+            #expect(await BundledBridge.setAlias("Scout", announce: true, base: base, token: "t") == false)
+            #expect(await BundledBridge.putAlias("Scout", announce: true, base: base, token: "t") == status)
+        }
+    }
+
+    @Test func noBridgeListeningFallsBack() async throws {
+        let base = try #require(URL(string: "http://127.0.0.1:9"))
+        #expect(await BundledBridge.setAlias("Scout", announce: false, base: base, token: "t") == false)
+        #expect(await BundledBridge.putAlias("Scout", announce: false, base: base, token: "t") == nil)
     }
 }

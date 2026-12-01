@@ -3,6 +3,7 @@ import Combine
 import LiveKit
 import os
 import PeelCore
+import PeelDiagnostics
 import PeelUI
 import SwiftUI
 import UIKit
@@ -15,6 +16,11 @@ import UIKit
 ///
 /// The microphone starts on and the camera off; only the person who started
 /// a video call starts with the camera on.
+///
+/// A link with a key (a box's Jamie is in the call) is joined end-to-end
+/// encrypted with it (`CallRoom.options`), as the Mac's is; what will not
+/// encrypt or decrypt is said (`encryptionNotice`), and nothing is ever
+/// sent in the clear.
 @MainActor @Observable
 final class IOSCallSession {
     enum State: Equatable {
@@ -41,11 +47,15 @@ final class IOSCallSession {
         var video: VideoTrack?
         /// Jamie, the call's voice agent (`CallChatWire.isJamie`), not its screen.
         var isJamie = false
+        /// On Jamie's screen: the app it shows (`CallChatWire.jamieScreen`),
+        /// live in its place when it is a linked box's (`Boxes.screen`).
+        var app: URL?
         var id: ID { ID(identity: person.identity, isScreen: isScreen) }
 
         static func == (a: Tile, b: Tile) -> Bool {
             a.person == b.person && a.isYou == b.isYou && a.isScreen == b.isScreen && a.speaking == b.speaking
                 && a.muted == b.muted && a.video === b.video && a.isJamie == b.isJamie
+                && a.app == b.app
         }
     }
 
@@ -61,6 +71,9 @@ final class IOSCallSession {
     let identity: String
     /// Called when a newer device on this account joins the call.
     @ObservationIgnored var movedAway: (() -> Void)?
+    /// Called when the system's call screen (CallKit) ends the call.
+    @ObservationIgnored var onSystemEnd: (() -> Void)?
+    @ObservationIgnored private let callKit = CallKitCoordinator()
     @ObservationIgnored private let handoff: CallHandoff?
     /// Whether the person chose to stay on both devices: the announcement
     /// on connecting says so, and an earlier device does not leave.
@@ -74,9 +87,13 @@ final class IOSCallSession {
     /// Everyone on the call, the others in the order they joined, you last.
     private(set) var tiles: [Tile] = []
     private(set) var micOn = false
-    /// Whether the call server is recording the call (the room says so);
-    /// everyone on it must be told.
+    /// Whether the call is recorded: by the call server (the room says
+    /// so), or on the canvas by a box's Jamie (its `recording` attribute,
+    /// `CallChatWire.jamieRecords`). Everyone on it must be told.
     private(set) var isRecording = false
+    /// What will not encrypt or decrypt on an encrypted call
+    /// (`CallEncryption`), said before anything else; nil while nothing fails.
+    private(set) var encryptionNotice: String?
     private(set) var cameraOn = false
     /// Whether you last chose the camera on (or started a video call):
     /// what a rejoin brings back.
@@ -98,15 +115,29 @@ final class IOSCallSession {
     /// goes to.
     @ObservationIgnored private var jamieIdentity: Participant.Identity?
 
-    @ObservationIgnored private let room = Room(roomOptions: RoomOptions(adaptiveStream: true, dynacast: true))
+    /// A call is on: it owns the audio session, so voice messages played or
+    /// recorded meanwhile neither change its category nor deactivate it.
+    static private(set) var isLive = false
+
+    /// One room per call, encrypted with the link's key when it has one.
+    @ObservationIgnored private let room: Room
+    @ObservationIgnored private var encryption = CallEncryption()
+    /// Hears the room's encryption state; the room holds its delegates weakly.
+    @ObservationIgnored private var encryptionWatch: CallEncryptionWatch?
     @ObservationIgnored private var connecting: Task<Void, Never>?
     @ObservationIgnored private var failed = false
     @ObservationIgnored private var leaving = false
-    @ObservationIgnored private var switchingMic = false
+    /// The microphone's changes, one after another: a toggle, a re-acquire
+    /// after an interruption and the first turning on never overlap, and none
+    /// can leave a flag stuck (there is none to stick).
+    @ObservationIgnored private var micQueue: Task<Void, Never>?
     /// Whether the microphone is meant to be on, as last asked for.
     @ObservationIgnored private var wantsMic = false
     @ObservationIgnored private let routeLog = Logger(subsystem: "dev.peel.ios", category: "call-audio")
     @ObservationIgnored private var switchingCamera = false
+    /// Whether the camera was on when the app went to the background, where
+    /// iOS cannot capture it: it comes back on in the foreground.
+    @ObservationIgnored private var resumeCameraOnForeground = false
     /// Every screen track seen on this call, so one that comes back after
     /// a pause or a reconnect does not take the focus again.
     @ObservationIgnored private var seenScreenTracks: Set<String> = []
@@ -118,6 +149,7 @@ final class IOSCallSession {
     @ObservationIgnored private var readPeople: [String: (name: String?, metadata: String?, person: CallParticipant?)] = [:]
 
     init(ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool) {
+        room = Room(roomOptions: CallRoom.options(for: link))
         self.link = link
         self.chat = chat
         self.title = title
@@ -125,8 +157,21 @@ final class IOSCallSession {
         handoff = ticket.handoff
         self.stay = stay
         wantsCamera = camera
+        Self.isLive = true
         refreshAccess()
-        Self.activateAudioSession()
+        callKit.onSystemEnd = { [weak self] in
+            guard let self, !self.leaving else { return }
+            self.onSystemEnd?()
+        }
+        callKit.onMuteRequest = { [weak self] muted in
+            guard let self, !self.leaving else { return }
+            self.enqueueMic { await self.setMicrophoneNow(!muted, trigger: .system) }
+        }
+        callKit.onAudioActivated = { [weak self] in
+            guard let self, !self.leaving else { return }
+            Self.ensureAudioSessionActive()
+        }
+        callKit.start(title: title, video: camera)
         // LiveKit tells SwiftUI on the main queue after each change to the
         // room, a participant or a track (audio levels included, several
         // times a second per speaker); the tiles are worked out from it at
@@ -139,7 +184,48 @@ final class IOSCallSession {
             NotificationCenter.default.addObserver(
                 forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refreshAccess() }
+                MainActor.assumeIsolated {
+                    Diagnostics.recordCallAudio(.scene, scenePhase: .active)
+                    self?.enteredForeground()
+                }
+            },
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    if self?.leaving == false { Diagnostics.recordCallAudio(.scene, scenePhase: .inactive) }
+                }
+            },
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.enteredForeground() }
+            },
+            // The camera cannot capture in the background; the audio goes on.
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    Diagnostics.recordCallAudio(.scene, scenePhase: .background)
+                    self?.enteredBackground()
+                }
+            },
+            // A phone call or Siri taking the audio, and giving it back.
+            NotificationCenter.default.addObserver(
+                forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+            ) { [weak self] note in
+                let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+                MainActor.assumeIsolated { self?.interrupted(type: raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:))) }
+            },
+            NotificationCenter.default.addObserver(
+                forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, !self.leaving else { return }
+                    self.routeLog.info("media services were reset")
+                    Self.ensureAudioSessionActive()
+                    self.enqueueMic { await self.ensureMicrophone(trigger: .reacquire, restart: true) }
+                }
             },
             // Headphones in or out, a Bluetooth headset coming or going:
             // the session is set up again and the microphone reopened.
@@ -150,6 +236,12 @@ final class IOSCallSession {
                 MainActor.assumeIsolated { self?.routeChanged(reason: raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))) }
             },
         ]
+        // Before the room connects, so a key that doesn't match is heard.
+        if link.encryptionKey != nil {
+            let watch = CallEncryptionWatch { [weak self] change in self?.encryptionChanged(change) }
+            room.add(delegate: watch)
+            encryptionWatch = watch
+        }
         let url = ticket.serverURL.absoluteString, token = ticket.token
         connecting = Task { [weak self] in await self?.connect(url: url, token: token, camera: camera) }
         // Your own tile from the start, while the room connects.
@@ -163,9 +255,9 @@ final class IOSCallSession {
     /// or what the connection is doing.
     func status(at now: Date) -> String {
         switch state {
-        case .connecting: return "Connecting…"
-        case .reconnecting: return "Reconnecting…"
-        case .lost: return "Disconnected"
+        case .connecting: return String(localized: "Connecting…")
+        case .reconnecting: return String(localized: "Reconnecting…")
+        case .lost: return String(localized: "Disconnected")
         case .connected:
             guard let start = callStartedAt ?? connectedAt else { return "" }
             let seconds = Int(max(0, now.timeIntervalSince(start)))
@@ -184,14 +276,25 @@ final class IOSCallSession {
             return
         }
         guard !Task.isCancelled else { return }
+        // A call meant to be encrypted that the room would not encrypt is
+        // left before anything is published. The SDK makes its manager
+        // whenever `encryptionOptions` are set, so this holds it to that;
+        // a track published in the clear all the same is said
+        // (`refreshEncryption`).
+        if link.encryptionKey != nil, room.e2eeManager == nil {
+            encryptionNotice = CallEncryption.unavailable
+            failed = true
+            await room.disconnect()
+            refresh()
+            return
+        }
         refresh()
+        callKit.connected()
         announce(stay: stay)
         // Not awaited by `leave`: a microphone prompt nobody answers must not
         // hold the call open.
-        Task {
-            await setMicrophone(true)
-            if camera { await setCamera(true) }
-        }
+        enqueueMic { await self.setMicrophoneNow(true, trigger: .toggle) }
+        if camera { Task { await setCamera(true) } }
     }
 
     /// Leaves once a join still in flight has finished, so it cannot outlive
@@ -205,6 +308,8 @@ final class IOSCallSession {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         await room.disconnect()
+        callKit.end()
+        Self.isLive = false
         Self.deactivateAudioSession()
     }
 
@@ -212,8 +317,11 @@ final class IOSCallSession {
 
     private func routeChanged(reason: AVAudioSession.RouteChangeReason?) {
         guard !leaving, let reason else { return }
+        // A category change is LiveKit (or CallKit) setting the session up,
+        // often as the microphone itself starts: acting on it would restart
+        // the microphone again, in a loop.
         switch reason {
-        case .newDeviceAvailable, .oldDeviceUnavailable, .categoryChange, .override:
+        case .newDeviceAvailable, .oldDeviceUnavailable, .override:
             break
         default:
             return
@@ -221,34 +329,134 @@ final class IOSCallSession {
         let route = AVAudioSession.sharedInstance().currentRoute
         let outputs = route.outputs.map(\.portName).joined(separator: ", ")
         routeLog.info("audio route changed (\(reason.rawValue)); now \(outputs)")
-        // Our own category change comes back as a notification: only act
-        // while the call is up, and not twice at once.
-        guard state == .connected, !switchingMic else { return }
-        Self.activateAudioSession()
-        guard wantsMic else { return }
-        Task {
-            guard !switchingMic, !leaving else { return }
-            switchingMic = true
-            defer { switchingMic = false }
-            let local = room.localParticipant
-            do {
-                try await local.setMicrophone(enabled: false)
-                try await local.setMicrophone(enabled: true)
-                routeLog.info("microphone re-acquired")
-            } catch {
-                routeLog.error("microphone restart failed: \(String(describing: error))")
-                deviceNotice = "Could not turn the microphone on"
-            }
-            refresh()
+        Diagnostics.recordCallAudio(.routeChanged, routeReason: Int(reason.rawValue))
+        guard state == .connected else { return }
+        Self.ensureAudioSessionActive()
+        enqueueMic { await self.ensureMicrophone(trigger: .route, restart: false) }
+    }
+
+    private func interrupted(type: AVAudioSession.InterruptionType?) {
+        guard !leaving, let type else { return }
+        switch type {
+        case .began:
+            routeLog.info("audio interruption began")
+            Diagnostics.recordCallAudio(.interruptionBegan)
+        case .ended:
+            routeLog.info("audio interruption ended")
+            Diagnostics.recordCallAudio(.interruptionEnded)
+            Self.ensureAudioSessionActive()
+            // The capture stopped with the interruption: start it again.
+            if state == .connected { enqueueMic { await self.ensureMicrophone(trigger: .interruptionEnded, restart: true) } }
+        @unknown default:
+            break
         }
     }
 
-    /// A voice call's session: record and play, with the earpiece or speaker
-    /// as the system's voice processing routes them, and Bluetooth headsets.
-    static func activateAudioSession() {
+    /// Back in the app: the audio session is checked, the microphone is
+    /// checked and brought back if it is not really on, and the camera that
+    /// the background took comes back. Runs on both "will enter foreground"
+    /// and "did become active", which is harmless.
+    private func enteredForeground() {
+        guard !leaving else { return }
+        refreshAccess()
+        Self.ensureAudioSessionActive()
+        refresh()
+        logMic(.foreground)
+        if state == .connected { enqueueMic { await self.ensureMicrophone(trigger: .foreground, restart: false) } }
+        guard resumeCameraOnForeground else { return }
+        resumeCameraOnForeground = false
+        guard cameraAccess == .allowed else { return }
+        Diagnostics.recordCallAudio(.cameraResumed)
+        Task { await setCamera(true) }
+    }
+
+    /// Stops the camera, keeping `wantsCamera`, and never the microphone or
+    /// the call: the audio goes on in the background.
+    private func enteredBackground() {
+        guard !leaving else { return }
+        logMic(.background)
+        guard cameraOn else { return }
+        resumeCameraOnForeground = true
+        Diagnostics.recordCallAudio(.cameraPaused)
+        let wanted = wantsCamera
+        Task {
+            await setCamera(false)
+            wantsCamera = wanted
+            logMic(.background)
+        }
+    }
+
+    /// Runs a microphone change after the ones before it have finished.
+    private func enqueueMic(_ work: @escaping @MainActor () async -> Void) {
+        let previous = micQueue
+        micQueue = Task {
+            await previous?.value
+            guard !leaving else { return }
+            await work()
+        }
+    }
+
+    /// The microphone as the room has it, in the diagnostics.
+    private func logMic(_ trigger: DiagnosticEvent.MicTrigger) {
+        let publication = microphonePublication
+        Diagnostics.recordCallAudio(
+            .micState, micTrigger: trigger, micEnabled: room.localParticipant.isMicrophoneEnabled(),
+            micPublicationMuted: publication?.isMuted, wantsMic: wantsMic)
+    }
+
+    /// Makes sure the microphone is published and not muted when it is meant
+    /// to be on; with `restart` (capture may have stopped) it is turned off
+    /// and on regardless. Turning on is tried again off and on when it fails.
+    private func ensureMicrophone(trigger: DiagnosticEvent.MicTrigger, restart: Bool) async {
+        guard wantsMic, !leaving else { return }
+        let local = room.localParticipant
+        let publication = microphonePublication
+        if !restart, publication != nil, local.isMicrophoneEnabled() {
+            refresh()
+            logMic(trigger)
+            return
+        }
+        do {
+            if restart || publication != nil { try await local.setMicrophone(enabled: false) }
+            try await local.setMicrophone(enabled: true)
+            routeLog.info("microphone re-acquired")
+        } catch {
+            routeLog.error("microphone restart failed: \(String(describing: error))")
+            do {
+                try await local.setMicrophone(enabled: true)
+            } catch {
+                deviceNotice = String(localized: "Could not turn the microphone on")
+            }
+        }
+        refresh()
+        syncSystemMute()
+        logMic(trigger)
+    }
+
+    /// The microphone's publication, if any (LiveKit keeps its lookup by source internal).
+    private var microphonePublication: TrackPublication? {
+        room.localParticipant.audioTracks.first { $0.source == .microphone }
+    }
+
+    /// Tells the system's call screen whether the microphone is muted.
+    private func syncSystemMute() {
+        callKit.reportMuted(!room.localParticipant.isMicrophoneEnabled())
+    }
+
+    /// Activates the audio session without choosing its category: LiveKit
+    /// sets that up (and takes it down) with its audio engine, and setting it
+    /// here as well made the two fight, the engine stopping the capture.
+    static func ensureAudioSessionActive() {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .defaultToSpeaker])
-        try? session.setActive(true)
+        var ok = true
+        do { try session.setActive(true) } catch { ok = false }
+        let category: DiagnosticEvent.AudioCategory = switch session.category {
+        case .playAndRecord: .playAndRecord
+        case .playback: .playback
+        case .record: .record
+        default: .other
+        }
+        Diagnostics.recordCallAudio(.sessionActivated, ok: ok, category: category)
     }
 
     /// Lets other apps' audio come back.
@@ -258,8 +466,10 @@ final class IOSCallSession {
 
     // MARK: Microphone and camera
 
+    /// Turns the microphone on if it is off and off if it is on, as the
+    /// room really has it when the change runs (not as the button last drew it).
     func toggleMicrophone() {
-        Task { await setMicrophone(!micOn) }
+        enqueueMic { await self.setMicrophoneNow(!self.room.localParticipant.isMicrophoneEnabled(), trigger: .toggle) }
     }
 
     func toggleCamera() {
@@ -283,24 +493,28 @@ final class IOSCallSession {
                     options: DataPublishOptions(destinationIdentities: [jamie], topic: CallChatWire.topic, reliable: true)
                 )
             } catch {
-                deviceNotice = "Could not reach Jamie"
+                deviceNotice = String(localized: "Could not reach Jamie")
             }
         }
     }
 
-    private func setMicrophone(_ on: Bool) async {
-        guard !switchingMic, !leaving else { return }
-        switchingMic = true
-        defer { switchingMic = false }
+    /// Turns the microphone on or off, to be run by `enqueueMic`; whatever
+    /// happens, the state shown is read back from the room afterwards.
+    private func setMicrophoneNow(_ on: Bool, trigger: DiagnosticEvent.MicTrigger) async {
+        guard !leaving else { return }
+        defer {
+            refresh()
+            syncSystemMute()
+            logMic(trigger)
+        }
         // Leaving may have happened while iOS asked.
         if on, await !mayUse(.audio) || leaving { return }
+        wantsMic = on
         do {
             try await room.localParticipant.setMicrophone(enabled: on)
-            wantsMic = on
         } catch {
-            if on { deviceNotice = "Could not turn the microphone on" }
+            if on { deviceNotice = String(localized: "Could not turn the microphone on") }
         }
-        refresh()
     }
 
     /// Off unpublishes the camera rather than muting it, so the camera is
@@ -320,7 +534,7 @@ final class IOSCallSession {
                 wantsCamera = false
             }
         } catch {
-            if on { deviceNotice = "Could not turn the camera on" }
+            if on { deviceNotice = String(localized: "Could not turn the camera on") }
         }
         refresh()
     }
@@ -381,8 +595,11 @@ final class IOSCallSession {
         let mic = local.isMicrophoneEnabled(), cam = local.isCameraEnabled()
         if mic != micOn { micOn = mic }
         if cam != cameraOn { cameraOn = cam }
-        if room.isRecording != isRecording { isRecording = room.isRecording }
         let jamie = others.first(where: Self.isJamie)
+        // Any Jamie's: one who joined first under that name cannot hide the box's.
+        let recording = room.isRecording || others.contains { Self.isJamie($0) && CallChatWire.jamieRecords($0.attributes) }
+        if recording != isRecording { isRecording = recording }
+        refreshEncryption()
         jamieIdentity = jamie?.identity
         let speaks = jamie.map { CallChatWire.jamieSpeaks($0.attributes) } ?? false
         if speaks != jamieSpeaks { jamieSpeaks = speaks }
@@ -403,7 +620,10 @@ final class IOSCallSession {
         case .disconnected, .disconnecting:
             now = connectedAt == nil && !failed ? .connecting : .lost
         }
-        if now != state { state = now }
+        if now != state {
+            state = now
+            if now == .lost { callKit.end(failed: true) }
+        }
     }
 
     /// A screen someone shares that was not there before takes the focus
@@ -433,7 +653,8 @@ final class IOSCallSession {
         let quiet = jamie ? !CallChatWire.jamieSpeaks(participant.attributes) : !participant.isMicrophoneEnabled()
         return Tile(
             person: person, isYou: isYou, isScreen: screen, speaking: !screen && participant.isSpeaking,
-            muted: !screen && quiet, video: video, isJamie: !screen && jamie
+            muted: !screen && quiet, video: video, isJamie: !screen && jamie,
+            app: screen && jamie ? CallChatWire.jamieScreen(participant.attributes) : nil
         )
     }
 
@@ -454,6 +675,35 @@ final class IOSCallSession {
         let person = CallParticipant(identity: id, name: name, metadata: metadata)
         readPeople[id] = (name, metadata, person)
         return person
+    }
+}
+
+// MARK: - Encryption
+
+extension IOSCallSession {
+    fileprivate func encryptionChanged(_ change: CallEncryptionWatch.Change) {
+        guard !leaving else { return }
+        switch change {
+        case let .track(id, local, failed):
+            encryption.track(id, whose: local ? .yours : .theirs(room.publisherName(ofTrack: id)), failed: failed)
+        case .data:
+            encryption.dataFailedToDecrypt()
+        }
+        if encryption.notice != encryptionNotice { encryptionNotice = encryption.notice }
+    }
+
+    /// Who publishes in the clear on an encrypted call, or, on a call in the
+    /// clear, whether others encrypt it (a link posted without its key): from
+    /// the room as it is, on each refresh.
+    fileprivate func refreshEncryption() {
+        guard !leaving else { return }
+        let published = room.publishing()
+        if link.encryptionKey != nil {
+            encryption.published(clear: published.clear, othersEncrypt: false)
+        } else {
+            encryption.published(clear: [], othersEncrypt: published.othersEncrypt)
+        }
+        if encryption.notice != encryptionNotice { encryptionNotice = encryption.notice }
     }
 }
 

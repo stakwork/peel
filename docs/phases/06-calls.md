@@ -55,6 +55,16 @@ decided (Tom, 2026-10-08; see "Decided" below).
   for the ticket first, so the person speaks to Jamie as themselves
   (`../hive-calls.md`, "Who is speaking"; stakwork/hive#5699,
   stakwork/sphinx-voice#23). Any failure joins as before.
+- Built (Jamie from a box, 2026-11-24): a box Peel is linked to joins a
+  call in place of Hive's Jamie, the call end-to-end encrypted with a key
+  in its link; the person joins with the box's own ticket, and may have
+  the call recorded on the canvas. See `../hive-calls.md`, "From a box",
+  and the journal below.
+- Built (Jamie's screen, live, 2026-11-24): on a box's call, Jamie's
+  screen tile shows the box's app itself, live, while it is large, for a
+  person linked to the box; the iPhone's people row sits above the focused
+  tile; "Record on the canvas" only where the box can record. See
+  `../hive-calls.md`, "Jamie's screen, live", and the journal below.
 - Open: the production check of PR 2 (Tom, through the app once PR 4 ships;
   see the PR 2 journal), PR 8 (the record); one mic-allowed run of the test room (PR 3
   journal); and moving LiveKit to latest once the core's UniFFI is upgraded.
@@ -1866,3 +1876,138 @@ open; for 6, Tom checks PR 2's token and presence on production himself.
 8. **Hive and second-brain tribes.** Join their links (passing `callKey`
    and `hiveToken` on) but never create the Hive form (Hive is out of scope)? That is the
    plan.
+
+## Pause and resume a screen share (2026-11-09)
+
+- Built: `CallSession.sharePaused`, `pauseScreenShare()`, `resumeScreenShare()`
+  and `toggleScreenSharePause()`. Pausing mutes the share's
+  `LocalTrackPublication` and keeps it published, so there is no
+  renegotiation; resuming unmutes it. Pause and resume do nothing unless a
+  share is running. `sharePaused` is reset by stop, a system-ended capture,
+  leaving, a lost connection (all go through `stopSharing`) and a new share.
+  The publication is unmuted before it is unpublished.
+- UI: a Pause/Resume pill beside Stop sharing in the call window's bar, a
+  pause/play icon button in the floating bar, and the note under the bar
+  reads "Sharing paused: no one sees your screen" with a Resume action.
+  Viewers (and your own tile) get a "Sharing paused" placeholder in the
+  screen tile (`Tile.paused`: a screen publication that is muted) rather
+  than the tile vanishing.
+- Not checked: no macOS toolchain in this session, so it is not built and
+  not tried on a live call. No unit test: the logic sits on `CallSession`
+  and LiveKit's room, and the repo has no Mac test target.
+
+## Jamie from a box (2026-11-24)
+
+Plan: stadeum `plans/group-calls.md` work item 3 and `plans/call-canvas.md`
+work item 6; the design as built is `../hive-calls.md`, "From a box".
+Done when: the call menu offers each linked box ready on the call
+server's LiveKit, a call with one asks the box in before anything is
+posted and posts the link with its key, any Peel that opens such a link
+joins encrypted (and says so when it can't), a person linked to the box
+joins on the box's ticket, and "Record on the canvas" is sent and its
+`recording` attribute shown, on the Mac and the iPhone, with tests.
+
+- PeelCore: `CallLink.encryptionKey` (the fragment), `CallLink.new(encrypted:)`,
+  `CallLink.newKey` (Talk's too); `BoxCalls.swift` (`BoxClient.groupCalls`,
+  `startGroupCall`, `callTicket`; `BoxCalls.joins`); `Engine.newCall` and
+  `postCall` split from `startCall`; `Engine.callTicket(…box:)` and
+  `CallServer.ticket(fromBox:)`; `CallChatWire.jamieRecords`.
+- PeelUI: `Boxes.calls`, `readCalls`, `startCall`, `callTicket`;
+  `CallStore.pickJamie(JamieSource)`, `recordsOnCanvas`, `boxCall`,
+  `boxTicket`, `start(…jamie: CallJamie?)`; `AppModel.callJamie(in:)` now a
+  `CallJamie`, `callJamies(in:)`, `name(of:)`, `readCallBoxes`;
+  `CallEncryption`.
+- Apps: `Apps/Shared/CallEncryption.swift` (`CallRoom`, `CallEncryptionWatch`,
+  Talk's watch moved there); both sessions join with `CallRoom.options`,
+  say `encryptionNotice`, and count Jamie's `recording`; the Mac's menu and
+  call-chat Jamie card, the iPhone's menu (a `Toggle` for the canvas) and
+  its call screen's Recording indicator and toast.
+- Tests: `BoxCallsTests`, `CallLinkTests` (the key), `CallTicketFromBoxTests`,
+  `CallStoreTests.aBoxsJamieIsAskedInBeforeTheCallIsPosted`,
+  `BoxesTests.aBoxsJamieComesIntoACallOnlyWhenReadyAndGivesThePersonsTicket`,
+  `CallEncryptionTests`.
+- Learned: LiveKit Swift 2.10.2 hands a decrypted data packet to the
+  delegate as `encryptionType` none with no sender, so a guard dropping
+  plaintext chat on an encrypted call dropped Jamie's own (found in the
+  live check, removed). `Web.Transfer` does not cancel on task
+  cancellation, so the boxes' ticket race resumes on the first answer
+  rather than waiting on a task group.
+- Review (/code-review, high): fixed: only boxes that may be in a call on
+  this call server are told its room; a fragment under 16 characters is
+  no key (an anchor like `#top`); a box's 5xx no longer marks it not
+  ready; a start with a box never read says why it can't be read; the
+  ticket's name is cut by UTF-16 units, as the box counts. Not applied:
+  telling plaintext chat apart on an encrypted call (the SDK gives a
+  decrypted packet no encryption type, and a Peel's own encrypted packets
+  carry their sender, so neither marks plaintext; see `../hive-calls.md`);
+  folding `TalkEncryption` into `CallEncryption` (Talk's notice is about
+  one agent and one person, its words and tests stay its own; the shared
+  part, the E2EE watch and the room's encryption, is `CallRoom` and
+  `CallEncryptionWatch`).
+- Independent security review: fixed: a track in the clear on an
+  encrypted call (LiveKit plays it without a word) is said, as is your
+  own; on a call in the clear whose others encrypt, that its link has no
+  key; the header takes a room's keyed link over a keyless repost, and the
+  same room with another key is another call (`theSameRoomWithItsKeyIsAnotherCall`,
+  shown failing before the fix); a box's ticket must be `box_<32 hex>`;
+  Recording shows from any Jamie, not the first so named; a join given up
+  ends the boxes' race; Talk is checked again before a box's call is
+  posted. Not applied: telling the box to leave when the post fails after
+  it joined (no route for it; the box leaves an empty room within a
+  minute), and asking the chat's picked box first for a ticket (the boxes
+  are asked at once and only one is in the room).
+- Next: captions on group calls; the menus checked in the apps against a
+  box with the voice PRs deployed.
+
+## Jamie's screen, live (2026-11-24)
+
+Plan: stadeum `plans/call-canvas.md` work item 12 (§6.5, §8); the design
+as built is `../hive-calls.md`, "Jamie's screen, live". Done when: Jamie's
+screen tile, large, shows the app its `screen` attribute names when that
+is a linked box's, with clicks and taps to the page and a button back; the
+iPhone's row of people above the focused tile; "Record on the canvas" only
+with the box's `record`; tests in PeelCore for the link and the match.
+
+- PeelCore: `CallChatWire.jamieScreen`, `BoxApp`, `BoxCalls.record` and
+  `records`.
+- PeelUI: `Boxes.screen` (only from the box's own Jamie, by the identity
+  the box gave, in a call by room and key that box is known to be in,
+  `inCall`: asked in, or the ticket's), `records(on:)` and `startCall`
+  sending `record` only where the box can; `callTicket(for:)` and
+  `Engine.BoxTicketSource` take the call; `OrgPageRequest.showing`;
+  `AppModel.offersRecording(in:)` (`CallJamie.isBox`, its only use gone,
+  removed).
+- Apps: `Tile.app` on both sessions; the Mac's `CallTileView` and
+  `BoxPageView`, the web pane's box new-window rule moved to
+  `StrutPage.newWindow(for:from:box:open:)` for both; the iPhone's
+  `IOSCallTile`, `IOSCallStage` (the row above), `OrgPageInPlace` and
+  `OrgPageBody` (the sheet's page, shared).
+- Tests: `BoxCallsTests.aBoxSaysWhetherItRecords`,
+  `jamiesScreenOpensOnlyALinkedBoxsOwnApp`;
+  `BoxesTests.aBoxThatCantRecordIsNeverAskedTo`,
+  `jamiesScreenOpensOnTheBoxInTheCallAsItsMember`, and the ticket test's
+  box in the call.
+- Decided: only the box's own Jamie opens it. Anyone on a call can take
+  Jamie's name and attributes; without this they could open any of the
+  person's boxes' apps, at a view of their choosing, as the person,
+  without a click (the independent review's first finding; the first
+  version checked the box but not the participant, and kept the box per
+  room, so a keyless repost of the room counted too). The box says who
+  its Jamie is in `POST /voice/calls`'s `agent`; voice's
+  `POST /voice/calls/ticket` does not yet, so a joiner sees the video
+  until it adds `agent` there (asked of the voice work, item 11).
+- Decided: the app shows only in the large tile. Small, it would take a
+  click that should focus it, and a page in every grid cell would load for
+  nothing; going back and focusing again opens it again, following.
+- Review (independent agent), also fixed: the iPhone's page in a call
+  could take the camera and microphone with no prompt (the sheet grants
+  them to strut's page) and play sound unasked, now neither; Escape on
+  the Mac went to the page whenever it showed, now only while it has the
+  keyboard; a load that failed after it started left a blank tile, now
+  the video. Not applied: a change to `screen` reloads the page (the real
+  Jamie sets it once per share, and only it can now); two boxes' Jamies
+  in one call open only the one this device knows of.
+- Not checked live: voice sets no `screen` yet, and the call test room
+  opens a visible window and asks for the microphone (Tom's to run). To
+  try it there: a participant named Jamie with attributes `tts=off` and
+  `screen=<a linked box's app link>`, publishing a screen share.

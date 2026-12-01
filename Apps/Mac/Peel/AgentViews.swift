@@ -6,40 +6,42 @@ import PeelUI
 
 // MARK: - Pieces
 
-/// Peel's row at the top of Direct messages: "Set up" in link blue until the
-/// agent has its own account, then AGENT ("Needs a model" beside it, quiet,
-/// while none is connected); bold with a count for replies that
-/// came while it was not open; "Waiting on you" in orange while a send's
-/// card waits for an answer.
+/// Peel's row, first in the chat list: AGENT beside its name; at its
+/// preview line's end "Set up" in link blue until the agent has its own
+/// account, "Needs a model", quiet, while none is connected, a count for
+/// replies that came while it was not open, and "Waiting on you" in orange
+/// while a send's card waits for an answer.
 struct AgentLink: View {
     @Environment(AppModel.self) private var model
     let agent: AgentSession
+    /// The agent's DM, for its last message and date.
+    var conversation: Conversation?
 
     var body: some View {
         let unread = model.agentUnread
-        SidebarLink(agent.name, to: model.agentDestination, unread: unread > 0) {
+        SidebarLink(agent.name, to: model.agentDestination, unread: unread > 0,
+                    preview: conversation?.previewLine, previewDate: conversation?.dateLabel(), showsAgentTag: true) {
             PeelLogo(size: 18)
         } accessory: {
             if model.agentWaiting {
                 Text("Waiting on you")
                     .font(Theme.font(12, .medium))
                     .foregroundStyle(Theme.attention)
+                    .lineLimit(1)
+                    .fixedSize()
             } else if unread > 0 {
                 Badge(count: unread)
             } else if model.agentChat == nil && (agent.connection == nil || model.agentSetUp.action != nil) {
                 Text("Set up")
                     .font(Theme.font(12, .medium))
                     .foregroundStyle(Theme.link)
-            } else {
-                HStack(spacing: 6) {
-                    if model.agentNeedsModel {
-                        Text("Needs a model")
-                            .font(Theme.font(12))
-                            .foregroundStyle(Theme.secondaryText)
-                            .lineLimit(1)
-                    }
-                    AgentTag()
-                }
+                    .lineLimit(1)
+                    .fixedSize()
+            } else if model.agentNeedsModel {
+                Text("Needs a model")
+                    .font(Theme.font(12))
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
             }
         }
     }
@@ -112,19 +114,22 @@ private struct AgentChatColumn: View {
                     // The model was removed: nothing sent here could be answered.
                     AgentModelPrompt()
                 } else {
-                    // Text only, to the agent contact (`AppModel.takesFiles`); Stop sends it a `cancel`.
+                    // Files and voice notes go to the agent contact too (`AttachmentText` reads them); Stop sends it a `cancel`.
                     ChatFooter(conversation: conversation, tribe: nil, composer: composer,
-                               placeholder: "Message \(agent.name)", stop: stop)
+                               placeholder: String(localized: "Message \(agent.name)"), stop: stop)
                 }
             } else {
                 // No DM yet: setting up the agent's own account, never the local loop.
                 AgentSetUpPanel()
             }
         }
+        // Files dragged onto the DM wait in its composer (never the earlier chats', which have none).
+        .fileDrop(into: composer)
         // A reply's View opens the message; any other link goes where a
         // message's link goes (`WebPane.linkAction`).
         .environment(\.openURL, OpenURLAction { url in
-            if model.openAgentLink(url) || model.openHiveAppLink(url) { return .handled }
+            if model.openAgentLink(url) || model.openHiveAppLink(url) || model.openTribeLink(url.absoluteString)
+                || (PublicAppLink(peelLink: url) != nil && model.openPeelLink(url)) { return .handled }
             model.web.linkAction(url)
             return .handled
         })
@@ -145,11 +150,11 @@ private struct AgentChatColumn: View {
 
     private var header: some View {
         let subtitle = agent.connection.map { "\($0.provider.modelName($0.model)) · \($0.provider.name)" }
-        return DetailHeader(title: agent.name, subtitle: subtitle ?? "No model connected", showsAgentTag: true) {
+        return DetailHeader(title: agent.name, subtitle: subtitle ?? String(localized: "No model connected"), showsAgentTag: true) {
             PeelLogo(size: 28)
         } trailing: {
             if agent.connection != nil {
-                IconButton("gearshape", help: "Agent settings") { model.openAccount(.assistant) }
+                IconButton("gearshape", help: String(localized: "Agent settings")) { model.openAccount(.assistant) }
             }
         }
     }
@@ -248,7 +253,7 @@ private struct AgentJobLine: View {
             Image(systemName: "briefcase")
                 .font(.system(size: 11))
                 .accessibilityHidden(true)
-            Text(job.title.map { "Task · \($0)" } ?? "Task")
+            Text(job.title.map { String(localized: "Task · \($0)") } ?? String(localized: "Task"))
                 .lineLimit(1)
                 .truncationMode(.tail)
             switch job.state {
@@ -272,10 +277,11 @@ private struct AgentJobLine: View {
 
 /// Something an agent's message points to: its label and title, a line of
 /// what is in it, and Open: a deliverable Peel's own strut shows (its
-/// handle; an org's file or app, read through to it) in the web pane beside
-/// the chat, with the org it lives on, or else an https link as any link.
-/// Under the agent's DM replies, Jamie's in a call's chat, and a member's
-/// in a tribe (`inTribe`).
+/// handle; an org's file or app, read through to it), or one on a box linked
+/// here (that box's own strut UI, as its member), in the web pane beside
+/// the chat, with the org or box it lives on, or else an https link as any
+/// link. Under the agent's DM replies, Jamie's in a call's chat, and a
+/// member's in a tribe (`inTribe`).
 struct AgentArtifactLine: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
@@ -286,7 +292,7 @@ struct AgentArtifactLine: View {
     var stacked = false
     /// Sent in a tribe, where anyone could have written it
     /// (docs/hive-tribes.md): a handle opens only on one of your own live
-    /// Stadeum workspaces, and an app only after a confirm.
+    /// Stadeum workspaces or linked boxes, and an app only after a confirm.
     var inTribe = false
 
     var body: some View {
@@ -331,24 +337,23 @@ struct AgentArtifactLine: View {
     }
 
     @ViewBuilder private var open: some View {
-        if let handle = artifact.handle, model.memoryServer != nil, !inTribe || model.stadeum.opensFromTribe(handle) {
+        if let handle = artifact.handle, handle.box != nil, let box = handle.link(in: model.boxes.links) {
+            // On a box linked here at the address its post named: the box's own strut UI
+            // showing it, as its member, in the web pane (`AppModel.openOnBox`).
+            openButton(on: box.title, help: box.host) {
+                guard model.openOnBox(handle, title: artifact.title) else { return }
+                openWindow(id: MainWindow.id, value: MainWindow.Key.main)
+            }
+            Text(box.title).fixedSize()
+        } else if let handle = artifact.handle, handle.box == nil, model.memoryServer != nil,
+                  !inTribe || model.stadeum.opensFromTribe(handle) {
             // Made again on the click: strut may have started again on another port and key.
             // An app the Apps list has opens there, as from the sidebar; else
             // the page, in the web pane (`AppModel.open`). Both are the main window's: from the
             // call's chat, that window comes to the front (opened again if closed).
-            let openIt = {
+            openButton(on: model.stadeum.workspaceName(handle.peer ?? ""), help: StrutPage.name(artifact.title, on: handle.peer)) {
                 guard model.open(handle, title: artifact.title) else { return }
                 openWindow(id: MainWindow.id, value: MainWindow.Key.main)
-            }
-            if artifact.asksBeforeOpening(inTribe: inTribe) {
-                InlineConfirm(trigger: "Open", prompt: artifact.tribeAppQuestion(on: model.stadeum.workspaceName(handle.peer ?? "")),
-                              confirm: "Open app", confirmKind: .primary, style: .text) { openIt() }
-                    .foregroundStyle(Theme.link)
-                    .help(StrutPage.name(artifact.title, on: handle.peer))
-            } else {
-                Button("Open", action: openIt)
-                    .buttonStyle(.peel(.link))
-                    .help(StrutPage.name(artifact.title, on: handle.peer))
             }
             if let peer = handle.peer { Text("@\(peer)").fixedSize() }
         } else if let url = artifact.url {
@@ -357,9 +362,27 @@ struct AgentArtifactLine: View {
                 .buttonStyle(.peel(.link))
                 .help(url.absoluteString)
             if let host = url.host() { Text(host).fixedSize() }
+        } else if let notLinked = artifact.handle?.notLinked {
+            // A box not linked here: the title only.
+            Text(notLinked).fixedSize()
         } else if inTribe, let handle = artifact.handle, let peer = handle.peer, !model.stadeum.opensFromTribe(handle) {
             // Someone else's workspace, or one not connected here: the title only.
             Text("@\(peer) isn't connected here").fixedSize()
+        }
+    }
+
+    /// Open, or for an app sent in a tribe its confirm first, naming the
+    /// app and `place`, the workspace or box it opens on.
+    @ViewBuilder private func openButton(on place: String, help: String, _ openIt: @escaping () -> Void) -> some View {
+        if artifact.asksBeforeOpening(inTribe: inTribe) {
+            InlineConfirm(trigger: String(localized: "Open"), prompt: artifact.tribeAppQuestion(on: place),
+                          confirm: String(localized: "Open app"), confirmKind: .primary, style: .text) { openIt() }
+                .foregroundStyle(Theme.link)
+                .help(help)
+        } else {
+            Button("Open", action: openIt)
+                .buttonStyle(.peel(.link))
+                .help(help)
         }
     }
 }
@@ -408,7 +431,7 @@ struct AgentIntro: View {
 
     var body: some View {
         AgentRow(author: .agent, name: agent.name) {
-            Text("Hi, I'm \(agent.name == AgentSession.defaultName ? "Peel's agent" : agent.name). I can catch you up on chats and send messages for you.")
+            Text(agent.name == AgentSession.defaultName ? String(localized: "Hi, I'm Peel's agent. I can catch you up on chats and send messages for you.") : String(localized: "Hi, I'm \(agent.name). I can catch you up on chats and send messages for you."))
                 .font(Theme.font(14))
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -418,7 +441,7 @@ struct AgentIntro: View {
                     Text("Connect a model to start")
                         .font(Theme.font(14, .semibold))
                     Spacer(minLength: 8)
-                    AgentConnectButton(source: .chat, title: "Connect", variant: .primary)
+                    AgentConnectButton(source: .chat, title: String(localized: "Connect"), variant: .primary)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
@@ -474,11 +497,11 @@ struct AgentTurnRow: View {
 
     static func words(for ending: AgentTurn.Ending) -> String {
         switch ending {
-        case .stopped: "Stopped"
-        case .cutOff: "Reply cut off."
-        case .declined: "The model declined to answer."
-        case .stepLimit: "Stopped: too many steps."
-        case .failed: "Didn't finish. Ask again."
+        case .stopped: String(localized: "Stopped")
+        case .cutOff: String(localized: "Reply cut off.")
+        case .declined: String(localized: "The model declined to answer.")
+        case .stepLimit: String(localized: "Stopped: too many steps.")
+        case .failed: String(localized: "Didn't finish. Ask again.")
         }
     }
 }
@@ -618,7 +641,7 @@ private struct AgentToolRow: View {
                     .help(summary)
             }
             if let duration = tool.duration {
-                Text("· " + (tool.failed ? "failed · " : "") + AgentToolTitle.duration(duration))
+                Text(tool.failed ? String(localized: "· failed · \(AgentToolTitle.duration(duration))") : String(localized: "· \(AgentToolTitle.duration(duration))"))
                     .monospacedDigit()
                     .fixedSize()
             }
@@ -639,9 +662,9 @@ private struct AgentToolRow: View {
     /// What it was asked and answered, for a tool whose row keeps nothing more.
     private var facts: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let content = tool.approval?.intent.content { FactLine(label: "Content", text: content) }
+            if let content = tool.approval?.intent.content { FactLine(label: String(localized: "Content"), text: content) }
             FactLine(label: "Asked", text: tool.input == .object([:]) ? "Nothing" : tool.input.jsonString)
-            if let summary = tool.summary { FactLine(label: "Answered", text: AgentToolTitle.summary(summary)) }
+            if let summary = tool.summary { FactLine(label: String(localized: "Answered"), text: AgentToolTitle.summary(summary)) }
         }
     }
 
@@ -696,7 +719,7 @@ struct AgentApprovalCard: View {
                 HStack(spacing: Theme.Space.sm) {
                     Button("Allow once") { answer(.allowOnce) }
                         .buttonStyle(.peel(.primary, size: .sm))
-                        .help(intent.cost == nil ? "Return" : "Click to pay and send")
+                        .help(intent.cost == nil ? String(localized: "Return") : String(localized: "Click to pay and send"))
                     if intent.mayBeAlwaysAllowed {
                         Button(intent.alwaysLabel) {
                             answer(.alwaysAllow)
@@ -722,7 +745,7 @@ struct AgentApprovalCard: View {
     /// What else will happen, and what it costs.
     private var detail: String {
         let lines = intent.lines
-        return lines.isEmpty ? "Nothing is sent until you allow it." : lines.joined(separator: "\n")
+        return lines.isEmpty ? String(localized: "Nothing is sent until you allow it.") : lines.joined(separator: "\n")
     }
 }
 

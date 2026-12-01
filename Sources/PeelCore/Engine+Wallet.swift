@@ -107,6 +107,53 @@ extension Engine {
             return status == .paid || status == .failed ? true : nil
         }
     }
+
+    /// Signs a strut visitor challenge (strut's plans/app-payments.md
+    /// §4.4): a Lightning signed message over its UTF-8 bytes, with the
+    /// account's own key (`.root`: child index 0, which its payments come
+    /// from; sphinx-rs `sign_bytes`), or with the LUD-05 linking key for the
+    /// challenge's host (`.domain`: a new identity for that app alone, the
+    /// one any BIP39 wallet with these words derives there;
+    /// `sign_bytes_lud05`). Only a challenge the wallet host read and
+    /// checked, so never a message a page chose. With the account's key,
+    /// its Sphinx address too (`signInAddress`); with a domain's, none.
+    func signVisitor(_ challenge: VisitorChallenge, as key: SignInKey) throws -> VisitorSignature {
+        let message = Data(challenge.text.utf8)
+        switch key {
+        case .root:
+            return try signWithAccountKey(message)
+        case .domain:
+            let signed = try Sphinxrs.signBytesLud05(bip39Seed: bip39Seed, domain: challenge.host, msg: message)
+            return VisitorSignature(key: signed.pubkey, sig: signed.sig)
+        }
+    }
+
+    /// `message` as a Lightning signed message with the account's own key
+    /// (child index 0; sphinx-rs `sign_bytes`), the key, and the account's
+    /// Sphinx address beside it. Only for a strut challenge a caller read
+    /// and checked: a visitor's (`signVisitor`) or a box's (`signBoxLink`).
+    private func signWithAccountKey(_ message: Data) throws -> VisitorSignature {
+        let sig = try Sphinxrs.signBytes(seed: seed, idx: 0, time: clock.next(), network: network, msg: message)
+        return VisitorSignature(key: accountKey, sig: sig, address: signInAddress())
+    }
+
+    /// Signs a box's link challenge (strut's plans/people-and-hosts.md
+    /// §2.1): its UTF-8 bytes with the account's own key, as a visitor's
+    /// sign-in with it is signed. Only a `BoxChallenge`, so never a message
+    /// a page chose; the caller checked whom it names and where it is for.
+    public func signBoxLink(_ challenge: BoxChallenge) throws -> VisitorSignature {
+        try signWithAccountKey(Data(challenge.text.utf8))
+    }
+
+    /// The account's own Sphinx address for a sign-in with its key: the
+    /// contact info the core reported at registering (`myContactInfo`,
+    /// `<pubkey>_<lsp_pubkey>_<scid>`, the one Peel shows as yours), whose
+    /// pubkey is the key at child index 0 (sphinx `get_my_contact_info`
+    /// builds it from that key, as `pubkeyFromSeed(idx: 0)` reads it). Nil
+    /// before registering, and nil rather than an address of another key.
+    nonisolated func signInAddress() -> String? {
+        VisitorSignature.address(try? storage.value(for: .contactInfo), for: accountKey)
+    }
 }
 
 extension Storage {
@@ -146,14 +193,14 @@ public struct EngineWallet: AppWallet {
         do {
             return WalletInvoice(try Invoice(text))
         } catch {
-            throw WalletError(.badRequest, "Peel could not read that invoice.")
+            throw WalletError(.badRequest, String(localized: "Peel could not read that invoice.", table: "Shared"))
         }
     }
 
     public func problem(paying payment: WalletPayment) async -> WalletError? {
         switch payment {
         case .invoice(let invoice):
-            guard let read = try? Invoice(invoice.bolt11) else { return WalletError(.badRequest, "Peel could not read that invoice.") }
+            guard let read = try? Invoice(invoice.bolt11) else { return WalletError(.badRequest, String(localized: "Peel could not read that invoice.", table: "Shared")) }
             do {
                 return try engine.invoiceProblem(read).map(Self.walletError)
             } catch {
@@ -229,6 +276,13 @@ public struct EngineWallet: AppWallet {
     public func payeeName(_ pubkey: String) async -> String? {
         try? engine.storage.contactAlias(pubkey: pubkey)
     }
+
+    public func signVisitor(_ challenge: VisitorChallenge, as key: SignInKey) async throws -> VisitorSignature {
+        try await engine.signVisitor(challenge, as: key)
+    }
+
+    /// A key of one domain alone: LUD-05's linking key from the words.
+    public var signsPerDomain: Bool { true }
 
     /// Each change of an app's transaction to settled or failed (or an
     /// invoice made to settled or expired), whichever way it came: the

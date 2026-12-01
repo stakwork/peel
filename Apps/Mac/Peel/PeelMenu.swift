@@ -53,6 +53,10 @@ struct MenuItem {
     /// Entries that take the menu's place when this item is chosen, with a
     /// way back (a submenu, opened in place).
     var submenu: [MenuEntry]?
+    /// Choosing it runs the action but leaves the menu open (redrawn from the
+    /// menu's `rebuild`, if it has one), for an option set before another
+    /// choice, such as who Jamie joins from before starting the call.
+    var keepOpen = false
     /// Returns whether it did its job; only `done` cares.
     var action: @MainActor () -> Bool
 }
@@ -66,10 +70,10 @@ enum MenuEntry {
 
     static func button(
         _ title: String, subtitle: String? = nil, systemImage: String? = nil, shortcut: MenuShortcut? = nil,
-        detail: String? = nil, checked: Bool = false, action: @escaping @MainActor () -> Void
+        detail: String? = nil, checked: Bool = false, keepOpen: Bool = false, action: @escaping @MainActor () -> Void
     ) -> MenuEntry {
         .item(MenuItem(title: title, subtitle: subtitle, systemImage: systemImage, shortcut: shortcut, checked: checked,
-                       detail: detail) {
+                       detail: detail, keepOpen: keepOpen) {
             action()
             return true
         })
@@ -111,7 +115,7 @@ enum MenuEntry {
 
     /// "Copy text" (⌘C), the same wherever a message's words can be copied.
     static func copyText(_ text: String) -> MenuEntry {
-        .copy("Copy text", text: text, shortcut: .command("c"))
+        .copy(String(localized: "Copy text"), text: text, shortcut: .command("c"))
     }
 
     var item: MenuItem? {
@@ -329,8 +333,8 @@ enum KeyCode {
 }
 
 /// Keys before any view sees them, whichever view has focus: a menu, a
-/// panel, the image viewer, the search field and the sidebar each run
-/// one while they are up.
+/// panel, the image viewer, the search field, the chat list and the
+/// store each run one while they are up.
 ///
 /// Escape goes to the first of these that is open, and to no other:
 ///
@@ -339,7 +343,9 @@ enum KeyCode {
 /// 2. A panel (`MenuPresenter`): it closes.
 /// 3. The image viewer, in the main window: it closes.
 /// 4. The search bar, while its field has the cursor: the search closes.
-/// 5. The sidebar, while it has focus: the arrow keys' highlight clears.
+/// 5. The chat list, while it has focus: the arrow keys' highlight clears;
+///    the store (`AppsView`), while its search or nothing has the
+///    keyboard: its search and highlight clear.
 /// 6. No monitor: the view with the keyboard. The composer closes its
 ///    mention list, else (the agent's) closes the memory beside it, else
 ///    stops its reply, else stops replying, else closes its thread

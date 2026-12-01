@@ -68,6 +68,25 @@ struct ChatSectionsTests {
         #expect(sections.allDirect == 7)
     }
 
+    @Test func recentTrimsToTenNewestAndKeepsTheOpenChat() {
+        var layout = ChatSections.Layout()
+        layout.combinedView = true
+        let chats: [Conversation] = (1...15).map { n in
+            var chat = n.isMultiple(of: 2) ? tribe("t\(n)") : person("p\(n)")
+            chat.lastTimestamp = Int64(100 - n)
+            return chat
+        }
+        let sections = ChatSections(chats, states: [:], layout: layout, open: "p15")
+        #expect(names(sections.combined) == ["p1", "t2", "p3", "t4", "p5", "t6", "p7", "t8", "p9", "t10", "p15"])
+        #expect(sections.allCombined == 15)
+        layout.allRecent = true
+        let all = ChatSections(chats, states: [:], layout: layout)
+        #expect(all.combined.count == 15)
+        #expect(all.allCombined == 15)
+        let few = ChatSections(Array(chats.prefix(10)), states: [:], layout: ChatSections.Layout())
+        #expect(few.allCombined == nil)
+    }
+
     @Test func showAllCountsUnreadChatsTooAndStaysToShowFewer() {
         var layout = ChatSections.Layout()
         layout.allTribes = true
@@ -158,5 +177,68 @@ struct ChatSectionsTests {
         try await engine.setSidebarLayout(layout)
         #expect(try await engine.sidebarLayout() == layout)
         #expect(await engine.settings().sidebarLayout == layout)
+    }
+
+    @Test func pinningAppendsInOrderAndRepinDoesNotDuplicate() {
+        var layout = ChatSections.Layout()
+        layout.setPinned("@a/one", true)
+        layout.setPinned("@b/two", true)
+        layout.setPinned("@a/one", true)
+        #expect(layout.pinnedApps == ["@b/two", "@a/one"])
+        #expect(layout.isPinned("@a/one"))
+        #expect(!layout.isPinned("@c/three"))
+    }
+
+    @Test func unpinningRemovesOnlyThatApp() {
+        var layout = ChatSections.Layout()
+        layout.setPinned("@a/one", true)
+        layout.setPinned("@b/two", true)
+        layout.setPinned("@a/one", false)
+        layout.setPinned("@zzz/none", false)
+        #expect(layout.pinnedApps == ["@b/two"])
+    }
+
+    @Test func firstPinReopensAClosedFold() {
+        var layout = ChatSections.Layout()
+        layout.appsOpen = false
+        layout.setPinned("@a/one", true)
+        #expect(layout.appsOpen)
+        // A later pin leaves the person's fold alone.
+        layout.appsOpen = false
+        layout.setPinned("@b/two", true)
+        #expect(!layout.appsOpen)
+    }
+
+    @Test func layoutWithoutAppKeysKeepsDefaults() throws {
+        let layout = try JSONDecoder().decode(ChatSections.Layout.self, from: Data(#"{"tribesOpen":false}"#.utf8))
+        #expect(layout.pinnedApps.isEmpty)
+        #expect(layout.appsOpen)
+        #expect(!layout.tribesOpen)
+    }
+
+    /// Pages pin last, unpin in place, and a repeat changes nothing; a
+    /// layout saved before them pins none.
+    @Test func pagesPinInOrder() throws {
+        var layout = ChatSections.Layout()
+        layout.setPagePinned("mentions", true)
+        layout.setPagePinned("threads", true)
+        layout.setPagePinned("mentions", true)
+        #expect(layout.pinnedPages == ["threads", "mentions"])
+        layout.setPagePinned("threads", false)
+        #expect(layout.pinnedPages == ["mentions"])
+        let older = try JSONDecoder().decode(ChatSections.Layout.self, from: Data(#"{"tribesOpen":false}"#.utf8))
+        #expect(older.pinnedPages.isEmpty && older.recentApps.isEmpty && !older.tribesOpen)
+    }
+
+    /// An app opened goes first, once; the list keeps the newest few.
+    @Test func openedAppsAreRecentNewestFirst() {
+        var layout = ChatSections.Layout()
+        layout.noteOpened("@hive/one")
+        layout.noteOpened("two")
+        layout.noteOpened("@hive/one")
+        #expect(layout.recentApps == ["@hive/one", "two"])
+        for index in 0..<20 { layout.noteOpened("app-\(index)") }
+        #expect(layout.recentApps.count == ChatSections.Layout.recentAppsKept)
+        #expect(layout.recentApps.first == "app-19")
     }
 }

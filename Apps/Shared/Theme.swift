@@ -11,6 +11,10 @@ import UIKit
 /// system's light or dark appearance.
 enum Theme {
     static let sidebar = Color(light: 0xF2F3F5, dark: 0x1A242E)
+    /// The Mac's chrome: the rail and the header band across the top, a
+    /// shade under the sidebar, so the rail reads as its own column beside
+    /// the chat list and beside a page alike (Tom, 2026-11-26).
+    static let rail = Color(light: 0xE9ECEF, dark: 0x10161C)
     static let background = Color(light: 0xFFFFFF, dark: 0x151E27)
     static let panel = Color(light: 0xF7F8F9, dark: 0x1A232D)
     static let input = Color(light: 0xF2F3F5, dark: 0x13181D)
@@ -30,6 +34,8 @@ enum Theme {
     static let selectionText = Color(light: 0x1E3D99, dark: 0xFFFFFF)
     static let accent = Color(light: 0x618AFF, dark: 0x618AFF)
     static let button = Color(light: 0x3F68E0, dark: 0x618AFF)
+    /// The call's purple: an active screen share in the call bar.
+    static let callShare = Color(light: 0x7B5CE6, dark: 0x8B6CF0)
     static let buttonText = Color(light: 0xFFFFFF, dark: 0x0E1620)
     /// PrimaryRed: only for actions that destroy something.
     static let destructive = Color(light: 0xED7474, dark: 0xED7474)

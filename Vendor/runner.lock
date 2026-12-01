@@ -1,2 +1,2 @@
-# stakwork/sphinx master at the merge of #411 (control messages are read by default), after #402.
-74c129544a9efe7f7191012d69dff4f4b5610b2c
+# stakwork/sphinx master at the merge of #451 (the daemon's proposal posts, wasm/daemon only), after #450 (runner: a room on each peer under its own actor, PUT /peers actors).
+19b9225cd5e691e7ab19f7527bb24a3d259d7ef3

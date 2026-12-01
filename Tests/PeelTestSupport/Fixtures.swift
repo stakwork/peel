@@ -46,6 +46,19 @@ func unsignedJWT(_ claims: [String: Any]) -> String {
     return "eyJhbGciOiJIUzI1NiJ9.\(body).c2lnbmF0dXJl"
 }
 
+/// The room a Talk home's answer names (`talkAnswer`).
+let talkRoom = "sphinx.call.voice.0123456789abcdef0123456789abcdef"
+
+/// What a Talk home answers to `POST /voice/calls` (strut's
+/// plans/private-voice.md §4.1): a ticket for `talkRoom`, its token for
+/// `tokenRoom`.
+func talkAnswer(url: String = "ws://127.0.0.1:7880", tokenRoom: String = talkRoom, encrypted: Bool = true,
+                voice: String? = nil) -> String {
+    let token = unsignedJWT(["sub": "m-1", "exp": Date.now.timeIntervalSince1970 + 600, "video": ["room": tokenRoom, "roomJoin": true]])
+    let voice = voice.map { #","voice":"\#($0)""# } ?? ""
+    return #"{"url":"\#(url)","room":"\#(talkRoom)","token":"\#(token)","identity":"m-1","agent":"a-1","encrypted":\#(encrypted)\#(voice)}"#
+}
+
 /// A direct-message chat for tests.
 let dm = "02aa"
 
@@ -175,12 +188,12 @@ func withTestEngine(_ storage: Storage, on transport: Transport, _ body: (Engine
 
 /// A core result with only the publish fields, the messages (with a total,
 /// a page of history), a page of payment history, the server's records, a
-/// tribes server's member list or tribe, a send's status, and state set.
+/// tribes server's member list or tribe, a send's status, an error, and state set.
 func coreResult(
     settle: String? = nil, register: String? = nil, newChildIdx: UInt64? = nil,
     asyncpay: String? = nil, topics: [String] = [], asyncpayTag: String? = nil, payments: String? = nil,
     tags: String? = nil, msgs: [Msg] = [], msgsTotal: UInt64? = nil, state: [String: Data]? = nil,
-    tribeMembers: String? = nil, newTribe: String? = nil, sentStatus: String? = nil
+    tribeMembers: String? = nil, newTribe: String? = nil, sentStatus: String? = nil, error: String? = nil
 ) -> RunReturn {
     RunReturn(
         msgs: msgs, msgsTotal: msgsTotal, msgsCounts: nil, subscriptionTopics: [],
@@ -189,7 +202,7 @@ func coreResult(
         registerTopic: register, registerPayload: register.map { _ in Data() },
         topics: topics, payloads: topics.map { _ in Data([3]) },
         stateMp: state.map(StateCodec.encode), stateToDelete: [], newBalance: nil, myContactInfo: nil, sentStatus: sentStatus,
-        settledStatus: nil, registerResponse: nil, asyncpayTag: asyncpayTag, error: nil, newTribe: newTribe,
+        settledStatus: nil, registerResponse: nil, asyncpayTag: asyncpayTag, error: error, newTribe: newTribe,
         tribeMembers: tribeMembers, newInvite: nil, inviterContactInfo: nil, inviterAlias: nil, initialTribe: nil,
         lspHost: nil, invoice: nil, route: nil, node: nil, lastRead: nil, muteLevels: nil, payments: payments,
         paymentsTotal: nil, tags: tags, deletedMsgs: nil, newChildIdx: newChildIdx, ping: nil
@@ -222,6 +235,8 @@ final class TribesServer: @unchecked Sendable {
     private var marked: Bool
     private var knows: Bool
     private var silentLists: Int
+    /// The answers on their way into the engine (`settled`).
+    private var replies: [Task<Void, Never>] = []
     private let tribe: String, jamie: String
     var engine: Engine?
 
@@ -238,6 +253,12 @@ final class TribesServer: @unchecked Sendable {
     var commands: [String] { lock.withLock { heard } }
     func upgrade() { lock.withLock { knows = true } }
     func list(_ listed: Listed) { lock.withLock { lists = [listed] } }
+
+    /// Every answer sent so far is in the engine: a command the engine does
+    /// not wait on (`stopShowingSenders`) has its answer in before the next step.
+    func settled() async {
+        for reply in lock.withLock({ replies }) { await reply.value }
+    }
 
     var transport: Transport {
         Transport(publishing: { [self] topic, payload in answer(topic, payload) })
@@ -268,9 +289,10 @@ final class TribesServer: @unchecked Sendable {
             return (members(listed), nil)
         }
         guard let reply else { return }
-        Task { [engine] in
+        let task = Task { [engine] in
             _ = try? await engine?.commit(coreResult(tribeMembers: reply.members, newTribe: reply.tribe), time: "1", expectedSender: nil)
         }
+        lock.withLock { replies.append(task) }
     }
 
     private func members(_ listed: Listed) -> String {

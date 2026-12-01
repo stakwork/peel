@@ -33,14 +33,16 @@ struct ConversationRow: View, Equatable {
                 if !row.agentTools.isEmpty { AgentToolLines(tools: row.agentTools) }
                 MessageRowView(row: row, composer: composer, flashed: flashed)
                 if !row.agentArtifacts.isEmpty { AgentArtifactLines(artifacts: row.agentArtifacts, inTribe: row.inTribe) }
+                if row.strutProposals != nil { TribeProposalCards(row: row) }
             }
         case .payment:
             PaymentRowView(row: row, composer: composer, flashed: flashed)
         case .paymentRequest:
             RequestRowView(row: row, composer: composer, flashed: flashed)
         case .request:
-            RowNote(text: row.sender.name + " wants to join"
-                + (row.approved.map { $0 ? " · Approved" : " · Declined" } ?? ""))
+            RowNote(text: row.approved.map {
+                $0 ? String(localized: "\(row.sender.name) wants to join · Approved") : String(localized: "\(row.sender.name) wants to join · Declined")
+            } ?? String(localized: "\(row.sender.name) wants to join"))
         case .note:
             RowNote(text: row.message.membershipNote(by: row.sender))
         case .control(let line):
@@ -53,7 +55,7 @@ struct ConversationRow: View, Equatable {
                 RowNote(text: line)
             }
         case .missingOriginal:
-            RowNote(text: "Original message not available", italic: true)
+            RowNote(text: String(localized: "Original message not available"), italic: true)
         case .replies(let count):
             RepliesLine(count: count)
         }
@@ -123,7 +125,7 @@ struct MessageRowView: View {
             if retryable {
                 UndeliveredLine(message: message)
             } else if message.delivery == .pending, message.mayHavePaid {
-                WaitingLine(since: message.date, what: message.type == MessageType.call ? "Call" : "Message")
+                WaitingLine(since: message.date, what: message.type == MessageType.call ? String(localized: "Call") : String(localized: "Message"))
             }
         }
         .messageActions(actions, spoken: spoken)
@@ -134,14 +136,14 @@ struct MessageRowView: View {
     private var spoken: String {
         var parts = [row.sender.label, Formatting.time(row.date)]
         if let quote = row.quote, case .message(let parent, let sender) = quote {
-            parts.append("replying to \(sender.label): \(parent.preview)")
+            parts.append(String(localized: "replying to \(sender.label): \(parent.preview)"))
         }
-        parts.append(row.images.count > 1 ? "\(row.images.count) images" : message.preview)
+        parts.append(row.images.count > 1 ? String(localized: "\(row.images.count) images") : message.preview)
         if let boosts = row.boosts, boosts.count > 0, !message.deleted {
-            parts.append("boosted \(Sats.format(msat: boosts.totalMsat))")
+            parts.append(String(localized: "boosted \(Sats.format(msat: boosts.totalMsat))"))
         }
         if let summary = row.summary { parts.append(Formatting.replies(summary.count)) }
-        if message.isRetryable() { parts.append("not delivered") }
+        if message.isRetryable() { parts.append(String(localized: "not delivered")) }
         return parts.joined(separator: ", ")
     }
 }
@@ -204,8 +206,8 @@ struct RunHeaderLine: View {
                 .monospacedDigit()
                 .foregroundStyle(Theme.quietText(on: surface))
                 .fixedSize()
-            if row.message.fromMe, row.message.delivery == .delivered {
-                DeliveredBolt()
+            if row.message.fromMe {
+                DeliveredBolt(delivered: row.message.delivery == .delivered)
             }
         }
     }
@@ -213,8 +215,11 @@ struct RunHeaderLine: View {
 
 /// The green bolt after the time on a delivered message of ours, in a
 /// `.firstTextBaseline` row. Its centre goes to the middle of the time's
-/// capitals and digits, from that font's own metrics.
+/// capitals and digits, from that font's own metrics. Laid out on every
+/// message of ours, so nothing moves when it arrives: it grows in as the
+/// server confirms (`arrival`), and a row drawn delivered shows it at once.
 struct DeliveredBolt: View {
+    let delivered: Bool
     /// The time's font beside it, `PhoneTheme`'s `.time` (12).
     private static let timeCapHeight = UIFont.systemFont(ofSize: 12).capHeight
 
@@ -222,8 +227,10 @@ struct DeliveredBolt: View {
         Image(systemName: "bolt.fill")
             .font(.system(size: 9))
             .foregroundStyle(Theme.confirmed)
+            .arrival(delivered, mark: true)
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + Self.timeCapHeight / 2 }
             .accessibilityLabel("Delivered")
+            .accessibilityHidden(!delivered)
     }
 }
 
@@ -317,20 +324,20 @@ private struct CallBlock: View {
                         Image(systemName: link.audioOnly ? "phone.fill" : "video.fill")
                             .foregroundStyle(Theme.secondaryText)
                             .accessibilityHidden(true)
-                        Text(link.audioOnly ? "Audio call" : "Video call")
+                        Text(link.audioOnly ? String(localized: "Audio call") : String(localized: "Video call"))
                             .phoneFont(.row)
                             .foregroundStyle(Theme.text)
                     }
                     if message.notSent {
-                        status("Not sent")
+                        status(String(localized: "Not sent"))
                     } else if onIt {
-                        who(presence.people ?? [], "You're on this call")
+                        who(presence.people ?? [], String(localized: "You're on this call"))
                     } else {
                         switch presence {
                         case .live(let people) where !people.isEmpty:
-                            who(people, "\(people.count) on the call")
-                        case .live: status("No one on the call")
-                        case .ended: status("Call ended")
+                            who(people, String(localized: "\(people.count) on the call"))
+                        case .live: status(String(localized: "No one on the call"))
+                        case .ended: status(String(localized: "Call ended"))
                         case .unknown: EmptyView()
                         }
                     }
@@ -403,13 +410,13 @@ struct PaymentRowView: View {
             }
             if message.fromMe, !message.deleted {
                 switch message.delivery {
-                case .pending: WaitingLine(since: message.date, what: "Payment", person: message.chat)
-                case .unsettled: QuietLine(text: "Payment not settled")
+                case .pending: WaitingLine(since: message.date, what: String(localized: "Payment"), person: message.chat)
+                case .unsettled: QuietLine(text: String(localized: "Payment not settled"))
                 case .failed: UndeliveredLine(message: message)
                 case .delivered, nil: EmptyView()
                 }
             } else if !message.deleted, message.arrived == false {
-                QuietLine(text: "Not received")
+                QuietLine(text: String(localized: "Not received"))
             }
         }
         .opacity(message.isSending() ? 0.6 : 1)
@@ -423,10 +430,10 @@ struct PaymentRowView: View {
             return Text("This payment has been deleted").italic().foregroundColor(Theme.secondaryText)
         } else if let msat = message.amountMsat, msat > 0 {
             let amount = Text(Sats.format(msat: msat)).fontWeight(.semibold)
-            return Text(message.fromMe ? "You sent \(amount)" : "\(who) sent you \(amount)")
+            return (message.fromMe ? Text("You sent \(amount)") : Text("\(who) sent you \(amount)"))
                 .foregroundColor(Theme.text)
         } else {
-            return Text(message.fromMe ? "You sent a payment" : "\(who) sent a payment with no sats")
+            return (message.fromMe ? Text("You sent a payment") : Text("\(who) sent a payment with no sats"))
                 .foregroundColor(Theme.secondaryText)
         }
     }
@@ -496,13 +503,16 @@ struct RequestRowView: View {
     /// Where it stands, as the Mac's footer words it (paying it waits for F2c).
     private func status(_ invoice: Invoice) -> String {
         switch row.paymentRequest?.state ?? .open {
-        case .underpaid: return "Partly paid. This invoice can't take the rest."
-        case .paid(let at): return (row.message.fromMe ? "Paid" : "You paid") + (at.map { " · \(Formatting.when($0))" } ?? "")
-        case .paying: return "Paying…"
+        case .underpaid: return String(localized: "Partly paid. This invoice can't take the rest.")
+        case .paid(let at):
+            guard let at else { return row.message.fromMe ? String(localized: "Paid") : String(localized: "You paid") }
+            let when = Formatting.when(at)
+            return row.message.fromMe ? String(localized: "Paid · \(when)") : String(localized: "You paid · \(when)")
+        case .paying: return String(localized: "Paying…")
         case .open, .failed:
-            if invoice.isExpired() { return "Expired at \(invoice.expiresAt.map(Formatting.expiry) ?? "")" }
-            if row.message.fromMe { return "Waiting to be paid · expires \(invoice.expiresAt.map(Formatting.expiry) ?? "never")" }
-            return "Pay it from the Mac for now"
+            if invoice.isExpired() { return String(localized: "Expired at \(invoice.expiresAt.map(Formatting.expiry) ?? "")") }
+            if row.message.fromMe { return String(localized: "Waiting to be paid · expires \(invoice.expiresAt.map(Formatting.expiry) ?? String(localized: "never"))") }
+            return String(localized: "Pay it from the Mac for now")
         }
     }
 }
@@ -521,10 +531,10 @@ struct BoostLineView: View {
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
             if showsChip, boosts.count > 0 { BoostChipView(boosts: boosts, chat: chat, inTribe: inTribe) }
             if let since = boosts.pendingSince {
-                WaitingLine(since: since, what: "Boost", person: inTribe ? nil : chat)
+                WaitingLine(since: since, what: String(localized: "Boost"), person: inTribe ? nil : chat)
             }
             ForEach(Array(boosts.unsettled.enumerated()), id: \.offset) { _, boost in
-                QuietLine(text: "Boost of \(Sats.format(msat: boost.amountMsat)) not settled")
+                QuietLine(text: String(localized: "Boost of \(Sats.format(msat: boost.amountMsat)) not settled"))
             }
             ForEach(boosts.failed, id: \.id) { boost in
                 UndeliveredLine(message: boost)
@@ -540,6 +550,7 @@ private struct BoostChipView: View {
     let inTribe: Bool
 
     @State private var showing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let shownBoosters = 3
     private static let overlap: CGFloat = 5
@@ -562,10 +573,12 @@ private struct BoostChipView: View {
                 Image(systemName: "bolt.fill")
                     .font(.system(size: 10))
                     .foregroundStyle(Theme.attention.opacity(pending ? 0.5 : 1))
-                Text(Sats.number(msat: boosts.totalMsat))
+                    .popOnce(when: mine)
+                Text("\(Sats.number(msat: boosts.totalMsat)) sats")
                     .fontWeight(.semibold)
                     .foregroundStyle(mine ? Theme.boostMineText : Theme.text)
-                + Text(" sats").foregroundStyle(Theme.secondaryText)
+                    .contentTransition(reduceMotion ? .identity : .numericText(value: Double(boosts.totalMsat)))
+                    .animation(.arrive(0.3), value: boosts.totalMsat)
                 HStack(spacing: -Self.overlap) {
                     ForEach(Array(people.prefix(Self.shownBoosters).enumerated()), id: \.offset) { index, boost in
                         let avatar = model.avatar(fromMe: boost.fromMe, alias: boost.alias, photoURL: boost.photoURL,
@@ -607,7 +620,7 @@ private struct BoostersList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.sm) {
             Text("Boosts").font(Theme.font(15, .semibold)).foregroundStyle(Theme.text)
-            Text("\(Sats.format(msat: boosts.totalMsat)) from \(Formatting.count(boosts.count, "boost"))")
+            Text("\(Sats.format(msat: boosts.totalMsat)) from \(Formatting.count(boosts.count, .boost))")
                 .font(Theme.font(13))
                 .monospacedDigit()
                 .foregroundStyle(Theme.secondaryText)
@@ -623,7 +636,7 @@ private struct BoostersList: View {
                                 .lineLimit(1)
                             Spacer(minLength: Theme.Space.sm)
                             if boost.pendingSince != nil || boost.unsettled {
-                                Text(boost.unsettled ? "not settled" : "sending")
+                                Text(boost.unsettled ? String(localized: "not settled") : String(localized: "sending"))
                                     .font(Theme.font(12))
                                     .foregroundStyle(Theme.secondaryText)
                                     .fixedSize()
@@ -718,7 +731,7 @@ struct UndeliveredLine: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: Theme.Space.md) {
                 if let armed = attempt.armed {
-                    Button("\(message.type == MessageType.boost ? "Boost" : "Send") \(Sats.format(msat: armed))") {
+                    Button(message.type == MessageType.boost ? String(localized: "Boost \(Sats.format(msat: armed))") : String(localized: "Send \(Sats.format(msat: armed))")) {
                         Task { await retry() }
                     }
                     .foregroundStyle(Theme.attention)
@@ -772,8 +785,8 @@ struct WaitingLine: View {
         TimelineView(.redrawing(at: since.addingTimeInterval(Message.confirmationTimeout))) { context in
             if context.date.timeIntervalSince(since) >= Message.confirmationTimeout {
                 QuietLine(text: person.map {
-                    "\(what) waiting for \(model.contactName($0) ?? "them") to come online · can't be cancelled"
-                } ?? "\(what) waiting for the server…")
+                    String(localized: "\(what) waiting for \(model.contactName($0) ?? String(localized: "them")) to come online · can't be cancelled")
+                } ?? String(localized: "\(what) waiting for the server…"))
             }
         }
     }
@@ -841,12 +854,16 @@ struct AgentToolLines: View {
 
 /// What an agent's reply points to, one quiet line each as on the Mac: its
 /// label and title, and where it opens. An org's file or app opens on that
-/// org's own strut in a sheet (`Stadeum.opening`, `OrgPageSheet`), else its
+/// org's own strut in a sheet (`Stadeum.opening`, `OrgPageSheet`), one on a
+/// box linked here on that box's (`Boxes.page(showing:title:)`), one in the
+/// agent's DM from a linked server's Jamie on that server's
+/// (`Boxes.page(onServer:)`, docs/box-agent-peer.md), else its
 /// https link in the system's browser; with neither, the line says why (one
 /// on the Mac's own strut, which only the Mac reaches). In a tribe
 /// (`inTribe`, Jamie's deliverables, docs/hive-tribes.md) the same, but
 /// anyone could have sent it: `Stadeum.opening` already opens only your
-/// own workspaces', and an app asks first.
+/// own workspaces', a box only at a linked box's own address, and an app
+/// asks first.
 struct AgentArtifactLines: View {
     let artifacts: [AgentArtifact]
     var inTribe = false
@@ -876,7 +893,9 @@ struct AgentArtifactLine: View {
     @State private var asking = false
 
     var body: some View {
-        if let open {
+        let server = server
+        let whereTo = whereTo(server)
+        if let open = open(server) {
             Button(action: asksFirst ? { asking = true } : open) { line(where: whereTo, opens: true) }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens it")
@@ -890,11 +909,34 @@ struct AgentArtifactLine: View {
         }
     }
 
-    /// Whether it opens on its org's strut as an app sent in a tribe: asked first.
+    /// Whether it opens on its org's strut or its box as an app sent in a tribe: asked first.
     private var asksFirst: Bool {
-        guard artifact.asksBeforeOpening(inTribe: inTribe), let handle = artifact.handle,
-              case .page = model.stadeum.opening(handle) else { return false }
+        guard artifact.asksBeforeOpening(inTribe: inTribe), let handle = artifact.handle else { return false }
+        if handle.box != nil { return linkedBox != nil }
+        guard case .page = model.stadeum.opening(handle) else { return false }
         return true
+    }
+
+    /// The box linked here that its post named, for one on a box; nil for
+    /// any other (which never reads the boxes, so never redraws with them).
+    private var linkedBox: BoxLink? {
+        guard let handle = artifact.handle, handle.box != nil else { return nil }
+        return handle.link(in: model.boxes.links)
+    }
+
+    /// The linked server a deliverable from the agent's DM is on, its first
+    /// hop naming it (docs/box-agent-peer.md); nil in a tribe, where anyone
+    /// could have named it, and for one a workspace here opens (which never
+    /// reads the servers, so never redraws with them).
+    private var server: BoxLink? {
+        guard !inTribe, let handle = artifact.handle else { return nil }
+        if case .page = model.stadeum.opening(handle) { return nil }
+        return model.server(of: handle)
+    }
+
+    /// A page shown where this line's taps go: the Talk screen's own sheet, else the root's.
+    private func show(_ page: OrgPageRequest) {
+        if let talkOpener { talkOpener.opened = .page(page) } else { router.orgPage = page }
     }
 
     private func line(where place: String?, opens: Bool) -> some View {
@@ -920,27 +962,38 @@ struct AgentArtifactLine: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// How it opens here, if it does: on its org's strut, else its link.
-    /// Made again on the tap: the tokens may have been renewed since.
-    private var open: (() -> Void)? {
+    /// How it opens here, if it does: on its org's strut, its linked box or
+    /// its linked `server`, else its link. Made again on the tap: the tokens
+    /// may have been renewed since.
+    private func open(_ server: BoxLink?) -> (() -> Void)? {
+        if let handle = artifact.handle, linkedBox != nil {
+            // As the box's member, the token checked on the tap as Open checks it.
+            return { Task { if let page = await model.boxes.page(showing: handle, title: artifact.title) { show(page) } } }
+        }
+        if let handle = artifact.handle, let server {
+            // As the server's member, the token checked on the tap as Open checks it.
+            return { Task { if let page = await model.boxes.page(on: server, showing: handle, title: artifact.title) { show(page) } } }
+        }
         if let handle = artifact.handle, case .page = model.stadeum.opening(handle, title: artifact.title) {
             return {
                 guard case .page(let page) = model.stadeum.opening(handle, title: artifact.title) else { return }
-                if let talkOpener { talkOpener.opened = .page(page) } else { router.orgPage = page }
+                show(page)
             }
         }
         return artifact.url.map { url in { if let talkOpener { talkOpener.opened = .link(url) } else { openURL(url) } } }
     }
 
-    /// Where it is: the workspace, the link's host, or why it does not open here.
-    private var whereTo: String? {
+    /// Where it is: the workspace, box or `server`, the link's host, or why it does not open here.
+    private func whereTo(_ server: BoxLink?) -> String? {
         guard let handle = artifact.handle else { return artifact.url?.host() }
+        if handle.box != nil { return linkedBox?.title ?? artifact.url?.host() ?? handle.notLinked }
+        if let server { return server.title }
         switch model.stadeum.opening(handle) {
         case .page(let page): return page.workspace
         case _ where artifact.url != nil: return artifact.url?.host()
-        case .connectFirst: return "Connect Stadeum in You to open"
-        case .notPaired(let peer): return "@\(peer) isn't connected here"
-        case .onMac: return "On your Mac"
+        case .connectFirst: return String(localized: "Connect Hive in You to open")
+        case .notPaired(let peer): return String(localized: "@\(peer) isn't connected here")
+        case .onMac: return String(localized: "On your Mac")
         }
     }
 }
@@ -1026,7 +1079,7 @@ struct RepliesLine: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(count == 0 ? "No replies yet" : Formatting.replies(count))
+            Text(count == 0 ? String(localized: "No replies yet") : Formatting.replies(count))
                 .phoneFont(.time)
                 .foregroundStyle(Theme.tertiaryText)
                 .fixedSize()

@@ -24,6 +24,8 @@ final class MenuPresenter {
         var minWidth: CGFloat = 0
         /// Inside a submenu: the menu it came from, its item and that item's title.
         var back: (entries: [MenuEntry], index: Int, title: String)?
+        /// Draws the entries again after a `keepOpen` item ran, so checks move.
+        var rebuild: (@MainActor () -> [MenuEntry])?
     }
 
     private(set) var open: Open?
@@ -93,9 +95,10 @@ final class MenuPresenter {
     /// nothing in it. `edge: .trailing` lines its right edge up with the
     /// button's, for a button at the end of a row.
     func show(_ entries: [MenuEntry], at anchor: MenuAnchor, source: AnyHashable? = nil,
-              minWidth: CGFloat = 0, highlightChecked: Bool = false, edge: PopoverEdge = .leading) {
+              minWidth: CGFloat = 0, highlightChecked: Bool = false, edge: PopoverEdge = .leading,
+              rebuild: (@MainActor () -> [MenuEntry])? = nil) {
         show(entries, at: anchor.screenRect, in: anchor.window, following: anchor, source: source, minWidth: minWidth,
-             highlightChecked: highlightChecked, edge: edge)
+             highlightChecked: highlightChecked, edge: edge, rebuild: rebuild)
     }
 
     /// Opens a menu at a point on the screen (a right-click) from `window`
@@ -106,11 +109,11 @@ final class MenuPresenter {
 
     private func show(_ entries: [MenuEntry], at rect: CGRect, in window: NSWindowRef = nil, following: MenuAnchor? = nil,
                       source: AnyHashable?, minWidth: CGFloat = 0, highlightChecked: Bool = false,
-                      edge: PopoverEdge = .leading) {
+                      edge: PopoverEdge = .leading, rebuild: (@MainActor () -> [MenuEntry])? = nil) {
         guard entries.contains(where: { $0.item != nil }) else { return }
         let checked = highlightChecked ? entries.firstIndex { $0.item?.checked == true } : nil
         hideCard()
-        open = Open(entries: entries, highlighted: checked, minWidth: minWidth)
+        open = Open(entries: entries, highlighted: checked, minWidth: minWidth, rebuild: rebuild)
         isOpen = true
         self.source = source
         #if os(macOS)
@@ -200,6 +203,15 @@ final class MenuPresenter {
         if item.confirm != nil, open.confirming != index {
             self.open?.confirming = index
             self.open?.highlighted = index
+            return
+        }
+        if item.keepOpen {
+            _ = item.action()
+            // Redraw with the new choice checked; the menu stays where it is.
+            if let rebuild = open.rebuild, self.open?.back == nil {
+                let fresh = rebuild()
+                if fresh.count == self.open?.entries.count { self.open?.entries = fresh }
+            }
             return
         }
         dismiss()
@@ -317,6 +329,8 @@ final class MenuPresenter {
                 forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
+                    // A file panel opened from a panel can resign the app while it runs.
+                    guard NSApp.modalWindow == nil else { return }
                     self?.dismiss()
                     self?.closePanel()
                 }
@@ -338,6 +352,8 @@ final class MenuPresenter {
     /// click on the panel's own trigger, whose button would open it again
     /// on mouse-up.
     private func click(_ event: NSEvent) -> Bool {
+        // A modal panel (Choose picture…, Save as…) opened from a panel has the clicks while it is up.
+        guard NSApp.modalWindow == nil else { return false }
         if open != nil {
             guard event.window !== menuWindow else { return false }
             dismiss()
@@ -428,7 +444,7 @@ private struct MenuPanel: View {
                     case .view(let view):
                         view
                     case .header(let title):
-                        Text(title)
+                        Text(LocalizedStringKey(title))
                             .font(Theme.font(11, .medium))
                             .foregroundStyle(Theme.secondaryText)
                             .padding(.horizontal, 10)
@@ -475,12 +491,12 @@ private struct MenuRow: View {
             .font(.system(size: 12, weight: confirming ? .bold : .regular))
             .frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
-                Text(confirming ? item.confirm ?? item.title : item.title)
+                Text(LocalizedStringKey(confirming ? item.confirm ?? item.title : item.title))
                     .font(Theme.font(13, confirming ? .bold : .regular))
                     .lineLimit(1)
                 if let subtitle = item.subtitle {
                     // Kept, unseen, while confirming: the row keeps its height.
-                    Text(subtitle)
+                    Text(LocalizedStringKey(subtitle))
                         .font(Theme.font(12))
                         .foregroundStyle(highlighted ? Theme.text : Theme.secondaryText)
                         .lineLimit(1)
@@ -530,7 +546,7 @@ private struct MenuBackRow: View {
             Image(systemName: "chevron.left")
                 .font(.system(size: 11, weight: .semibold))
                 .frame(width: 16)
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(Theme.font(13, .medium))
             Spacer(minLength: 16)
         }

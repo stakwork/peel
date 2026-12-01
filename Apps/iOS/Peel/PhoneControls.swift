@@ -22,11 +22,11 @@ struct StepPage<Content: View, Actions: View>: View {
             VStack(alignment: .leading, spacing: 24) {
                 if let progress { StepProgress(step: progress.step, of: progress.of) }
                 VStack(alignment: .leading, spacing: Theme.Space.sm) {
-                    Text(title)
+                    Text(LocalizedStringKey(title))
                         .font(Theme.font(28, .bold))
                         .fixedSize(horizontal: false, vertical: true)
                     if let detail {
-                        Text(detail)
+                        Text(LocalizedStringKey(detail))
                             .font(Theme.font(16))
                             .foregroundStyle(Theme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
@@ -106,6 +106,16 @@ extension View {
             .controlSize(.large)
     }
 
+    /// The system's Paste button (no "Allow Paste" question, so it takes no
+    /// `.peel` style) in `.peel(.primary)`'s corners and blue, beside Scan
+    /// and Photo. Its height is the system's own (about 34 pt): neither a
+    /// control size nor a frame changes it.
+    func peelPasteButton() -> some View {
+        buttonBorderShape(.roundedRectangle(radius: Theme.Radius.control))
+            .tint(Theme.button)
+            .labelStyle(.titleAndIcon)
+    }
+
     /// A boxed field, its border ringed in the accent while it has the cursor.
     func fieldBox(focused: Bool) -> some View {
         background(Theme.fieldFill, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
@@ -129,7 +139,7 @@ struct ActionLabel: View {
 
     var body: some View {
         ZStack {
-            Text(title).opacity(working ? 0 : 1)
+            Text(LocalizedStringKey(title)).opacity(working ? 0 : 1)
             if working { ProgressView() }
         }
         .frame(maxWidth: .infinity)

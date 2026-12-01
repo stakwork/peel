@@ -13,7 +13,7 @@ import PeelUI
 ///
 /// The script is JSON lines, one step each (blank and `//` lines skipped):
 /// `{"select": "a chat's name"}` (or its chat id, or a workspace's app as
-/// `@<workspace>/<name>`; sets the destination a click on its sidebar row sets), `{"open": "send-sats"}` (what a button with no
+/// `@<workspace>/<name>`; sets the destination a click on its chat list row or rail button sets), `{"open": "send-sats"}` (what a button with no
 /// shortcut opens), `{"key": "f", "mods": ["cmd"]}`, `{"type": "text"}`, `{"wait": 0.5}`,
 /// `{"snapshot": "name"}`, `{"notification": "a chat's name"}` (a click on
 /// the notification for its newest message from someone else).
@@ -25,9 +25,10 @@ import PeelUI
 /// a row's index) opens a thread as its "N replies" does, `"from-threads"`
 /// the first in the Threads list as its card does (`{"open": "threads"}`
 /// shows that list), `{"close": "thread"}` closes it as its X does;
-/// `{"note": "thread"}` (or `"focus"`) logs the thread open (or where the
-/// keys go); `{"reveal": "replies"}` scrolls the chat up until its
-/// middle "N replies" row is in view, a few rows below the top;
+/// `{"note": "thread"}` (or `"focus"`, `"talk"`) logs the thread open (or
+/// where the keys go, or the Talk call's home and where it stands);
+/// `{"reveal": "replies"}` scrolls the chat up until its middle "N
+/// replies" row is in view, a few rows below the top;
 /// `{"appearance": "light"}` (or `"dark"`) sets the app's appearance;
 /// `{"scroll": 600}` scrolls the chat's list up 600 points as a live scroll
 /// by hand (`"in": "thread"` for the thread's, negative for down; `"steps":
@@ -265,6 +266,8 @@ final class OffscreenDriver {
             case "thread":
                 let open = model()?.openThread.map { "open in \($0.chat.prefix(12))" } ?? "none open"
                 Offscreen.log("drive: thread \(open)")
+            case "talk":
+                Offscreen.log("drive: talk \(model()?.talk.note ?? "no model")")
             default:
                 Offscreen.log("drive: focus \(focus)")
             }
@@ -305,9 +308,10 @@ final class OffscreenDriver {
             Offscreen.log("drive: selected the agent chat")
             return
         }
-        if let model = model(), let app = model.stadeum.apps.first(where: { $0.id == name }) {
-            // An app in Apps: a workspace's by `@<workspace>/<name>`, one of yours by its name.
-            model.destination = .app(peer: app.peer, name: app.name)
+        if let model = model(), let app = model.apps.first(where: { $0.id == name }) {
+            // An app in Apps: a workspace's by `@<workspace>/<name>`, one of yours by its name,
+            // a linked Stadeum server's by `box:<server>#<name>`.
+            model.destination = .showing(app)
             Offscreen.log("drive: selected the app \(app.id)")
             return
         }
@@ -370,10 +374,10 @@ final class OffscreenDriver {
     /// open chat's Send sats panel (its composer's bolt); `account`, the
     /// Account screen (the menu's Account…); `message-menu`, the ••• menu of
     /// the open chat's newest row from someone else; `payments`, the Payments screen;
-    /// `automations`, the Automations page; `automations-setup`, its Set up
-    /// (the Connect panel) while no model is connected; `automations-system`,
-    /// its System tab; `system-open`, `system-switch` and `system-run-now`,
-    /// the first system automation's row, its switch and its Run now; `agent-connect`, the agent chat's Connect panel; `agent-settings`,
+    /// `automations`, the Automations page; `segments`, the Segments page; `automations-setup`, its Set up
+    /// (the Connect panel) while no model is connected; `system-open`,
+    /// `system-switch` and `system-run-now`, the first system automation
+    /// picked in the column, its switch and its Run now; `agent-connect`, the agent chat's Connect panel; `agent-settings`,
     /// its gear (Account at Peel agent); `agent-view`, the first View in its
     /// newest earlier reply; `agent-sent-view`, View on its newest send row;
     /// `device-allow`, Allow once on a card in
@@ -384,15 +388,23 @@ final class OffscreenDriver {
     /// Stadeum and its Unpair once confirmed;
     /// `agent-rows`, every tool row's chevron; `agent-memory`, the first fact
     /// in the newest memory row (its panel beside the chat); `resume-history`,
-    /// Resume on the sidebar's paused restore; `brain-this-mac`, Account ›
+    /// Resume on the chat list's paused restore; `brain-this-mac`, Account ›
     /// Brain's Use this Mac when where Peel Home is could not be read;
     /// `home-move`, `home-ping`, `home-copy`, its Peel Home moves; `account-<category>`, that row in Account's
-    /// categories (`account-dictation`); `connection`, the sidebar bolt’s status panel;
-    /// `connection-check`, its check/reconnect action; `apps`, the sidebar's
-    /// Apps; `apps-refresh`, its header's Refresh; `apps-seed`, sample workspace apps in memory; `apps-fold`, the
-    /// Apps row's chevron; `app-pin`, the open app's pin; `app-versions`, the
+    /// categories (`account-dictation`); `connection`, the rail's connection dot's status panel;
+    /// `connection-check`, its check/reconnect action; `chats`, the rail's
+    /// Chats; `chat-list`, the chat list's toggle (⌃⌘S); `chat-search`, its
+    /// search; `mentions` and `threads`, those pages, as Chats' ••• opens them; `page-pin-<page>`, the pin in Mentions' or Threads' header (a row above the chats); `apps`, the rail's
+    /// Apps (the app last open, or the store); `store`, Apps' column's All
+    /// apps; `favorite`, the open app's star; `apps-refresh`, the store's Refresh; `apps-seed`, sample workspace apps in memory; `app-versions`, the
     /// open app's version chip (its menu); `app-make-live`, Make live for the
-    /// newest version waiting, as its panel's button.
+    /// newest version waiting, as its panel's button; `box-link`, Link on a
+    /// box's question (`BoxLinkConfirm`); `box-open` and `box-forget`, the
+    /// first linked box's Open and its Forget once confirmed (Account ›
+    /// Connections' `BoxesSection`); `box-talk`, Talk to Jamie on the first
+    /// linked box that takes calls, as its row's button starts it (the Talk
+    /// window not opened); `box-card`, Open on a deliverable on a
+    /// linked box in the open chat's newest row with one (`AppModel.openOnBox`).
     private func open(_ name: String) throws {
         guard let model = model() else { throw Failure(description: "no account open") }
         switch name {
@@ -412,18 +424,44 @@ final class OffscreenDriver {
                 throw Failure(description: "no Account category \(name)")
             }
             model.openAccount(page)
+        case "chats":
+            // What the rail's Chats sets: the chat last open.
+            model.openChats()
         case "payments":
-            // What the sidebar's Payments row sets.
+            // What the rail's Payments sets.
             model.destination = .payments
+        case "mentions":
+            // What Chats' ••• Mentions (or its pinned row) sets.
+            model.destination = .mentions
         case "threads":
-            // What the sidebar's Threads row sets.
+            // What Chats' ••• Threads (or its pinned row) sets.
             model.destination = .threads
         case "automations":
-            // What the sidebar's Automations row sets.
+            // What the rail's Automations sets.
             model.destination = .automations
+        case "segments":
+            // What the rail's Segments sets.
+            model.destination = .segments
         case "apps":
-            // What the sidebar's Apps row sets.
+            // What the rail's Apps does: the app last open there, or the store.
+            model.openApps()
+        case "store":
+            // Apps' column's All apps: the store.
             model.destination = .apps
+        case "chat-list":
+            // The chat list's toggle beside the window's buttons (⌃⌘S).
+            let defaults = UserDefaults.standard
+            defaults.set(!defaults.bool(forKey: "chatListHidden"), forKey: "chatListHidden")
+        case "chat-search":
+            // The chat list's search button (or ⌘F with no chat open).
+            model.sidebarSearchFocus += 1
+        case let name where name.hasPrefix("page-pin-"):
+            // The pin in a page's header: `page-pin-mentions`, a row above the chats.
+            let key = String(name.dropFirst("page-pin-".count))
+            guard let page = PeelPage(rawValue: key), PeelPage.inChats.contains(page) else {
+                throw Failure(description: "no page \(key) to pin above the chats")
+            }
+            model.setPagePinned(key, !model.isPagePinned(key))
         case "apps-refresh":
             // Apps' header Refresh: the person's own and every workspace's.
             model.refreshApps()
@@ -433,9 +471,6 @@ final class OffscreenDriver {
             model.stadeum.apps = WorkspaceApp.byTitle(Self.sampleApps.compactMap { app in
                 WorkspaceApp(peer: app.peer, entry: Data(AgentKit.JSONValue.object(app.entry.merging(["pinned": .bool(true)]) { $1 }).jsonString.utf8))
             })
-        case "apps-fold":
-            // The Apps row's chevron.
-            model.sidebarLayout.appsOpen.toggle()
         case "app-versions", "app-make-live":
             // The open app's version chip: its menu, read from strut as the header reads it;
             // or the Make live panel's button, for the newest version waiting.
@@ -457,18 +492,18 @@ final class OffscreenDriver {
                     await model.makeLive(app, .version(waiting), done: "\(waiting) is live")
                 }
             }
-        case "app-pin":
-            // The open app's pin, in its header.
-            guard case .app(let peer, let name) = model.destination,
-                  let app = model.app(peer: peer, name: name)
-            else { throw Failure(description: "no app open") }
+        case "favorite":
+            // The open app's star, in its header: a workspace's, yours or a linked Stadeum server's.
+            let shown: WorkspaceApp? = switch model.destination {
+            case .app(let peer, let name)?: model.app(peer: peer, name: name)
+            case .boxApp(let box, let name)?: model.boxes.app(on: box, name: name)
+            default: nil
+            }
+            guard let app = shown else { throw Failure(description: "no app open") }
             model.setPinned(app, !model.isPinned(app))
         case "automations-setup":
             // The Automations page's Set up, while no model is connected.
             model.agentConnectFrom = .automations
-        case "automations-system":
-            // The Automations page's System tab.
-            model.automationsTab = .system
         case "system-open", "system-switch", "system-run-now":
             guard let automation = model.automations.system.first else { throw Failure(description: "no system automation") }
             switch name {
@@ -528,6 +563,28 @@ final class OffscreenDriver {
         case "agent-remove-key":
             // Account › Peel agent: Remove, then its confirm.
             try model.agent?.removeKey()
+        case "box-link":
+            guard model.boxes.asking != nil else { throw Failure(description: "no box link waiting") }
+            model.boxes.accept()
+            model.openAccount(.connections)
+        case "box-talk":
+            // Talk to Jamie on the first linked box whose Jamie takes calls, as its row's button does
+            // (the Talk window is not opened: `{"note": "talk"}` logs where the call stands).
+            guard let home = model.boxes.talkHomes.first else { throw Failure(description: "no linked box takes calls") }
+            model.talk.talk(to: home)
+        case "box-open", "box-forget":
+            guard let box = model.boxes.links.first else { throw Failure(description: "no box linked") }
+            if name == "box-forget" {
+                model.boxes.forget(box)
+            } else {
+                Task { if let page = await model.boxes.page(of: box) { model.web.open(box: page) } }
+            }
+        case "box-card":
+            // Open (an app's confirm taken) on the first deliverable on a linked box in the newest row with one.
+            guard let artifact = model.chatRows.reversed().flatMap(\.agentArtifacts)
+                    .first(where: { $0.handle?.link(in: model.boxes.links) != nil }), let handle = artifact.handle,
+                  model.openOnBox(handle, title: artifact.title)
+            else { throw Failure(description: "no deliverable on a linked box in the open chat") }
         case "hive-connect":
             model.connectHive()
         case "hive-disconnect":
@@ -863,8 +920,10 @@ final class OffscreenDriver {
     #endif
 
     /// `{"proposal": "tribe-accept"}` (or `tribe-reject`) answers the first
-    /// waiting proposal card under a post in the open tribe, as the owner's
-    /// click does (a reply to the post goes out).
+    /// waiting proposal card under a post in the open tribe, as the click of
+    /// the one who decides it does (a reply to the post goes out; a box's is
+    /// decided on the box). `"tribe-open"` opens every card under a post in
+    /// the open tribe, as a click on each title does.
     /// `{"proposal": "stub"}` pairs the account with a stand-in workspace,
     /// Acme, whose strut is a stub on this Mac holding the fixture
     /// proposals, and reads them now (as Peel coming to the front does);
@@ -901,6 +960,13 @@ final class OffscreenDriver {
             Offscreen.log("drive: \(what)ed \(card.kept.record.id): now \(card.key.id) "
                 + "\(model.proposals.kept[card.key]?.record.status.rawValue ?? "?")"
                 + (model.proposals.notes[card.key].map { " · \($0)" } ?? ""))
+        case "tribe-open":
+            // As a click on the title of every card under a post in the open tribe.
+            for row in model.chatRows {
+                for record in row.strutProposals?.proposed ?? [] {
+                    AgentDisclosures(rowID: row.id, rows: model.agentOpenRows).open("card-\(record.id)").set(true)
+                }
+            }
         case "tribe-accept", "tribe-reject":
             // As a click on the first waiting card under a post in the open tribe.
             let waiting = model.proposals.kept.values
@@ -1117,6 +1183,18 @@ final class OffscreenDriver {
         while !condition() {
             guard Date.now < deadline else { throw Failure(description: "timed out waiting for \(what)") }
             try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+}
+
+extension TalkStore {
+    /// The Talk call for a drive's log: its home and where it stands, never its ticket.
+    fileprivate var note: String {
+        guard let home else { return "none" }
+        return switch state {
+        case .starting: "\(home.id) starting"
+        case .failed(let words): "\(home.id) failed: \(words)"
+        case .on(let media): "\(home.id) on: \((media as? TalkSession)?.phase.words ?? "joined")"
         }
     }
 }

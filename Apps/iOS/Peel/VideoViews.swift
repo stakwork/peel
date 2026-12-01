@@ -128,7 +128,7 @@ struct VideoTile: View {
     private func uploadLine(handle: AttachmentHandle) -> some View {
         if message.fromMe, message.uploadState == .pending {
             let backdrop = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-            TransferLine(label: "Uploading", progress: handle.progress)
+            TransferLine(label: String(localized: "Uploading"), progress: handle.progress)
                 .padding(Theme.Space.sm)
                 .background(Theme.input.opacity(0.92), in: backdrop)
                 .padding(Theme.Space.sm)
@@ -138,6 +138,12 @@ struct VideoTile: View {
     /// Why it cannot play, nil while it loads or plays.
     private enum Status: Equatable {
         case held(Int64?)
+        /// Not started yet: its download is about to begin.
+        case waiting
+        /// A download that failed in a way that may pass; a retry is
+        /// scheduled, and a tap tries now.
+        case retry
+        /// A download that failed for good.
         case failed
         /// Its upload failed and the file is gone: Retry is in the row's menu.
         case notUploaded
@@ -147,8 +153,10 @@ struct VideoTile: View {
             if unplayable { self = .unplayable; return }
             switch handle.state {
             case .held(let size): self = .held(size)
+            case .retrying: self = .retry
             case .failed: self = .failed
             case .idle where handle.file == nil && message.fromMe && message.uploadState == .failed: self = .notUploaded
+            case .idle where handle.file == nil && message.uploadState != .pending: self = .waiting
             case .idle, .downloading, .ready: return nil
             }
         }
@@ -156,17 +164,19 @@ struct VideoTile: View {
         /// "Video · 38.3 MB", "Video not available".
         var text: String {
             switch self {
-            case .held(let size): ["Video", AttachmentFormat.size(size)].compactMap { $0 }.joined(separator: " · ")
-            case .failed: "Video not available"
-            case .notUploaded: "Not uploaded"
-            case .unplayable: "Can't play this video"
+            case .held(let size): [String(localized: "Video"), AttachmentFormat.size(size)].compactMap { $0 }.joined(separator: " · ")
+            case .waiting: String(localized: "Waiting to download")
+            case .retry: String(localized: "Couldn't download yet - tap to retry")
+            case .failed: String(localized: "Video not available")
+            case .notUploaded: String(localized: "Not uploaded")
+            case .unplayable: String(localized: "Can't play this video")
             }
         }
 
         /// Whether a tap can still play it (by loading it).
         var canLoad: Bool {
             switch self {
-            case .held, .failed: true
+            case .held, .waiting, .retry, .failed: true
             case .notUploaded, .unplayable: false
             }
         }
@@ -188,7 +198,7 @@ struct VideoTile: View {
         .disabled(status.map { !$0.canLoad } ?? false)
         .accessibilityLabel(label(status: status, duration: duration))
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint(status == nil ? "Opens the video full screen" : status?.canLoad == true ? "Loads the video" : "")
+        .accessibilityHint(status == nil ? String(localized: "Opens the video full screen") : status?.canLoad == true ? String(localized: "Loads the video") : "")
     }
 
     @ViewBuilder
@@ -215,10 +225,10 @@ struct VideoTile: View {
             .padding(Theme.Space.md)
         } else if let status {
             VStack(spacing: Theme.Space.xs) {
-                Image(systemName: status.canLoad ? "arrow.down.circle" : "video.slash")
+                Image(systemName: status == .waiting ? "clock" : status.canLoad ? "arrow.down.circle" : "video.slash")
                     .font(.system(size: 28))
-                Text(status.text).phoneFont(.secondary)
-                if case .failed = status, let reason = handle.failureReason {
+                Text(status.text).phoneFont(.secondary).multilineTextAlignment(.center)
+                if let reason = handle.failureReason ?? handle.retryReason {
                     Text(reason).phoneFont(.time).lineLimit(2).multilineTextAlignment(.center)
                 }
             }
@@ -248,7 +258,7 @@ struct VideoTile: View {
 
     private func label(status: Status?, duration: TimeInterval?) -> String {
         if let status { return status.text }
-        return ["Video", duration.map(MediaInfo.format(duration:))].compactMap { $0 }.joined(separator: ", ")
+        return [String(localized: "Video"), duration.map(MediaInfo.format(duration:))].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// Opens it full screen, downloading first when it was held or failed (the tap

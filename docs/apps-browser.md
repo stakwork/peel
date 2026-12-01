@@ -27,6 +27,13 @@ Why it won't hold up:
 
 ## Proposal
 
+> **Superseded on the Mac (2026-11-27):** the sidebar below is gone. Apps
+> is on the rail with its own column (All apps, the store grouped by
+> source; Favorites, the starred apps, which are these pins; Recent), and
+> apps are never pinned to the rail. See `design/README.md`, "Rail, chat
+> list and header band", and `phases/10-v1-extras.md`, section 7. The
+> rest is kept as the record of what was proposed.
+
 ### Sidebar
 
 - **Apps becomes a nav row**, like Automations. The nav rows go A–Z:
@@ -154,7 +161,22 @@ own authoring UI. Your chat with Peel is the way in:
   which strut's single-app view already serves.
 - One read for both (`refreshApps`), with no workspaces too; opening Apps
   reads again, so an app just built shows. A home server still lists
-  none.
+  none. The list is published as each workspace answers (a slow one never holds up
+  the rest), and a read asked again with the same key (strut and workspaces) joins the one
+  under way; Refresh forces a new one. Workspaces are asked `apps?pinned=1`.
+- **Order:** the person's own apps (Yours, Built-in) are listed first, A–Z,
+  then each workspace's, A–Z (`WorkspaceApp.ownFirst`). Peel's own strut
+  answers into the list as soon as it does, never behind a workspace.
+- **Pinned apps at launch.** The one exception to "the list is not kept": for
+  each pinned workspace app, Peel keeps its id, name, title, icon and version
+  (`PinnedAppRecord`, `Setting.pinnedAppRecords`) in the account's encrypted
+  settings, never a manifest, description, token or the whole list. They show at
+  launch (marked `refreshing`) before any workspace answers, and every read
+  reconciles them (`PinnedAppRecord.reconcile`): a workspace that answers
+  replaces its records (removed, renamed and newer apps follow); one that
+  answers 401/403/404 (access lost) loses them; a timeout or 5xx keeps them.
+  They are wiped by Stadeum's disconnect, a revoked or removed workspace, and
+  forgetting the account. Opening Apps reads no more than before.
 - "Yours" is a source like `@workspace`: in the choice (first), on a
   card's foot, in the header and beside a pinned row, by the same rule
   (only when the apps come from several). Pins, search, icon, version and
@@ -277,6 +299,7 @@ strut's whole UI without the token (the iPhone).
   web view's address as strut moves the page in place, so Reload, a page
   closed by the keep-alive and shown again, a preview and a crash all open
   where the app was. Cleared with the account.
+- **The iPhone's layout.** `OrgPageSheet`'s web view ends at the bottom safe area (no `ignoresSafeArea`) and has `contentInsetAdjustmentBehavior = .never`, so the page's viewport (100vh, fixed bottoms) is exactly what shows, as on Android; the strip below it is filled with the page's `underPageBackgroundColor`.
 - **The iPhone.** `OrgPageSheet` opens a link to another app as that app's
   page alone in place (Back returns), with the token, on the person's tap;
   the title is the workspace's while it shows another app. Reload and a

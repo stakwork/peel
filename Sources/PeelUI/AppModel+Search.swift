@@ -20,6 +20,9 @@ public final class ChatSearch {
     public private(set) var current: Int?
     public private(set) var searching = false
     public private(set) var failed = false
+    /// History was still being fetched when the matches were found, so
+    /// older ones may be missing (`AppModel.runSearch`).
+    public private(set) var historySyncing = false
     /// Raised to put the cursor back in the field (⌘F while it is open).
     public var focusRequests = 0
     /// What was typed when Return came before its matches: the first of
@@ -33,12 +36,18 @@ public final class ChatSearch {
     /// "3 of 12", "12 matches", "No matches", or nothing while there is
     /// nothing to count.
     public var status: String? {
-        if failed { return "Could not search" }
+        if failed { return String(localized: "Could not search", table: "Shared") }
         guard query != nil, !searching || !matches.isEmpty else { return nil }
-        if matches.isEmpty { return "No matches" }
+        if matches.isEmpty { return String(localized: "No matches", table: "Shared") }
         let total = matches.count >= Self.limit ? "\(Self.limit.formatted())+" : matches.count.formatted()
-        guard let current else { return Formatting.count(matches.count, "match", "matches", shown: total) }
-        return "\(current + 1) of \(total)"
+        guard let current else { return Formatting.count(matches.count, .match, shown: total) }
+        return String(localized: "\(current + 1) of \(total)", table: "Shared")
+    }
+
+    /// "Still loading older messages" while history was syncing for the
+    /// last search; nothing once a search has not run yet.
+    public var historyNote: String? {
+        historySyncing && query != nil ? String(localized: "Still loading older messages", table: "Shared") : nil
     }
 
     public var canStepOlder: Bool { (current ?? -1) + 1 < matches.count }
@@ -60,12 +69,13 @@ public final class ChatSearch {
     /// Lists the matches; true when Return waited for them and there is a
     /// first to show.
     @discardableResult
-    func found(_ matches: [Message], for query: MessageQuery?, failed: Bool = false) -> Bool {
+    func found(_ matches: [Message], for query: MessageQuery?, failed: Bool = false, historySyncing: Bool = false) -> Bool {
         let showsFirst = returnAwaits != nil && returnAwaits == query && !matches.isEmpty
         returnAwaits = nil
         self.query = query
         self.matches = matches
         self.failed = failed
+        self.historySyncing = historySyncing
         current = nil
         searching = false
         return showsFirst
@@ -77,10 +87,11 @@ public final class ChatSearch {
 }
 
 extension AppModel {
-    /// Edit › Find (⌘F): the open chat's search, or the sidebar's when no
-    /// chat is open (Threads, Mentions, Payments, the account, where it
-    /// searches the account's categories). Only while the main window takes
-    /// commands (`takesCommands`).
+    /// Edit › Find (⌘F): the open chat's search, or, with none open, the
+    /// page's own (`sidebarSearchFocus`): the chat list's on Chats, the
+    /// store's on Apps, the account's categories on Account; nothing where
+    /// a page has no search, or on Chats with the list put away. Only while
+    /// the main window takes commands (`takesCommands`).
     public func find() {
         guard takesCommands else { return }
         if let chat = selectedChat { openSearch(in: chat) } else { sidebarSearchFocus += 1 }
@@ -95,10 +106,12 @@ extension AppModel {
         }
     }
 
-    /// Closes the search; the cursor goes back to the chat's composer.
-    public func closeSearch() {
+    /// Closes the search; the cursor goes back to the chat's composer on
+    /// the Mac (`refocusComposer`; the iPhone's keyboard stays down).
+    public func closeSearch(refocusComposer: Bool = true) {
         guard let chat = search?.chat else { return }
         search = nil
+        guard refocusComposer else { return }
         composerFocus[.chat(chat), default: 0] += 1
     }
 
@@ -114,9 +127,10 @@ extension AppModel {
         search.began()
         do {
             let matches = try await storage.searchMessages(query, in: search.chat, limit: ChatSearch.limit)
+            let syncing = await engine?.isSyncingHistory ?? false
             // Typed on, or closed, meanwhile: a newer search has this.
             guard !Task.isCancelled, self.search === search, search.text == text else { return }
-            if search.found(matches, for: query) { showSearchMatch(0) }
+            if search.found(matches, for: query, historySyncing: syncing) { showSearchMatch(0) }
         } catch {
             guard !Task.isCancelled, self.search === search else { return }
             search.found([], for: query, failed: true)

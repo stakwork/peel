@@ -33,32 +33,38 @@ struct ConversationScreen: View {
     /// reloads, and the list keeps showing these through the pop and the
     /// reload rather than going blank. Not observed.
     @State private var held = HeldRows()
-    /// Where the list opens, worked out once, as its messages first load:
-    /// here, not in the body, which would then follow what it reads.
-    @State private var start: MessageList.Start?
+    /// The list is made once, as the chat's messages first load; where it
+    /// opens is its controller's.
+    @State private var opened = false
 
     var body: some View {
         let live = isLive
         let tribe = model.tribes[chat]
         Group {
-            if let start {
+            if opened {
                 // Made once per chat, with its messages, so it opens placed
                 // among them; kept, with its place, while the chat is away.
-                MessageList(rows: live ? model.chatRows : held.rows, composer: .chat(chat), live: live, start: start)
+                MessageList(rows: live ? model.chatRows : held.rows, composer: .chat(chat), live: live)
                     .id(chat)
             } else {
                 Color.clear
             }
         }
         .onChange(of: live, initial: true) { _, live in
-            if live, start == nil { start = MessageList.start(of: .chat(chat), rows: model.chatRows, in: model) }
+            if live, !opened { opened = true }
         }
         .onChange(of: model.chatRows, initial: true) { _, rows in
             if isLive { held.rows = rows }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let search = model.search, search.chat == chat {
+                PhoneChatSearchBar(search: search, placeholder: String(localized: "Search in \(conversation?.title ?? String(localized: "chat"))"))
+            }
+        }
         .floatingBar(.bottom) { footer(tribe: tribe) }
+        .videoTransferBar()
         .onCallBannerInset()
         .onAppear { attachVoice() }
         // "Hey Peel" listens only while this chat is on screen and in front.
@@ -80,11 +86,16 @@ struct ConversationScreen: View {
             OrientationLock.shared.update()
         }
         .toolbar { header(tribe: tribe) }
+        // The boxes whose Jamie can join a call now, for the call menu.
+        .task(id: chat) { await model.readCallBoxes() }
         .callSwitchConfirmation($pendingCall, model: model, router: router)
         .sheet(item: threadHere, onDismiss: router.threadDismissed) { thread in
             ThreadSheet(thread: thread, conversation: conversation)
         }
     }
+
+    /// This chat's search is open: it takes the composer's place until closed.
+    private var searching: Bool { model.search?.chat == chat }
 
     /// The model's rows are this chat's, loaded.
     private var isLive: Bool {
@@ -156,25 +167,32 @@ struct ConversationScreen: View {
         }
     }
 
-    /// Who a call here brings Jamie from, with Stadeum connected: one of
-    /// the person's workspaces, or none (docs/hive-calls.md).
+    /// Who a call here brings Jamie from: one of the person's Stadeum
+    /// workspaces, a box Peel is linked to (whose call is encrypted, and may
+    /// record on the canvas), or none (docs/hive-calls.md).
     @ViewBuilder private var jamiePicker: some View {
-        let workspaces = model.stadeum.live
-        if !workspaces.isEmpty {
+        let jamies = model.callJamies(in: chat)
+        if !jamies.isEmpty {
             Picker("Jamie", selection: Binding(
                 get: { model.callJamie(in: chat)?.id ?? "" },
-                set: { id in model.calls.pickJamie(workspaces.first { $0.id == id }, in: chat) }
+                set: { id in model.calls.pickJamie(JamieSource(id: id), in: chat) }
             )) {
-                ForEach(workspaces, id: \.id) { Text($0.name).tag($0.id) }
+                ForEach(jamies) { Text(model.name(of: $0)).tag($0.id) }
                 Text("No Jamie").tag("")
             }
             .pickerStyle(.inline)
+            if model.offersRecording(in: chat) {
+                Toggle("Record on the canvas", isOn: Binding(
+                    get: { model.calls.recordsOnCanvas.contains(chat) },
+                    set: { model.calls.setRecordsOnCanvas($0, in: chat) }
+                ))
+            }
         }
     }
 
     /// What tapping the header opens, by the chat's kind.
     private var detailsHint: String {
-        conversation?.isTribe == true ? "Tribe details" : "Contact details"
+        conversation?.isTribe == true ? String(localized: "Tribe details") : String(localized: "Contact details")
     }
 
     /// A tribe's member count as its details count it; a person's local time.
@@ -186,6 +204,7 @@ struct ConversationScreen: View {
     }
 
     @ViewBuilder private func moreMenu(tribe: Tribe?) -> some View {
+        Button("Search", systemImage: "magnifyingglass") { model.openSearch(in: chat) }
         if let pinned = model.pinnedMessage, pinned.chat == chat {
             Button("Pinned message", systemImage: "pin") { router.open(pinned) }
         }
@@ -222,7 +241,7 @@ struct ConversationScreen: View {
                 NoticeBar(text: notice) { model.dismissNotice(in: chat) }
             }
             if let tribe, !tribe.canPost {
-                Text(tribe.exit == nil ? "You can't post in this tribe." : "You can't post in this tribe any more.")
+                Text(tribe.exit == nil ? String(localized: "You can't post in this tribe.") : String(localized: "You can't post in this tribe any more."))
                     .phoneFont(.secondary)
                     .foregroundStyle(Theme.secondaryText)
                     .frame(maxWidth: .infinity)
@@ -231,11 +250,11 @@ struct ConversationScreen: View {
                 VoicePanel(voice: voice)
                     .padding(.horizontal, Theme.Space.md)
                     .padding(.bottom, Theme.Space.sm)
-            } else if let conversation {
+            } else if let conversation, !searching {
                 HStack(alignment: .bottom, spacing: 0) {
                     PhoneComposer(
                         composer: .chat(chat),
-                        placeholder: isAgent ? "Ask Peel" : "Message \(conversation.title)",
+                        placeholder: isAgent ? String(localized: "Ask Peel") : String(localized: "Message \(conversation.title)"),
                         loadMentionable: conversation.isTribe ? model.mentionLoader(chat) : nil,
                         paysTo: conversation.isTribe || isAgent ? nil : conversation.name
                     )

@@ -57,6 +57,9 @@ public enum Setting: String, Sendable {
     /// Which sidebar sections are open and shown in full
     /// (`ChatSections.Layout`, as JSON).
     case sidebarLayout
+    /// The minimal records of the apps pinned under the Apps row
+    /// (`PinnedAppRecord`, as JSON): shown at launch before a workspace answers.
+    case pinnedAppRecords
     /// The invite a new account signed up with (`Engine.Invite`, as JSON):
     /// every register names its code until the server confirms one, and
     /// once online the inviter is added (`Engine.addInviterIfPending`); ""
@@ -90,6 +93,10 @@ public enum Setting: String, Sendable {
     /// workspace picked there, "" for none (`[chat: peer id]` as JSON,
     /// docs/hive-calls.md). This device's; a chat with no pick has none.
     case callJamie
+    /// The default Stadeum workspace for calls started in each tribe:
+    /// the peer id picked per tribe, "" for none. `[tribePubkey: peerId]`
+    /// as JSON (like `callJamie`).
+    case tribeCallOrg
 }
 
 /// One chat in the sidebar: a contact or a tribe, plus the newest text message or attachment.
@@ -107,6 +114,10 @@ public struct Conversation: Codable, Sendable, Identifiable, Equatable, Fetchabl
     public var lastDeleted: Bool?
     /// The nickname the last message's sender gave (a tribe's member).
     public var lastSenderAlias: String?
+    /// A boost's amount in msat: what arrived, else what was declared or sent.
+    public var lastMsat: Int64?
+    /// For a boost: whether the message it boosts is ours.
+    public var lastBoostOnMine: Bool?
 
     public var id: String { chat }
 
@@ -158,18 +169,18 @@ public enum MuteLevel: Int, Sendable {
     /// As a menu offers it, under "Notify me about".
     public var title: String {
         switch self {
-        case .all: "All messages"
-        case .mentionsOnly: "Mentions only"
-        case .muted: "Nothing (mute)"
+        case .all: String(localized: "All messages", table: "Shared")
+        case .mentionsOnly: String(localized: "Mentions only", table: "Shared")
+        case .muted: String(localized: "Nothing (mute)", table: "Shared")
         }
     }
 
     /// Beside "Notifications" once chosen.
     public var short: String {
         switch self {
-        case .all: "All"
-        case .mentionsOnly: "Mentions"
-        case .muted: "Muted"
+        case .all: String(localized: "All", table: "Shared")
+        case .mentionsOnly: String(localized: "Mentions", table: "Shared")
+        case .muted: String(localized: "Muted", table: "Shared")
         }
     }
 }

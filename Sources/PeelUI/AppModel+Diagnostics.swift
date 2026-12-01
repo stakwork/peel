@@ -14,8 +14,27 @@ extension AppModel {
     /// Peel left the front (the Mac's app resigning, the phone's background).
     public func leftForeground() {
         Diagnostics.setForeground(false)
+        leftForegroundAt = .now
+        // The PIN timeout counts from here, also after the system ends Peel in the background.
+        if phase == .ready, !platform.locksOnlyAtLaunch { profile?.rememberedPIN?.touch(activeAt: .now) }
         activeLease.isForeground = false
         updateActiveLease()
+        // A catch-up in flight goes on under a background task for at most `backgroundCatchUpBound`, and
+        // is abandoned at the end of it (or at expiry): the next foreground asks again from the cursor.
+        // Only where the app is suspended: the Mac leaves the front at every Cmd-Tab, its connection unharmed.
+        if let engine, platform.suspendsInBackground {
+            let work = platform.backgroundWork
+            let token = work.begin(name: "peel.catchup") {
+                Diagnostics.backgroundTaskExpired()
+                Task { await engine.expireBackgroundCatchUp() }
+            }
+            Task {
+                if await engine.appLeftForeground(keepingCatchUp: true) { await engine.finishBackgroundCatchUp() }
+                // Still running as the background work ends: a kill comes after this.
+                Diagnostics.markAlive()
+                work.end(token)
+            }
+        }
         // Only an account whose reads have loaded: an empty count would clear it.
         if phase == .ready, !readStates.isEmpty { notifier.leftForeground(unread: unreadCount) }
     }

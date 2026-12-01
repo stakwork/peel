@@ -55,8 +55,18 @@ public final class Stadeum {
     /// Stadeum answered 401 (`HiveLink.revokedAt`, kept): the orgs stay
     /// listed until paired again, but their tokens are no longer used (`live`).
     public var revoked: Bool { link?.revokedAt != nil }
-    /// The apps listed, A–Z (`readApps`).
+    /// The apps listed: the person's own first, then the workspaces', each A–Z
+    /// (`readApps`). Right after launch, a pinned workspace app may be one
+    /// seeded from its kept record (`WorkspaceApp.refreshing`) until its
+    /// workspace answers.
     public var apps: [WorkspaceApp] = []
+    /// What is kept of the pinned workspace apps (`PinnedAppRecord`; minimal,
+    /// in the account's encrypted settings): the same as the settings hold.
+    public private(set) var pinnedRecords: [PinnedAppRecord] = []
+    /// The ids of the apps the person pinned (`AppModel`: the sidebar layout's).
+    @ObservationIgnored public var pinnedIDs: @MainActor () -> [String] = { [] }
+    /// Keeps `records` in the account's settings (`AppModel`); nil with none open.
+    @ObservationIgnored public var saveRecords: (@MainActor ([PinnedAppRecord]) -> Void)?
     /// What the device's host does beyond keeping the pairing; none on the iPhone.
     @ObservationIgnored public weak var host: (any StadeumHost)?
 
@@ -66,7 +76,7 @@ public final class Stadeum {
     /// tribe that tells Jamie who is speaking runs their `@jamie` as them.
     public var identified: Bool { link?.identified == true }
     /// What the Stadeum rows say once it is.
-    public static let identifiedLine = "Stadeum knows your Sphinx account: in a tribe where Jamie knows who is speaking, your @jamie runs as you."
+    public static let identifiedLine = String(localized: "Hive knows your Sphinx account: in a tribe where Jamie knows who is speaking, your @jamie runs as you.", table: "Shared")
     /// This account's proof of its Sphinx key, signed by its engine
     /// (`AppModel`); nil while it has none open. A test's stand-in.
     @ObservationIgnored public var sphinxProof: (@MainActor () async throws -> SphinxProof?)?
@@ -88,6 +98,8 @@ public final class Stadeum {
     @ObservationIgnored private var pairing: Task<Void, Never>?
     @ObservationIgnored private var renewing: Task<Void, Never>?
     @ObservationIgnored private var appsReading: Task<Void, Never>?
+    /// The `key` the read under way was started with (`readApps`), nil for none.
+    @ObservationIgnored private var appsReadingKey: String?
     /// Telling Stadeum the Sphinx account (`identify`), and for which pairing (its credential).
     @ObservationIgnored private var identifying: (task: Task<Void, Never>, credential: String)?
     /// The pairings (by credential) whose Sphinx account was asked about as
@@ -118,7 +130,7 @@ public final class Stadeum {
         do {
             link = try HiveLink.read(from: profile.hive)
         } catch {
-            problem = PeelError.noted(error, couldNot: "read your Stadeum connection")
+            problem = PeelError.noted(error, couldNot: String(localized: "read your Hive connection", table: "Shared"))
         }
         let restored = restoredBeforeOpen
         restoredBeforeOpen = false
@@ -129,6 +141,7 @@ public final class Stadeum {
         status = revoked ? .needsPairing : .connected
         keepRenewed(now: renewNow)
         dropIfAnotherAccounts()
+        seedApps()
         guard !revoked else { return }
         // Off the launch's path: a pairing made before Peel told Stadeum its Sphinx account is identified now.
         // One with no account recorded is asked too, so `identify` records it.
@@ -196,13 +209,13 @@ public final class Stadeum {
                 case .pending:
                     return
                 case .denied:
-                    settle("It was turned down in Stadeum.")
+                    settle(String(localized: "It was turned down in Hive.", table: "Shared"))
                 case .expired:
                     // Approved or not, Peel collects it only once it is back in front.
-                    let minutes = Formatting.count(max(1, (pairing.expiresIn + 59) / 60), "minute")
+                    let minutes = Formatting.count(max(1, (pairing.expiresIn + 59) / 60), .minute)
                     settle(Date() >= deadline
-                        ? "The code ran out before pairing finished. Connect again, then approve it in Stadeum and come back to Peel within \(minutes)."
-                        : "Stadeum no longer has this code, so pairing didn't finish. Connect again.")
+                        ? String(localized: "The code ran out before pairing finished. Connect again, then approve it in Hive and come back to Peel within \(minutes).", table: "Shared")
+                        : String(localized: "Hive no longer has this code, so pairing didn't finish. Connect again.", table: "Shared"))
                 case .paired(let link):
                     // Cancelled, or the account closed, while Stadeum answered: nothing kept.
                     guard !Task.isCancelled, generation == self.generation else { return }
@@ -218,7 +231,7 @@ public final class Stadeum {
                 }
             } catch is CancellationError {
             } catch {
-                settle(PeelError.noted(error, couldNot: "connect Stadeum"))
+                settle(PeelError.noted(error, couldNot: String(localized: "connect Hive", table: "Shared")))
             }
         }
         /// Ends this pairing with `problem`, unless it was cancelled: a newer one may be under way.
@@ -243,11 +256,12 @@ public final class Stadeum {
         guard let profile else { return }
         let actor = link?.actor
         reset()
+        forgetPinnedRecords()
         reconnectHint = false
         var failed: (any Error)?
         do { try profile.hive.delete() } catch { failed = error }
         do { try host?.stadeumDisconnected(actor: actor) } catch { failed = failed ?? error }
-        if let failed { problem = PeelError.noted(failed, couldNot: "forget the Stadeum connection") }
+        if let failed { problem = PeelError.noted(failed, couldNot: String(localized: "forget the Hive connection", table: "Shared")) }
     }
 
     /// Peel came back to the front: a pairing under way polls Hive now (the
@@ -309,6 +323,9 @@ public final class Stadeum {
                 revokedLink.revokedAt = Date()
                 if let profile { try? revokedLink.write(to: profile.hive) }
                 self.link = revokedLink
+                // No longer in use: what was kept of its apps goes too.
+                forgetPinnedRecords()
+                apps = apps.filter { $0.peer == nil }
                 // A pairing under way (Connect again) keeps its code on the screen.
                 if case .pairing = status {} else { status = .needsPairing }
                 host?.stadeumRevoked()
@@ -322,7 +339,7 @@ public final class Stadeum {
         } catch {
             // Tried again within the hour; the tokens last a week.
             guard generation == self.generation, self.link?.credential == link.credential else { return }
-            problem = PeelError.noted(error, couldNot: "renew your Stadeum workspaces")
+            problem = PeelError.noted(error, couldNot: String(localized: "renew your Hive workspaces", table: "Shared"))
         }
     }
 
@@ -391,11 +408,14 @@ public final class Stadeum {
         pairing = nil
         renewing = nil
         appsReading = nil
+        appsReadingKey = nil
         identifying = nil
         nap = nil
         pollSoon = false
         readingApps = false
         unreadApps = []
+        // The workspaces' apps go with the pairing; the person's own stay (`close`).
+        apps = apps.filter { $0.peer == nil }
         status = .off
         link = nil
         problem = nil
@@ -410,7 +430,7 @@ public final class Stadeum {
     /// for this device's person (`HiveClient.startCall`, docs/hive-calls.md).
     public func callLink(on peer: HivePeer) async throws -> String {
         guard let link, !revoked, live.contains(where: { $0.id == peer.id }) else {
-            throw PeelError("Connect Stadeum to call with Jamie from \(peer.name).")
+            throw PeelError(String(localized: "Connect Hive to call with Jamie from \(peer.name).", table: "Shared"))
         }
         return try await HiveClient(hive: link.hive).startCall(link, workspace: peer.id)
     }
@@ -420,10 +440,18 @@ public final class Stadeum {
     /// Hive checks they may use the call's workspace. Throws when not
     /// connected, and for anything Hive does not answer with a ticket.
     public func callTicket(room: String, participantName: String, metadata: String?) async throws -> HiveCallTicket {
-        guard let link, !revoked else { throw PeelError("Stadeum is not connected.") }
+        guard let link, !revoked else { throw PeelError(String(localized: "Hive is not connected.", table: "Shared")) }
         return try await HiveClient(hive: link.hive).callTicket(
             link, room: room, participantName: participantName, metadata: metadata
         )
+    }
+
+    /// Takes Jamie out of the call in `room` (`HiveClient.removeJamie`,
+    /// docs/hive-calls.md "Jamie leaves"). Throws when not connected, and
+    /// for anything Hive does not answer with a 200.
+    public func removeJamie(room: String) async throws {
+        guard let link, !revoked else { throw PeelError(String(localized: "Hive is not connected.", table: "Shared")) }
+        try await HiveClient(hive: link.hive).removeJamie(link, room: room)
     }
 
     // MARK: - Jamie in tribes
@@ -445,23 +473,18 @@ public final class Stadeum {
     }
 
     /// The workspace `tribe`'s Jamie answers from (a peer id), "" for none;
-    /// nil until Hive has said. What a tribe's Jamie row shows picked.
+    /// nil until Hive has said. Hive's half of what a tribe's Jamie row shows
+    /// picked (`AppModel.jamieChoices`).
     public func jamiePick(of tribe: String) -> String? {
         jamieLinks.map { _ in jamieLink(of: tribe)?.workspace ?? "" }
     }
 
-    /// What a tribe's Jamie row offers, by peer id: each live workspace by
-    /// name, the one `tribe` is linked to even when it is no longer live
-    /// (so the row says what is true), then No Jamie as "".
-    public func jamieOptions(for tribe: String) -> [(id: String, name: String)] {
-        var options = live.map { (id: $0.id, name: $0.name) }
-        if let linked = jamieLink(of: tribe)?.workspace, !options.contains(where: { $0.id == linked }) {
-            options.append((id: linked, name: "@" + linked))
-        }
-        return options + [(id: "", name: Self.noJamie)]
+    /// What Stadeum gives a tribe's Jamie row (`JamieChoices`, beside the
+    /// boxes): the live orgs and what Hive last said, while it is connected;
+    /// nil otherwise, when it offers nothing and is not waited for.
+    public var jamieOrgs: JamieChoices.Orgs? {
+        status == .connected ? JamieChoices.Orgs(live: live, links: jamieLinks) : nil
     }
-
-    public static let noJamie = "No Jamie"
 
     /// Whether a deliverable sent in a tribe opens here: on one of the
     /// person's own live workspaces, with their own token. Anyone in a tribe
@@ -499,7 +522,7 @@ public final class Stadeum {
                 return read
             } catch {
                 guard generation == self.generation, self.link?.credential == link.credential else { return nil }
-                jamieProblem = PeelError.noted(error, couldNot: "read which tribes have Jamie")
+                jamieProblem = PeelError.noted(error, couldNot: String(localized: "read which tribes have Jamie", table: "Shared"))
                 return nil
             }
         }
@@ -517,13 +540,13 @@ public final class Stadeum {
     /// (`AppModel.setJamie`).
     @discardableResult
     public func setJamie(_ peer: HivePeer?, for tribe: Tribe) async throws -> String? {
-        guard let link, !revoked else { throw PeelError("Connect Stadeum to add Jamie.") }
+        guard let link, !revoked else { throw PeelError(String(localized: "Connect Hive to add Jamie.", table: "Shared")) }
         let generation = generation
         let client = HiveClient(hive: link.hive)
         let key = tribe.pubkey.lowercased()
         if let peer {
-            guard live.contains(where: { $0.id == peer.id }) else { throw PeelError("Connect Stadeum to add Jamie from \(peer.name).") }
-            guard let host = tribe.host else { throw PeelError("This tribe's server isn't known here, so Jamie can't join it.") }
+            guard live.contains(where: { $0.id == peer.id }) else { throw PeelError(String(localized: "Connect Hive to add Jamie from \(peer.name).", table: "Shared")) }
+            guard let host = tribe.host else { throw PeelError(String(localized: "This tribe's server isn't known here, so Jamie can't join it.", table: "Shared")) }
             let (jamie, linked) = try await client.linkTribe(link, workspace: peer.id, tribe: tribe.pubkey, host: host, name: tribe.name)
             guard generation == self.generation else { return nil }
             var links = jamieLinks ?? JamieLinks(jamie: jamie, tribes: [])
@@ -618,58 +641,144 @@ public final class Stadeum {
     /// replaces one under way, unless it would read less; what is not read,
     /// or cannot be, keeps what it last listed. `still` says, when the
     /// reads answer, whether what they read from is still in use (the Mac:
-    /// the same strut). The read, for a caller that waits for it (a pull to
-    /// refresh); nil when one under way reads more.
+    /// the same strut). The list is published as each answer arrives, so a
+    /// slow workspace never holds up the others; `readingApps` and
+    /// `unreadApps` settle at the end. With a non-nil `key`, a read under
+    /// way that reads the workspaces and was started with the same key is
+    /// the read asked for: it is returned, not cut short and started again.
+    /// The read, for a caller that waits for it (a pull to refresh); nil
+    /// when one under way reads more.
     @discardableResult
     public func readApps(
         own: (@Sendable () async throws -> [WorkspaceApp])?,
         workspaces: Bool = true,
+        key: String? = nil,
         pinned: @escaping @Sendable (HivePeer) async throws -> [WorkspaceApp],
         still: @escaping @MainActor () -> Bool = { true }
     ) -> Task<Void, Never>? {
         // A read under way reads the workspaces too: not cut short for less.
         guard workspaces || appsReading == nil else { return nil }
+        // The same read, already under way (it reads the workspaces: only such a read has a key).
+        if workspaces, let key, let running = appsReading, appsReadingKey == key { return running }
         let peers = live
         appsReading?.cancel()
         let reading = workspaces ? peers : []
         readingApps = true
+        appsReadingKey = workspaces ? key : nil
         appsReading = Task {
             // Done, unless a newer read took its place.
             defer {
                 if !Task.isCancelled {
                     appsReading = nil
+                    appsReadingKey = nil
                     readingApps = false
                 }
             }
-            // By peer, the person's own under nil.
-            let read = await withTaskGroup(of: (String?, [WorkspaceApp]?).self) { group in
-                if let own { group.addTask { (nil, try? await own()) } }
+            // By peer, the person's own under nil; published as each answers (the person's own,
+            // on Peel's strut, never waits for a workspace). A failure says whether access was lost.
+            var read: [String?: Result<[WorkspaceApp], AppsReadFailure>] = [:]
+            await withTaskGroup(of: (String?, Result<[WorkspaceApp], AppsReadFailure>).self) { group in
+                if let own { group.addTask { (nil, await appsOutcome { try await own() }) } }
                 for peer in reading {
-                    group.addTask { (peer.id, try? await pinned(peer)) }
+                    group.addTask { (peer.id, await appsOutcome { try await pinned(peer) }) }
                 }
-                var read: [String?: [WorkspaceApp]] = [:]
-                for await (peer, apps) in group {
-                    if let apps { read[peer] = apps }
+                for await (peer, outcome) in group {
+                    read[peer] = outcome
+                    await publishApps(read, own: own != nil, peers: peers, still: still)
                 }
-                return read
             }
             // A newer read, or the source or the workspaces changed meanwhile: theirs, not this.
             guard !Task.isCancelled, still(), live.map(\.id) == peers.map(\.id) else { return }
             if workspaces {
-                let unread = reading.map(\.id).filter { read[$0] == nil }
+                let unread = reading.map(\.id).filter { peer in
+                    if case .success? = read[peer] { return false }
+                    return true
+                }
                 if unreadApps != unread { unreadApps = unread }
+                keepPinned(read: read, peers: peers)
             }
-            let sources: [String?] = (own == nil ? [] : [nil]) + peers.map(\.id)
-            let listed = WorkspaceApp.byTitle(sources.flatMap { peer in read[peer] ?? apps.filter { $0.peer == peer } })
-            if apps != listed { apps = listed }
         }
         return appsReading
     }
 
-    /// Stops a read of the apps under way: what it read is not kept.
+    /// The list as far as `read` goes: a source read uses its new apps, one
+    /// not yet read, or that did not answer, keeps what it last listed (a
+    /// kept record, still `refreshing`, included); a workspace that refused
+    /// (401, 403, 404: access lost) lists none. The person's own come first.
+    /// Nothing if a newer read, or the source or the workspaces, changed meanwhile.
+    private func publishApps(_ read: [String?: Result<[WorkspaceApp], AppsReadFailure>], own: Bool, peers: [HivePeer],
+                             still: @MainActor () -> Bool) {
+        guard !Task.isCancelled, still(), live.map(\.id) == peers.map(\.id) else { return }
+        let sources: [String?] = (own ? [nil] : []) + peers.map(\.id)
+        var kept: [WorkspaceApp] = []
+        for peer in sources {
+            switch read[peer] {
+            case .success(let fresh)?:
+                kept += fresh
+            case .failure(let failure)? where peer != nil && failure.lostAccess:
+                break
+            default:
+                kept += apps.filter { $0.peer == peer }
+            }
+        }
+        let listed = WorkspaceApp.ownFirst(kept)
+        if apps != listed { apps = listed }
+    }
+
+    // MARK: - Pinned apps' records
+
+    /// Takes the records read from the account's settings and shows them,
+    /// at once, as the pinned apps of the workspaces in use (`open` does too,
+    /// when the pairing is read after them). Starts no read.
+    public func seed(records: [PinnedAppRecord]) {
+        pinnedRecords = records
+        seedApps()
+    }
+
+    /// Lists the records of workspaces in use whose apps are not listed yet.
+    private func seedApps() {
+        let peers = Set(live.map(\.id))
+        let seeded = pinnedRecords.compactMap { record -> WorkspaceApp? in
+            guard let peer = record.peer, peers.contains(peer), !apps.contains(where: { $0.peer == peer }) else { return nil }
+            return record.app
+        }
+        if !seeded.isEmpty { apps = WorkspaceApp.ownFirst(apps + seeded) }
+    }
+
+    /// After reads of the workspaces: the records follow what they answered
+    /// (`PinnedAppRecord.reconcile`), kept when they changed.
+    private func keepPinned(read: [String?: Result<[WorkspaceApp], AppsReadFailure>], peers: [HivePeer]) {
+        var workspaces: [String: Result<[WorkspaceApp], AppsReadFailure>] = [:]
+        for (peer, outcome) in read { if let peer { workspaces[peer] = outcome } }
+        let records = PinnedAppRecord.reconcile(old: pinnedRecords, read: workspaces, pinnedIDs: pinnedIDs(),
+                                                live: Set(peers.map(\.id)))
+        save(records)
+    }
+
+    /// A pin or unpin (`AppModel.setPinned`): the records follow the pins.
+    public func pinsChanged() {
+        save(PinnedAppRecord.following(pins: pinnedIDs(), old: pinnedRecords, apps: apps))
+    }
+
+    /// The records gone, here and from the account's settings: Stadeum disconnected, or a workspace revoked.
+    public func forgetPinnedRecords() {
+        guard !pinnedRecords.isEmpty else { return }
+        pinnedRecords = []
+        saveRecords?([])
+    }
+
+    private func save(_ records: [PinnedAppRecord]) {
+        guard records != pinnedRecords else { return }
+        pinnedRecords = records
+        saveRecords?(records)
+    }
+
+    /// Stops a read of the apps under way: what it read is not kept (only the pinned
+    /// apps' minimal records are, once a read finishes: `keepPinned`).
     public func stopReadingApps() {
         appsReading?.cancel()
         appsReading = nil
+        appsReadingKey = nil
         readingApps = false
     }
 }
@@ -758,6 +867,35 @@ public struct OrgPageRequest: Identifiable, Equatable, Sendable, CustomStringCon
         return request(to: there)
     }
 
+    /// `link`'s app alone on this org's strut, at the view it names, as a
+    /// page of its own loaded as this one is: Jamie's screen in a call
+    /// (`Boxes.screen`).
+    public func showing(_ link: StrutAppLink) -> OrgPageRequest? {
+        guard case .app(let app) = link.app, let there = StrutUI.page(on: url, "app", app, input: link.input) else { return nil }
+        return OrgPageRequest(url: there, token: token, peer: peer, workspace: workspace)
+    }
+
+    /// A file (`?artifact=`) or an app (`?app=`) of this strut's alone, as a
+    /// page of its own loaded as this one is, named `title`: a box Jamie's
+    /// deliverable in a tribe (`Boxes.page(showing:title:)`). Nil for any
+    /// other handle.
+    public func showing(_ shown: AgentArtifact.Handle, title: String) -> OrgPageRequest? {
+        let there: URL?
+        switch shown {
+        case .file(let path): there = StrutUI.page(on: url, "artifact", path)
+        case .app(let app): there = StrutUI.page(on: url, "app", app)
+        case .box: there = nil
+        }
+        return there.map { OrgPageRequest(url: $0, token: token, peer: peer, workspace: workspace, title: title) }
+    }
+
+    /// An org's page (`OrgPage`: a file or an app, the hop naming the org
+    /// taken off) on this strut alone, named `title`: a linked server's
+    /// deliverable from the agent's DM (`Boxes.page(on:showing:title:)`).
+    public func showing(_ page: OrgPage, title: String) -> OrgPageRequest? {
+        page.url(on: url).map { OrgPageRequest(url: $0, token: token, peer: peer, workspace: workspace, title: title) }
+    }
+
     private func request(to target: URL) -> URLRequest {
         var request = URLRequest(url: target)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -781,11 +919,14 @@ public struct OrgPageRequest: Identifiable, Equatable, Sendable, CustomStringCon
 }
 
 extension WorkspaceApp {
-    /// Where it comes from, as the person reads it: `@workspace`, Yours, or
+    /// Where it comes from, as the person reads it: `@workspace`, a linked
+    /// Stadeum server's short name (`BoxLink.title`, no `@`), Yours, or
     /// Built-in for one strut seeds.
-    public var source: String { peer.map { "@\($0)" } ?? (builtIn ? Self.builtInSource : Self.yours) }
-    public static let yours = "Yours"
-    public static let builtInSource = "Built-in"
+    public var source: String {
+        peer.map { "@\($0)" } ?? box.map { BoxLink.title(of: $0) } ?? (builtIn ? Self.builtInSource : Self.yours)
+    }
+    public static let yours = String(localized: "Yours", table: "Shared")
+    public static let builtInSource = String(localized: "Built-in", table: "Shared")
 
     /// Under its title and at its card's foot: `@workspace · v14`, the
     /// source when asked (several sources listed).
@@ -802,11 +943,12 @@ extension WorkspaceApp {
 
     /// The sources `apps` come from, as the person reads them: Yours first
     /// when any is the person's own, then Built-in when strut seeds any,
-    /// then each workspace's `@peer` A–Z.
+    /// then each workspace's `@peer` A–Z, then each linked server's name A–Z.
     public static func sources(of apps: [WorkspaceApp]) -> [String] {
         let peers = Set(apps.compactMap(\.peer)).sorted().map { "@\($0)" }
-        let own = [yours, builtInSource].filter { name in apps.contains { $0.peer == nil && $0.source == name } }
-        return own + peers
+        let own = [yours, builtInSource].filter { name in apps.contains { $0.isOwn && $0.source == name } }
+        let servers = Set(apps.filter { $0.box != nil }.map(\.source)).sorted()
+        return own + peers + servers
     }
 
     /// `apps` from `source` (all when nil) that a search for `query` finds,
@@ -814,4 +956,9 @@ extension WorkspaceApp {
     public static func filter(_ apps: [WorkspaceApp], query: String, source: String?) -> [WorkspaceApp] {
         apps.filter { (source == nil || $0.source == source) && $0.matches(query) }
     }
+}
+
+/// What a read of apps came to: the apps, or why not (`AppsReadFailure`).
+private func appsOutcome(_ read: @Sendable () async throws -> [WorkspaceApp]) async -> Result<[WorkspaceApp], AppsReadFailure> {
+    do { return .success(try await read()) } catch { return .failure(AppsReadFailure(error)) }
 }

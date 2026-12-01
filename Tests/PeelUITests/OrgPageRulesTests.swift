@@ -6,6 +6,23 @@ import Testing
 /// What an org page's sheet may download, what it saves a download as, and
 /// how the apps on the iPhone are searched and filtered.
 struct OrgPageRulesTests {
+    /// A public site's sign-in lives in its own store, found again on the
+    /// next open of any page there, and never another site's.
+    @Test func aPublicSiteKeepsOneStoreOfItsOwn() throws {
+        func store(_ address: String) throws -> UUID {
+            let url = try #require(URL(string: address))
+            return PublicPage(try #require(PublicAppLink(url))).storeIdentifier
+        }
+        let worker = try store("https://strut.stadeum1.sphinx.chat/?app=strut/worker&solo=1&public=1")
+        #expect(try store("https://strut.stadeum1.sphinx.chat/?app=strut/worker&solo=1&public=1") == worker)
+        #expect(try store("https://STRUT.stadeum1.sphinx.chat:443/?app=other&public=1") == worker)
+        #expect(try store("https://strut.stadeum2.sphinx.chat/?app=strut/worker&solo=1&public=1") != worker)
+        #expect(try store("https://strut.stadeum1.sphinx.chat:8443/?app=strut/worker&solo=1&public=1") != worker)
+        // A name-based UUID, version 5, RFC 9562's variant.
+        #expect(worker.uuid.6 >> 4 == 5)
+        #expect(worker.uuid.8 >> 6 == 0b10)
+    }
+
     @Test func onlyStrutsOwnMainFramePageMayDownload() {
         #expect(OrgPageRules.mayDownload(isMainFrame: true, sourceIsMainFrame: true, served: true))
         // A frame in the page holds what the org or an agent wrote.
@@ -69,6 +86,27 @@ struct OrgPageRulesTests {
         #expect(WorkspaceApp.filter([knowledge] + apps, query: "built", source: nil).map(\.name) == ["strut/knowledge"])
         #expect(WorkspaceApp.sources(of: apps.filter { $0.peer != nil }) == ["@acme", "@globex"])
         #expect(WorkspaceApp.sources(of: []) == [])
+    }
+
+    /// A linked Stadeum server's app (docs/box-apps.md) is never taken for
+    /// one of the person's own or a workspace's: not built in, no versions
+    /// to manage on Peel's strut, no Hive link, its own key and destination,
+    /// and listed after both under the server's name.
+    @Test func aServersAppIsNeitherYoursNorAWorkspaces() throws {
+        let server = try #require(URL(string: "https://peel.stakwork.ai"))
+        let listing = #"{"apps":[{"name":"board","title":"Board","publisher":"strut","activeVersion":"v7","versions":["v7","v9"],"live":"r3"},"#
+            + #"{"name":"strut/views","title":"Views","publisher":"strut"}]}"#
+        let theirs = try #require(try WorkspaceApp.listing(Data(listing.utf8), box: server).first)
+        #expect(try WorkspaceApp.listing(Data(listing.utf8), box: server).count == 1)
+        #expect(!theirs.isOwn && !theirs.builtIn && !theirs.hasVersions && theirs.waiting == nil && theirs.shareLink() == nil)
+        #expect(theirs.source == "peel")
+        let hives = WorkspaceApp(peer: "hive", name: "board", title: "Board", about: nil)
+        let mine = WorkspaceApp(peer: nil, name: "board", title: "Board", about: nil)
+        #expect(Set([theirs.id, hives.id, mine.id]).count == 3)
+        #expect(WorkspaceApp.ownFirst([theirs, hives, mine]).map(\.source) == ["Yours", "@hive", "peel"])
+        #expect(WorkspaceApp.sources(of: [theirs, hives, mine]) == ["Yours", "@hive", "peel"])
+        #expect(AppModel.Destination.showing(theirs) == .boxApp(box: server, name: "board"))
+        #expect(AppModel.Destination.showing(hives) == .app(peer: "hive", name: "board"))
     }
 
     @Test func appsAreFilteredByQueryAndBySource() {

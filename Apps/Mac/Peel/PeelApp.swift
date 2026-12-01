@@ -67,6 +67,10 @@ struct PeelApp: App {
             .main
         }
         #if os(macOS)
+        // A `peel://` link opens no window of any scene here (a second main
+        // window would show the sidebar and none of the app's web pane):
+        // `AppDelegate` opens it in the main window there is.
+        .handlesExternalEvents(matching: [])
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 760)
         .commands {
@@ -119,6 +123,7 @@ struct PeelApp: App {
                 .tint(Theme.accent)
         }
         .defaultSize(width: 560, height: 520)
+        .handlesExternalEvents(matching: [])
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)
 
@@ -129,6 +134,7 @@ struct PeelApp: App {
                 .tint(Theme.accent)
         }
         .defaultSize(width: 560, height: 560)
+        .handlesExternalEvents(matching: [])
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)
 
@@ -142,6 +148,7 @@ struct PeelApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 960, height: 640)
         .commandsRemoved()
+        .handlesExternalEvents(matching: [])
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)
 
@@ -154,6 +161,7 @@ struct PeelApp: App {
         }
         .defaultSize(width: 400, height: 600)
         .commandsRemoved()
+        .handlesExternalEvents(matching: [])
         .restorationBehavior(.disabled)
         // Open at launch only for the dev setting's `-talkAtLaunch`.
         .defaultLaunchBehavior(model.talk.home != nil ? .presented : .suppressed)
@@ -164,6 +172,7 @@ struct PeelApp: App {
             if let config = CallTest.config(for: model) { CallTestView(url: config.url, token: config.token) }
         }
         .commandsRemoved()
+        .handlesExternalEvents(matching: [])
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(CallTest.config(for: model) != nil ? .presented : .suppressed)
         #endif
@@ -267,24 +276,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    /// Voice Mode's screen in place of the standard one; its grid icon turns it off.
+    @AppStorage(VoiceModeSetting.key) private var voiceMode = VoiceModeSetting.defaultValue
 
+    /// The phase last drawn, so an unlock can be told from other changes.
+    @State private var drawnPhase = AppModel.Phase.loading
+
+    /// Only an unlock animates: the lock fades out as the window fades in,
+    /// over 200 ms, opacity only. Every other change of phase cuts (Forget
+    /// on the lock included: the transitions carry no animation of their own).
     var body: some View {
-        switch model.phase {
-        case .loading:
-            ProgressView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .locked:
-            LockView()
-        case .onboarding:
-            OnboardingView()
-        case .ready:
-            MainView()
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    VStack(spacing: 0) {
-                        if DictationController.shared.showsOffer { DictationOffer() }
-                        if model.notifier.offersPermission { NotificationOffer() }
+        ZStack {
+            switch model.phase {
+            case .loading:
+                PeelSpinner(size: 32)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .locked:
+                LockView()
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+            case .onboarding:
+                OnboardingView()
+            case .ready:
+                Group {
+                    if voiceMode {
+                        VoiceModeScreen { voiceMode = false }
+                    } else {
+                        standard
                     }
                 }
+                .transition(.asymmetric(insertion: .opacity, removal: .identity))
+            }
         }
+        .animation(drawnPhase == .locked && model.phase == .ready ? .arrive(0.2) : nil, value: model.phase)
+        .onChange(of: model.phase, initial: true) { _, phase in drawnPhase = phase }
+    }
+
+    private var standard: some View {
+        MainView()
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    if DictationController.shared.showsOffer { DictationOffer() }
+                    if model.notifier.offersPermission { NotificationOffer() }
+                }
+            }
     }
 }

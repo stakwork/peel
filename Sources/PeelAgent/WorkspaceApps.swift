@@ -17,7 +17,10 @@ extension AutomationsClient {
     /// read through Peel's strut.
     public func pinnedApps(of peer: String) async throws -> [WorkspaceApp] {
         let id = try Self.peerID(peer)
-        let answer = try await call("GET", "peers/\(id)/apps", what: "the workspace's apps")
+        let (status, data) = try await request("GET", "peers/\(id)/apps?pinned=1", nil, what: "the workspace's apps")
+        // The status travels with the failure: 401, 403 and 404 mean access is lost (`AppsReadFailure`).
+        guard (200..<300).contains(status) else { throw AppsReadFailure(status: status) }
+        let answer = try Self.read(status, data)
         return try WorkspaceApp.listing(Data(answer.jsonString.utf8), peer: id)
     }
 
@@ -60,16 +63,36 @@ extension MemoryServer {
     /// strut's UI showing a deliverable from the agent's DM alone, as for an
     /// app: a file through its viewer (`?artifact=`, stakwork/strut#314),
     /// an app's page (`?app=`, at the view `input`). An org's is read
-    /// through to it with the person's token, as an app is.
+    /// through to it with the person's token, as an app is. Nil for one on
+    /// a box, which opens there (`Boxes.page(showing:title:)`).
     public func page(showing handle: AgentArtifact.Handle, input: String? = nil) -> URL? {
         switch handle {
         case .file(let path): page("artifact", path)
         case .app(let app): page("app", app, input: input)
+        case .box: nil
         }
     }
 
+    /// Who Peel's own strut is told its pages are shown to: the person whose Mac this is. With a name, a page
+    /// strut ships (Knowledge) acts as its viewer and reads what they may, the private Concept tree included.
+    static let owner = "owner"
+
     private func page(_ name: String, _ value: String, input: String? = nil) -> URL? {
-        StrutUI.page(on: base, key: key, name, value, input: input)
+        StrutUI.page(on: base, key: key, actor: Self.owner, name, value, input: input)
+    }
+
+    /// strut's UI hosting another server's public app `name` (strut's
+    /// remote mode, specs/API.md §17.9): only its sandboxed frame is the
+    /// stranger's; the main frame stays this strut's UI, which the app
+    /// wallet's handler answers (`StrutWallet`).
+    public func page(public name: String, from seller: URL) -> URL? {
+        StrutUI.page(on: base, key: key, "app", name, from: seller)
+    }
+
+    /// The stranger's public app a page of this strut's UI hosts, as its
+    /// address names it; nil for any other page or address.
+    public func remoteApp(_ url: URL) -> (seller: URL, name: String)? {
+        serves(url) ? StrutUI.remote(url, in: uiFolder) : nil
     }
 
     /// The app a page of this strut's UI links to (`StrutAppLink`), from a

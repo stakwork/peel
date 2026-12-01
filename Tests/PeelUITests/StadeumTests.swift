@@ -287,9 +287,9 @@ struct StadeumTests {
     /// or not, Peel was not back in time to collect it), or gone sooner.
     @Test(arguments: [
         // Polled after its one second: run out.
-        (1, false, "The code ran out before pairing finished. Connect again, then approve it in Stadeum and come back to Peel within 1 minute."),
+        (1, false, "The code ran out before pairing finished. Connect again, then approve it in Hive and come back to Peel within 1 minute."),
         // Polled at once, back in front, with ten minutes left: gone sooner.
-        (600, true, "Stadeum no longer has this code, so pairing didn't finish. Connect again."),
+        (600, true, "Hive no longer has this code, so pairing didn't finish. Connect again."),
     ])
     func aCodeHiveNoLongerHasIsSaidForWhatItIs(expiresIn: Int, front: Bool, said: String) async throws {
         let hive = try await hive(interval: 1, expiresIn: expiresIn) { (400, #"{"error":"expired_token"}"#) }
@@ -436,7 +436,7 @@ struct StadeumTests {
 
         await stadeum.readJamieLinks()
         #expect(stadeum.jamiePick(of: tribe.uppercased()) == "initech")
-        #expect(stadeum.jamieOptions(for: tribe).map(\.name) == ["Acme", "@initech", "No Jamie"])
+        #expect(JamieChoices(orgs: stadeum.jamieOrgs).options(for: tribe).map(\.name) == ["Acme", "@initech", "No Jamie"])
         await stadeum.readJamieLinks(ifOlderThan: 60)
         #expect(reads.withLock { $0 } == 1)
 
@@ -444,7 +444,7 @@ struct StadeumTests {
         try await stadeum.setJamie(stadeum.live.first, for: record)
         #expect(stadeum.jamiePick(of: tribe) == "acme" && stadeum.jamieLinks?.jamie.pubkey == jamie)
         try await stadeum.setJamie(nil, for: record)
-        #expect(stadeum.jamiePick(of: tribe) == "" && stadeum.jamieOptions(for: tribe).map(\.id) == ["acme", ""])
+        #expect(stadeum.jamiePick(of: tribe) == "" && JamieChoices(orgs: stadeum.jamieOrgs).options(for: tribe).map(\.id) == ["acme", ""])
 
         let handle3 = try #require(AgentArtifact.Handle(app: "@acme/board"))
         #expect(stadeum.opensFromTribe(handle3))
@@ -453,7 +453,7 @@ struct StadeumTests {
         let handle5 = try #require(AgentArtifact.Handle(path: "/jobs/j/files/a.md"))
         #expect(!stadeum.opensFromTribe(handle5))
         stadeum.close()
-        #expect(stadeum.jamieLinks == nil && stadeum.jamiePick(of: tribe) == nil)
+        #expect(stadeum.jamieLinks == nil && stadeum.jamiePick(of: tribe) == nil && stadeum.jamieOrgs == nil)
     }
 
     /// An unlink Hive refuses changes nothing: the tribe stays linked, so
@@ -538,6 +538,89 @@ struct StadeumTests {
         #expect(stadeum.apps.map(\.id) == ["@acme/alpha", "@globex/old", "@acme/zeta"])
         #expect(!stadeum.readingApps && stadeum.unreadApps == ["globex"])
         #expect(stadeum.apps.first?.caption(showsSource: true) == "@acme" && stadeum.apps.first?.matches("acme") == true)
+        stadeum.close()
+    }
+
+    @Test func theOwnAppsListFirstAndKeptRecordsShowAtOnceUntilTheWorkspaceAnswers() async throws {
+        let profile = try profile()
+        try link(hive: URL(string: "http://127.0.0.1:9")!, peers: [Self.peer("acme", "Acme"), Self.peer("globex", "Globex")])
+            .write(to: profile.hive)
+        let stadeum = Stadeum()
+        stadeum.open(profile)
+        var kept: [PinnedAppRecord] = []
+        stadeum.pinnedIDs = { ["@acme/board", "@globex/wiki", "@gone/old"] }
+        stadeum.saveRecords = { kept = $0 }
+        stadeum.seed(records: [PinnedAppRecord(WorkspaceApp(peer: "acme", name: "board", title: "Old name", about: nil)),
+                               PinnedAppRecord(WorkspaceApp(peer: "globex", name: "wiki", title: "Wiki", about: nil)),
+                               PinnedAppRecord(WorkspaceApp(peer: "gone", name: "old", title: "Old", about: nil))])
+        // Only workspaces in use are seeded, and marked as not yet read.
+        #expect(stadeum.apps.map(\.id) == ["@acme/board", "@globex/wiki"] && stadeum.apps.allSatisfy(\.refreshing))
+        await stadeum.readApps(own: { [WorkspaceApp(peer: nil, name: "zed", title: "Zed", about: nil)] }, pinned: { peer in
+            if peer.id == "globex" { throw AppsReadFailure(status: 403) }
+            return [WorkspaceApp(peer: "acme", name: "board", title: "Board", about: nil)]
+        })?.value
+        // Own first; the renamed app is as read; the refused workspace's app is gone, with its record.
+        #expect(stadeum.apps.map(\.id) == ["zed", "@acme/board"] && stadeum.apps.allSatisfy { !$0.refreshing })
+        #expect(stadeum.apps.last?.title == "Board")
+        #expect(kept.map(\.id) == ["@acme/board"] && kept.first?.title == "Board")
+        // A workspace that merely timed out keeps its kept app, still refreshing.
+        stadeum.seed(records: [PinnedAppRecord(WorkspaceApp(peer: "globex", name: "wiki", title: "Wiki", about: nil))])
+        stadeum.pinnedIDs = { ["@acme/board", "@globex/wiki"] }
+        await stadeum.readApps(own: nil, pinned: { peer in
+            if peer.id == "globex" { throw PeelError("timed out") }
+            return [WorkspaceApp(peer: "acme", name: "board", title: "Board", about: nil)]
+        })?.value
+        #expect(stadeum.apps.map(\.id) == ["@acme/board", "@globex/wiki"] && stadeum.apps.last?.refreshing == true)
+        #expect(kept.map(\.id) == ["@acme/board", "@globex/wiki"])
+        // Disconnecting lets the records go.
+        stadeum.disconnect()
+        #expect(kept.isEmpty && stadeum.pinnedRecords.isEmpty && stadeum.apps.isEmpty)
+        stadeum.close()
+    }
+
+    @Test func aFastWorkspacesAppsShowBeforeASlowOneAnswers() async throws {
+        let profile = try profile()
+        try link(hive: URL(string: "http://127.0.0.1:9")!, peers: [Self.peer("acme", "Acme"), Self.peer("globex", "Globex")])
+            .write(to: profile.hive)
+        let stadeum = Stadeum()
+        stadeum.open(profile)
+        let release = Mutex(false)
+        let reading = stadeum.readApps(own: nil, pinned: { peer in
+            if peer.id == "globex" {
+                while !release.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
+            }
+            return [WorkspaceApp(peer: peer.id, name: "app", title: "App", about: nil)]
+        })
+        var waited = 0
+        while stadeum.apps.isEmpty, waited < 500 { try await Task.sleep(for: .milliseconds(10)); waited += 1 }
+        #expect(stadeum.apps.map(\.id) == ["@acme/app"] && stadeum.readingApps)
+        release.withLock { $0 = true }
+        await reading?.value
+        #expect(stadeum.apps.map(\.id) == ["@acme/app", "@globex/app"] && !stadeum.readingApps)
+        stadeum.close()
+    }
+
+    @Test func aReadAskedAgainWithTheSameKeyJoinsTheOneUnderWay() async throws {
+        let profile = try profile()
+        try link(hive: URL(string: "http://127.0.0.1:9")!, peers: [Self.peer("acme", "Acme")]).write(to: profile.hive)
+        let stadeum = Stadeum()
+        stadeum.open(profile)
+        let release = Mutex(false)
+        let fetches = Mutex(0)
+        let pinned: @Sendable (HivePeer) async throws -> [WorkspaceApp] = { peer in
+            fetches.withLock { $0 += 1 }
+            while !release.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
+            return [WorkspaceApp(peer: peer.id, name: "app", title: "App", about: nil)]
+        }
+        let first = stadeum.readApps(own: nil, key: "k", pinned: pinned)
+        let second = stadeum.readApps(own: nil, key: "k", pinned: pinned)
+        #expect(first == second)
+        // No key, or another: a new read, which replaces the one under way.
+        let forced = stadeum.readApps(own: nil, key: nil, pinned: pinned)
+        #expect(forced != first)
+        release.withLock { $0 = true }
+        await forced?.value
+        #expect(stadeum.apps.map(\.id) == ["@acme/app"] && !stadeum.readingApps)
         stadeum.close()
     }
 

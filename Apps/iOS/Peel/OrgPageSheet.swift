@@ -1,8 +1,71 @@
+import CoreLocation
 import PeelCore
 import PeelUI
 import SwiftUI
 import UIKit
 import WebKit
+
+/// What an `OrgPageSheet` shows: an org's page, with the person's token
+/// (`OrgPageRequest`), or a stranger's public app Peel loaded itself, with
+/// no credential (`PublicPage`).
+protocol PhonePage: Identifiable, Equatable {
+    /// The address it opens at.
+    var url: URL { get }
+    /// The request that loads it.
+    var request: URLRequest { get }
+    /// The request that loads it again where the page went; nil where it
+    /// is not loaded that way.
+    func request(at current: URL?) -> URLRequest?
+    /// Whether the page may go to `other`.
+    func serves(_ other: URL) -> Bool
+    /// A script run before the page's own, in its main frame; nil for none.
+    var script: String? { get }
+    /// Where its cookies and storage live.
+    var websiteDataStore: WKWebsiteDataStore { get }
+    /// Whether `other` is strut's UI page itself, rather than a file it serves.
+    func isUIPage(_ other: URL) -> Bool
+    /// The app a link names, opened here; nil for none.
+    func appLink(_ other: URL, from current: URL?) -> StrutAppLink?
+    func request(for link: StrutAppLink) -> URLRequest?
+    /// The app the page at `current` shows; nil for none Peel knows of.
+    func shownApp(_ current: URL) -> AgentArtifact.Handle?
+    /// The sheet's title.
+    func title(showingAnotherApp: Bool) -> String
+    /// Who the app wallet's messages are from, from Peel's own record, and
+    /// where that is as the person reads it.
+    var walletScope: WalletScope { get }
+    var walletPlace: String { get }
+}
+
+extension OrgPageRequest: PhonePage {
+    var script: String? { handOver }
+    /// Nothing kept: the page is handed the person's token each time it opens.
+    var websiteDataStore: WKWebsiteDataStore { .nonPersistent() }
+    func isUIPage(_ other: URL) -> Bool { StrutUI.isPage(other, in: folder) }
+    // Another app a link opened here is named by its workspace: its title is not known here.
+    func title(showingAnotherApp: Bool) -> String {
+        showingAnotherApp ? workspace : title.flatMap { $0.isEmpty ? nil : $0 } ?? workspace
+    }
+    var walletScope: WalletScope { .org(peer: peer) }
+    var walletPlace: String { workspace }
+}
+
+/// A stranger's page is no strut UI Peel knows: no app of it is named or
+/// opened by Peel. It is pushed in Apps under the app's own title
+/// (`openedAppTitle`), never its host, which over the page read as a
+/// browser's address bar; untitled until the seller names it.
+extension PublicPage: PhonePage {
+    var script: String? { nil }
+    /// Kept, one store per origin (`storeIdentifier`): a visitor's sign-in
+    /// lasts across opens, and no site reads another's.
+    var websiteDataStore: WKWebsiteDataStore { WKWebsiteDataStore(forIdentifier: storeIdentifier) }
+    func isUIPage(_ other: URL) -> Bool { false }
+    func appLink(_ other: URL, from current: URL?) -> StrutAppLink? { nil }
+    func request(for link: StrutAppLink) -> URLRequest? { nil }
+    func shownApp(_ current: URL) -> AgentArtifact.Handle? { nil }
+    func title(showingAnotherApp: Bool) -> String { "" }
+    var walletPlace: String { host }
+}
 
 /// A deliverable from the agent's DM on its org's own strut: that strut's
 /// UI showing the file or the app alone (`OrgPage`), with the person's token
@@ -14,52 +77,185 @@ import WebKit
 /// but that strut's UI (its folder on the host: a swarm's `/lab/`, which
 /// shares its host with other services). The Mac's twin is `StrutPage`, on
 /// its own strut. Its one message handler is the app wallet's, keyed by the
-/// org (`OrgWalletBridge`, docs/app-wallet.md).
-struct OrgPageSheet: View {
-    let page: OrgPageRequest
+/// org (`OrgWalletBridge`, docs/app-wallet.md). Or a stranger's public app
+/// (`PublicPage`, strut's R7): its own address, no credential, the origin
+/// alone, and the app wallet keyed by that origin, which signs the person
+/// in only there.
+///
+/// Shown one of two ways, neither of them a browser: pushed inside Apps
+/// (`leave` set, `AppsRoute`), where ‹ steps back through the page's own
+/// history and then to the list, and the tab bar steps aside; or full screen
+/// over everything (a link or a deliverable from a chat), with ✕ to close.
+/// Either way the page's title is the app's, and Reload waits in ⋯, out of
+/// a thumb's way: one slip there loses what the page has not sent.
+struct OrgPageSheet<Page: PhonePage>: View {
+    let page: Page
+    /// Its title pushed in Apps, when Peel knows the app's own (`openedAppTitle`).
+    var appTitle: String? = nil
+    /// Pushed inside Apps: how ‹ leaves the page. Nil for full screen.
+    var leave: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
-    @Environment(AppModel.self) private var model
-    @State private var controller = OrgPageController()
+    @State private var controller = OrgPageController<Page>()
     /// The app wallet's sheets over this page (`OrgWalletBridge`).
     @State private var wallet = PhoneWalletSheets()
+    /// Peel's own location question for this page, and its notices.
+    @State private var location = PageLocationPrompts()
+    @State private var visible = false
 
     var body: some View {
-        NavigationStack {
-            OrgWebView(page: page, controller: controller, model: model, wallet: wallet)
-                .overlay(alignment: .top) {
-                    if controller.isLoading {
-                        ProgressView(value: controller.progress)
-                            .progressViewStyle(.linear)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .overlay {
-                    if let problem = controller.problem {
-                        ContentUnavailableView {
-                            Label("Couldn't open it", systemImage: "exclamationmark.triangle")
-                        } description: {
-                            Text(problem)
-                        } actions: {
-                            Button("Try again") { controller.retry(page) }
-                        }
-                        .background(Theme.background)
-                    }
-                }
-                .ignoresSafeArea(edges: .bottom)
-                // Another app a link opened here is named by its workspace: its title is not known here.
-                .navigationTitle(controller.showsAnotherApp ? page.workspace : page.title.flatMap { $0.isEmpty ? nil : $0 } ?? page.workspace)
+        frame
+            .onAppear { visible = true }
+            .onDisappear { visible = false }
+            .modifier(OrgPagePrompts(controller: controller, wallet: wallet, location: location))
+    }
+
+    /// Its own navigation stack full screen; the tab's, pushed in Apps.
+    @ViewBuilder private var frame: some View {
+        if leave != nil {
+            content
+        } else {
+            NavigationStack { content }
+        }
+    }
+
+    private var title: String {
+        appTitle ?? page.title(showingAnotherApp: controller.showsAnotherApp)
+    }
+
+    /// Whether the page paints itself dark (`underPageBackgroundColor`).
+    private var pageIsDark: Bool {
+        var white: CGFloat = 1
+        guard let color = controller.pageBackground, color.getWhite(&white, alpha: nil) else { return false }
+        return white < 0.5
+    }
+
+    private var content: some View {
+            OrgPageBody(page: page, controller: controller, wallet: wallet, location: location, visible: visible)
+                .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
+                // The bar reads on the page's own background: a dark page (strut's, with no theme) gets a light title.
+                .toolbarColorScheme(pageIsDark ? .dark : nil, for: .navigationBar)
+                // Pushed: ‹ is Peel's own, so it can step through the page first.
+                .navigationBarBackButtonHidden(leave != nil)
+                .toolbar(leave != nil ? .hidden : .automatic, for: .tabBar)
                 .toolbar {
-                    if controller.canGoBack {
+                    if let leave {
                         ToolbarItem(placement: .topBarLeading) {
-                            Button("Back", systemImage: "chevron.backward") { controller.goBack() }
+                            Button(controller.canGoBack ? String(localized: "Back") : String(localized: "Apps"), systemImage: "chevron.backward") {
+                                if controller.canGoBack { controller.goBack() } else { leave() }
+                            }
+                        }
+                    } else {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Close", systemImage: "xmark") { dismiss() }
+                        }
+                        if controller.canGoBack {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button("Back", systemImage: "chevron.backward") { controller.goBack() }
+                            }
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Reload", systemImage: "arrow.clockwise") { controller.reload(page) }
+                        Menu("More", systemImage: "ellipsis") {
+                            Button("Reload", systemImage: "arrow.clockwise") { controller.reload(page) }
+                        }
                     }
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 }
+    }
+}
+
+/// The page itself, pushed, full screen or in place: the web view, its
+/// progress, why it did not open with Try again, and the app wallet's toast,
+/// on the page's own background.
+private struct OrgPageBody<Page: PhonePage>: View {
+    let page: Page
+    let controller: OrgPageController<Page>
+    let wallet: PhoneWalletSheets
+    let location: PageLocationPrompts
+    let visible: Bool
+    /// The camera, the microphone and sound before a tap (`OrgWebView.media`).
+    var media = true
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        OrgWebView(page: page, controller: controller, model: model, wallet: wallet, location: location, visible: visible, media: media)
+            .overlay(alignment: .top) {
+                if controller.isLoading {
+                    ProgressView(value: controller.progress)
+                        .progressViewStyle(.linear)
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay {
+                if let problem = controller.problem {
+                    ContentUnavailableView {
+                        Label("Couldn't open it", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(problem)
+                    } actions: {
+                        Button("Try again") { controller.retry(page) }
+                    }
+                    .background(Theme.background)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if let toast = wallet.toast {
+                    Text(toast)
+                        .phoneFont(.secondary)
+                        .padding(.horizontal, Theme.Space.lg)
+                        .padding(.vertical, Theme.Space.sm)
+                        .glassEffect(.regular, in: .capsule)
+                        .padding(.bottom, Theme.Space.xl)
+                        .transition(.opacity)
+                }
+            }
+            .animation(CopyFeedback.exit, value: wallet.toast)
+            .background { Color(uiColor: controller.pageBackground ?? .systemBackground).ignoresSafeArea() }
+    }
+}
+
+/// An org's page in place, with none of a sheet's chrome: Jamie's screen
+/// in a call (`Boxes.screen`, stadeum plans/call-canvas.md §6.5), under the
+/// rules a sheet keeps, but no camera or microphone, which the call holds,
+/// and no sound before a tap. A page that does not open is told to
+/// `failed`, and the call shows the video again.
+struct OrgPageInPlace<Page: PhonePage>: View {
+    let page: Page
+    let failed: () -> Void
+    @State private var controller = OrgPageController<Page>()
+    @State private var wallet = PhoneWalletSheets()
+    @State private var location = PageLocationPrompts()
+    @State private var visible = false
+
+    var body: some View {
+        OrgPageBody(page: page, controller: controller, wallet: wallet, location: location, visible: visible, media: false)
+            .onAppear { visible = true }
+            .onDisappear { visible = false }
+            .onChange(of: controller.problem != nil) { _, failing in if failing { failed() } }
+            .modifier(OrgPagePrompts(controller: controller, wallet: wallet, location: location))
+    }
+}
+
+/// What a page asks over itself, pushed or full screen: the location
+/// question, a download to share, the app wallet's sheets, and a failed save.
+private struct OrgPagePrompts<Page: PhonePage>: ViewModifier {
+    @Bindable var controller: OrgPageController<Page>
+    @Bindable var wallet: PhoneWalletSheets
+    @Bindable var location: PageLocationPrompts
+
+    func body(content: Content) -> some View {
+        content
+        .sheet(item: $location.asking) { ask in
+            PageLocationPromptSheet(host: ask.host) { location.answer($0) }
+        }
+        .alert("Location is off for Peel", isPresented: Binding(
+            get: { location.deniedBySystem != nil }, set: { if !$0 { location.deniedBySystem = nil } }
+        )) {
+            Button("Settings") { PageLocationAuthorizer.openSettings() }
+            Button("Not now", role: .cancel) {}
+        } message: {
+            Text(location.deniedBySystem.map { String(localized: "\($0) can't get your location until you turn it on for Peel in Settings.") }
+                ?? String(localized: "The site can't get your location until you turn it on for Peel in Settings."))
         }
         .sheet(item: $controller.shared) { file in
             ShareSheet(url: file.url).ignoresSafeArea()
@@ -70,6 +266,8 @@ struct OrgPageSheet: View {
                 WalletConnectPhoneSheet(sheet: sheet) { wallet.answer(.init(connect: $0)) }
             case .payment(let sheet):
                 WalletPaymentPhoneSheet(sheet: sheet) { wallet.answer(.init(paid: $0)) }
+            case .credit(let sheet):
+                WalletCreditPhoneSheet(sheet: sheet) { wallet.answer(.init(paid: $0)) }
             }
         }
         .alert("Couldn't save it", isPresented: Binding(
@@ -99,12 +297,16 @@ private struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
+/// Where a page's downloads wait, each in a folder of its own.
+private let orgDownloadsRoot = FileManager.default.temporaryDirectory
+    .appendingPathComponent("Peel Org Downloads", isDirectory: true)
+
 /// What the sheet shows of its web view: whether it can go back, is loading
 /// (and how far), why a page did not open, and a download to share. Holds the
 /// web view weakly and sees it by KVO; owns the temporary folders downloads
 /// are saved in and removes them with the sheet.
 @MainActor @Observable
-private final class OrgPageController {
+private final class OrgPageController<Page: PhonePage> {
     var canGoBack = false
     var isLoading = false
     var progress = 0.0
@@ -117,8 +319,11 @@ private final class OrgPageController {
     /// The page shows an app other than the one it opened with: a link in
     /// it opened that one here.
     var showsAnotherApp = false
+    /// The page's own background (`underPageBackgroundColor`), drawn behind
+    /// the web view, into the home-indicator strip below it.
+    var pageBackground: UIColor?
 
-    @ObservationIgnored private var page: OrgPageRequest?
+    @ObservationIgnored private var page: Page?
     /// The address the last failure was at (`failed`), for Try again.
     @ObservationIgnored private var failedURL: URL?
     @ObservationIgnored private weak var webView: WKWebView?
@@ -126,10 +331,9 @@ private final class OrgPageController {
     @ObservationIgnored private var folders: [URL] = []
 
     /// Where downloads wait, each in a folder of its own.
-    static let downloadsRoot = FileManager.default.temporaryDirectory
-        .appendingPathComponent("Peel Org Downloads", isDirectory: true)
+    static var downloadsRoot: URL { orgDownloadsRoot }
 
-    func attach(_ webView: WKWebView, showing page: OrgPageRequest) {
+    func attach(_ webView: WKWebView, showing page: Page) {
         self.webView = webView
         self.page = page
         observations = [
@@ -145,6 +349,9 @@ private final class OrgPageController {
             webView.observe(\.estimatedProgress, options: [.new]) { [weak self] _, _ in
                 Task { @MainActor [weak self] in self?.sync() }
             },
+            webView.observe(\.underPageBackgroundColor, options: [.initial, .new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.sync() }
+            },
         ]
     }
 
@@ -153,6 +360,7 @@ private final class OrgPageController {
         canGoBack = webView.canGoBack
         isLoading = webView.isLoading
         progress = webView.estimatedProgress
+        pageBackground = webView.underPageBackgroundColor
         let shown = webView.url.flatMap { page?.shownApp($0) }
         showsAnotherApp = shown != nil && shown != page.flatMap { $0.shownApp($0.url) }
     }
@@ -163,7 +371,7 @@ private final class OrgPageController {
     /// bearer (an app at the view it moved to, or another app a link opened),
     /// a file opened in place as it is, and the page's own request with no
     /// address yet.
-    func reload(_ page: OrgPageRequest) {
+    func reload(_ page: Page) {
         guard let webView else { return }
         problem = nil
         if let again = page.request(at: webView.url) {
@@ -184,7 +392,7 @@ private final class OrgPageController {
     /// Loads again what failed, with the page's bearer, when that was strut's
     /// UI (another app a link opened); else where the page is, or its own
     /// request.
-    func retry(_ page: OrgPageRequest) {
+    func retry(_ page: Page) {
         problem = nil
         webView?.load(page.request(at: failedURL) ?? page.request(at: webView?.url) ?? page.request)
     }
@@ -212,21 +420,37 @@ private final class OrgPageController {
 /// The web view of an `OrgPageSheet`: a store that keeps nothing, the
 /// token's hand-over script, and a navigation policy that keeps it on the
 /// org's strut (`Coordinator`).
-private struct OrgWebView: UIViewRepresentable {
-    let page: OrgPageRequest
-    let controller: OrgPageController
+private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
+    let page: Page
+    let controller: OrgPageController<Page>
     let model: AppModel
     let wallet: PhoneWalletSheets
+    let location: PageLocationPrompts
+    /// Whether the sheet is on screen (a page asks only then).
+    let visible: Bool
+    /// The camera and microphone for strut's own page, and sound without a
+    /// tap; none in a call, which holds them.
+    let media: Bool
 
-    func makeCoordinator() -> Coordinator { Coordinator(page: page, controller: controller) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(page: page, controller: controller, model: model, location: location, media: media)
+    }
 
     func makeUIView(context: Context) -> TouchWebView {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        configuration.userContentController.addUserScript(
-            WKUserScript(source: page.handOver, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        // The one message handler: the app wallet's, for the main frame at the org's origin.
-        let bridge = OrgWalletBridge(page: page, model: model, sheets: wallet)
+        configuration.websiteDataStore = page.websiteDataStore
+        // A page's own `<video playsinline>` (strut's camera sheet's
+        // viewfinder) plays in place, not in the system's full-screen player.
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = media ? [] : .audio
+        if let script = page.script {
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        // The one message handler: the app wallet's, for the main frame at the origin Peel loaded.
+        let bridge = OrgWalletBridge(
+            scope: page.walletScope, place: page.walletPlace, origin: page.url, serves: page.serves, model: model, sheets: wallet
+        )
         bridge.install(in: configuration)
         let webView = TouchWebView(frame: .zero, configuration: configuration)
         bridge.attach(webView) { [weak webView] in webView?.acted(within: StrutWallet.gestureWindow) ?? false }
@@ -234,6 +458,9 @@ private struct OrgWebView: UIViewRepresentable {
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         webView.allowsLinkPreview = false
+        // The web view ends at the bottom safe area and carries no inset of its
+        // own, so the page's viewport is exactly what is visible.
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         // Back from a file strut's viewer opened in place (`createWebViewWith`).
         webView.allowsBackForwardNavigationGestures = true
         controller.attach(webView, showing: page)
@@ -241,7 +468,9 @@ private struct OrgWebView: UIViewRepresentable {
         return webView
     }
 
-    func updateUIView(_ webView: TouchWebView, context: Context) {}
+    func updateUIView(_ webView: TouchWebView, context: Context) {
+        context.coordinator.visible = visible
+    }
 
     static func dismantleUIView(_ webView: TouchWebView, coordinator: Coordinator) {
         webView.stopLoading()
@@ -258,16 +487,26 @@ private struct OrgWebView: UIViewRepresentable {
     /// frame in it (`OrgPageRules.mayDownload`), saved in a folder of its own
     /// and handed to the share sheet; and no other scheme.
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
-        let page: OrgPageRequest
-        private let controller: OrgPageController
+        let page: Page
+        private let controller: OrgPageController<Page>
         /// The app wallet's handler on this page.
         var wallet: OrgWalletBridge?
         /// Downloads under way and the folder each saves in.
         private var downloads: [ObjectIdentifier: (download: WKDownload, folder: URL, file: URL?)] = [:]
 
-        init(page: OrgPageRequest, controller: OrgPageController) {
+        private let model: AppModel
+        private let location: PageLocationPrompts
+        private let authorizer = PageLocationAuthorizer()
+        /// The sheet is on screen.
+        var visible = false
+        private let media: Bool
+
+        init(page: Page, controller: OrgPageController<Page>, model: AppModel, location: PageLocationPrompts, media: Bool) {
             self.page = page
             self.controller = controller
+            self.model = model
+            self.location = location
+            self.media = media
         }
 
         /// The sheet is going: downloads stop and their folders go.
@@ -358,7 +597,7 @@ private struct OrgWebView: UIViewRepresentable {
 
         func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
             guard let folder = controller.newFolder() else {
-                controller.notice = "There was no room to keep it."
+                controller.notice = String(localized: "There was no room to keep it.")
                 return nil
             }
             let file = folder.appendingPathComponent(OrgPageRules.filename(suggestedFilename), isDirectory: false)
@@ -374,7 +613,7 @@ private struct OrgWebView: UIViewRepresentable {
         func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
             if let entry = downloads.removeValue(forKey: ObjectIdentifier(download)) { controller.remove(entry.folder) }
             if (error as NSError).code == NSURLErrorCancelled { return }
-            controller.notice = "The download did not finish."
+            controller.notice = String(localized: "The download did not finish.")
         }
 
         /// `target=_blank` and `window.open`: never a window. One on the org's
@@ -391,7 +630,7 @@ private struct OrgWebView: UIViewRepresentable {
             guard let url = action.request.url else { return nil }
             if page.serves(url) {
                 guard action.sourceFrame.isMainFrame else { return nil }
-                if StrutUI.isPage(url, in: page.folder) {
+                if page.isUIPage(url) {
                     if (webView as? TouchWebView)?.personActed == true, let link = page.appLink(url, from: webView.url),
                        let there = page.request(for: link) { webView.load(there) }
                 } else {
@@ -401,6 +640,75 @@ private struct OrgWebView: UIViewRepresentable {
                 follow(url, from: action, in: webView)
             }
             return nil
+        }
+
+        /// The camera or microphone (strut's camera sheet): for the main
+        /// frame at the origin Peel loaded, the system's own permission
+        /// alone, with no second prompt from WebKit; never for a frame, nor
+        /// in a call.
+        func webView(
+            _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+            initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType
+        ) async -> WKPermissionDecision {
+            media && StrutWallet.mayAnswer(frame, origin: page.url) ? .grant : .deny
+        }
+
+        /// The page asks for the person's location (public from iOS 27; on iOS 26
+        /// WebKit asks with the system's own prompts and this is not called).
+        /// Peel decides by `PageLocation`: the site is the one Peel loaded,
+        /// never what WebKit names (needs the iOS 27 SDK to be the delegate's
+        /// witness; an older SDK builds it as a plain method that is never called); a kept no is silent; nothing is asked of
+        /// the system until the person said yes. Peel never reads a position.
+        @available(iOS 27.0, *)
+        func webView(
+            _ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
+            initiatedBy frame: WKFrameInfo
+        ) async -> WKPermissionDecision {
+            // An opaque origin (a sandboxed srcdoc frame) has no scheme or host to name.
+            let opaque = origin.protocol.isEmpty || origin.protocol == "null" || origin.host.isEmpty
+            return await geolocationDecision(frameIsMain: frame.isMainFrame, frameURL: frame.request.url, opaque: opaque)
+        }
+
+        private func geolocationDecision(frameIsMain: Bool, frameURL: URL?, opaque: Bool) async -> WKPermissionDecision {
+            let log = PageLocationAuthorizer.log
+            let kind = frameIsMain ? "main" : "frame"
+            let active = UIApplication.shared.applicationState == .active
+            guard let origin = PageLocation.mayAsk(
+                frameIsMain: frameIsMain, frameURL: frameURL, frameOriginIsOpaque: opaque, pageURL: page.url,
+                pageVisible: visible, appActive: active),
+                let host = page.url.host() else {
+                log.info("location \(kind, privacy: .public) denied: not allowed to ask")
+                return .deny
+            }
+            let stored = model.siteLocation(for: origin)
+            var precise = stored?.precise ?? false
+            switch PageLocation.decide(stored: stored, allowOnce: location.allowedOnce.contains(origin)) {
+            case .deny:
+                log.info("location \(origin, privacy: .public) \(kind, privacy: .public) denied: kept no")
+                return .deny
+            case .allow:
+                break
+            case .ask:
+                let answer = await location.ask(host: host)
+                // The sheet may have gone, or Peel left the front, while it was asked.
+                guard visible, UIApplication.shared.applicationState == .active else { return .deny }
+                if answer.remember { model.decideSiteLocation(origin: origin, allowed: answer.allowed, precise: answer.precise) }
+                guard answer.allowed else {
+                    log.info("location \(origin, privacy: .public) \(kind, privacy: .public) denied: person said no")
+                    return .deny
+                }
+                if !answer.remember { location.allowedOnce.insert(origin) }
+                precise = answer.precise
+            }
+            switch await authorizer.authorize(precise: precise) {
+            case .granted:
+                log.info("location \(origin, privacy: .public) \(kind, privacy: .public) granted")
+                return .grant
+            case .denied:
+                log.info("location \(origin, privacy: .public) \(kind, privacy: .public) denied: system")
+                location.deniedBySystem = host
+                return .deny
+            }
         }
 
         /// The page's process ended (memory, a crash): loaded again, with its

@@ -44,9 +44,12 @@ final class VoiceRecorder {
         guard held else { return }
         do {
             #if os(iOS)
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
-            try session.setActive(true)
+            // On a call the session already records, and the call's settings stay.
+            if !IOSCallSession.isLive {
+                let session = AVAudioSession.sharedInstance()
+                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+                try session.setActive(true)
+            }
             #endif
             let url = try IncomingFiles.newFolder().appendingPathComponent("voice.wav")
             let settings: [String: Any] = [
@@ -58,7 +61,7 @@ final class VoiceRecorder {
                 AVLinearPCMIsBigEndianKey: false,
             ]
             let recorder = try AVAudioRecorder(url: url, settings: settings)
-            guard recorder.record() else { throw PeelError("the microphone is busy") }
+            guard recorder.record() else { throw PeelError(String(localized: "the microphone is busy", table: "Shared")) }
             self.recorder = recorder
             file = url
             state.begin()
@@ -107,10 +110,14 @@ final class VoiceRecorder {
     private func stop() -> URL? {
         ticker?.cancel()
         ticker = nil
+        let recorded = recorder != nil
         recorder?.stop()
         recorder = nil
         #if os(iOS)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        // Only a session this recorder took, never a call's: every composer
+        // cancels as the app leaves the front, and deactivating the shared
+        // session then stops whatever else holds it, a call's microphone included.
+        if recorded, !IOSCallSession.isLive { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
         #else
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
         escapeMonitor = nil
@@ -220,21 +227,21 @@ struct VoiceRecordingIndicator: View {
                 .monospacedDigit()
                 .foregroundStyle(Theme.text)
             Spacer(minLength: 0)
-            Text(state.phase == .cancelling ? "Release to cancel" : Self.hint)
+            Text(state.phase == .cancelling ? String(localized: "Release to cancel", table: "Shared") : Self.hint)
                 .voiceNote()
                 .foregroundStyle(state.phase == .cancelling ? Theme.destructive : Theme.secondaryText)
         }
         .padding(.horizontal, VoiceStyle.indicatorInset)
         .frame(minHeight: VoiceStyle.target)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Recording, \(state.clock)")
+        .accessibilityLabel(String(localized: "Recording, \(state.clock)", table: "Shared"))
     }
 
     private static var hint: String {
         #if os(macOS)
-        "Drag away or press Esc to cancel"
+        String(localized: "Drag away or press Esc to cancel", table: "Shared")
         #else
-        "‹ Slide to cancel"
+        String(localized: "‹ Slide to cancel", table: "Shared")
         #endif
     }
 }

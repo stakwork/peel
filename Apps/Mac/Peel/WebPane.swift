@@ -91,6 +91,10 @@ final class WebPane: NSObject, Identifiable {
     @ObservationIgnored private weak var strutModel: AppModel?
     /// The deliverable's app wallet handler, when it shows an app.
     @ObservationIgnored private var strutWallet: StrutWalletBridge?
+    /// A linked box's own strut UI on show (`open(box:)`): its member's
+    /// token is the first request's bearer and in the page's storage, never
+    /// in an address; the address field shows the box's name.
+    @ObservationIgnored private var box: OrgPageRequest?
 
     /// The deliverable on show is a Strut app or page: it can have a window of its own.
     var canOpenInNewWindow: Bool { strut != nil }
@@ -103,7 +107,7 @@ final class WebPane: NSObject, Identifiable {
 
     /// An HTML attachment or a deliverable is on show: no web address to
     /// show, copy, or offer to try again.
-    private var showsNoAddress: Bool { document != nil || strut != nil }
+    private var showsNoAddress: Bool { document != nil || strut != nil || box != nil }
 
     init(profile: Profile?) {
         self.profile = profile
@@ -170,6 +174,23 @@ final class WebPane: NSObject, Identifiable {
         view.load(URLRequest(url: page.url))
     }
 
+    /// Shows a linked box's own strut UI as its member, replacing what the
+    /// pane showed (`Boxes.page(of:)`): strut's UI there lists the box's apps
+    /// and opens them in place. A web view of its own on a store that keeps
+    /// nothing, handed the token as the first request's bearer and, before
+    /// the page's script runs, in its storage (`OrgPageRequest.handOver`), as
+    /// the iPhone opens an org's page. It goes nowhere but that strut's UI;
+    /// a link elsewhere opens here as a page of the web, ending it, and only
+    /// on the person's own click.
+    func open(box page: OrgPageRequest) {
+        endPage()
+        box = page
+        let view = makeWebView(keepsNothing: true, handOver: page.handOver)
+        isOpen = true
+        problem = nil
+        view.load(page.request)
+    }
+
     /// The header's Browser: the page as it is, or the pane with only its
     /// address field, which then has the keyboard.
     func show() {
@@ -181,7 +202,7 @@ final class WebPane: NSObject, Identifiable {
     /// the page's place. The page then has the keyboard.
     func go(to typed: String) {
         guard let url = WebPage.typed(typed) else {
-            problem = Problem(url: nil, message: "Only http and https addresses open here.")
+            problem = Problem(url: nil, message: String(localized: "Only http and https addresses open here."))
             return
         }
         open(url)
@@ -215,6 +236,7 @@ final class WebPane: NSObject, Identifiable {
         strut = nil
         strutOpensApp = nil
         strutModel = nil
+        box = nil
     }
 
     /// Peel's strut started again (on another port, with another key) or
@@ -223,7 +245,15 @@ final class WebPane: NSObject, Identifiable {
     func strutChanged(to server: MemoryServer?) {
         guard let strut, strut.server != server else { return }
         endPage()
-        problem = Problem(url: nil, message: "Peel's strut started again. Open this from the agent's message again.")
+        problem = Problem(url: nil, message: String(localized: "Peel's strut started again. Open this from the agent's message again."))
+    }
+
+    /// The boxes linked changed: a box's page whose box is no longer linked
+    /// (forgotten, or its link removed there) ends, its token with it.
+    func boxesChanged(_ boxes: Boxes) {
+        guard let box, !boxes.shows(box) else { return }
+        endPage()
+        problem = Problem(url: nil, message: String(localized: "Peel is no longer linked to \(box.workspace)."))
     }
 
     func goBack() { webView?.goBack() }
@@ -233,6 +263,9 @@ final class WebPane: NSObject, Identifiable {
         guard let webView else { return }
         if page.isLoading {
             webView.stopLoading()
+        } else if let box {
+            // A box's page with its bearer again, where it went: a reload of WebKit's own sends none.
+            webView.load(box.request(at: webView.url) ?? box.request)
         } else {
             webView.reload()
         }
@@ -276,9 +309,11 @@ final class WebPane: NSObject, Identifiable {
     }
 
     /// A web view for the web, with `offline` rules for an HTML attachment,
-    /// or one that `keepsNothing` for a deliverable on Peel's own strut.
+    /// or one that `keepsNothing` for a deliverable on Peel's own strut or a
+    /// box's page, which is run `handOver` before its own script.
     private func makeWebView(
-        offline rules: WKContentRuleList? = nil, keepsNothing: Bool = false, wallet page: StrutPage? = nil
+        offline rules: WKContentRuleList? = nil, keepsNothing: Bool = false, wallet page: StrutPage? = nil,
+        handOver: String? = nil
     ) -> PaneWebView {
         let configuration = WKWebViewConfiguration()
         if let rules {
@@ -294,8 +329,12 @@ final class WebPane: NSObject, Identifiable {
             // default store other apps' pages and other profiles would share.
             configuration.websiteDataStore = storeID(create: true).map(WKWebsiteDataStore.init) ?? .nonPersistent()
         }
-        // No user scripts, and no message handler but the app wallet's on a
-        // deliverable that is an app: the controller holds at most the rules.
+        // No user script but a box's token hand-over, and no message handler but
+        // the app wallet's on a deliverable that is an app.
+        if let handOver {
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: handOver, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         Self.limit(configuration)
         let wallet = page.flatMap { StrutWalletBridge.install(in: configuration, for: $0, model: strutModel) }
         let view = PaneWebView(frame: .zero, configuration: configuration)
@@ -360,7 +399,7 @@ final class WebPane: NSObject, Identifiable {
         let url = showsNoAddress ? nil
             : committed || !webView.isLoading || page.url == nil ? webView.url ?? page.url : page.url
         let new = Page(
-            url: url, fileName: document?.name ?? strut?.name, title: webView.title ?? "",
+            url: url, fileName: document?.name ?? strut?.name ?? box?.workspace, title: webView.title ?? "",
             canGoBack: webView.canGoBack, canGoForward: webView.canGoForward,
             isLoading: webView.isLoading, progress: webView.estimatedProgress,
             hasOnlySecureContent: webView.hasOnlySecureContent
@@ -389,7 +428,7 @@ final class WebPane: NSObject, Identifiable {
     private static func offlineRules() async throws -> WKContentRuleList {
         guard let rules = try await WKContentRuleListStore.default()?.compileContentRuleList(
             forIdentifier: "peel-offline", encodedContentRuleList: offlineRuleList
-        ) else { throw PeelError("the page could not be made safe to show") }
+        ) else { throw PeelError(String(localized: "the page could not be made safe to show")) }
         return rules
     }
 }
@@ -401,6 +440,8 @@ extension WebPane: WKNavigationDelegate, WKUIDelegate {
         if let document { return documentPolicy(for: action, file: document.file) }
         // A deliverable's rules are a strut page's, with the pane's downloads.
         if let strut { return strut.policy(for: action, in: webView, open: linkAction, downloads: true) }
+        // A box's page keeps to the same rules, on its own strut.
+        if let box { return StrutPage.policy(for: action, in: webView, serves: box.serves, open: linkAction, downloads: true) }
         if action.shouldPerformDownload { return .download }
         guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return .cancel }
         let mainFrame = action.targetFrame?.isMainFrame ?? true
@@ -450,7 +491,7 @@ extension WebPane: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
-        if let strut { return strut.policy(for: response, downloads: true) }
+        if strut != nil || box != nil { return StrutPage.policy(for: response, downloads: true) }
         let disposition = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")
         let attachment = disposition?.lowercased().hasPrefix("attachment") == true
         return response.isForMainFrame && (attachment || !response.canShowMIMEType) ? .download : .allow
@@ -487,10 +528,16 @@ extension WebPane: WKNavigationDelegate, WKUIDelegate {
     /// the key again: strut's UI took it out of the one it shows.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         guard crashes.again() else {
-            problem = Problem(url: showsNoAddress ? nil : webView.url ?? page.url, message: "The page stopped working.")
+            problem = Problem(url: showsNoAddress ? nil : webView.url ?? page.url, message: String(localized: "The page stopped working."))
             return
         }
-        if let strut { webView.load(URLRequest(url: strut.url(at: webView.url))) } else { webView.reload() }
+        if let strut {
+            webView.load(URLRequest(url: strut.url(at: webView.url)))
+        } else if let box {
+            webView.load(box.request(at: webView.url) ?? box.request)
+        } else {
+            webView.reload()
+        }
     }
 
     /// `target=_blank` and `window.open`: the pane is the one window.
@@ -502,6 +549,10 @@ extension WebPane: WKNavigationDelegate, WKUIDelegate {
             strut.newWindow(for: action, from: webView, open: linkAction, download: { request in
                 webView.startDownload(using: request) { $0.delegate = self }
             }, openApp: { [strutOpensApp] in strutOpensApp?($0) })
+            return nil
+        }
+        if let box {
+            StrutPage.newWindow(for: action, from: webView, box: box, open: linkAction)
             return nil
         }
         guard let url = action.request.url, WebPage.address(url) != nil else { return nil }
@@ -546,7 +597,7 @@ extension WebPane: WKNavigationDelegate, WKUIDelegate {
 extension WebPane: WKDownloadDelegate {
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
         guard let folder = try? IncomingFiles.newFolder(in: Self.downloadsRoot) else {
-            self.download = .failed(suggestedFilename, reason: "Could not make a folder for it")
+            self.download = .failed(suggestedFilename, reason: String(localized: "Could not make a folder for it"))
             return nil
         }
         let file = folder.appendingPathComponent("download", isDirectory: false)
@@ -642,8 +693,8 @@ enum WebMenuEntries {
 extension TribePage {
     var title: String {
         switch kind {
-        case .app: "Tribe app"
-        case .secondBrain: "Second brain"
+        case .app: String(localized: "Tribe app")
+        case .secondBrain: String(localized: "Second brain")
         }
     }
 
@@ -715,7 +766,7 @@ struct WebPaneView: View {
                     WebViewHost(webView: webView)
                 }
                 if let problem = pane.problem {
-                    EmptyState(problem.message, title: "Could not open \(problem.url?.host ?? "that address")") {
+                    EmptyState(problem.message, title: String(localized: "Could not open \(problem.url?.host ?? String(localized: "that address"))")) {
                         // An address Peel would not open has nothing to try again.
                         if problem.url != nil {
                             Button("Try again") { pane.retry() }
@@ -748,31 +799,33 @@ private struct WebToolbar: View {
     var body: some View {
         let page = pane.page
         HStack(spacing: 2) {
-            IconButton("arrow.left", help: "Back") { pane.goBack() }
+            IconButton("arrow.left", help: String(localized: "Back")) { pane.goBack() }
                 .disabled(!page.canGoBack)
-            IconButton("arrow.right", help: "Forward") { pane.goForward() }
+            IconButton("arrow.right", help: String(localized: "Forward")) { pane.goForward() }
                 .disabled(!page.canGoForward)
-            IconButton(page.isLoading ? "xmark" : "arrow.clockwise", help: page.isLoading ? "Stop" : "Reload") {
+            IconButton(page.isLoading ? "xmark" : "arrow.clockwise", help: page.isLoading ? String(localized: "Stop") : String(localized: "Reload")) {
                 pane.reloadOrStop()
             }
             .disabled(pane.webView == nil)
             AddressField(pane: pane)
                 .padding(.horizontal, 6)
-            IconButton("arrow.up.right.square", help: "Open in default browser") {
+            IconButton("arrow.up.right.square", help: String(localized: "Open in default browser")) {
                 if let url = page.url { NSWorkspace.shared.open(url) }
             }
             .disabled(page.url == nil)
             if pane.canOpenInNewWindow {
-                IconButton("arrow.up.forward.app", help: "Open in new window") { pane.openInNewWindow() }
+                IconButton("arrow.up.forward.app", help: String(localized: "Open in new window")) { pane.openInNewWindow() }
             }
             MoreMenu(pane: pane, url: page.url)
-            IconButton("xmark", help: "Close (⌘W)") {
+            IconButton("xmark", help: String(localized: "Close (⌘W)")) {
                 pane.close()
             }
         }
         .padding(.leading, Theme.Space.sm)
         .padding(.trailing, 10)
-        .frame(height: 60)
+        // The header band's height and colour, level with the page's header beside it.
+        .frame(height: HeaderBand.height)
+        .background(Theme.rail)
         .overlay(alignment: .bottom) {
             ZStack(alignment: .leading) {
                 Theme.divider.frame(height: 1)
@@ -922,7 +975,7 @@ private struct MoreMenu: View {
     let url: URL?
 
     var body: some View {
-        MenuButton(help: "More", source: "web-more", entries: entries) {
+        MenuButton(help: String(localized: "More"), source: "web-more", entries: entries) {
             Image(systemName: "ellipsis").rotationEffect(.degrees(90))
         }
     }
@@ -938,7 +991,7 @@ private struct MoreMenu: View {
             [.destructive("Clear website data", systemImage: "trash", confirm: "Sign out of every site?") {
                 Task {
                     await pane.clearWebsiteData()
-                    CopyFeedback.announce("Website data cleared")
+                    CopyFeedback.announce(String(localized: "Website data cleared"))
                 }
             }]
         )
@@ -956,17 +1009,17 @@ private struct DownloadBar: View {
         Group {
             switch download {
             case .saving(let name):
-                Callout(detail: "Downloading \(name)…", icon: .progress, oneLine: true, dismiss: dismiss)
+                Callout(detail: String(localized: "Downloading \(name)…"), icon: .progress, oneLine: true, dismiss: dismiss)
             case .saved(let file):
                 Callout(
-                    detail: "Saved \(file.lastPathComponent) to Downloads",
+                    detail: String(localized: "Saved \(file.lastPathComponent) to Downloads"),
                     icon: .symbol("arrow.down.circle", Theme.confirmed), oneLine: true, dismiss: dismiss
                 ) {
                     Button("Show in Finder") { model.showInFinder(file) }
                         .buttonStyle(.peel(.outline, size: .sm))
                 }
             case .failed(let name, let reason):
-                Callout(detail: PeelError.problem(reason, couldNot: "download \(name)"), icon: .problem, dismiss: dismiss)
+                Callout(detail: PeelError.problem(reason, couldNot: String(localized: "download \(name)")), icon: .problem, dismiss: dismiss)
             }
         }
         .padding(.horizontal, Theme.Space.md)

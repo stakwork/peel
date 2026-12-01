@@ -1,3 +1,4 @@
+import PeelUI
 import SwiftUI
 
 /// A badge: shadcn's `Badge`, a short word or count in a capsule, never
@@ -86,7 +87,7 @@ extension Badge.Style {
 /// "AGENT" beside an agent's name: its sidebar row, header and messages.
 struct AgentTag: View {
     var body: some View {
-        Text("AGENT")
+        Text("AGENT", tableName: "Shared")
             .font(Theme.font(10, .semibold))
             .tracking(0.4)
             .foregroundStyle(Theme.secondaryText)
@@ -94,7 +95,7 @@ struct AgentTag: View {
             .padding(.vertical, 1)
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.divider))
             .fixedSize()
-            .accessibilityLabel("Agent")
+            .accessibilityLabel(Text("Agent", tableName: "Shared"))
     }
 }
 
@@ -239,5 +240,17 @@ struct ChipFlow: Layout {
             lineHeight = max(lineHeight, size.height)
         }
         return frames
+    }
+}
+
+extension ProposalCardState {
+    /// A proposal card's badge (the Mac's and the iPhone's): green for done,
+    /// amber for a step that failed (nothing was lost), a plain outline for the rest.
+    var badge: Badge.Style {
+        switch self {
+        case .applied: .success
+        case .failed: .attention
+        default: .outline
+        }
     }
 }

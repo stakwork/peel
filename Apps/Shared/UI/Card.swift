@@ -94,7 +94,6 @@ struct Callout<Actions: View>: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.sm) {
             if let icon { image(icon) }
             VStack(alignment: .leading, spacing: 3) {
@@ -114,15 +113,12 @@ struct Callout<Actions: View>: View {
             Spacer(minLength: 8)
             if title == nil { actions }
             if let dismiss {
-                IconButton("xmark", help: "Dismiss", size: .sm, action: dismiss)
+                IconButton("xmark", help: String(localized: "Dismiss", table: "Shared"), size: .sm, action: dismiss)
                     // Its hover square reaches into the padding, so a one-line bar keeps its height.
                     .padding(.vertical, -6)
             }
         }
-        .padding(.horizontal, Theme.Space.md)
-        .padding(.vertical, 10)
-        .background(tone == .attention ? Theme.attention.opacity(0.07) : Theme.panel, in: shape)
-        .overlay(shape.strokeBorder(tone == .attention ? Theme.attention.opacity(0.28) : Theme.divider))
+        .calloutBox(attention: tone == .attention)
     }
 
     @ViewBuilder private func image(_ icon: Icon) -> some View {
@@ -130,8 +126,7 @@ struct Callout<Actions: View>: View {
         case .problem:
             symbol("exclamationmark.circle", Theme.attention)
         case .progress:
-            ProgressView()
-                .controlSize(.small)
+            ProgressView().controlSize(.small)
                 // A spinner has no baseline: centre it on the first line's.
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
         case .symbol(let name, let color):
@@ -152,5 +147,18 @@ extension Callout where Actions == EmptyView {
         oneLine: Bool = false, dismiss: (() -> Void)? = nil
     ) {
         self.init(tone, title, detail: detail, icon: icon, oneLine: oneLine, dismiss: dismiss, actions: { EmptyView() })
+    }
+}
+
+extension View {
+    /// `Callout`'s box, for a card drawn in its likeness (a proposal's, on the
+    /// Mac and the iPhone): its padding, and amber while it waits on you, else
+    /// the panel's quiet fill.
+    func calloutBox(attention: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        return padding(.horizontal, Theme.Space.md)
+            .padding(.vertical, 10)
+            .background(attention ? Theme.attention.opacity(0.07) : Theme.panel, in: shape)
+            .overlay(shape.strokeBorder(attention ? Theme.attention.opacity(0.28) : Theme.divider))
     }
 }

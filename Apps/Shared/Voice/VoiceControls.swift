@@ -22,11 +22,20 @@ struct VoiceControls: View {
             downloadFailed: handle?.failureReason != nil, loaded: player.isLoaded, unplayable: player.isUnplayable
         )
         let ready = state == .ready
+        // Not here and not coming by itself (Auto download media is off, held by its size, or a
+        // download that failed in a way that may pass): a tap fetches it.
+        let needsTap = file == nil && state == .loading
+            && (model.awaitsManualDownload(message) || handle?.isHeld == true || handle?.isRetrying == true)
+        let waiting = file == nil && state == .loading && !needsTap && handle?.isIdle == true
         let fraction = VoiceMessage.fraction(current: player.time, total: player.duration)
         HStack(spacing: Theme.Space.md) {
-            Button { player.toggle() } label: {
+            Button {
+                if needsTap { Task { await model.download(message) } } else { player.toggle() }
+            } label: {
                 Group {
-                    if state == .loading || state == .uploading {
+                    if needsTap {
+                        Image(systemName: "arrow.down.circle").font(.system(size: 16))
+                    } else if state == .loading || state == .uploading {
                         ProgressView().controlSize(.small).tint(Theme.buttonText)
                     } else {
                         Image(systemName: state == .failed ? "exclamationmark.triangle" : player.isPlaying ? "pause.fill" : "play.fill")
@@ -35,18 +44,18 @@ struct VoiceControls: View {
                 }
                 .foregroundStyle(Theme.buttonText)
                 .frame(width: 36, height: 36)
-                .background(Theme.button.opacity(ready ? 1 : 0.4), in: Circle())
+                .background(Theme.button.opacity(ready || needsTap ? 1 : 0.4), in: Circle())
                 .frame(width: max(36, VoiceStyle.target), height: max(36, VoiceStyle.target))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(!ready)
-            .accessibilityLabel(label(state))
+            .disabled(!ready && !needsTap)
+            .accessibilityLabel(needsTap ? String(localized: "Download", table: "Shared") : label(state))
             VStack(alignment: .leading, spacing: 4) {
                 SeekBar(fraction: fraction, enabled: ready && (player.duration ?? 0) > 0) { x, width in
                     player.seek(to: VoiceMessage.seekTime(x: x, width: width, total: player.duration ?? 0))
                 }
-                Text(caption(state))
+                Text(needsTap ? tapCaption(handle) : waiting ? String(localized: "Waiting to download", table: "Shared") : caption(state))
                     .voiceCaption()
                     .monospacedDigit()
                     .foregroundStyle(Theme.secondaryText)
@@ -62,20 +71,28 @@ struct VoiceControls: View {
         .onDisappear { player.stop() }
     }
 
+    private func tapCaption(_ handle: AttachmentHandle?) -> String {
+        if handle?.isRetrying == true { return String(localized: "Couldn't download yet - tap to retry", table: "Shared") }
+        if case .held(let size)? = handle?.state {
+            return [String(localized: "Tap to download", table: "Shared"), AttachmentFormat.size(size)].compactMap { $0 }.joined(separator: " · ")
+        }
+        return String(localized: "Tap to download", table: "Shared")
+    }
+
     private func label(_ state: VoiceMessage.RowState) -> String {
         switch state {
-        case .ready: player.isPlaying ? "Pause" : "Play"
-        case .failed: "Can't play"
-        case .uploading, .loading: "Loading"
+        case .ready: player.isPlaying ? String(localized: "Pause", table: "Shared") : String(localized: "Play", table: "Shared")
+        case .failed: String(localized: "Can't play", table: "Shared")
+        case .uploading, .loading: String(localized: "Loading", table: "Shared")
         }
     }
 
     private func caption(_ state: VoiceMessage.RowState) -> String {
         switch state {
         case .ready: VoiceMessage.timeLabel(current: player.time, total: player.duration)
-        case .uploading: "Uploading…"
-        case .loading: "Loading…"
-        case .failed: "Can't play this audio"
+        case .uploading: String(localized: "Uploading…", table: "Shared")
+        case .loading: String(localized: "Loading…", table: "Shared")
+        case .failed: String(localized: "Can't play this audio", table: "Shared")
         }
     }
 }
@@ -105,8 +122,8 @@ struct SeekBar: View {
         }
         .frame(height: 24)
         .accessibilityElement()
-        .accessibilityLabel("Position")
-        .accessibilityValue("\(Int(fraction * 100)) percent")
+        .accessibilityLabel(Text("Position", tableName: "Shared"))
+        .accessibilityValue(String(localized: "\(Int(fraction * 100)) percent", table: "Shared"))
         .accessibilityAdjustableAction { direction in
             let step = direction == .increment ? 0.1 : -0.1
             if enabled { seek(min(1, max(0, fraction + step)) * 1000, 1000) }

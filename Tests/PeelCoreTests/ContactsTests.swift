@@ -24,6 +24,14 @@ private func inviteLink(alias: String = "Ann", contact: Bool = true) -> String {
 }
 
 struct ContactCodeTests {
+    @Test func readsAnInviteAsPeelLinkLikeTheSphinxChatOne() throws {
+        let sphinx = inviteLink()
+        let peel = "peel://join?" + sphinx.dropFirst("sphinx.chat://?".count)
+        #expect(try ContactCode.read(peel) == ContactCode.read(sphinx))
+        #expect(throws: (any Error).self) { try ContactCode.read(peel + "#x") }
+        #expect(throws: (any Error).self) { try ContactCode.read("peel://join/x?" + sphinx.dropFirst("sphinx.chat://?".count)) }
+    }
+
     @Test func readsContactInfoInAnyCaseAroundSpace() throws {
         #expect(try ContactCode.read("  \(info.uppercased())\n") == .contact(info: info))
         #expect(try ContactCode.read(info).pubkey == keyG)
@@ -162,7 +170,7 @@ struct MessageLinkTests {
 
     @Test func aLinkCardKeepsOnlyTheLink() throws {
         let link = try #require(TribeLink(tribe + "&extra=1"))
-        #expect(link.text == tribe)
+        #expect(link.text == "peel://tribe?pubkey=\(key2G)&host=tribes.example.com")
     }
 }
 
@@ -187,6 +195,19 @@ struct QRImageTests {
         ))
         #expect(try QRImage.codes(in: blank).isEmpty)
         #expect(throws: (any Error).self) { try QRImage.codes(in: Data("not a picture".utf8)) }
+    }
+}
+
+struct InviteShareLinkTests {
+    @Test func aRecordSharesPeelLinkAndKeepsTheCoreLink() {
+        let made = InviteRecord(code: "c", link: "sphinx.chat://?action=i&d=x", amountMsat: 1, nickname: nil, message: nil,
+                                tag: nil, status: .ready, createdAt: 0)
+        #expect(made.shareLink == "peel://join?action=i&d=x")
+        #expect(made.link == "sphinx.chat://?action=i&d=x")
+        // Not an invite link: shown as it is.
+        var odd = made
+        odd.link = "something"
+        #expect(odd.shareLink == "something")
     }
 }
 

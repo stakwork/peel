@@ -181,7 +181,7 @@ struct TooLarge: Error, CustomStringConvertible {
     var size: Int64?
 
     var description: String {
-        "the file is larger than \(ByteCountFormatter.string(fromByteCount: Int64(limit), countStyle: .file))"
+        String(localized: "the file is larger than \(ByteCountFormatter.string(fromByteCount: Int64(limit), countStyle: .file))", table: "Shared")
     }
 }
 
@@ -193,17 +193,51 @@ enum ProfilePhoto {
     static func jpeg(from file: URL, limit: Int) throws -> Data {
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size <= limit else { throw TooLarge(limit: limit) }
-        guard !ImageDecoding.isTooLarge(file) else { throw PeelError("\(file.lastPathComponent) is too large") }
+        guard !ImageDecoding.isTooLarge(file) else { throw PeelError(String(localized: "\(file.lastPathComponent) is too large", table: "Shared")) }
         guard let image = ImageDecoding.thumbnail(file, maxPixels: maxPixels) else {
-            throw PeelError("\(file.lastPathComponent) is not a picture")
+            throw PeelError(String(localized: "\(file.lastPathComponent) is not a picture", table: "Shared"))
         }
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else {
-            throw PeelError("could not make a JPEG")
+            throw PeelError(String(localized: "could not make a JPEG", table: "Shared"))
         }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.5] as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { throw PeelError("could not make a JPEG") }
+        guard CGImageDestinationFinalize(destination) else { throw PeelError(String(localized: "could not make a JPEG", table: "Shared")) }
         return data as Data
+    }
+}
+
+/// A picture sent to the agent's DM, drawn again as a real JPEG (its first
+/// frame, upright, transparency on white, no metadata): runner can decode
+/// only PNG, JPEG, GIF and WebP, and every still already goes as
+/// `image.jpg` whatever its bytes (`OutgoingFile`), so a HEIC or TIFF sent
+/// as it is would never reach the model. Big enough for the Mac's text
+/// recognition; runner shrinks it again for the model.
+enum AgentPicture {
+    static let maxPixels = 4096
+    static let quality = 0.85
+
+    /// The JPEG for `data`; nil when it is no picture ImageIO can draw, and
+    /// the file then goes as it is.
+    static func jpeg(from data: Data) -> Data? {
+        guard AttachmentKind.imageFrames(data) != nil,
+              let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let image = ImageDecoding.thumbnail(source, maxPixels: maxPixels) else { return nil }
+        // JPEG has no alpha: onto white, as a page shows it.
+        guard let context = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return nil }
+        let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(rect)
+        context.draw(image, in: rect)
+        guard let flat = context.makeImage() else { return nil }
+        let out = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, flat, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return out as Data
     }
 }
 
@@ -228,13 +262,13 @@ public enum UserFiles {
             try quarantine(target)
             return target
         }
-        throw PeelError("there are too many files called \(clean) already")
+        throw PeelError(String(localized: "there are too many files called \(clean) already", table: "Shared"))
     }
 
     /// `save` into the person's Downloads folder, off the caller's actor.
     public static func saveToDownloads(_ file: URL, named name: String) async throws -> URL {
         guard let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else {
-            throw PeelError("there is no Downloads folder")
+            throw PeelError(String(localized: "there is no Downloads folder", table: "Shared"))
         }
         return try await Task.detached { try save(file, named: name, in: downloads) }.value
     }
@@ -253,7 +287,7 @@ public enum UserFiles {
     /// control characters (bidirectional overrides among them), and at most
     /// `maxNameBytes` (the file system takes 255) with its extension kept,
     /// so shortening never turns "….pdf" into another type.
-    static func cleanName(_ name: String) -> String {
+    public static func cleanName(_ name: String) -> String {
         var clean = name.withoutControlCharacters
             .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         // Spaces and dots both, so " .zshrc" cannot become a hidden ".zshrc".

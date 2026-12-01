@@ -8,6 +8,8 @@ struct LockView: View {
     @State private var pin = ""
     @State private var working = false
     @State private var problem: String?
+    /// Each refused PIN: the boxes shake.
+    @State private var refusals = 0
     /// Whether the account is known to hold sats, for Forget; never how
     /// many (`AppModel.balanceBeforeForget`).
     @State private var holdsSats = false
@@ -25,7 +27,7 @@ struct LockView: View {
                             .foregroundStyle(Theme.secondaryText)
                     }
                 }
-                PinField(pin: $pin) { Task { await unlock() } }
+                PinField(pin: $pin, refusals: refusals) { Task { await unlock() } }
                     .disabled(working)
                     .frame(maxWidth: 360)
                 ProgressView()
@@ -33,7 +35,7 @@ struct LockView: View {
                     .opacity(working ? 1 : 0)
                 // For a lost PIN.
                 ForgetAccountControl(
-                    trigger: "Forgot your PIN? Forget this account on this Mac",
+                    trigger: String(localized: "Forgot your PIN? Forget this account on this Mac"),
                     explanation: AppModel.forgetWarning(holdsSats: holdsSats)
                 )
                 .frame(maxWidth: 360)
@@ -51,6 +53,7 @@ struct LockView: View {
         } catch {
             problem = PIN.problem(error)
             pin = ""
+            refusals += 1
         }
     }
 }
@@ -70,10 +73,10 @@ struct ForgetAccountControl: View {
     var body: some View {
         VStack(alignment: section ? .leading : .center, spacing: Theme.Space.sm) {
             if section {
-                FormDestructiveSection(trigger: trigger, explanation: explanation, confirm: "Forget account", action: forget)
+                FormDestructiveSection(trigger: trigger, explanation: explanation, confirm: String(localized: "Forget account"), action: forget)
             } else {
                 InlineConfirm(
-                    trigger: trigger, explanation: explanation, confirm: "Forget account", style: .text, alignment: .center,
+                    trigger: trigger, explanation: explanation, confirm: String(localized: "Forget account"), style: .text, alignment: .center,
                     action: forget
                 )
                 .font(Theme.font(13))
@@ -85,6 +88,6 @@ struct ForgetAccountControl: View {
 
     private func forget() async {
         problem = nil
-        do { try await model.forgetAccount() } catch { problem = PeelError.problem(error, couldNot: "forget the account") }
+        do { try await model.forgetAccount() } catch { problem = PeelError.problem(error, couldNot: String(localized: "forget the account")) }
     }
 }

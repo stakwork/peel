@@ -259,6 +259,202 @@ Done when: a Hive room's join asks Hive first and uses its ticket, any
 failure falls back to the call server, another room never asks Hive, and
 the tests say so.
 
+## From a box (2026-11-24)
+
+stadeum `plans/group-calls.md` (work item 3) and `plans/call-canvas.md`
+(work item 6); strut#881 (`GET /voice/calls`, `POST /voice/calls/ticket`,
+`POST /voice/calls` forwarded to the box's voice service as the person);
+stakwork/sphinx-voice#45–#47 (the group session). A box has no Hive: its
+own voice service joins a Peel call itself, end-to-end encrypted with the
+call's key, hearing and speaking with the box's own models. Peel asks the
+box's strut as the person, with the token it keeps for the box
+(`BoxLink`). Hive's calls are unchanged and stay in the clear.
+
+- **Which boxes the menu offers.** Each linked box is asked
+  `GET /voice/calls` as the person when a chat opens (unless asked in the
+  last minute) and again as the Mac's menu opens (`Boxes.readCalls`). A
+  box is listed beside the Stadeum orgs only when it answers
+  `group: true` and its `livekit`, read as LiveKit reads it, is a media
+  server this account's call server may name in its tickets
+  (`BoxCalls.joins`, `CallServer.mediaURL`): a box on another LiveKit
+  would sit in a room nobody on the call is in. A box picked earlier stays
+  listed while Peel is linked to it, so the menu says what is true. The
+  pick is kept per chat with the org picks (`Setting.callJamie`, the box
+  as `box:<address>`, as a tribe's Jamie row names it; `CallJamie`).
+- **Record on the canvas.** Beside a box pick, off unless chosen, per
+  chat and for this run of Peel: everything said then reaches the box's
+  model (call-canvas.md §7). Sent as `record: true`. Offered only while
+  the box's `GET /voice/calls` does not answer `record: false`, its voice
+  service having no package that says what to record onto (call-canvas.md
+  §8); a voice service from before says nothing and is offered it as
+  before (`BoxCalls.records`, `AppModel.offersRecording`). Chosen earlier
+  on a box that now can't, the call brings Jamie without (`Boxes.startCall`).
+- **Starting** (`CallStore.start` with `.box`). The engine makes the room
+  and a fresh key (`CallLink.newKey`: 32 random bytes as base64) and checks
+  it could post the call (`Engine.newCall`); the box is asked in,
+  `POST /voice/calls { mode: "group", room, key, record? }`
+  (`Boxes.startCall`, which first asks the box again whether it can join a
+  call on this call server, unless it said so in the last minute); only
+  then is the link posted with its key (`Engine.postCall`) and joined. A
+  refusal posts nothing and is said in the chat, as for Hive: 400 in the
+  box's words, 409 Jamie already in that room, 503 not ready or could not
+  join, and an answer from a voice service before group calls (a room of
+  its own, or not `encrypted: true`).
+- **The key in the link.** `https://<call server>/rooms/<room>?startAudioOnly=true#<key>`,
+  the key percent-encoded as meet's `encodePassphrase`
+  (`encodeURIComponent`) writes it and read as its `decodeURIComponent`
+  reads it, so a key written bare reads the same (`CallLink.encryptionKey`;
+  never in a description). A fragment that is not a key (1–2048 of
+  base64, base64url or JWT characters) refuses the whole link, so a link
+  meant to be encrypted is never joined in the clear; a bare `#` is a call
+  in the clear. The official apps join such a link in the clear and hear
+  nothing.
+- **Joining encrypted** (`CallRoom.options`, `Apps/Shared/CallEncryption.swift`):
+  `encryptionOptions` with `BaseKeyProvider(isSharedKey: true,
+  sharedKey: key)`, the key's UTF-8 bytes as the box and meet key it, and
+  the microphone without DTX or RED, as Talk. What is wrong is said under
+  the call (`CallEncryption`), the worst first: your own track in the
+  clear, who can't be heard (by the name they joined with), who joined
+  without encryption (LiveKit plays a track in the clear on an encrypted
+  call without a word, `E2EEManager.addRtpReceiver`, so Peel looks at
+  every publication's `encryptionType`, `Room.publishing`), that no one
+  hears you, messages that can't be read. On a call in the clear whose
+  others encrypt (its link posted again without the key), that it has no
+  key. The header's Join takes the keyed link of a room over a keyless
+  one, and the same room with another key is another call
+  (`CallStore.join`).
+- **Who is speaking** (group-calls.md §7). A join of an encrypted call asks
+  every linked box at once, but one that said `group: false`, for the
+  person's own ticket (`POST /voice/calls/ticket { room, name }`,
+  `Boxes.callTicket`), takes the first, waits at most 8 s and otherwise
+  joins through the call server, as the call's starter (404: that box's
+  Jamie is not in the room). The box's ticket goes through the call
+  server's checks (`CallServer.ticket(fromBox:)`); its identity must be
+  `box_<32 hex>`, never another participant's, and the token's `sub` that
+  identity. It carries the name only: no photo. A join given up ends the
+  asking at once.
+- **Recorded.** While Jamie's `recording` attribute is `"true"`, the call
+  shows Recording, with its toast, on the Mac and the iPhone
+  (`CallChatWire.jamieRecords`); the iPhone's call screen shows the
+  indicator for the call server's recording now too.
+
+Checked live (2026-11-24, strut `main` @11517b34, voice #47 @c7f9068,
+LiveKit 1.13 dev): Peel's `BoxClient` through strut as a person (ready,
+asked in with `record: true` and the box's scribe job started, the same
+room again 409, a `box_` ticket that passes the call server's checks,
+another room 404); and the LiveKit Swift SDK 2.10.2 with these room
+options and that ticket, which saw Jamie with `tts` and `recording: "true"`,
+its audio decrypting, and its history line ("Jamie is taking notes on the
+canvas.") decrypted; with a wrong key, that line failed to decrypt. Not
+checked live: the menus in the apps, Jamie heard aloud or answering, meet
+in the same call, a call message posted on a real server.
+
+Not done: captions on group calls (the box sends them as `lk.transcription`
+text streams, the speaker by `lk.transcribed_track_id`); meet (work item 4).
+Known: on LiveKit Swift 2.10.2 a decrypted data packet reaches the room's
+delegate with `encryptionType` none and no sender (the SDK replaces the
+packet's encrypted case with the user packet, and looks the sender up from
+the inner packet, which senders leave empty). So chat sent in the clear
+into an encrypted call, by someone holding the LiveKit admin key every box
+shares, cannot be told apart and is shown; and Jamie's artifacts in the
+call chat, read only from a sender known to be Jamie, are not shown on a
+box's call.
+
+### Jamie's screen, live (2026-11-24)
+
+stadeum `plans/call-canvas.md` §6.5 and §8, work item 12. A box's Jamie
+shares the canvas as a screen-share video, which nobody can scroll. For a
+person linked to the box, the tile shows the app itself:
+
+- **Where.** Jamie's `screen` attribute, set by voice while its screen
+  track runs: strut's deep link on the box,
+  `https://strut.<host>/?app=<name>&input=<query>`
+  (`CallChatWire.jamieScreen`; an empty one, or anything but http or https,
+  is none). Read only from Jamie's screen tile (`Tile.app`).
+- **When it opens.** Only from the screen of the box's own Jamie, in a
+  call this device knows that box's Jamie is in (`Boxes.inCall`, by room
+  and key: the same room with another key, or none, is another call). The
+  box is the one Peel asked in or the one that gave the person's ticket.
+  Its Jamie's LiveKit identity is what the box answered: `agent` to
+  `POST /voice/calls`, and `agent` beside a ticket, which voice does not
+  send yet (until it does, a person who joined sees the video). The
+  link's address is that box's own (scheme, host and port), in its UI's
+  folder, and names one of the box's own apps, never `@<peer>/…` or
+  another server's public app (`BoxApp`, through `StrutAppLink`). Peel builds the
+  page itself from the app and its view (`OrgPageRequest.showing`, with
+  `&solo=1`), never loading the attribute as given, and opens it as the
+  box's member, the token checked first and renewed once if refused
+  (`Boxes.screen`), as a box's page opens anywhere: a store that keeps
+  nothing, the token as the first request's bearer and in the page's
+  storage, never in an address; nowhere but that strut's UI; a link out or
+  to another of its apps only on the person's own click or tap. Anything
+  else, or a page that does not load, keeps the video.
+- **The tile.** The app shows only while Jamie's screen is the large tile
+  (focused, as a screen is when it starts, `refocus`): clicks and taps go
+  to the page, and a button at its top right goes back (on the Mac,
+  Escape too, but while the page has the keyboard Escape is the page's). Small, in the grid, the strip or the row, it is the video
+  and a click focuses it. Going back and focusing again opens the app
+  again, at the view the attribute names, so it follows again.
+  The Mac's layout is as before (`CallStage`); on the iPhone, everyone
+  else sits in a row above the focused tile (`IOSCallStage`).
+  - Mac: `BoxPageView` (`StrutPage.swift`), the web pane's rules for a
+    box's page, which share `StrutPage.newWindow(for:from:box:open:)`.
+  - iPhone: `OrgPageInPlace` (`OrgPageSheet.swift`), the sheet's page
+    and prompts (the app wallet's sheets, location) with no sheet.
+- **Who can set it.** Attributes pass outside the call's encryption, and
+  anyone on the call can join under Jamie's name with a `tts` attribute.
+  Hence the box's own Jamie alone, by the identity the box gave: the call
+  server names each joiner `<name>__<4 random>`, so no one else takes it.
+  A person who joined through the call server (no box answered in time)
+  sees the video.
+- **In the tile, a page is no more than a page.** No camera or microphone
+  (the call holds them) and no sound before a click or tap, on both. On
+  the Mac no download; on the iPhone the sheet's prompts (the app wallet,
+  location, a download to share) as anywhere else.
+
+Not checked live: voice does not set `screen` yet (work item 11), and the
+call test room needs Tom at the Mac. Tested: the link read and matched
+(`BoxCallsTests.jamiesScreenOpensOnlyALinkedBoxsOwnApp`), Jamie's identity
+from both answers (`askingJamieInPostsTheRoomAndTheKey`,
+`thePersonsTicketIsTheBoxsOrNone`), the page opened as the member from
+that Jamie in that call only (`BoxesTests.jamiesScreenOpensOnTheBoxInTheCallAsItsMember`,
+an impostor and a keyless repost included, and the ticket's box),
+`record` (`aBoxSaysWhetherItRecords`, `aBoxThatCantRecordIsNeverAskedTo`).
+
+## Jamie leaves (in-call picker)
+
+The Jamie card in the Mac call chat shows what the room has, not the
+start preference (`calls.jamiePicks`, the tribe's org): Jamie's source
+(the chat's pick, else the first option) while Jamie is in the call
+(`CallSession.jamieInCall`), No Jamie while it is not. Choosing a Jamie with
+none in the call only sets the preference for the next call; Peel does not
+bring Jamie into a running call. The iPhone's picker is the start-call
+setting only, and is unchanged.
+
+Choosing No Jamie while Jamie is in the call (`CallSession.removeJamie`)
+asks Hive, then asks Jamie itself to leave (`CallChatWire.leave()`,
+`{"type":"leave"}` to its identity on `lk-chat-topic`, best effort). On
+success the picker says No Jamie, the chat notes that Jamie left and
+transcription stopped; on failure the picker keeps showing Jamie and a notice
+says Jamie could not be removed. The chat's start preference is left alone.
+A box's Jamie is not Hive's: no Hive request is made, and the leave message
+is all Peel has (a box that ignores it stays in the room; a box route to
+leave is not built).
+
+**Hive must implement this route (Peel side is built):**
+**`POST /api/strut-devices/calls/jamie/remove`**
+
+- Header: `Authorization: Bearer hivedev_…`, as `/calls`.
+- Body: `{ "workspace"?: "<HivePeer.id>", "room": "<room name>" }`.
+- `200`: Jamie's agent participant is removed from the LiveKit room
+  (`RemoveParticipant`), and transcription and transcript saving stop for
+  that call's record. Other statuses are shown as Hive's error; 401 reads as
+  a revoked device.
+
+Until Hive has it, the picker's No Jamie fails for an org's Jamie and says so.
+Tests: `HiveTests.jamieIsRemovedFromACallWithTheDeviceCredential`,
+`aRemovalHiveRefusesIsSaid`, `CallChatTests.theLeaveRequestSaysLeave`.
+
 ## Found along the way
 
 The Mac app makes an audio call with `link + "&startAudioOnly=true"`

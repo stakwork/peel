@@ -204,41 +204,53 @@ struct ProposalTests {
                 return (409, #"{"error":"Proposal is applied","proposal":\#(applied.replacingOccurrences(of: "p3f9aKq2xy", with: "done-before"))}"#)
             case line.hasPrefix("POST /lab/proposals/odd-answer/decide "): return (409, #"{"error":"decided","proposal":\#(applied)}"#)
             case line.hasPrefix("POST /lab/proposals/vanished/decide "): return (404, "{}")
+            case line.hasPrefix("POST /lab/proposals/admin-one/decide "):
+                return (403, #"{"error":"admin_required: only an admin of this strut server accepts \"Grant\" (app/grant) — ask one to accept it. You may still reject it."}"#)
             default: return (500, "{}")
             }
         }
         defer { strut.stop() }
         let peer = HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "person-token", label: "Acme")
-        let (listed, others) = try await peer.pendingProposals(actor: "tom")
+        let (listed, others) = try await peer.proposals.pending(actor: "tom")
         #expect(listed.map(\.id) == ["p3f9aKq2xy"] && others == 1)
-        #expect(try await peer.proposal("p3f9aKq2xy") == .record(listed[0]))
-        #expect(try await peer.proposal("kates-record") == .gone)
-        #expect(try await peer.proposal("secret-one") == .forbidden)
-        await #expect(throws: PeelError.self) { try await peer.proposal("../etc") }
+        #expect(try await peer.proposals.proposal("p3f9aKq2xy") == .record(listed[0]))
+        #expect(try await peer.proposals.proposal("kates-record") == .gone)
+        #expect(try await peer.proposals.proposal("secret-one") == .forbidden)
+        await #expect(throws: PeelError.self) { try await peer.proposals.proposal("../etc") }
         // A strut answering for another proposal is not read; one failing refuses by status.
-        await #expect(throws: PeelError.self) { try await peer.proposal("another-one") }
-        await #expect(throws: StrutRefusal(status: 500, name: "Acme")) { try await peer.proposal("broken-one") }
-        guard case .decided(let after) = try await peer.decide("p3f9aKq2xy", accept: true) else {
+        await #expect(throws: PeelError.self) { try await peer.proposals.proposal("another-one") }
+        await #expect(throws: StrutRefusal(status: 500, name: "Acme")) { try await peer.proposals.proposal("broken-one") }
+        guard case .decided(let after) = try await peer.proposals.decide("p3f9aKq2xy", accept: true) else {
             Issue.record("not decided")
             return
         }
         #expect(after.status == .applied && after.decision?.by == "tom")
-        #expect(try await peer.decide("kates-record", accept: false) == .notYours("forbidden: proposal \"kates-record\" is not yours to decide"))
+        #expect(try await peer.proposals.decide("kates-record", accept: false) == .notYours("forbidden: proposal \"kates-record\" is not yours to decide"))
         var doneBefore = after
         doneBefore.id = "done-before"
-        #expect(try await peer.decide("done-before", accept: true) == .alreadyDecided(doneBefore, "Proposal is applied"))
+        #expect(try await peer.proposals.decide("done-before", accept: true) == .alreadyDecided(doneBefore, "Proposal is applied"))
         // A 409 whose record is another proposal's: the words alone.
-        #expect(try await peer.decide("odd-answer", accept: true) == .alreadyDecided(nil, "decided"))
-        #expect(try await peer.decide("vanished", accept: true) == .gone)
+        #expect(try await peer.proposals.decide("odd-answer", accept: true) == .alreadyDecided(nil, "decided"))
+        #expect(try await peer.proposals.decide("vanished", accept: true) == .gone)
+        #expect(try await peer.proposals.decide("admin-one", accept: true) == .adminOnly, "only an admin accepts it: its own answer, not \"not yours\"")
         // Decided with the token, the action alone, never an edit to the input.
         let decide = try #require(strut.requests.first { $0.hasPrefix("POST /lab/proposals/p3f9aKq2xy/decide") })
         #expect(decide.hasSuffix(#"{"action":"accept"}"#) && decide.contains("Authorization: Bearer person-token"))
         // A workspace whose address Peel would not send a token to; one that no longer takes the token.
         let plain = HivePeer(id: "acme", baseUrl: "http://acme.example/lab", token: "person-token")
-        await #expect(throws: PeelError.self) { try await plain.pendingProposals(actor: "tom") }
+        await #expect(throws: PeelError.self) { try await plain.proposals.pending(actor: "tom") }
         let stale = HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "old-token", label: "Acme")
-        await #expect(throws: StrutRefusal(status: 401, name: "Acme")) { try await stale.pendingProposals(actor: "tom") }
+        await #expect(throws: StrutRefusal(status: 401, name: "Acme")) { try await stale.proposals.pending(actor: "tom") }
         #expect(StrutRefusal(status: 401, name: "Acme").isAuth && !StrutRefusal(status: 500, name: "Acme").isAuth)
+        // A box's member token no longer taken is a 401 for each of the three calls, which `Boxes` renews once.
+        let link = BoxLink(url: try #require(URL(string: "http://127.0.0.1:\(strut.port)/lab")), actor: "tom", name: nil, token: "old-token",
+                           exp: .distantFuture, linkedAt: .now, renewedAt: .now)
+        let box = try BoxClient(box: link.url).proposals(link)
+        let refused = StrutRefusal(status: 401, name: "127.0.0.1")
+        await #expect(throws: refused) { try await box.pending(actor: "tom") }
+        await #expect(throws: refused) { try await box.proposal("p3f9aKq2xy") }
+        await #expect(throws: refused) { try await box.decide("p3f9aKq2xy", accept: false) }
+        #expect(!"\(box)".contains("old-token") && !String(reflecting: box).contains("old-token"), "never described with its token")
     }
 }
 
@@ -280,7 +292,7 @@ extension ProposalTests {
     /// text, a deleted one, or one naming no proposal gives nothing.
     @Test func aTribePostsProposalsAndTheirOutcomesAreRead() throws {
         let post = try #require(Self.post(proposals: Self.proposedEntries).strutProposals)
-        #expect(post.workspace == "acme" && post.outcomes.isEmpty)
+        #expect(post.source == .org("acme") && post.outcomes.isEmpty)
         #expect(post.proposed.map(\.id) == ["p-install-1", "p-node-2"], "a status not known, no step, not an object, an id twice: skipped")
         let install = post.proposed[0]
         #expect(install.step == "package/install" && install.status == .pending && install.rationale == "You asked for Linear.")
@@ -497,5 +509,106 @@ extension ProposalTests {
         #expect(try storage.proposalPostsScanned() == 0)
         try storage.setProposalPostsScanned(42)
         #expect(try storage.proposalPostsScanned() == 42)
+        // A mark from before a box's posts were read (version 3) is read again from the start too.
+        try storage.set("3", for: .proposalPostsScanVersion)
+        #expect(try storage.proposalPostsScanned() == 0)
+    }
+}
+
+// MARK: - From a box
+
+extension ProposalTests {
+    /// Hive's stub as a box's Jamie posts it (docs/box-proposals.md, §4),
+    /// with a `by` and an `approver` of the post's own, which are never read.
+    static let boxStub = #"""
+        [{"id":"p-grant-1","step":"app/grant","title":"Let Board read your calendar","status":"pending",
+          "url":"/proposals/p-grant-1","by":{"actor":"mallory"},"approver":"admin"}]
+        """#
+
+    /// A box's Jamie's post with `strut` as its `metadata.strut`.
+    static func boxPost(_ strut: String) throws -> Message {
+        Message.fixture(uuid: "post-1", chat: "02tribe", fromMe: false, sender: sender(alias: "Jamie"),
+                        body: try Engine.json(["content": "Waiting for Ada to approve in Peel or the Jamie app",
+                                               "metadata": #"{"strut":\#(strut)}"#]),
+                        content: "Waiting for Ada to approve in Peel or the Jamie app")
+    }
+
+    /// A box's post names its box, read as a link is kept (`Seller.base`),
+    /// and the host conversation its turn ran in. A box Peel would send no
+    /// token to, a conversation that is not a host's (the person's own Jamie
+    /// app chat) or none, and today's daemon's post (no box) read as none
+    /// of a box's; a workspace beside a box is the workspace's.
+    @Test func aBoxsPostIsReadByItsAddressAndConversation() throws {
+        let read = try #require(try Self.boxPost(
+            #"{"box":"HTTPS://Strut.Peel.Stakwork.AI:443/","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.boxStub)}"#
+        ).strutProposals)
+        let box = try #require(Seller.base("https://strut.peel.stakwork.ai"))
+        #expect(read.source == .box(box) && read.conversation == "host/sphinx/3f9a0c21b7e4")
+        #expect(read.proposed.map(\.id) == ["p-grant-1"] && read.proposed[0].isStub)
+        #expect(read.proposed[0].by.actor == nil && read.proposed[0].approver == nil, "who proposed it, and who accepts it, are strut's to say")
+        // A card, input, summary or reason sent with it is the post's own words: a box's is read as its stub alone.
+        let forged = try #require(try Self.boxPost(
+            #"{"box":"https://strut.peel.stakwork.ai","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.proposedEntries)}"#
+        ).strutProposals).proposed
+        #expect(forged.map(\.id) == ["p-install-1", "p-node-2"] && forged.allSatisfy(\.isStub))
+        #expect(forged[0].card == nil && forged[0].summary == nil && forged[0].rationale == nil)
+        // Kept as `box:<address>`, which reads back as that box and is never a peer id.
+        #expect(read.source.rawValue == "box:https://strut.peel.stakwork.ai" && ProposalSource(rawValue: read.source.rawValue) == read.source)
+        #expect(ProposalSource(rawValue: "box:not an address").box == nil)
+
+        for strut in [
+            #"{"box":"http://strut.evil.example","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.boxStub)}"#,
+            #"{"box":"https://ada@strut.peel.stakwork.ai","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.boxStub)}"#,
+            #"{"box":"https://strut.peel.stakwork.ai","conversation":"ada-3f9a/chat-7","proposals":\#(Self.boxStub)}"#,
+            #"{"box":"https://strut.peel.stakwork.ai","conversation":"host/sphinx/../x","proposals":\#(Self.boxStub)}"#,
+            #"{"box":"https://strut.peel.stakwork.ai","proposals":\#(Self.boxStub)}"#,
+            #"{"conversation":"host/sphinx/3f9a0c21b7e4","proposals":[{"id":"p-grant-1","title":"Let Board read your calendar"}]}"#,
+        ] {
+            #expect(try Self.boxPost(strut).strutProposals == nil, "\(strut)")
+        }
+        let both = try #require(try Self.boxPost(
+            #"{"workspace":"acme","box":"https://strut.peel.stakwork.ai","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.boxStub)}"#
+        ).strutProposals)
+        #expect(both.source == .org("acme") && both.conversation == nil)
+    }
+
+    /// strut's record says who may accept it (`approver: "admin"`) and the
+    /// thread it was made in (`by.conversation`), each read only in strut's
+    /// own form. A box's post's card is a record made in the conversation
+    /// the post names, and its buttons are only for the person that record
+    /// names; kept, the post's conversation comes back with it.
+    @Test func aBoxsCardIsOnlyTheRecordItsConversationMade() throws {
+        func record(conversation: String, extra: String = "") throws -> ProposalRecord {
+            try ProposalRecord(strut: Data(#"""
+                {"id":"p-grant-1","step":"app/grant","title":"Let Board read your calendar","status":"pending",\#(extra)
+                 "by":{"workflow":"orchestrator","runId":"r1","actor":"ada-3f9a","conversation":"\#(conversation)"}}
+                """#.utf8))
+        }
+        let made = try record(conversation: "host/sphinx/3f9a0c21b7e4", extra: #""approver":"admin","#)
+        #expect(made.onlyAdminAccepts && made.by.conversation == "host/sphinx/3f9a0c21b7e4")
+        let odd = try record(conversation: "host/sphinx/3f9a0c21b7e4 ", extra: #""approver":"owner","#)
+        #expect(!odd.onlyAdminAccepts && odd.approver == "owner" && odd.by.conversation == nil, "only \"admin\" is an admin's; a thread not in strut's form is not read")
+        let own = try record(conversation: "ada-3f9a/chat-7")
+
+        let box = ProposalSource.box(try #require(URL(string: "https://strut.peel.stakwork.ai")))
+        let post = TribePost(tribe: "02tribe", uuid: "post-1", poster: "Jamie", conversation: "host/sphinx/3f9a0c21b7e4")
+        #expect(post.carries(made, from: box))
+        #expect(!post.carries(own, from: box) && !post.carries(odd, from: box), "the person's own thread, or none read: not this post's")
+        #expect(!TribePost(tribe: "02tribe", uuid: "post-1").carries(made, from: box), "a box's post naming no conversation carries none")
+        #expect(TribePost(tribe: "02tribe", uuid: "post-1").carries(own, from: .org("acme")), "a workspace's carries what it reads")
+
+        // Whose buttons: the person the record names, by their link's actor there; no owner's.
+        var kept = KeptProposal(source: box, record: made, readAt: .now, post: post)
+        #expect(kept.boxDecider(actor: "ada-3f9a") == .you && kept.boxDecider(actor: "kate-77") == .notHere && kept.boxDecider(actor: nil) == .notHere)
+        #expect(TribeDecider.notHere.line == nil && !TribeDecider.notHere.answers(isOwner: true))
+        kept.record = try #require(try Self.boxPost(#"{"box":"https://strut.peel.stakwork.ai","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.boxStub)}"#)
+            .strutProposals).proposed[0]
+        #expect(kept.boxDecider(actor: "ada-3f9a") == .notHere, "the post's stub names no one")
+
+        let profile = TempProfile()
+        try profile.storage().keepProposal(KeptProposal(source: box, record: made, readAt: .now, post: post))
+        let back = try #require(try profile.storage().proposals().first)
+        #expect(back.source == box && back.post?.conversation == "host/sphinx/3f9a0c21b7e4" && back.record.onlyAdminAccepts)
+        #expect(back.record.by.conversation == "host/sphinx/3f9a0c21b7e4")
     }
 }

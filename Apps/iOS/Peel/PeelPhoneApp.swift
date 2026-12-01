@@ -16,6 +16,7 @@ struct PeelPhoneApp: App {
         // First: crash recording starts before anything that could crash, and
         // before the model, which reads how the last run ended.
         CrashRecorder.install()
+        MetricKitRecorder.shared.start()
         // Everything this process creates (database, journal) is private to the user.
         umask(0o077)
         let model = AppModel(platform: .phone())
@@ -47,8 +48,16 @@ struct PeelPhoneApp: App {
                 .tint(Theme.accent)
                 .task { await model.start() }
                 .onChange(of: scenePhase) { _, phase in
+                    switch phase {
+                    case .active: Diagnostics.recordScenePhase(.active)
+                    case .inactive: Diagnostics.recordScenePhase(.inactive)
+                    case .background: Diagnostics.recordScenePhase(.background)
+                    @unknown default: break
+                    }
                     if phase == .active {
                         model.becameActive()
+                        // A worker's invite copied by strut's join page, once a process (`takeClipboardInvite`).
+                        router.takeClipboardInvite()
                         PushCoordinator.shared.refreshNames()
                         PushCoordinator.shared.openPending(model: model, router: router)
                         PushCoordinator.shared.removeDeliveredOfReadChats(model: model, frontmost: true)
@@ -83,14 +92,16 @@ struct PeelPhoneApp: App {
                         model.noteActivity()
                     }
                 }
-                // Stadeum opens with the account; locked or forgotten, its
-                // tokens and an open org page go, read again when it opens.
+                // Stadeum and the boxes open with the account; locked or forgotten,
+                // their tokens and an open org page go, read again when it opens.
                 .onChange(of: model.phase) { _, phase in
                     if phase == .ready, let profile = model.profile {
                         // Renewed when due, not at every unlock.
                         model.stadeum.open(profile, renewNow: false)
+                        model.boxes.open(profile)
                         PushCoordinator.shared.accountOpened(model)
                         PushCoordinator.shared.openPending(model: model, router: router)
+                        router.openWaitingLink()
                     } else {
                         // An account exists but is locked, or failed to open:
                         // the launch-time question is not held back. With
@@ -98,7 +109,9 @@ struct PeelPhoneApp: App {
                         if phase == .locked || model.profile?.hasAccount == true { PushCoordinator.shared.requestLaunchPermission() }
                         PushCoordinator.shared.accountClosed()
                         model.stadeum.close()
+                        model.boxes.close()
                         router.orgPage = nil
+                        router.apps = []
                     }
                 }
                 // A tapped push: opened now if an account is open, else it
@@ -107,6 +120,8 @@ struct PeelPhoneApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: PendingNavigation.didChange).receive(on: DispatchQueue.main)) { _ in
                     PushCoordinator.shared.openPending(model: model, router: router)
                 }
+                // `peel://open?url=<address>`: a stranger's public app, opened here directly.
+                .onOpenURL { url in _ = router.open(peelLink: url) }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                     Diagnostics.memoryWarning()
                 }
@@ -120,6 +135,12 @@ struct PeelPhoneApp: App {
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(PhoneRouter.self) private var router
+    /// Voice Mode's screen in place of the standard one; its grid icon turns it off.
+    @AppStorage(VoiceModeSetting.key) private var voiceMode = VoiceModeSetting.defaultValue
+
+    /// The phase last drawn, so an unlock can be told from other changes.
+    @State private var drawnPhase = AppModel.Phase.loading
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var model = model
@@ -173,24 +194,46 @@ struct RootView: View {
             }
             // Onboarding starts from Chats: the tab left selected by a
             // forgotten account (You, Profile) must not outlive it.
+            // An invite link's app and invite, which came first, are what onboarding is for;
+            // then, with no account, the clipboard is looked at once (`takeClipboardInvite`).
             .onChange(of: model.phase) { _, phase in
-                if phase == .onboarding { router.reset() }
+                if phase == .onboarding {
+                    router.reset(keepingInvite: true)
+                    router.takeClipboardInvite()
+                }
             }
-            .onAppear { if model.phase == .onboarding { router.reset() } }
+            .onAppear { if model.phase == .onboarding { router.reset(keepingInvite: true) } }
     }
 
-    @ViewBuilder private var phase: some View {
-        switch model.phase {
-        case .loading:
-            ProgressView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Theme.background.ignoresSafeArea())
-        case .locked:
-            LockScreen()
-        case .onboarding:
-            Onboarding()
-        case .ready:
-            MainTabs()
+    /// Only an unlock animates: the lock fades out as Chats comes in from
+    /// 98%, over 250 ms. Every other change of phase cuts (Forget on the
+    /// lock included: the transitions carry no animation of their own).
+    private var phase: some View {
+        ZStack {
+            switch model.phase {
+            case .loading:
+                PeelSpinner(size: 28)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.background.ignoresSafeArea())
+            case .locked:
+                LockScreen()
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+            case .onboarding:
+                Onboarding()
+            case .ready:
+                Group {
+                    if voiceMode {
+                        VoiceModeScreen { voiceMode = false }
+                    } else {
+                        MainTabs()
+                    }
+                }
+                .transition(.asymmetric(insertion: reduceMotion ? .opacity : .scale(scale: 0.98).combined(with: .opacity), removal: .identity))
+            }
         }
+        .animation(unlocking ? .arrive(0.25) : nil, value: model.phase)
+        .onChange(of: model.phase, initial: true) { _, phase in drawnPhase = phase }
     }
+
+    private var unlocking: Bool { drawnPhase == .locked && model.phase == .ready }
 }

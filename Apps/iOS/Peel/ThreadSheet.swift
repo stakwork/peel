@@ -13,8 +13,8 @@ struct ThreadSheet: View {
     @Environment(\.dismiss) private var dismiss
     let thread: ThreadRef
     let conversation: Conversation?
-    /// Where its list opens, worked out once, as its rows first load.
-    @State private var start: MessageList.Start?
+    /// Its list is made once, as its rows first load; where it opens is its controller's.
+    @State private var opened = false
 
     private var loaded: Bool { model.thread != nil && model.openThread == thread }
 
@@ -27,19 +27,19 @@ struct ThreadSheet: View {
             Group {
                 // Open, with its rows, until the sheet has gone
                 // (`PhoneRouter.threadDismissed`).
-                if let start, loaded {
-                    MessageList(rows: model.threadRows, composer: composer, start: start)
+                if opened, loaded {
+                    MessageList(rows: model.threadRows, composer: composer)
                         .id(thread)
                 } else {
                     // Until its rows load, or if they never do: the sheet
                     // closes as ever.
-                    ProgressView()
+                    PeelSpinner()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onChange(of: loaded, initial: true) { _, loaded in
-                if loaded, start == nil { start = MessageList.start(of: composer, rows: model.threadRows, in: model) }
+                if loaded, !opened { opened = true }
             }
             .floatingBar(.bottom) {
                 VStack(spacing: Theme.Space.sm) {
@@ -49,7 +49,7 @@ struct ThreadSheet: View {
                     }
                     if canPost {
                         PhoneComposer(
-                            composer: composer, placeholder: "Reply",
+                            composer: composer, placeholder: String(localized: "Reply"),
                             loadMentionable: conversation?.isTribe == true ? model.mentionLoader(thread.chat) : nil
                         )
                     }
@@ -78,7 +78,7 @@ struct ThreadSheet: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            GlassButton("xmark", label: "Close thread") { dismiss() }
+            GlassButton("xmark", label: String(localized: "Close thread")) { dismiss() }
         }
         .padding(.horizontal, Theme.phoneGutter)
         .padding(.top, 20)

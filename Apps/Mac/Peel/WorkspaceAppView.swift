@@ -35,11 +35,11 @@ struct WorkspaceAppView: View {
                     AppVersionsControl(title: app.title, versions: versions, previewing: $previewing, busy: changing,
                                        change: change)
                 }
+                FavoriteButton(app: app)
                 AppShareButton(app: app)
-                AppPinButton(app: app)
-                IconButton("arrow.up.forward.app", help: "Open in new window") { openInNewWindow() }
+                IconButton("arrow.up.forward.app", help: String(localized: "Open in new window")) { openInNewWindow() }
                     .disabled(model.memoryServer == nil)
-                IconButton("arrow.clockwise", help: "Reload") { loads += 1 }
+                IconButton("arrow.clockwise", help: String(localized: "Reload")) { loads += 1 }
             }
             if let previewing, let versions {
                 AppPreviewBar(shown: previewing, live: versions.active) { self.previewing = nil }
@@ -58,7 +58,7 @@ struct WorkspaceAppView: View {
                     // renaming it, which would lose what the page holds.
                     .id(id)
             } else {
-                EmptyState("Apps open on Peel's own strut, which is not running.")
+                EmptyState(String(localized: "Apps open on Peel's own strut, which is not running."))
             }
         }
         // Read again when the listing says something moved (a new version, a new live one or
@@ -118,28 +118,6 @@ struct WorkspaceAppView: View {
     }
 }
 
-/// Pins an app under the sidebar's Apps row, or takes it off: in its header
-/// and on its card in Apps.
-struct AppPinButton: View {
-    @Environment(AppModel.self) private var model
-    let app: WorkspaceApp
-
-    var body: some View {
-        let pinned = model.isPinned(app)
-        IconButton(help: pinned ? "Unpin from the sidebar" : "Pin to the sidebar") {
-            model.setPinned(app, !pinned)
-        } label: {
-            // As the call window's keep-on-top pin.
-            if pinned {
-                Image(systemName: "pin.fill").foregroundStyle(Theme.accent)
-            } else {
-                Image(systemName: "pin")
-            }
-        }
-        .accessibilityValue(pinned ? "On" : "Off")
-    }
-}
-
 /// Copies the link that shares an app (`WorkspaceApp.shareLink`): to the
 /// clipboard only, nothing is sent. Not shown for one of the person's own.
 struct AppShareButton: View {
@@ -148,9 +126,9 @@ struct AppShareButton: View {
 
     var body: some View {
         if let link = app.shareLink() {
-            IconButton("link", help: "Copy link to share") {
+            IconButton("link", help: String(localized: "Copy link to share")) {
                 guard Clipboard.copy(link.absoluteString) else { return }
-                (model.mainPresenter as? MenuPresenter)?.showToast("Link copied")
+                (model.mainPresenter as? MenuPresenter)?.showToast(String(localized: "Link copied"))
             }
         }
     }
@@ -286,7 +264,7 @@ struct AppPage: NSViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
-            page.policy(for: response, downloads: false)
+            StrutPage.policy(for: response, downloads: false)
         }
 
         func webView(

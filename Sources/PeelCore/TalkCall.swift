@@ -3,42 +3,73 @@ import Foundation
 // Talk to Jamie (strut's plans/private-voice.md, steps 1 and 2; docs/talk.md): a
 // live voice call with an org's agent. Peel asks the org's own strut, its
 // home, with the person's token (`POST /voice/calls`), and joins the LiveKit
-// room the home names. Not a call link: no call server, no chat message, no
-// `CallLink`, and none of `CallServer`'s rule that media sits on the call
-// server's own host, since the home named it in answer to the person's own
-// authenticated request. The media stays in the apps (`TalkSession`).
+// room the home names. A Stadeum box Peel is linked to is a home too
+// (docs/box-talk.md), asked as the box's member (`BoxClient.talk`). Not a
+// call link: no call server, no chat message, no `CallLink`, and none of
+// `CallServer`'s rule that media sits on the call server's own host, since
+// the home named it in answer to the person's own authenticated request.
+// The media stays in the apps (`TalkSession`).
 //
 // Every call is end-to-end encrypted (step 2): Peel makes a fresh key for it,
 // sends it to the home with the call, and joins the room with it, as the
 // home's agent does. The LiveKit server forwards what it cannot read.
 
-/// Where Talk calls: an org's strut and the person's token for it. Never
-/// described with its token.
+/// Where Talk calls: an org's strut and the person's token for it, or a
+/// Stadeum box Peel is linked to, whose token `Boxes` keeps. Never described
+/// with its token.
 public struct TalkHome: Sendable, Equatable, Identifiable, CustomStringConvertible, CustomReflectable {
-    /// The org's peer id (`HivePeer.id`), or `development` for the dev setting.
+    /// The org's peer id (`HivePeer.id`), `development` for the dev setting,
+    /// or a box's `box:<BoxLink.url>`.
     public let id: String
     /// What the person reads.
     public let name: String
     /// The home's strut: https anywhere, http only on this machine (`Web.isStrut`).
+    /// A box's is its `BoxLink.url`.
     public let url: URL
-    /// The person token for it (strut's `peer:person` scope).
-    let token: String
+    /// How it is asked for a call.
+    let access: Access
+
+    /// How a home is asked for a call: with the person's token for an org's
+    /// strut (strut's `peer:person` scope), or as a linked box's member,
+    /// whose token `Boxes` keeps and reads at each start (`Boxes.talk`), so
+    /// a renewed one is used.
+    enum Access: Sendable, Equatable {
+        case token(String)
+        case box
+    }
 
     /// The dev setting's id, never a peer id strut gives (those are slugs).
     public static let development = "@development"
 
-    init(id: String, name: String, url: URL, token: String) {
+    init(id: String, name: String, url: URL, access: Access) {
         self.id = id
         self.name = name
         self.url = url
-        self.token = token
+        self.access = access
     }
 
     /// A paired org's home: its strut and the person's token from Stadeum.
     /// Nil when its address is not one Peel may send the token to.
     public init?(peer: HivePeer) {
         guard let url = try? peer.strut, !peer.token.isEmpty else { return nil }
-        self.init(id: peer.id, name: peer.name, url: url, token: peer.token)
+        self.init(id: peer.id, name: peer.name, url: url, access: .token(peer.token))
+    }
+
+    /// A linked box's home (docs/box-talk.md), as `name` (`JamieChoices`'
+    /// name for it): its address and its id (`BoxLink.peer`), never its
+    /// token. Never in `Stadeum.live`: a box is not a Hive org.
+    public init(box: BoxLink, name: String) {
+        self.init(id: box.peer, name: name, url: box.url, access: .box)
+    }
+
+    /// Whether it is a linked box's: started as the box's member (`Boxes.talk`).
+    public var isBox: Bool { access == .box }
+
+    /// What a row shows under its name: a box's host, the dev home's
+    /// address, else the workspace's `@<id>`.
+    public var handle: String {
+        if isBox { return BoxLink.host(of: url) }
+        return id == Self.development ? url.absoluteString : "@" + id
     }
 
     /// The dev setting: a local home for a development profile, as
@@ -55,7 +86,7 @@ public struct TalkHome: Sendable, Equatable, Identifiable, CustomStringConvertib
         guard let text, let url = URL(string: text), Web.isStrut(url),
               let token = token?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty
         else { return nil }
-        return TalkHome(id: development, name: url.host ?? "This Mac", url: url, token: token)
+        return TalkHome(id: development, name: url.host ?? String(localized: "This Mac", table: "Shared"), url: url, access: .token(token))
     }
 
     public var description: String { "TalkHome(\(id), \(url.absoluteString), token not shown)" }
@@ -67,22 +98,32 @@ public struct TalkHome: Sendable, Equatable, Identifiable, CustomStringConvertib
     /// Starts a call with the home's agent in `voice`: `POST /voice/calls`
     /// with the person's token and a fresh key for the call, answered with
     /// the room to join. A refusal throws `TalkRefusal` in the home's own
-    /// words (400 for a voice it does not know).
+    /// words (400 for a voice it does not know). A box's home has no token
+    /// here: it starts through `Boxes.talk`.
     public func startCall(voice: TalkVoice? = nil) async throws -> TalkTicket {
-        let key = Self.newKey()
-        let (status, data) = try await Web.requestStrut(
-            "POST", url.appending(path: "voice/calls"), json: Self.callBody(key: key, voice: voice), bearer: token,
-            limit: Self.replyLimit, what: "\(name)'s answer", timeout: 30
-        )
-        guard status == 200 else { throw TalkRefusal(status: status, reply: data, home: name) }
-        return try TalkTicket(reply: data, home: name, key: key)
+        guard case .token(let token) = access else {
+            throw PeelError(String(localized: "Peel is no longer linked to \(name).", table: "Shared"))
+        }
+        return try await Self.call(voice: voice, home: name) { body in
+            try await Web.requestStrut("POST", url.appending(path: "voice/calls"), json: body, bearer: token,
+                                       limit: Self.replyLimit, what: "\(name)'s answer", timeout: 30)
+        }
     }
 
-    /// A call's key: 32 random bytes as base64, made for one call and never
-    /// kept. LiveKit keys the room with this string's UTF-8 bytes, on the
-    /// phone (`BaseKeyProvider(sharedKey:)`) and in the home's agent alike.
+    /// A call asked of a home named `home` through `post`, which sends
+    /// `POST /voice/calls`'s body and answers its status and reply: a fresh
+    /// key, the body, and the answer checked. An org's home and a box's
+    /// (`BoxClient.talk`) both ask through here, so neither drifts.
+    static func call(voice: TalkVoice?, home: String, post: (Data) async throws -> (Int, Data)) async throws -> TalkTicket {
+        let key = newKey()
+        let (status, data) = try await post(try callBody(key: key, voice: voice))
+        guard status == 200 else { throw TalkRefusal(status: status, reply: data, home: home) }
+        return try TalkTicket(reply: data, home: home, key: key)
+    }
+
+    /// A call's key (`CallLink.newKey`), made for one call and never kept.
     static func newKey() -> String {
-        MediaCrypto.randomBytes(32).base64EncodedString()
+        CallLink.newKey()
     }
 
     /// `POST /voice/calls`'s body:
@@ -126,7 +167,9 @@ public enum TalkVoice: String, Sendable, CaseIterable {
     public var glyph: String { self == .female ? "\u{2640}\u{FE0E}" : "\u{2642}\u{FE0E}" }
 
     /// What VoiceOver says of the toggle.
-    public var accessibilityLabel: String { "Jamie's voice: \(self == .female ? "female" : "male")" }
+    public var accessibilityLabel: String {
+        self == .female ? String(localized: "Jamie's voice: female", table: "Shared") : String(localized: "Jamie's voice: male", table: "Shared")
+    }
 }
 
 /// What a home answers to `POST /voice/calls`: the LiveKit room to join and
@@ -166,22 +209,22 @@ public struct TalkTicket: Sendable, Equatable, CustomStringConvertible, CustomRe
             let voice: String?
         }
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data) else {
-            throw PeelError("\(home)'s answer could not be read.")
+            throw PeelError(String(localized: "\(home)'s answer could not be read.", table: "Shared"))
         }
         guard let url = Self.mediaURL(reply.url) else {
-            throw PeelError("\(home) named a call server Peel can't use: only wss://, or ws:// on this device.")
+            throw PeelError(String(localized: "\(home) named a call server Peel can't use: only wss://, or ws:// on this device.", table: "Shared"))
         }
         // A home whose agent did not take the key (a voice service from
         // before step 2) answers without `encrypted: true`. Never a call in
         // the clear: refused.
         guard reply.encrypted == true else {
-            throw PeelError("\(home) can't make an encrypted call yet: its voice service needs an update.")
+            throw PeelError(String(localized: "\(home) can't make an encrypted call yet: its voice service needs an update.", table: "Shared"))
         }
         guard [reply.room, reply.identity, reply.agent].allSatisfy(CallServer.isIdentity) else {
-            throw PeelError("\(home)'s answer could not be read.")
+            throw PeelError(String(localized: "\(home)'s answer could not be read.", table: "Shared"))
         }
         guard (try? CallServer.claims(of: reply.token))?.video?.room == reply.room else {
-            throw PeelError("\(home)'s call token is not for the room it named.")
+            throw PeelError(String(localized: "\(home)'s call token is not for the room it named.", table: "Shared"))
         }
         self.url = url
         room = reply.room
@@ -235,14 +278,14 @@ public enum TalkRefusal: Error, Equatable, CustomStringConvertible, LocalizedErr
         switch self {
         case .balanceTooLow(let balance, let minimum):
             let sats = { (sats: Int) in Sats.format(msat: min(UInt64(clamping: sats), UInt64.max / 1000) * 1000) }
-            return "Not enough sats to talk: you have \(sats(balance)), and a call needs \(sats(minimum))."
+            return String(localized: "Not enough sats to talk: you have \(sats(balance)), and a call needs \(sats(minimum)).", table: "Shared")
         case .refused(let status, let words, let home):
             let lead = switch status {
-            case 400: "\(home) could not start the call"
-            case 401: "\(home) did not accept your sign-in"
-            case 403: "\(home) takes calls only from a person's sign-in"
-            case 503: "Jamie can't take calls on \(home) right now"
-            default: "\(home) could not start the call (HTTP \(status))"
+            case 400: String(localized: "\(home) could not start the call", table: "Shared")
+            case 401: String(localized: "\(home) did not accept your sign-in", table: "Shared")
+            case 403: String(localized: "\(home) takes calls only from a person's sign-in", table: "Shared")
+            case 503: String(localized: "Jamie can't take calls on \(home) right now", table: "Shared")
+            default: String(localized: "\(home) could not start the call (HTTP \(status))", table: "Shared")
             }
             return words.map { "\(lead): \($0)" } ?? "\(lead)."
         }
@@ -255,8 +298,11 @@ public enum TalkRefusal: Error, Equatable, CustomStringConvertible, LocalizedErr
 /// sends it to the member alone: one text stream on `topic` (in the room's
 /// end-to-end encryption, as the transcript is) whose text is
 /// `{ "id", "timestamp" (epoch ms), "artifacts": [strut's ArtifactRef…] }`.
-/// Each entry is resolved against the call's home, the org's strut
-/// (`AgentArtifact(strutEntry:workspace:)`).
+/// Each entry is resolved against the call's home, never anything the
+/// payload names: the org's strut (`AgentArtifact(strutEntry:workspace:)`),
+/// or the box Peel called (`AgentArtifact(strutEntry:box:)`), whose own
+/// files and apps alone it opens. Anyone with the LiveKit server's key can
+/// join a room and send one.
 public enum TalkArtifacts {
     public static let topic = "sphinx.artifacts"
 
@@ -271,18 +317,16 @@ public enum TalkArtifacts {
         var artifacts: [JSONValue]?
     }
 
-    /// The payload in `text`, its entries resolved against `workspace` (the
-    /// home's id); nil for malformed JSON or a payload with no id.
-    public static func batch(_ text: String, workspace: String) -> Batch? {
+    /// The payload in `text`, at most `AgentArtifact.most` of its entries,
+    /// each resolved against `home`: a workspace's by its id, a box's on its
+    /// address. Nil for malformed JSON or a payload with no id.
+    public static func batch(_ text: String, on home: TalkHome) -> Batch? {
         guard let payload = try? JSONDecoder().decode(Payload.self, from: Data(text.utf8)),
               let id = payload.id, !id.isEmpty, let entries = payload.artifacts else { return nil }
-        let artifacts = entries.prefix(AgentArtifact.most).compactMap { AgentArtifact(strutEntry: $0, workspace: workspace) }
+        let artifacts = entries.prefix(AgentArtifact.most).compactMap {
+            home.isBox ? AgentArtifact(strutEntry: $0, box: home.url) : AgentArtifact(strutEntry: $0, workspace: home.id)
+        }
         return Batch(id: id, artifacts: artifacts)
-    }
-
-    /// The entries in `text`, at most `AgentArtifact.most`; none for anything malformed.
-    public static func decode(_ text: String, workspace: String) -> [AgentArtifact] {
-        batch(text, workspace: workspace)?.artifacts ?? []
     }
 }
 extension TalkHome: Hashable {

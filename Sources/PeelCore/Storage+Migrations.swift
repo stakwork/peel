@@ -1,3 +1,4 @@
+import Foundation
 import GRDB
 
 // Migrations. Real accounts have already run every shipped one, so:
@@ -638,6 +639,97 @@ extension Storage {
                     overBudget TEXT NOT NULL,
                     createdAt INTEGER NOT NULL);
                 """)
+        }
+        migrator.registerMigration("v34") { db in
+            // Signing a visitor in to a public app rides the wallet
+            // connection (strut's plans/app-payments.md §4.4): which key the
+            // person let it sign with, 'root' or 'domain'; NULL for none. A
+            // connection may hold this alone, with no methods.
+            try db.execute(sql: "ALTER TABLE walletConnection ADD COLUMN signIn TEXT")
+        }
+        migrator.registerMigration("v35") { db in
+            // Any boost ends a conversation's preview (`conversationsSQL`):
+            // the index holds boosts too (29). The terms are the query's
+            // own, as SQLite needs to use it.
+            try db.execute(sql: """
+                DROP INDEX IF EXISTS message_preview;
+                CREATE INDEX message_preview ON message (chat, timestamp)
+                WHERE noWords = 0 AND (type IN (0, 6) OR (type IN (5, 29, 32) AND deleted = 0));
+                """)
+        }
+        migrator.registerMigration("v36") { db in
+            // What the person decided about a site asking for their
+            // location (iPhone's page sheet): by the origin Peel loaded.
+            // Never a position: only the decision.
+            try db.execute(sql: """
+                CREATE TABLE siteLocationGrant (
+                    origin TEXT PRIMARY KEY NOT NULL,
+                    allowed INTEGER NOT NULL,
+                    precise INTEGER NOT NULL,
+                    decidedAt INTEGER NOT NULL);
+                """)
+        }
+        migrator.registerMigration("v37") { db in
+            // The public apps opened here (a worker's Tasks, a stranger's
+            // app): one row per app on a seller ('' for the seller's own
+            // page), the address it was last opened at, so Apps can open it
+            // again. Not synced; a restore starts with none.
+            try db.execute(sql: """
+                CREATE TABLE publicApp (
+                    seller TEXT NOT NULL,
+                    app TEXT NOT NULL,
+                    url TEXT NOT NULL,
+                    origin TEXT NOT NULL,
+                    openedAt INTEGER NOT NULL,
+                    PRIMARY KEY (seller, app));
+                CREATE INDEX publicApp_origin ON publicApp (origin);
+                """)
+        }
+        migrator.registerMigration("v38") { db in
+            // The title the seller's own listing gives an opened public app
+            // ("Tasks" for strut/worker), refreshed at each opening.
+            try db.execute(sql: "ALTER TABLE publicApp ADD COLUMN title TEXT")
+        }
+        migrator.registerMigration("v39") { db in
+            // The lucide icon the seller's listing names for an opened public
+            // app ("list-checks" for strut/worker), refreshed at each opening.
+            try db.execute(sql: "ALTER TABLE publicApp ADD COLUMN icon TEXT")
+        }
+        migrator.registerMigration("v40") { db in
+            // Backfill synced preferences ('peel.public_app', `Preferences.publicAppKey`)
+            // for public apps opened before sync so they upload on the next sync
+            // and survive an account restore. The item is `SyncedPublicApp`'s
+            // `.opened` (url, title, icon), dated when the app was last opened.
+            struct Payload: Encodable {
+                var url: String
+                var title: String?
+                var icon: String?
+            }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            let rows = try Row.fetchAll(db, sql: "SELECT seller, app, url, openedAt, title, icon FROM publicApp")
+            for row in rows {
+                let seller: String = row["seller"]
+                let app: String = row["app"]
+                let url: String = row["url"]
+                let openedAt: Int64 = row["openedAt"]
+                let title: String? = row["title"]
+                let icon: String? = row["icon"]
+                let payload = Payload(url: url, title: title, icon: icon)
+                let inner = String(decoding: try encoder.encode(payload), as: UTF8.self)
+                let value = String(decoding: try encoder.encode(inner), as: UTF8.self)
+                let identifier = app.isEmpty ? seller : "\(seller) \(app)"
+                try db.execute(
+                    sql: "INSERT OR IGNORE INTO preference (key, identifier, value, updatedAt) VALUES ('peel.public_app', ?, ?, ?)",
+                    arguments: [identifier, value, Double(max(openedAt, 0))]
+                )
+            }
+        }
+        migrator.registerMigration("v41") { db in
+            // In a tribe, on a box: the host conversation the proposal's post
+            // names (`TribePost.conversation`), which strut's record must name
+            // for it to be the card (docs/box-proposals.md). NULL: a workspace's.
+            try db.execute(sql: "ALTER TABLE proposal ADD COLUMN conversation TEXT")
         }
         return migrator
     }

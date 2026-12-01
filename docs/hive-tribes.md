@@ -5,7 +5,12 @@ switched on (`JAMIE_SERVICE_TOKEN`, `JAMIE_SPHINX_PUBKEY`) and for Jamie's
 account to run. Not yet checked in the running app. Who is asking
 (below): Peel's side built 2026-11-02 on sphinx-rs v0.8.41; it needs a
 tribes server with sphinx#419 and Hive with #5688, and is safe without
-either.
+either. From a box (below): Peel's side built 2026-11-20 against strut
+#787; it needs a box whose Sphinx daemon runs stakwork/sphinx#440 in
+`DAEMON_REPLY=strut` mode. A box's deliverables as cards: Peel's side
+built 2026-11-30 (below, "From a box", "Deliverables"). A box's proposals
+as cards, decided on the box: Peel's side built 2026-11-30 on the Mac and
+the iPhone (below, "From a box", "Proposals"; docs/box-proposals.md).
 
 A tribe's owner links the tribe to one of the orgs Peel is paired with
 (Stadeum). From then on anyone in the tribe can write `@jamie …`, and
@@ -29,14 +34,17 @@ Jamie who is speaking and Stadeum knows them; otherwise as the owner
 1. Opens the tribe's details. A **Jamie** row is there for its owner only
    (`AppModel.offersJamie`: the owner, still in it, on a tribes server Hive
    can name).
-2. Picks one of their orgs, or **No Jamie**. When the tribe has no Jamie
-   yet and its app or second brain is on one of their orgs, **Add Jamie
-   from Acme** links it in one tap.
+2. Picks one of their orgs, one of their boxes, or **No Jamie**. When the
+   tribe has no Jamie yet and its app or second brain is on one of their
+   orgs (or, with no such org, on a box), **Add Jamie from Acme** links it
+   in one tap.
 3. In a private tribe, Jamie asks to join a few seconds later. Peel
    approves it without asking.
 
 With no pairing, or a revoked one, the row starts Hive's pairing (Connect
-Stadeum) and shows the code in place.
+Stadeum) and shows the code in place; with no pairing and a box linked,
+the row offers the boxes and leaves Stadeum to Account › Connections (You
+› Stadeum on the iPhone).
 
 Everyone else in the tribe only types `@jamie`.
 
@@ -220,6 +228,226 @@ their delegation, their access. Anyone else asks with the owner's, as before.
     from Acme? Anyone in the tribe could have sent this link.");
   - an https link opens as any link in a message does.
 
+## From a box
+
+Strut's `plans/jamie-in-tribes.md` §4 and §5.4 (item 7), specs/API.md
+§13.4 and §13.6, "Places". A self-hosted box (a strut Peel is linked to,
+`docs/box-link.md`) has a Jamie of its own: the box's Sphinx daemon, a
+**host** of its strut. Strut keeps the tribes its people add as **places**;
+the daemon follows that list, joins each tribe, and answers `@jamie` there
+as the person who added it (or as the person asking, once the tribe tells
+Jamie who is speaking and the box knows their Sphinx account). No Hive.
+
+**The row** is the same row, with a second source beside Stadeum. Each box
+Peel is linked to is an option in **Answers from**, named by its host,
+when its strut has a Sphinx host ready. "Add Jamie from …" and "Knows who
+is speaking" work the same.
+
+**Strut**, with the person token Peel holds for the box (`BoxLink.token`,
+`Authorization: Bearer`):
+
+| Route | Answer |
+|---|---|
+| `GET /people/places` | `{ hosts: [{ host, account }], places: Place[] }` |
+| `POST /people/places` with `{ host: "sphinx", key, link, name? }` | `{ place, account }` |
+| `DELETE /people/places/sphinx/<key>` | `{ removed }` |
+
+`key` is the tribe's pubkey, `link` its link (`Tribe.link`), `name` its name
+as one line of at most 80 characters. A `hosts` entry for `sphinx` is the
+box's Jamie, its `account` (`sphinx:<66 hex>`) Jamie's key; none means the
+box isn't ready for tribes, and it is not offered. `places` are the
+person's own, and a tribe there is answered from that box.
+
+What Peel says when the box refuses:
+
+| The box answers | Peel says |
+|---|---|
+| 409 `place_linked:` | "Someone else on <host> already added Jamie to this tribe." |
+| 404 `no_host:` | "<host> isn't ready for tribes yet." |
+| 404 to `GET` (a strut from before places) | nothing: the box offers no Jamie |
+| 429 | "<host> is busy. Try again in a minute." |
+| 401 | the token is renewed once and the call made again (`Boxes.asMember`, as Open does); a box that no longer links the key is let go |
+| anything else | "<host> said: <strut's error>." |
+
+**Peel.**
+- `BoxClient.places`, `addPlace`, `removePlace` (`Sources/PeelCore/BoxPlaces.swift`)
+  make the calls. A 401 is `BoxClient.TokenRefused`.
+- `Boxes` (`Sources/PeelUI/Boxes.swift`) keeps what each box last said
+  (`places`, never on disk), read when a tribe's details open and when a
+  member request needs it (`readPlaces`), and adds and removes
+  (`addJamie`, `removeJamie`). A read answered after a change made here
+  does not overwrite it, as with Hive. A box forgotten or let go takes its
+  places with it.
+- `JamieChoices` (PeelCore) puts the row together from Stadeum's side
+  (`Stadeum.jamieOrgs`, while it is connected) and the boxes:
+  - `options`: the orgs as today, then each box with a Jamie ready, then
+    No Jamie. A box's id is `box:<its address>` (`JamieSource`), which no
+    peer id can be.
+  - `pick`: known once every source has said (Hive, while connected, and
+    each box). A tribe that is a place on a box is answered from it.
+    Hive's read failing keeps the row waiting, with its words and Try
+    again, as today. A box whose read failed (and had nothing read before)
+    is left out (`failed`), and the row says why under it: one box that is
+    down never takes the orgs away. Its Jamie may still be in a tribe the
+    row then shows as No Jamie, until the box answers.
+  - `plan`: a pick adds the new source first, so a refusal (409, 404)
+    leaves the old one answering; then every other source that has Jamie
+    in the tribe is removed. Between two orgs it is still Hive's one link.
+    An old one that would not go is said ("Could not remove Jamie from
+    Acme."), and the row says Jamie is there from both until a pick fixes
+    it (`AppModel.jamieTwice`).
+  - `suggestion`: today's org first; with none, a box whose host is the
+    host of the tribe's app or second brain.
+- `AppModel.setJamie(_:for:)` follows the plan, marks the new Jamie by its
+  own key (`markJamie(_:in:)`) and unmarks the one that left.
+  `jamieSeesSenders` and the switch read the picked Jamie's key: Hive's, or
+  the box's.
+- **Approving.** A member request in a tribe the person owns approves, by
+  key and once a session, Hive's Jamie as before, and a box's Jamie only
+  where the person added the tribe on that box from this device this
+  session (`Boxes.jamiesAdded`, with the key the box answered then). A
+  box's own list is its database: a box Peel is merely linked to (to open
+  its apps) could name any tribe of the owner's, and any key as its Jamie,
+  and have that key let into a private tribe unasked. Jamie asks to join a
+  few seconds after the tap, so the device that tapped approves it. One
+  added on the other device, or before a restart, waits in Members. The
+  `othersJamie` warning is still Hive's alone.
+- **Stadeum off.** The row offers the boxes and leaves Connect Stadeum out
+  only while a box offers a Jamie (or has not said yet,
+  `JamieChoices.offersBoxes`). With none, it offers Connect Stadeum as
+  before.
+
+**Deliverables.** Strut's `plans/tribe-cards-from-a-box.md` (stakwork/strut#965),
+item 3: Peel's side built 2026-11-30, Mac and iPhone. It needs a daemon that
+names the box on its replies (item 2, stakwork/sphinx) and a strut that
+gives the daemon its address (item 1, `base` on `PUT /hosts/me`); without
+them a reply carries no `box` and shows its text, as before.
+- A box's Jamie's reply carries `{ "strut": { box, conversation, run,
+  artifacts } }`: `box` is strut's `STRUT_PUBLIC_URL` with no `/` at its end,
+  the address Peel keeps as `BoxLink.url`. A post names `workspace` (Hive)
+  or `box`, never both; with `workspace` Peel reads it as Hive's.
+- `CallChatWire.artifacts` reads `box` where there is no `workspace`, in a
+  tribe's post only (`Message.strutEntries`; a call's chat reads no box), as
+  a box's link is read (`Seller.base`: https, or http to this machine;
+  host in lower case, no default port, no `/` at the end), and
+  `AgentArtifact(strutEntry:box:)` each entry. Its handle is
+  `.box(<address>, <what the box's UI shows>)`, and nothing else is a card
+  that opens:
+
+  | Entry | Opened on the box as |
+  |---|---|
+  | `app { name, version? }`, or a `url` that is an app's document | `?app=<name>[@<version>]` |
+  | `url` `/jobs/<job>/files/…` or `/artifacts/<run>/…` | `?artifact=<url>` |
+  | `peer`, `via?`, `job`, `path` (every hop a peer id) | `?artifact=/peers/<peer>[/peers/<via>]/jobs/<job>/files/<path>` |
+  | an absolute https `url` | the link, as any link in a message |
+  | anything else (`//`, `..`, another route, `/peers/…` as a `url`, an app name strut refuses, a peer's app) | its title only |
+
+- It opens only on the box linked here at the post's address, both read
+  the same way (`AgentArtifact.Handle.link(in:)` over `Boxes.links`): any
+  member can forge `metadata`, and a box at any other address is never
+  sent a token; the token goes only to the kept link's own address.
+  `Boxes.page(showing:title:)` checks the token as Open does (`home(of:)`:
+  a 401 is renewed once) and gives an `OrgPageRequest` at
+  `StrutUI.page(on: <box>, "artifact" | "app", …)` (`OrgPageRequest.showing`),
+  the token as the first
+  request's bearer and in the page's storage, never in its address. The Mac
+  shows it in the web pane (`AppModel.openOnBox`, `WebPane.open(box:)`), the
+  iPhone in `OrgPageSheet`. It ends when the box goes, as Open's page does,
+  and one whose box is forgotten while its token is checked never opens.
+- An app sent in a tribe asks first, naming the app and the box ("Open the
+  app “acme/board” v3 from acme? Anyone in the tribe could have sent this
+  link."). A box's handle has no `app` of its own (`Handle.app` is nil;
+  the box's is `shown.app`), so nothing that opens on Peel's own strut or
+  an org's takes it for one of theirs.
+- A box not linked here: the title and "strut.acme.com isn't linked here"
+  (`Handle.notLinked`), or the entry's https link if it has one.
+- Any reader linked to the box opens the card, not only the person the turn
+  ran as: a person token reads every GET on its box.
+- A card whose box refuses even a renewed token says why where Open does
+  (Stadeum servers), not in the chat.
+
+**Proposals.** [box-proposals.md](box-proposals.md), work item 3: Peel's
+side built 2026-11-30, Mac and iPhone (one PR, D4). It needs the daemon's
+post to name its box and carry Hive's stub (item 2, stakwork/sphinx), and
+for an outcome after a decision made outside the tribe, a strut that lets a
+host read its own conversations' proposals (item 1). Without them a post
+reads as none of a box's and shows its text, as before.
+- The post carries `{ "strut": { box, conversation, proposals: [{ id,
+  step, title, status, url }] } }`. `StrutProposals` reads `box` where
+  there is no `workspace`, with `Seller.base` as a deliverable's, and the
+  post's `conversation`, which must be a host's own (`host/<host>/…`,
+  `ProposalRecord.isHostConversation`); a post with neither reads as none
+  (today's daemon's `{ conversation, proposals: [{ id, title }] }` too).
+  The entries are read as Hive's stub alone: the post's own `by`,
+  `approver`, `card`, `input`, `summary` and `rationale` are dropped, so its
+  card is always the box's record. Posts stored before this build are read
+  again as the watch opens (`proposalPostsVersion` "4"). The source is `ProposalSource.box(<address>)`, kept as
+  `box:<address>`; the post's conversation is kept with it
+  (`TribePost.conversation`, the `proposal` table's v41 column).
+- **Filled** at Hive's three moments (`ProposalWatch.fillCard`: the post
+  taken up, the card opened, an outcome), never on a timer, with `GET
+  <kept BoxLink.url>/proposals/:id` as the member (`Boxes.proposals(on:)`,
+  `asMember`: a 401 renewed once), never the post's string. strut's record
+  is the card only when its `by.conversation` is the post's
+  (`TribePost.carries`), so a post naming the person's own Jamie app
+  proposal never draws it. A 404, a 403, another conversation's record or
+  no answer leave the post's title; a silent box is tried a few times,
+  longer apart.
+- **Not linked here:** the title and "<host> isn't linked here"
+  (`BoxLink.notLinked`, the deliverables' line). Nothing is requested.
+- **Whose buttons** (`KeptProposal.boxDecider`): the reader whose
+  `BoxLink.actor` there is the record's `by.actor`. No owner fallback:
+  everyone else sees the card and its badge with no line under it
+  (`TribeDecider.notHere`), the post's text says who decides.
+- **Deciding** (`ProposalWatch.decide`, which `answerInTribe` takes a
+  box's card to, D1): `POST <box>/proposals/:id/decide { action }` as the
+  member, in every tribe, never a reply; and only for the reader the
+  record names. The answer: 200 is the record after (`KeptProposal.take(read:)`,
+  never behind the posts); 409 the record as it stands; 403
+  `admin_required:` "Only an admin of <name> can accept this.", any other
+  403 "You can't decide this one here."; 400 "<name> refused: <strut's
+  words>"; 404 "<name> no longer has this proposal."; no answer "<name>
+  could not be reached, so nothing was decided. Try again in a moment."
+  `<name>` is the box's short name (`BoxLink.title`).
+- **Only an admin accepts it** (`approver: "admin"`, D5): Reject alone, and
+  "Only an admin of <name> can accept this." (`ProposalWatch.onlyAdminAccepts`);
+  an accept is never sent. The same on a workspace's card at the end of the
+  agent chat, which Peel decides with the person's token too.
+- **The outcome** Jamie posts in the post's thread (`{ box, conversation,
+  proposals: [{ id, step, title, status, error? }] }`) ends the card for
+  everyone, from the post's poster only, as Hive's.
+- **On the Mac**, each linked box's `GET /proposals?status=pending` (the
+  person's own threads there: the Jamie app, a hand-off from Peel's agent)
+  joins the workspaces' at the end of the agent chat under its short name,
+  decided there (D6). A post never takes a card the list gave.
+- **On the iPhone** the watch opens too, for a tribe's cards alone (no
+  lists, no `readLocal`, `ProposalWatch.listsPending`). Its card under the
+  post (`TribeProposalCards`, Apps/iOS) shows the title, where it is from
+  and how it stands; a tap opens it in a sheet with the facts and, for the
+  one who decides it, the card's own buttons. Hive's tribe cards come with
+  it (D7), answered by a reply as on the Mac.
+
+**Not built.**
+- The launch's sweep (`markLinkedJamies`) marks Hive's tribes only. A box's
+  Jamie is marked when it is added, after its approval, and by the switch;
+  one whose tribes server did not answer then is not asked again at the
+  next launch.
+- A box's Jamie in a tribe for someone else's place (another person on that
+  box added the owner's tribe), or added on the other device, is not
+  approved unasked, and nothing says why: its request waits in Members.
+- With Stadeum off, a tribe Hive still links is not seen: picking a box
+  then leaves Hive's Jamie in too (strut's plan, §11: remove the central
+  one first).
+- A box that no longer links the key (its renewal's `403 not_linked`) is
+  let go, as Open does; a read of places in the background can do that
+  too. One that refuses even a renewed token is said and kept (2026-11-30,
+  docs/box-talk.md: a forwarded voice service's 401 is not an unlink).
+- Peel's list of places is the person's own on each box; the Jamie app on
+  the box does not list them yet (strut's plan, §11). Forgetting a box in
+  Peel is local, as its link is: its Jamie stays in the tribes added there
+  until they are removed first (No Jamie), or the link is removed in
+  Connect on the box, which takes its places with it.
+
 ## Proposals in a tribe
 
 Status: Peel's side built 2026-10-31 (PR #464, with the proposal cards of
@@ -228,7 +456,9 @@ and the decision from the owner's reply (its PR number goes here once it
 is open). Checked against stand-in posts on the local stack, not a Hive.
 The stub (strut's `plans/proposal-links.md`, stakwork/strut#406): Peel's
 side built 2026-11-01; a member's read of another person's proposal needs
-strut#407 on the org's swarm.
+strut#407 on the org's swarm. From a box's Jamie: decided, not built; the
+card is answered on the box with the person's token rather than by a reply
+([box-proposals.md](box-proposals.md)).
 
 A `@jamie` turn in a tribe runs as the person who asked when the tribe
 told Jamie and Stadeum knows them, else as the owner ("Who is asking"), so
@@ -417,6 +647,14 @@ in `docs/testing.md`, "Proposal cards in a tribe".
 
 ## Tests
 
+- `BoxPlacesTests` (PeelCore): a box's places read, added and removed as
+  the person on a stand-in, the box's Jamie and the person's tribes taken
+  from strut's answer, its refusals in words, a 401 as `TokenRefused`; the
+  row's choices (`JamieChoices`): the pick waiting for every source, the
+  options, what a pick adds and removes, the suggestion.
+- `BoxesTests` (PeelUI): a box's places read, added and removed as its
+  member, a refused token renewed once, a failed read keeping what was
+  read, a forgotten box taking its places with it.
 - `HiveTests`: linking, listing and unlinking with the device credential,
   the request shapes, and Hive's refusals in words; the Sphinx key told to
   Hive and each of its answers, the renewal's `sphinx`, and the proof as a
@@ -466,4 +704,8 @@ in `docs/testing.md`, "Proposal cards in a tribe".
   `markLinkedJamies`, `Stadeum.opened`) has no test of its own; the engine
   and Stadeum parts it calls do.
 - The iPhone's Jamie row and You › Stadeum line were not compiled here (the
-  iOS slices of the core were not built).
+  iOS slices of the core were not built). Since "From a box" both apps
+  build, the iPhone's for the simulator.
+- From a box, live: a box running strut with #787 and the daemon of
+  stakwork/sphinx#440 joining a tribe Peel added, its private join approved,
+  its `@jamie` answered, and the mark.

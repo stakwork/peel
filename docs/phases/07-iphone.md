@@ -256,8 +256,9 @@ Review findings not applied (2026-10-14):
 [../design/iphone.md](../design/iphone.md), with the Mac unchanged.
 
 **Built.**
-- **The tab shell** (`MainTabs`): Chats, Payments, You and the system's
-  search tab (`role: .search`), each its own `NavigationStack` with large
+- **The tab shell** (`MainTabs`): Chats, Payments, Apps and You (the
+  system's search tab was removed 2026-11-23 for a magnifying glass at the
+  top left of Chats, `ChatsTab`), each its own `NavigationStack` with large
   titles. The Chats badge is the unread count in Sphinx blue. You's icon
   is your 30 pt photo (your initial on your colour without one), larger
   than a glyph (Tom); selected, a 2 pt accent ring and a thin gap sit
@@ -587,22 +588,11 @@ it never slides down blank. A chat's screen keeps the rows it last showed
 (`HeldRows`) and its list stays made, with its place, while the model
 clears them: through the pop, under another tab and while a jump's window
 reloads. The list is made once per chat, when `AppModel.loadedChat` says
-its messages are in, and where it opens is worked out then, once. It
-opens at a message asked for, else at "New messages"
-(`opensAtNewMessages`), else where it last stood (`ListAnchor`, kept with
-`keep(_:of:)` each time it comes to rest), else at the newest, and is
-hidden until that row is laid out where it belongs: no 80 ms timer, no
-jump to the divider after it shows. Back from another tab, "New messages"
-that came meanwhile wins; left at the newest, it goes to the newest past
-what came meanwhile. Rows report where they are in the content as they
-lay out, not on every scroll frame. `ListAnchor`, `loadedChat`,
-`anchor(of:)`, `keep(_:of:)` and `opensAtNewMessages(in:)` are PeelUI's,
-from the Mac's list PRs (2 and 4); the iPhone does not use
-`ChatListController` yet.
-
-**Interim:** `MessageList.place` is a timed retry (a frame at a time, at
-most a dozen) against the lazy stack's estimates. The shared list engine
-(the review's PR 6) deletes it.
+its messages are in. Where it opens and goes is `ChatListController`'s
+since the native list (below, "The native list"): a message asked for,
+else where it last stood (`ListAnchor`), else "New messages", else the
+newest, hidden until placed. The lazy stack and its timed placement retry
+(`MessageList.place`) are gone.
 
 **Checked** in the simulator on a seeded local stack, frame by frame:
 thread close kept its rows (about 20 blank frames before, none after),
@@ -614,15 +604,84 @@ messages", without the jump.
 **Not yet, and why:**
 - A chat pushed in is blank until its rows load (about 15 frames on a
   warm database): nothing is held for a chat not yet open.
-- The keyboard keeps the old re-pin: the bottom snaps after the keyboard
-  rises, with a few frames of overlapping rows. `.sizeChanges` anchoring
-  rode the keyboard but blanked the top of the list (the Mac's F8), so it
-  waits for PR 6's engine.
+- The keyboard kept the old re-pin: the bottom snapped after the keyboard
+  rose, with a few frames of overlapping rows. The native list (below)
+  moves with the keyboard's animation instead.
 - With the keyboard up, a message arriving at the bottom lands a few
   points short and shows "1 new message", as before.
 - Anchors live while Peel runs. Older pages are dropped when a chat is
   left, so a place in them is not restored. Not checked: a jump from a
   notification.
+
+### The native list (2026-11-24, `ios-native-list`)
+
+The review's PR 6 ([../reviews/2026-10-14-message-lists.md](../reviews/2026-10-14-message-lists.md)):
+the iPhone's chat and thread lists on a native table and the Mac's
+`ChatListController`.
+
+**Why.** The list was a SwiftUI `ScrollView` over a `LazyVStack`, which
+estimates the heights of rows it has not drawn. Opening at the newest
+scrolled to an offset worked out from those estimates; when the rows
+measured shorter, the content shrank under an offset nothing moved again,
+and UIKit puts an offset back in range only when touched. So a chat (or a
+thread) could open blank, its rows above the screen, until a drag
+bounced them in: intermittent, as it hung on the chat's mix of row heights
+and on how busy the phone was while the timed retries and blank rescues
+watched (Paul's recording, 2026-11-23).
+
+**Built.**
+- `MessageTable.swift`: `MessageTableEngine` (a `ChatListEngine`), the
+  Mac's `MessageTableEngine` on UIKit. A `UITableView` whose rows have
+  exact heights (`estimatedRowHeight` 0, `heightForRowAt` from a cache):
+  each row's SwiftUI content measured by a sizer per kind at the table's
+  width, per version of the row; the rows in view first, the rest in idle
+  time (4 ms slices; far rows' heights handed to the table 40 at a time).
+  Cells host the same rows as before (day line, "New messages",
+  `ConversationRow`) in `UIHostingConfiguration`; a cell whose content
+  lays out at another height (an image's size) corrects it right after.
+  `UITableView` rather than `UICollectionView`: per-row heights and batch
+  updates, the Mac's `NSTableView` model, so the port follows code proven
+  there.
+- Placement is `ChatListController`'s, as on the Mac: opening, following
+  the newest, the reading anchor, jumps (`goToMessage`, `model.focus`),
+  the pill (`ListPill`), older pages (`onLoadOlder`), `jumpMissed`. Every
+  offset the engine sets is clamped to the content, and one left past it
+  is put back on the next layout, so the list never stands where no row is.
+- `MessageList.swift` is the SwiftUI side: the table, the pill, and the
+  bars' room. The table reaches under the header and the composer; the
+  room between them (above the keyboard) is measured on the screen
+  against what the table covers, and the difference is its content
+  insets (`GeometryProxy.safeAreaInsets` read zero there). An inset change
+  holds the placement in the keyboard's animation.
+- Under the finger: a scroll by hand measures only the stale rows in view
+  and, within 4 ms, half a view ahead in its direction, and the table
+  takes the heights once a frame. Row changes wait until the scroll ends,
+  so nothing moves under the finger (your own message pulls the list down
+  then). The older-messages spinner coming or going is held like any change.
+- The table tells its engine its size from `layoutSubviews`: SwiftUI sizes
+  it by its frame, which never goes through `bounds`' setter (the first
+  build opened nothing and stayed hidden).
+- Timeline log (docs/testing.md, "Timeline log"): `size`, `open` (its
+  geometry), `reveal`, `rows a->b move …`, and `slow <what> <ms>` for any
+  of the list's own work over 16 ms.
+- `ConversationScreen` and `ThreadSheet` no longer work out a start.
+
+**Checked:** built for the simulator and a device (Release); Tom's phone:
+chats and threads open placed, the bars' room is kept, scrolling no
+longer stalls after the hold-ups were cut.
+
+**Not yet, and why:**
+- No automated check of the iPhone engine: the offscreen driver and
+  `check-app.sh` drive the Mac app only. `ChatListController` is tested.
+- A hard flick into rows not yet measured can show a small shift (a row
+  measured as it comes into view), and one pass a frame can leave a row
+  at its estimate for a frame. Row changes during a long fling show once
+  it stops.
+- Coming back from another tab does not go to "New messages" that came
+  meanwhile (the Mac's list does not either).
+- The Mac and iPhone engines share the controller but not their height
+  cache, measuring and idle loop, which are written twice.
+- `ListBottom.needsRescue` has no caller left.
 
 ### Org pages on the iPhone (2026-10-26, `feature/phone-org-pages`)
 
@@ -723,7 +782,7 @@ phone.
   for both, `Stadeum.readApps`: the Mac's own and the workspaces' through
   its strut, the iPhone's workspaces' each on its own strut with the
   person's token (`WorkspaceApp.pinned(on:)`). On the phone, Chats gets an
-  Apps row once Stadeum is connected (`AppsScreen`): the pinned apps, A–Z,
+  Apps tab (`AppsScreen`, between Payments and You; no longer a Chats row): the pinned apps, A–Z,
   with their icon, what they are for, where they come from when there are
   several workspaces, and their version; a tap opens one in the org page
   sheet (`Stadeum.opening(_ app:)`, `?app=<name>&solo=1` on the org);
@@ -1191,7 +1250,7 @@ Built, mirroring `sphinx-ios-v2` (`AppDelegate`, `SphinxOnionManager.pushKey`,
   (`ActiveLease`, `Platform.sendsActiveLease`), and `false` (best effort,
   3 s cap) on resign, lock, sleep, quit and Forget. The phone never sends it,
   so it keeps the badge-only pushes the mixer sends while the Mac is active.
-  Once the local unread count is 0 on either device, `Engine.markEverythingRead`
+  Once history has caught up on the connection (`Engine.isCaughtUp`, event `.caughtUp`; none if a message came in during the fetch) and the local unread count is 0 on either device, `Engine.markEverythingRead`
   (`readAll`) resets an inflated badge, at most once per session and per 30
   minutes (`ReadAllGate`, `PeelLastReadAll` in UserDefaults). Forget calls
   `Engine.unregisterPush(appID:)` (`unregisterPushTokenForApp`, the same app
@@ -1352,7 +1411,7 @@ Left to do:
 
 1. **Apple portal and Strut setup** as above (nothing here can do it).
 2. **Device check of the names map** (below).
-3. The extension's `CURRENT_PROJECT_VERSION` is a copy of the app's (23): move
+3. The extension's `CURRENT_PROJECT_VERSION` is a copy of the app's (42): move
    them together. The project's `DEVELOPMENT_TEAM` is `8297M44YTW` (shared
    with Sphinx); the Personal Team is only for the Mac's local signing.
 
@@ -1547,3 +1606,25 @@ until then the agent DM is a plain DM.
   moves into the Agent and Chats headers (above).
 - The official iOS app also registers a PushKit VoIP token for calls
   (`sphinx-ios-v2/sphinx/AppDelegate.swift:351`). Out of scope for v1.
+
+### Site location for pages (iPhone)
+
+Built, unverified in Xcode (no toolchain on the authoring machine): a page in the page sheet may ask for the person's location. `PageLocation` (PeelUI) holds the rules (visible sheet, active app, secure origin, main frame on the loaded origin or the page's `about:srcdoc` frame, always named by what Peel loaded); `SiteLocationGrant` (PeelCore, v36) keeps only the decision; `PageLocationAuthorizer` asks the system lazily (when-in-use only, never background; temporary full accuracy for Precise); You › Site location lists and changes decisions. The public WebKit hook exists from iOS 27 only, so on iOS 26 WebKit's own system prompts apply and sites are not listed. Peel never reads or logs coordinates.
+
+### Pinned apps on Chats (iPhone)
+
+Built, unverified in Xcode (no Swift toolchain in this pod): an app can be pinned to Chats, as the Mac pins one under the sidebar's Apps row, sharing its logic and its saved state. `ChatSections.Layout` (PeelCore) now holds `isPinned`, `setPinned` (the first pin opens a closed fold) and `pinned(_:)`; `AppModel.isPinned` / `setPinned` moved to PeelUI (`AppModel+PinnedApps.swift`, public) and the Mac's copies are gone, so a pin made on either shows on the other with the account's layout. On Chats a chevron at the Apps row's end (shown only when a listed app is pinned) folds the pinned apps, A–Z, under it (`appsOpen`, Expanded/Collapsed for VoiceOver); a tap opens one in the page sheet as Apps does, and swipe or the menu says Unpin. Searching shows every matching app, as the Mac does. The pinned apps are read when Chats appears with pins and Stadeum is connected, without opening Apps first. In Apps, the row menu has Pin to Chats / Unpin from Chats and a pinned row carries an accent pin. Pin by swiping a row in Apps (or long-press for the menu).
+
+Checked: the pin logic against the Mac's old copy and every Mac caller (`Sidebar`, `WorkspaceAppView`, `OffscreenDriver`) by reading; new `ChatSectionsTests` cover append order, re-pin, unpin, the reopened fold and a layout saved without the keys. Not run: `swift test --filter ChatSections`, and the iPhone screens in a simulator.
+
+### Scanner like the Camera app (iPhone)
+
+Built, unverified in Xcode (no Swift toolchain in this pod): `CodeScanner` no longer acts on sight. VisionKit's own highlight is off; four yellow rounded corner brackets are drawn over the preview from the code's `bounds` (`ScanBrackets`, PeelCore: quad to four L paths, arms 22% of a side; they snap in, follow with a spring and fade 0.6 s after the code is lost). A yellow pill above the note says what it is (`ScanLabel`, PeelCore: host without "www.", "Open <host> in Peel", "Link a box", "Lightning invoice", "Contact", "Tribe", "Sphinx invite", else the first 30 characters) and goes 1 s after the code does. One code at a time: the one tapped in the preview, else the largest. Only a tap on the pill runs `accept` (all validation kept); if it refuses, a `peel://` link Peel can take is opened through `openURL` (it returns by `onOpenURL` into `PhoneRouter.open(peelLink:)`) and the scanner closes, an `http`, `https` or `lightning` link opens outside Peel, anything else is the note as before. Mac: no camera scanner by design (it reads QR pictures, `QRImage`); no other live scanning exists in the repo.
+
+Checked: by reading only. New `ScanLabelTests` (labels, brackets) not run. Not run: the screens on a device (needs a camera).
+
+### Back up account and the You page (iPhone)
+
+Built: signup no longer shows the twelve words; after the PIN a new account opens straight away (`Onboarding`: invite, name, PIN), as on Android. You follows the design board's "A, refined" (2026-11-26): you in one card (`IdentityCard`: photo, name, balance, the code button for `ContactSheet` with the QR code, Copy and Share), then Security, Agent, Apps (Connected apps and Site location, then `StadeumSection` and `BoxesSection` kept whole), Payments, Media and Help. Until three words are typed back (`AppModel.wordsConfirmed`, a local setting, never synced), `BackupCard` sits under the top card, the row says "Not backed up" and the tab has an accent "!" badge. Back up account (`WordsScreen`) explains the words, then the PIN, the words, "I've written them down", three typed back; passing returns to You with `WordsCheckedNote` once for a few seconds. Checked, the row and screen are Recovery words (reminders, Show words). No "Backed up" wording: the person holds the keys. The Mac is unchanged.
+
+Checked: built for the simulator and walked on an iPhone 18 Pro (iOS 27) against a local stack (`scripts/test-stack.sh`) with two throwaway accounts: signup, the not-backed-up card, row and badge, the tutorial, PIN, words and check, the one-time note clearing, Recovery words, the contact sheet. Face ID's row was not seen (no biometrics in the simulator).

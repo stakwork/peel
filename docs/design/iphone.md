@@ -36,8 +36,9 @@ state. iOS 26's Liquid Glass is the chrome, never the content.
 
 All by Tom, 2026-10-14.
 
-1. **Tabs: Chats, Payments, You**, plus the system's separate search tab
-   (the search role). No Agent tab and no Activity tab.
+1. **Tabs: Chats, Payments, Apps, You.** No Agent tab and no Activity tab.
+   Search is a magnifying glass at the top left of Chats, not a tab
+   (2026-11-23: it only ever searched chats by name).
 2. **The agent is a DM**, not a tab. Its row sits in Direct messages with
    the AGENT label, and shows an orange count when it needs you.
 3. **Chats opens with three sidebar-style rows**: Automations, Threads,
@@ -66,10 +67,10 @@ All by Tom, 2026-10-14.
 10. **Payments**: large title, the balance, Receive (left, outline) and
     Send (right, filled), the history by day. Received amounts are green.
 11. **You** has your 30 pt photo as its tab icon, with an accent ring when
-    selected. The screen: photo, name and balance; Agent (Peel, the brain's
-    status, the model); Account (twelve words, Change PIN, boost amount,
-    server); then Forget this account, the only red, with no "Danger"
-    header.
+    selected. The screen: you in one card (photo, name, balance, the code
+    button); the backup card until the words are checked; Security, Agent,
+    Apps, Payments, Media and Help; then Forget this account, the only red,
+    with no "Danger" header.
 12. **Lock**: the PIN keypad, Face ID, and "Forgot your PIN?".
 13. **Not connected**: an orange bolt in the title capsule and "Reconnecting
     in N s" under the title. The bolt opens a panel beside it with the
@@ -123,10 +124,11 @@ Payments  (NavigationStack, large title)
 └─ a row   → payment detail (to design)
 
 You  (NavigationStack)
-├─ Agent: Peel → agent details (to design)
-├─ Twelve words → push
+├─ Code button → Your contact info (sheet)
+├─ Back up account / Recovery words → push
 ├─ Change PIN → push
-├─ Boost amount, Server → push or inline picker (to design)
+├─ Agent: Peel → agent details (to design)
+├─ Connected apps, Site location, Boost amount → push
 └─ Forget this account → confirm in place
 
 Search → results across chats (to design)
@@ -142,6 +144,20 @@ Sizes are the board's at the default text size (Large); every one scales
 with Dynamic Type.
 
 ### 1. Chats
+
+**Since 2026-11-27 (Tom, after the Mac's rail; the board "Peel sidebar
+directions", row "Phones"):** one list, newest first, Peel's row first and
+pending invites above it; unread chats stay in place, bold with their
+counts. Gone: Unread, Tribes and Direct messages, "Show all", the Apps,
+Threads and Mentions rows, pinned apps, the "+" rows at the end, and
+search (the magnifying glass). The bar: ••• on the left (Mentions and
+Threads with what is new, each pushing its page; each page's bar has a
+pin that shows it as a chip over the list); on the right the
+connection bolt, unchanged, and New chat (`plus`: Add contact, Invite
+someone, Join a tribe, Create a tribe). With no chats, the empty state
+holds those ways in. Apps gains Recent (the apps opened last, one tap
+each) and loses its pins. You is unchanged. What follows is the earlier
+design.
 
 - **Title row.** The large title "Chats" (34 bold) and, on its right, one
   glass capsule (44 pt) with the connection bolt: green when connected,
@@ -289,13 +305,26 @@ with Dynamic Type.
 
 - **Tab icon.** Your photo at 30 pt; when selected, a 2 pt accent ring
   outside a 2 pt background gap.
-- **Top.** Your photo at 64 pt (centred; the board's 84 pt is drift, 64 is
-  the Mac's largest photo), your name (22 bold), the balance in
-  sats under it.
-- **Agent** group: Peel (its avatar, and the brain's status on the right:
-  green "Home Mac awake" or grey "Mac asleep"), then Model.
-- **Account** group: Twelve words, Change PIN (both push), Boost amount
-  and Server (value on the right).
+- **Top.** One card: your photo at 56 pt, your name (20 semibold, one
+  line, tap to change it), the balance under it (never cut short), and the
+  code button, which opens Your contact info: the QR code, Copy contact
+  info and Share. (The You page design board, "A, refined", 2026-11-26.)
+- **Groups, in order.** Security (Back up account or Recovery words, Change
+  PIN, Face ID, Ask for the PIN); Agent (Peel, Voice); Apps (Connected
+  apps, Site location, then Hive and Stadeum servers, whose pairing states
+  stay inline); Payments (Boost amount, Confirm payments); Media (Auto
+  download media, Compress large videos); Help (Diagnostics, Server).
+- **Not backed up.** Signup goes straight in after the PIN; the twelve words
+  are backed up later. Until three of them are typed back from paper
+  (`wordsConfirmed`, kept in the account's own storage on this device),
+  an amber card under the top card says what is at stake and opens Back up
+  account; the row says "Not backed up" and the tab has an accent "!"
+  badge. Back up account explains the words, then shows them and checks
+  three. Passing goes back to You, which says "Words checked. Keep your
+  paper somewhere safe." once, for a few seconds; the card, status and
+  badge are gone and the row becomes Recovery words (a reminder and Show
+  words). Nothing claims "backed up": the person holds the words. There is
+  no Dismiss.
 - **Forget this account** in its own group, in `destructive` red, with no
   header. Confirmed in place, never a system alert.
 - Groups are `quote` cells with `divider` hairlines, radius 12; group
@@ -304,10 +333,26 @@ with Dynamic Type.
 ### 8. Lock
 
 - The Peel icon, "Enter your PIN" (20 bold), six dots (filled as digits
-  go in), a 3 by 4 keypad of 78 pt round keys, Face ID bottom left and
-  Delete bottom right, and "Forgot your PIN?" as a link at the bottom.
+  go in), a 3 by 4 keypad of 78 pt round keys, Delete bottom right, and
+  "Forgot your PIN?" as a link at the bottom.
 - What a wrong PIN does and where "Forgot your PIN?" leads are the
   Mac's `LockView`. No red.
+- When it is asked for (2026-11-11), by "Ask for the PIN" in You: "When
+  Peel opens" asks at every launch and every return from the background,
+  and Face ID does not apply; "After N hours away" keeps the PIN in the
+  Keychain (`RememberedPIN`: this device only, readable only while the
+  phone is unlocked, never iCloud) until Peel has been unused that long, so
+  a launch after the system ended Peel opens without it; "Never ask for
+  PIN" keeps it for good. Past the timeout the PIN is removed and typed.
+  Face ID, when on, is a check within the timeout, not where the PIN is
+  kept: a face at launch and on every return from the background (no
+  grace period since 2026-11-13), over a cover (the icon,
+  "Peel is locked", "Unlock with Face ID"), never the keypad (2026-11-13).
+  A face that fails falls back to the device passcode, as the system does
+  for other messengers; the Peel PIN shows only when it is due, or when
+  the kept one is gone. The twelve words and Change PIN always take the typed PIN. An
+  account that never chose one gets 24 hours. The Mac asks at launch only,
+  never again while it runs, and has no setting.
 
 ### 9. Chats, not connected
 
@@ -412,7 +457,7 @@ Accepted from the iOS review (Tom, 2026-10-14):
   <amount> (the boost amount from You), Copy, Copy link, and Delete for
   your own. Delete is the only red item.
 - **Swipe right on a message** to reply in its thread.
-- **Large titles** on Chats and Payments, collapsing on scroll.
+- **Large titles** on Chats, Payments and Apps, collapsing on scroll.
 - **The tab bar hides** inside a conversation and its pushes.
 - **Pull to refresh**: on Chats (reconnect if needed, then catch up) and
   Payments.
@@ -465,5 +510,5 @@ Not on the board yet. Each needs drawing before it is built:
   details are built: screen 11).
 - **Calls**: incoming, in call, the on-a-call bar.
 - **The agent's details page.**
-- **Onboarding**: restore from the twelve words, create, set a PIN.
+- **Onboarding**: restore from the twelve words, create (invite, name, PIN), set a PIN.
 - **Light appearance.** The app is dark only for now, as on the Mac.

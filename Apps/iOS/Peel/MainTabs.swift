@@ -3,8 +3,8 @@ import PeelUI
 import SwiftUI
 import UIKit
 
-/// The tab bar (docs/design/iphone.md, decision 1): Chats, Payments, You,
-/// and the system's search tab. Each tab is its own `NavigationStack` with
+/// The tab bar (docs/design/iphone.md, decision 1): Chats, Payments, Apps,
+/// You. Search is a button in Chats' bar, not a tab. Each tab is its own `NavigationStack` with
 /// large titles; which tab and what each has pushed is `PhoneRouter`'s.
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
@@ -23,6 +23,20 @@ struct MainTabs: View {
             }
             // Sats just received, "+350", as the Mac's Payments row shows them.
             .badge(model.money.recentMsat > 0 ? Text(Sats.signed(msat: model.money.recentMsat, incoming: true)) : nil)
+            Tab(String(localized: "Apps"), systemImage: "square.grid.2x2", value: PhoneTab.apps) {
+                NavigationStack(path: $router.apps) {
+                    AppsScreen()
+                        .onCallBannerInset()
+                        .navigationDestination(for: AppsRoute.self) { route in
+                            switch route {
+                            case .org(let page):
+                                OrgPageSheet(page: page, leave: leaveApp)
+                            case .visit(let page):
+                                OrgPageSheet(page: page, appTitle: model.openedAppTitle(page.link), leave: leaveApp)
+                            }
+                        }
+                }
+            }
             Tab(value: PhoneTab.you) {
                 YouTab()
             } label: {
@@ -32,33 +46,69 @@ struct MainTabs: View {
                     YouTabIcon(selected: router.tab == .you)
                 }
             }
-            Tab(value: PhoneTab.search, role: .search) {
-                SearchTab()
-            }
+            // Until the twelve words are checked (You's Back up now).
+            .badge(model.wordsConfirmed ? nil : Text(verbatim: "!"))
         }
-        .sheet(item: $router.orgPage) { page in
+        // A link or a deliverable from a chat: full screen over it, ✕ to close (Apps pushes its own).
+        .fullScreenCover(item: $router.orgPage) { page in
             OrgPageSheet(page: page)
+        }
+        // The Join sheet a tapped tribe link asked for (`AppModel.openTribeLink`).
+        .sheet(isPresented: Binding(
+            get: { model.joiningTribeLink != nil },
+            set: { if !$0 { model.joiningTribeLink = nil } }
+        )) {
+            SheetStack { JoinTribeSheet(link: model.joiningTribeLink ?? "") }
         }
         // A tapped Hive link to an app opens it when its workspace is paired
         // here. Otherwise it says to connect that workspace first and still
         // goes to the browser, so Hive shows its own sign-in or not-found;
         // any other link is the system's, as before.
         .environment(\.openURL, OpenURLAction { url in
+            // A tribe link opens in Peel: its chat, or the Join sheet filled in; never the system's.
+            if model.openTribeLink(url.absoluteString) { return .handled }
+            // A public app's link opens in Peel (queued while locked), never in the system's browser.
+            if PublicAppLink(peelLink: url) != nil, router.open(peelLink: url) { return .handled }
             switch model.stadeum.tap(url) {
             case .open(let page, _):
                 if case .page(let request) = model.stadeum.opening(page) { router.orgPage = request }
                 return .handled
             case .connectFirst(let slug):
-                CopyFeedback.announce("Connect @\(slug) first")
+                CopyFeedback.announce(String(localized: "Connect @\(slug) first"))
                 return .systemAction
             case .notOurs:
                 return .systemAction
             }
         })
         // Its workspace no longer in use (revoked, disconnected, renewed
-        // without it): the page and its token go.
-        .onChange(of: model.stadeum.live) { _, live in
-            if let page = router.orgPage, !live.contains(where: { $0.id == page.peer }) { router.orgPage = nil }
+        // without it), or its box no longer linked: the page and its token go.
+        .onChange(of: model.stadeum.live) { closeGoneOrgPage() }
+        .onChange(of: model.boxes.links) { closeGoneOrgPage() }
+        // A box's link waiting for the person's yes (`Boxes.asking`): nothing
+        // is signed without it. The alert's buttons answer it; no other way shuts it.
+        .alert(
+            model.boxes.asking.map(BoxWords.title) ?? "",
+            isPresented: Binding(get: { model.boxes.asking != nil }, set: { _ in }),
+            presenting: model.boxes.asking
+        ) { _ in
+            Button("Link") { model.boxes.accept() }
+            Button("Cancel", role: .cancel) { model.boxes.decline() }
+        } message: { offer in
+            Text(BoxWords.question(offer))
+        }
+    }
+
+    /// Back from an app pushed in Apps, to the list.
+    private func leaveApp() {
+        if !router.apps.isEmpty { router.apps.removeLast() }
+    }
+
+    private func closeGoneOrgPage() {
+        let gone = { (page: OrgPageRequest) in !model.stillShows(page) }
+        if let page = router.orgPage, gone(page) { router.orgPage = nil }
+        // One pushed in Apps leaves the stack the same way.
+        if router.apps.contains(where: { if case .org(let page) = $0 { gone(page) } else { false } }) {
+            router.apps.removeAll { if case .org(let page) = $0 { gone(page) } else { false } }
         }
     }
 }
@@ -127,34 +177,5 @@ private struct YouTabIcon: View {
         let renderer = ImageRenderer(content: icon.environment(\.colorScheme, key.scheme))
         renderer.scale = key.scale
         return renderer.uiImage?.withRenderingMode(.alwaysOriginal)
-    }
-}
-
-/// The system's search tab: chats whose name matches, through the same
-/// sections as Chats (`sidebarSections` filters by `searchQuery`, which the
-/// router clears on leaving). Results across messages are still to design.
-private struct SearchTab: View {
-    @Environment(AppModel.self) private var model
-    @Environment(PhoneRouter.self) private var router
-
-    var body: some View {
-        @Bindable var model = model
-        @Bindable var router = router
-        NavigationStack(path: $router.search) {
-            Group {
-                if model.searchQuery.trimmed.isEmpty {
-                    ContentUnavailableView("Search chats", systemImage: "magnifyingglass",
-                                           description: Text("Tribes and people by name."))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Theme.background)
-                } else {
-                    ChatList()
-                }
-            }
-            .onCallBannerInset()
-            .navigationTitle("Search")
-            .searchable(text: $model.searchQuery, prompt: "Search chats")
-            .chatsDestinations()
-        }
     }
 }

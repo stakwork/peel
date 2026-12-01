@@ -46,6 +46,11 @@ final class VoiceModeController {
     private(set) var level: Float = 0
     /// The "Hey Peel" listener is on.
     private(set) var isArmed = false
+    /// Whether replies are read aloud. nil: the voice settings decide
+    /// (`spokenReplies`); the Voice Mode screen sets it from its mode.
+    var speaksReplies: Bool?
+    /// A reply is being read with voice mode off (`readAloud`).
+    private(set) var isReadingAloud = false
 
     private var machine = VoiceMachine()
     @ObservationIgnored private var model: AppModel?
@@ -96,12 +101,12 @@ final class VoiceModeController {
         var announcedApproval = false
     }
 
-    private static let sendFailed = "I could not send that. Say Peel send to try again."
+    private static let sendFailed = String(localized: "I could not send that. Say Peel send to try again.", table: "Shared")
     /// How long the draft must be still before a reply is read over it.
     private static let quietBeforeSpeaking: TimeInterval = 3
     /// How often the thinking tone sounds while the agent works.
     private static let thinkingEvery: TimeInterval = 10
-    private static let approval = "Peel is waiting for your approval. Approve it on your Mac."
+    private static let approval = String(localized: "Peel is waiting for your approval. Approve it on your Mac.", table: "Shared")
     /// How long a sent message may take to show in the chat before voice mode stops waiting for it.
     private static let findTimeout: TimeInterval = 20
 
@@ -133,6 +138,7 @@ final class VoiceModeController {
             model.conversationNotices[chat] = reason
             return
         }
+        stopReading()
         stopWake()
         let authorization = await VoiceAuthorization.request()
         if let notice = authorization.notice {
@@ -156,7 +162,7 @@ final class VoiceModeController {
             try activateSession()
             try startListener()
         } catch {
-            fail("Voice mode could not start the microphone.")
+            fail(String(localized: "Voice mode could not start the microphone.", table: "Shared"))
             return
         }
         observe()
@@ -229,7 +235,7 @@ final class VoiceModeController {
     }
 
     private func blockedReason(_ model: AppModel, _ hooks: Hooks) -> String? {
-        if model.calls.call != nil { return "Voice mode is off during a call." }
+        if model.calls.call != nil { return String(localized: "Voice mode is off during a call.", table: "Shared") }
         return hooks.blocked()
     }
 
@@ -260,11 +266,11 @@ final class VoiceModeController {
                 // What was heard while muted is forgotten.
                 listener?.resetTranscript()
             case .speakLastReply:
-                if let lastReply, !lastReply.chunks.isEmpty { say(lastReply.chunks) } else { say(["There is nothing to repeat."]) }
+                if let lastReply, !lastReply.chunks.isEmpty { say(lastReply.chunks) } else { say([String(localized: "There is nothing to repeat.", table: "Shared")]) }
             case .speakFullReply:
-                if let lastReply, !lastReply.full.isEmpty { say(lastReply.full) } else { say(["There is nothing more to read."]) }
+                if let lastReply, !lastReply.full.isEmpty { say(lastReply.full) } else { say([String(localized: "There is nothing more to read.", table: "Shared")]) }
             case .stopAgent:
-                if let stop = hooks?.stopAgentTurn { stop() } else { say(["I can't stop the agent from here. Use your Mac."]) }
+                if let stop = hooks?.stopAgentTurn { stop() } else { say([String(localized: "I can't stop the agent from here. Use your Mac.", table: "Shared")]) }
             }
         }
     }
@@ -316,6 +322,11 @@ final class VoiceModeController {
     }
 
     private func speechEnded() {
+        if isReadingAloud {
+            isReadingAloud = false
+            deactivateSession()
+            return
+        }
         guard phase == .speaking else { return }
         echo.speechEnded(now: Date())
         // `.speechEnded` clears the draft and the listener's text: a fresh
@@ -324,6 +335,35 @@ final class VoiceModeController {
         restoreHeldDraft()
         if pendingTurn != nil { perform(machine.apply(.awaitReply)) }
         if phase == .listening || phase == .hearing { cues.play(.ready) }
+    }
+
+    /// Reads `markdown` aloud with voice mode off: the Voice Mode screen's
+    /// text in, speech out. The speaker only, never the microphone; not
+    /// while voice mode or the "Hey Peel" listener runs.
+    func readAloud(_ markdown: String) {
+        guard !phase.isActive, !isArmed, !starting else { return }
+        let spoken = SpokenText(markdown: markdown)
+        guard !spoken.chunks.isEmpty else { return }
+        // A second message while the first is read is queued after it.
+        if !isReadingAloud {
+            settings = VoiceSettings(defaults: .standard)
+            do {
+                try activatePlaybackSession()
+            } catch {
+                return
+            }
+            speaker.stop()
+            isReadingAloud = true
+        }
+        speaker.speak(spoken.chunks, rate: settings.speechRate)
+    }
+
+    /// Stops what `readAloud` is reading.
+    func stopReading() {
+        guard isReadingAloud else { return }
+        isReadingAloud = false
+        speaker.stop()
+        deactivateSession()
     }
 
     /// The draft held over a speech is the draft again, and what is said
@@ -447,10 +487,10 @@ final class VoiceModeController {
         guard phase.isActive else { return }
         retries += 1
         guard retries <= VoiceDefaults.retryLimit else {
-            fail("Voice mode stopped: \(problem)")
+            fail(String(localized: "Voice mode stopped: \(problem)", table: "Shared"))
             return
         }
-        if retries == 1 { say(["I lost the microphone. Trying again."]) }
+        if retries == 1 { say([String(localized: "I lost the microphone. Trying again.", table: "Shared")]) }
         let wait = VoiceDefaults.backoff(attempt: retries)
         retry?.cancel()
         retry = Task { [weak self] in
@@ -462,7 +502,7 @@ final class VoiceModeController {
                 try activateSession()
                 try startListener()
             } catch {
-                recognizerProblem("The microphone is not available.")
+                recognizerProblem(String(localized: "The microphone is not available.", table: "Shared"))
             }
         }
     }
@@ -522,10 +562,10 @@ final class VoiceModeController {
         }
         guard !new.isEmpty else { return }
         new.compactMap(\.uuid).forEach { seen.insert($0) }
-        guard settings.spokenReplies else { return }
+        guard speaksReplies ?? settings.spokenReplies else { return }
         let spoken = new.map { SpokenText(markdown: $0.shownText) }.filter { !$0.chunks.isEmpty }
         guard !spoken.isEmpty else { return }
-        let intro = new.contains { $0.replyUUID != nil } ? "Peel answered an earlier message." : "A new message from Peel."
+        let intro = new.contains { $0.replyUUID != nil } ? String(localized: "Peel answered an earlier message.", table: "Shared") : String(localized: "A new message from Peel.", table: "Shared")
         lastReply = spoken.last
         say([intro] + spoken.flatMap(\.chunks))
     }
@@ -581,7 +621,7 @@ final class VoiceModeController {
         pendingTurn = nil
         let spoken = reply.map { SpokenText(markdown: $0) }
         if let spoken, !spoken.chunks.isEmpty { lastReply = spoken }
-        guard let spoken, settings.spokenReplies, !spoken.chunks.isEmpty else {
+        guard let spoken, speaksReplies ?? settings.spokenReplies, !spoken.chunks.isEmpty else {
             perform(machine.apply(.replyReady(hasReply: false)))
             if reply != nil, phase == .listening { cues.play(.ready) }
             return
@@ -665,6 +705,16 @@ final class VoiceModeController {
         #endif
     }
 
+    /// Playback alone, for `readAloud`: no microphone, so not `.voiceChat`.
+    private func activatePlaybackSession() throws {
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        let options: AVAudioSession.CategoryOptions = settings.pauseOtherAudio ? [] : [.interruptSpokenAudioAndMixWithOthers]
+        try session.setCategory(.playback, mode: .spokenAudio, options: options)
+        try session.setActive(true)
+        #endif
+    }
+
     private func activateWakeSession() throws {
         #if os(iOS)
         let session = AVAudioSession.sharedInstance()
@@ -698,7 +748,7 @@ final class VoiceModeController {
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 // Everything audio was rebuilt by the system: start over is the safe way.
-                self?.fail("Voice mode ended: audio was reset by the system.")
+                self?.fail(String(localized: "Voice mode ended: audio was reset by the system.", table: "Shared"))
             }
         })
         #endif
@@ -715,7 +765,7 @@ final class VoiceModeController {
         case .ended:
             let resume = options.map { AVAudioSession.InterruptionOptions(rawValue: $0).contains(.shouldResume) } ?? false
             guard resume else {
-                fail("Voice mode ended: another app took the audio.")
+                fail(String(localized: "Voice mode ended: another app took the audio.", table: "Shared"))
                 return
             }
             do {
@@ -723,7 +773,7 @@ final class VoiceModeController {
                 try startListener()
                 speaker.resume()
             } catch {
-                fail("Voice mode ended: the microphone is not available.")
+                fail(String(localized: "Voice mode ended: the microphone is not available.", table: "Shared"))
             }
         default: break
         }

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import PeelCore
 
@@ -32,7 +33,60 @@ struct ConversationPreviewTests {
         #expect(line(MessageType.text, "hi", tribe: false, from: "Paul") == "hi")
     }
 
+    @Test func boostsNameTheBoosterAndAmount() {
+        func boost(me: Bool = false, onMine: Bool = true, tribe: Bool = false, from: String? = nil,
+                   msat: Int64? = 5_000, deleted: Bool = false) -> String? {
+            Conversation(chat: "c", alias: "Nina", isTribe: tribe, lastTimestamp: 1, lastFromMe: me,
+                         lastType: MessageType.boost, lastDeleted: deleted, lastSenderAlias: from, lastMsat: msat,
+                         lastBoostOnMine: onMine).previewLine
+        }
+        // Someone's boost on our message.
+        #expect(boost(tribe: true, from: "Paul") == "Paul boosted your message: 5 sats")
+        #expect(boost(tribe: true) == "Someone boosted your message: 5 sats")
+        #expect(boost() == "Nina boosted your message: 5 sats")
+        #expect(boost(from: "Nin") == "Nin boosted your message: 5 sats")
+        #expect(boost(msat: 1_000) == "Nina boosted your message: 1 sat")
+        #expect(boost(msat: nil) == "Nina boosted your message")
+        // Someone's boost on another's message.
+        #expect(boost(onMine: false, tribe: true, from: "Paul") == "Paul boosted a message: 5 sats")
+        #expect(boost(onMine: false, tribe: true) == "Someone boosted a message: 5 sats")
+        #expect(boost(onMine: false) == "Nina boosted a message: 5 sats")
+        // Ours, whatever it boosts, with no "You: " in front.
+        #expect(boost(me: true, onMine: false, tribe: true, from: "Paul") == "You boosted a message: 5 sats")
+        #expect(boost(me: true, onMine: true) == "You boosted a message: 5 sats")
+        // A deleted one, with no name in front of it.
+        #expect(boost(tribe: true, from: "Paul", deleted: true) == "Message deleted")
+        #expect(boost(me: true, deleted: true) == "Message deleted")
+    }
+
     @Test func noMessageNoLine() {
         #expect(Conversation(chat: "c", alias: nil, isTribe: true).previewLine == nil)
+    }
+
+    private func label(_ ms: Int64?, type: Int? = MessageType.text, now: Date) -> String? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return Conversation(chat: "c", alias: "c", isTribe: false, lastContent: "hi", lastTimestamp: ms,
+                            lastType: type)
+            .dateLabel(now: now, calendar: calendar, locale: Locale(identifier: "en_US"))
+    }
+
+    @Test func dateLabelIsTimeToday() {
+        let sent: Int64 = 1_699_456_140_000 // 2023-11-08 15:09 UTC
+        let now = Date(timeIntervalSince1970: 1_699_470_000) // same day, 19:00 UTC
+        let text = label(sent, now: now)
+        #expect(text?.contains("3:09") == true)
+        #expect(text?.contains("PM") == true)
+    }
+
+    @Test func dateLabelIsDateOtherDays() {
+        let sent: Int64 = 1_699_456_140_000
+        let now = Date(timeIntervalSince1970: 1_699_456_140 + 3 * 86_400)
+        #expect(label(sent, now: now) == "Nov 8")
+    }
+
+    @Test func dateLabelNilWithoutMessage() {
+        #expect(label(nil, now: .now) == nil)
+        #expect(label(1_699_456_140_000, type: nil, now: .now) == nil)
     }
 }

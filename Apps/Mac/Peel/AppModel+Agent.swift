@@ -55,10 +55,8 @@ final class MacAgent: AgentHost {
     /// after (the model or strut changed while it ran).
     @ObservationIgnored var modelHanding: Task<Void, Never>?
     @ObservationIgnored var modelHandingAgain = false
-    /// The Automations view's tab and its one opened row, kept while the
-    /// view is away (and set by the offscreen driver's `automations-system`
-    /// and `system-open`).
-    var automationsTab = AutomationsView.Tab.yours
+    /// The automation picked in Automations' column, kept while the view is
+    /// away (and set by the offscreen driver's `system-open`).
     var openedAutomation: String?
     /// The device requests' cards and the send grants.
     let deviceCards = DeviceCards()
@@ -76,7 +74,7 @@ final class MacAgent: AgentHost {
     /// (reads only if the agent chat did not open); the engine answers only
     /// once its contact is set (`Setting.deviceAgent`).
     func deviceRequests(for engine: Engine) -> DeviceRequestHandler? {
-        guard let agent = deviceCards.model?.agent else { return DeviceReads(storage: engine.storage, myAlias: { await engine.myAlias }).handler }
+        guard let agent = deviceCards.model?.agent else { return DeviceReads(storage: engine.storage, myAlias: { await engine.myAlias }, attachments: AttachmentReader(engine: engine)).handler }
         return deviceCards.handler(for: engine, agent: agent)
     }
 
@@ -196,11 +194,6 @@ extension AppModel {
         _modify { yield &macAgent.automations }
     }
 
-    var automationsTab: AutomationsView.Tab {
-        get { macAgent.automationsTab }
-        set { macAgent.automationsTab = newValue }
-    }
-
     var openedAutomation: String? {
         get { macAgent.openedAutomation }
         set { macAgent.openedAutomation = newValue }
@@ -229,7 +222,7 @@ extension AppModel {
     func openAgentLink(_ url: URL) -> Bool {
         guard let link = AgentMessageLink(url) else { return false }
         guard let message = try? engine?.storage.message(uuid: link.uuid, in: link.chat) else {
-            agent?.notice = "That message is not on this Mac."
+            agent?.notice = String(localized: "That message is not on this Mac.")
             return true
         }
         focus(on: message)
@@ -250,13 +243,12 @@ extension AppModel {
                 brain = kept
                 // A home server kept the old way, by address and key: Peel Home is on this Mac now, said once.
                 if oldHomeServer, (try? profile.brain.delete()) != nil {
-                    notice = "Peel no longer connects to a home server by address. Your assistant runs on this Mac; "
-                        + "to keep it answering while this Mac sleeps, turn on Always on in Account."
+                    notice = String(localized: "Peel no longer connects to a home server by address. Your assistant runs on this Mac; to keep it answering while this Mac sleeps, turn on Always on in Account.")
                 }
             } catch {
                 // Not taken for "this Mac": no strut is started until it is set again.
                 brain = nil
-                notice = PeelError.noted(error, couldNot: "read where your assistant runs")
+                notice = PeelError.noted(error, couldNot: String(localized: "read where your assistant runs"))
             }
             let agent = AgentSession(store: store, credentials: KeptCredential(item: profile.agentCredential))
             agent.credentialChanged = { [weak self] in self?.modelChanged() }
@@ -270,7 +262,7 @@ extension AppModel {
             // A Peel Home link that came while the account was locked.
             if homeLink != nil { openAccount(.brain) }
         } catch {
-            notice = PeelError.noted(error, couldNot: "open the agent chat")
+            notice = PeelError.noted(error, couldNot: String(localized: "open the agent chat"))
         }
     }
 
@@ -299,10 +291,10 @@ extension AppModel {
     /// "Use this Mac" when where Peel Home is could not be read: kept as this
     /// Mac, and its strut and bridge started. Never while it moved, or is moving.
     func useThisMac() throws {
-        guard let profile else { throw PeelError("Peel's account is not open.") }
+        guard let profile else { throw PeelError(String(localized: "Peel's account is not open.")) }
         // Its mark is all that keeps this Mac's bridge stopped while the box's runs.
         guard brain?.moved == nil, macAgent.homeMove?.isRunning != true else {
-            throw PeelError("Your assistant is on your home server, or moving. Turn off Always on first.")
+            throw PeelError(String(localized: "Your assistant is on your home server, or moving. Turn off Always on first."))
         }
         try Brain.thisMac.keep(in: profile.brain)
         brain = .thisMac
@@ -312,15 +304,48 @@ extension AppModel {
     }
 
     /// A `peel://` link Peel takes: a Peel Home link (`HomeLink`), which waits
-    /// in Account › Peel Home for the person's yes. False for any other scheme.
+    /// in Account › Peel Home for the person's yes, a box's link
+    /// (`BoxLinkOffer`), whose question waits over the main window, or a
+    /// stranger's public app to open (`PublicAppLink`), a tribe (`TribeLink`), or an invite (`InviteLink`), held for onboarding. False for any other scheme.
     func openPeelLink(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "peel" else { return false }
         if url.host?.lowercased() == "home-setup", let link = HomeLink(url) {
             openHomeLink(link)
+        } else if url.host?.lowercased() == "strut" {
+            if let offer = BoxLinkOffer(peelLink: url) {
+                boxes.take(offer)
+                // Why Peel won't sign it, beside the boxes.
+                if boxes.asking == nil, phase == .ready { openAccount(.connections) }
+            } else {
+                notice = String(localized: "That link to a Stadeum server doesn't work. Choose Link Peel in Connect on the server again.")
+            }
+        } else if url.host?.lowercased() == "open" {
+            if let link = PublicAppLink(peelLink: url) {
+                openPublicApp(link)
+            } else {
+                notice = String(localized: "That link doesn't name an app Peel can open: only https addresses open.")
+            }
+        } else if url.host?.lowercased() == "tribe" {
+            // A tribe's link: its chat when this account is in it, else the Join form filled in (`TribeRoute`).
+            if TribeLink(peelLink: url) == nil {
+                notice = String(localized: "That tribe link doesn't work: it needs the tribe's key and its tribes server.")
+            } else if phase == .ready {
+                openTribeLink(url.absoluteString)
+            } else {
+                notice = String(localized: "Open Peel's account first, then open the tribe link again.")
+            }
+        } else if url.host?.lowercased() == "join" {
+            // An invite, as a `sphinx.chat://` one pasted into onboarding is (`InviteLink`): held for the
+            // invite step, which Mac has no deep link into. Strict: one `action=i` and a `d=`, no path.
+            if let invite = InviteLink.fromPeelLink(url) {
+                take(invite: invite)
+            } else {
+                notice = String(localized: "That invite link doesn't work. Ask for a new one.")
+            }
         } else if url.host?.lowercased() == "brain" {
-            notice = "That link is for the old home server, which Peel no longer uses. Set up Always on again and open the new link."
+            notice = String(localized: "That link is for the old home server, which Peel no longer uses. Set up Always on again and open the new link.")
         } else {
-            notice = "That home server link doesn't work. Open it again from your home server."
+            notice = String(localized: "That home server link doesn't work. Open it again from your home server.")
         }
         return true
     }
@@ -345,10 +370,10 @@ extension AppModel {
             do { _ = try await strut.start() } catch {
                 // Not said once the agent has closed (its account locked or
                 // forgotten), or Peel Home moved while it started.
-                if reporting, agent != nil, self.strut === strut { notice = PeelError.noted(error, couldNot: "start the agent's memory") }
+                if reporting, agent != nil, self.strut === strut { notice = PeelError.noted(error, couldNot: String(localized: "start the agent's memory")) }
                 // The agent needs it: said in the agent chat, with Try again.
                 if agent != nil, self.strut === strut, strut.server == nil {
-                    agentBridge.fail(PeelError.noted(error, couldNot: "start Peel's memory"))
+                    agentBridge.fail(PeelError.noted(error, couldNot: String(localized: "start Peel's memory")))
                 }
             }
         }
@@ -409,11 +434,11 @@ extension AgentToolTitle {
     /// How a tool that acts was answered: "Allowed once", "Declined".
     static func outcome(_ outcome: ApprovalOutcome, target: String?) -> String {
         switch outcome {
-        case .allowedOnce: "Allowed once"
-        case .alwaysAllowed: target.map { "Always allowed for \($0)" } ?? "Always allowed"
-        case .allowedByRule: target.map { "Allowed, always for \($0)" } ?? "Allowed, always"
-        case .denied: "Declined"
-        case .stopped: "Stopped"
+        case .allowedOnce: String(localized: "Allowed once")
+        case .alwaysAllowed: target.map { String(localized: "Always allowed for \($0)") } ?? String(localized: "Always allowed")
+        case .allowedByRule: target.map { String(localized: "Allowed, always for \($0)") } ?? String(localized: "Allowed, always")
+        case .denied: String(localized: "Declined")
+        case .stopped: String(localized: "Stopped")
         }
     }
 
@@ -473,7 +498,7 @@ final class MemoryPanel: Identifiable {
         guard let ref = current, read[ref.id] == nil else { return }
         // A row from before memory moved to the graph names the old database's nodes, which are gone.
         guard ref.graph else {
-            problem = "This is no longer in memory."
+            problem = String(localized: "This is no longer in memory.")
             return
         }
         loading = Task {
@@ -488,10 +513,10 @@ final class MemoryPanel: Identifiable {
                 }
                 // A fact a search found or a remember wrote opens the node it is about.
                 if read[ref.id] == nil, let got, ref.id != node { read[ref.id] = got.node }
-                if read[ref.id] == nil { problem = "This is no longer in memory." }
+                if read[ref.id] == nil { problem = String(localized: "This is no longer in memory.") }
             } catch {
                 guard !Task.isCancelled else { return }
-                problem = PeelError.noted(error, couldNot: "read this memory")
+                problem = PeelError.noted(error, couldNot: String(localized: "read this memory"))
             }
         }
     }

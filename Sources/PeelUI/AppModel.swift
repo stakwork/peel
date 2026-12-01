@@ -41,8 +41,8 @@ public final class AppModel {
         /// A count's line on the restore screen: "120 of 300", "35 checked",
         /// or before any, "Waiting" ("None" once finished).
         public func label(_ count: Count?, noun: String) -> String {
-            guard let count else { return finished ? "None" : "Waiting" }
-            if let end = count.end { return "\(count.reached.formatted()) of \(end.formatted())" }
+            guard let count else { return finished ? String(localized: "None", table: "Shared") : String(localized: "Waiting", table: "Shared") }
+            if let end = count.end { return String(localized: "\(count.reached.formatted()) of \(end.formatted())", table: "Shared") }
             return "\(count.reached.formatted()) \(noun)"
         }
 
@@ -64,10 +64,10 @@ public final class AppModel {
                 done ? .done : started ? .active : .waiting
             }
             return [
-                Line(title: "Account", detail: connection.label, state: connection == .connected ? .done : .active),
-                Line(title: "Contacts & Tribes", detail: label(contacts, noun: "checked"),
+                Line(title: String(localized: "Account", table: "Shared"), detail: connection.label, state: connection == .connected ? .done : .active),
+                Line(title: String(localized: "Contacts & Tribes", table: "Shared"), detail: label(contacts, noun: String(localized: "checked", table: "Shared")),
                      state: state(started: contacts != nil, done: messages != nil || finished)),
-                Line(title: "Messages", detail: label(messages, noun: "received"),
+                Line(title: String(localized: "Messages", table: "Shared"), detail: label(messages, noun: String(localized: "received", table: "Shared")),
                      state: state(started: messages != nil, done: finished), fraction: messages?.fraction),
             ]
         }
@@ -86,6 +86,15 @@ public final class AppModel {
         /// the app's name there, or one of the person's own (no peer); the
         /// Mac's alone, shown by its own strut.
         case app(peer: String?, name: String)
+        /// An app a linked Stadeum server lists, by the server's address and
+        /// the app's name there; the Mac's alone, shown by that server as its
+        /// member (docs/box-apps.md). Never `app`: a server is not a workspace.
+        case boxApp(box: URL, name: String)
+
+        /// Where `app` opens: a server's as `boxApp`, any other as `app`.
+        public static func showing(_ app: WorkspaceApp) -> Destination {
+            app.box.map { .boxApp(box: $0, name: app.name) } ?? .app(peer: app.peer, name: app.name)
+        }
     }
 
     /// Account's categories, listed where the sidebar was while it is open.
@@ -107,8 +116,26 @@ public final class AppModel {
     /// The Mac's dictation drops what it holds of the account when it locks or closes.
     @ObservationIgnored public var phaseChanged: @MainActor (Phase) -> Void = { _ in }
     public var connection: Engine.ConnectionState = .offline(retryIn: nil) {
-        didSet { if connection != oldValue { updateActiveLease() } }
+        didSet {
+            guard connection != oldValue else { return }
+            // Caught up is of one connection: the next starts over.
+            if connection != .connected { caughtUpHere = false }
+            updateActiveLease()
+        }
     }
+    /// History was fetched to the end on this connection (`.caughtUp`); false
+    /// from a new run (`.historyResumed`), a failure and any disconnect.
+    public private(set) var caughtUpHere = false
+    /// What the bolt shows: green only once synced, not merely connected.
+    public var connectionHealth: ConnectionHealth {
+        ConnectionHealth(connection: connection, caughtUp: caughtUpHere, failing: syncFailing)
+    }
+    /// The engine's catch-up keeps failing and is being retried (`.syncFailing`); false once caught up.
+    public private(set) var syncFailing = false
+    /// How many times the engine reloaded its state after the core failed (`.coreRecovered`), this launch.
+    public private(set) var coreRecoveries = 0
+    /// The conversation notices that tell of a connection failing, to drop once stale.
+    @ObservationIgnored var connectionNotices = ConnectionNotices()
     /// The Mac's "in use here" lease (`ActiveLease`); idle on the iPhone.
     @ObservationIgnored let activeLease = ActiveLease()
     /// When a `readAll` may next be sent (`ReadAllGate`).
@@ -123,12 +150,25 @@ public final class AppModel {
     public private(set) var loadedChat: String?
     public var destination: Destination? {
         didSet {
-            if destination == .account, oldValue != .account { accountReturn = oldValue }
+            // The Mac rail's Chats goes back to what was last open in it: a chat, Mentions or Threads.
+            switch destination {
+            case .chat?, .agent?, .mentions?, .threads?: chatsReturn = destination
+            // The Mac rail's Apps goes back to what was open in it: the store or an app.
+            case .apps?: appsReturn = destination
+            case .app(let peer, let name)?:
+                appsReturn = destination
+                // The Mac's Apps lists the apps opened last as Recent.
+                if destination != oldValue { noteOpenedApp(WorkspaceApp.id(peer: peer, name: name)) }
+            case .boxApp(let box, let name)?:
+                appsReturn = destination
+                if destination != oldValue { noteOpenedApp(WorkspaceApp.id(box: box, name: name)) }
+            default: break
+            }
             // The agent chat is its DM while it has one (`agentChat`).
             followAgentChat()
             if selectedChat != oldValue?.chat {
+                dropStaleConnectionNotice()
                 calls.chatChanged(to: selectedChat)
-                heldUnread = selectedChat.flatMap { readStates[$0] }.flatMap { $0.isUnread ? $0 : nil }
                 newMessages = nil
                 keepsUnread = nil
                 // A jump into this chat (`focus(on:)`) set both just before.
@@ -167,10 +207,23 @@ public final class AppModel {
     public var replyTargets: [ComposerID: Message] = [:]
     /// Files waiting in each composer until it sends.
     public var pendingFiles: [ComposerID: [URL]] = [:]
+    /// The video compressions running for files in a tray or being sent, by
+    /// the file picked (`AppModel+VideoUpload`).
+    var videoJobs: [URL: VideoJob] = [:]
+    /// Compressed copies waiting in a tray (or being sent): the bar follows their upload.
+    var compressedCopies: Set<URL> = []
+    /// The progress bar's state: compressing, then uploading a video.
+    public internal(set) var transfer: TransferState = .idle
+    /// The row whose upload feeds `transfer`'s uploading phase.
+    var trackedUpload: Int64?
+    /// Takes `transfer` down a moment after it is done.
+    @ObservationIgnored var transferDismissal: Task<Void, Never>?
     /// The composer files are being dragged towards, for its overlay.
     public var dropTarget: ComposerID?
     /// The price in sats, as typed, the files in a composer are sold for; empty for free.
     public var attachmentPrices: [ComposerID: String] = [:]
+    /// The pictures in the agent chat's tray its model may look at (on until the person turns one off).
+    var modelSight = ModelSight()
     /// The composer whose Send sats panel is open, from its bolt.
     public var sendingSats: ComposerID?
     /// Bumped to put the cursor in a composer.
@@ -208,6 +261,8 @@ public final class AppModel {
     @ObservationIgnored public weak var mainPresenter: (any MenuHosting)?
     /// The sidebar's search, which filters its lists.
     public var searchQuery = ""
+    /// The messages that match it, in every chat (`SidebarSearch`).
+    public let sidebarSearch = SidebarSearch()
     /// Which sidebar sections are open and shown in full, kept with the
     /// account (`Engine.sidebarLayout`).
     public var sidebarLayout = ChatSections.Layout() {
@@ -215,16 +270,30 @@ public final class AppModel {
             guard sidebarLayout != savedLayout, let engine else { return }
             savedLayout = sidebarLayout
             let layout = sidebarLayout
-            Task { try? await engine.setSidebarLayout(layout) }
+            let recent = layout.combinedView != oldValue.combinedView ? layout.combinedView : nil
+            Task {
+                try? await engine.setSidebarLayout(layout)
+                // Separated / Recent follows the account (`peel.chats_recent_view`); "Show all" stays here.
+                if let recent { try? await engine.setChatsRecentView(recent) }
+            }
         }
+    }
+    /// The saved layout with Separated / Recent from the synced preference
+    /// when there is one, else the local `combinedView`; `allRecent` and the
+    /// rest stay local (`current` while running, else the saved ones).
+    static func layout(_ settings: Engine.Settings, keeping current: ChatSections.Layout? = nil) -> ChatSections.Layout {
+        var layout = current ?? settings.sidebarLayout ?? ChatSections.Layout()
+        if let recent = settings.chatsRecentView { layout.combinedView = recent }
+        return layout
     }
     /// The layout as the account has it, so loading it saves nothing.
     @ObservationIgnored private var savedLayout = ChatSections.Layout()
-    /// The open chat's read state as it was when it was opened from Unread
-    /// (`sidebarSections`).
-    private var heldUnread: ChatReadState?
     /// Bumped to put the cursor in the sidebar's search (⌘F with no chat open).
     public var sidebarSearchFocus = 0
+    /// The rail's Chats (⌘1) asks the chat list for the keyboard, so Down
+    /// and Up move through the chats at once; the list takes it as it
+    /// shows and clears this (Tom, 2026-11-26).
+    public var chatListWantsKeys = false
     public var myAlias: String?
     /// The photo sent with this account's messages, https or nil.
     public var myPhotoURL: String?
@@ -268,6 +337,28 @@ public final class AppModel {
     /// The latest error that belongs to no conversation (the engine's own,
     /// a failed observation), shown across the main window until dismissed.
     public var notice: String?
+    /// The invite a tapped `peel://join` link brought, as the `sphinx.chat://?…` link the core reads,
+    /// for onboarding to fill in (`takePendingInvite`). In memory only and never logged: an invite is a
+    /// secret until it is used.
+    public private(set) var pendingInvite: String?
+
+    /// Holds `link` for onboarding, or says why not when this Peel already has an account.
+    public func take(invite link: String) {
+        if profile?.hasAccount == true {
+            notice = String(localized: "This Peel already has an account, so the invite wasn't used.")
+        } else {
+            pendingInvite = link
+        }
+    }
+
+    /// The invite waiting for onboarding, once.
+    public func takePendingInvite() -> String? {
+        defer { pendingInvite = nil }
+        return pendingInvite
+    }
+    /// A tribe link to join that is waiting for its form (`openTribeLink`): the Join form over the window
+    /// (the Mac's popover, the iPhone's sheet) with it filled in, until it closes.
+    public var joiningTribeLink: String?
     /// Peel recorded a problem from the last run (a crash, or ended while it
     /// was in front): the notice offers the record (`AppModel+Diagnostics`).
     public var diagnosticsNotice = Diagnostics.previousRun().isProblem
@@ -350,8 +441,11 @@ public final class AppModel {
     public let talk: TalkStore
     /// The person's Stadeum workspaces, paired on this device, and the apps listed.
     public let stadeum = Stadeum()
-    /// The proposals shown as cards in the agent chat: Peel's own strut's
-    /// and the person's on each workspace, as last read (`ProposalWatch`).
+    /// The strut boxes this account is linked to, beside Stadeum (`Boxes`).
+    public let boxes = Boxes()
+    /// The proposals shown as cards: in the agent chat, Peel's own strut's
+    /// and the person's on each workspace and box; in a tribe, under Jamie's
+    /// post; as last read (`ProposalWatch`).
     public let proposals = ProposalWatch()
     /// What the app supplies: panels, the clipboard, playback, calls, presence.
     @ObservationIgnored public let platform: Platform
@@ -370,6 +464,12 @@ public final class AppModel {
     public internal(set) var wallet: WalletHost?
     /// What the person granted apps' pages: Connected apps.
     public internal(set) var walletConnections: [WalletConnection] = []
+    /// The public apps opened here, last opened first: Apps' "Apps you
+    /// opened" (`AppModel+OpenedApps`).
+    public internal(set) var openedApps: [OpenedPublicApp] = []
+    /// What the person decided about sites asking for their location:
+    /// You › Site location (`AppModel+SiteLocation`).
+    public internal(set) var siteLocations: [SiteLocationGrant] = []
     /// The pages that hear the wallet's notifications (`listenToWallet`).
     @ObservationIgnored var walletListeners: [UUID: @MainActor (WalletPush) -> Void] = [:]
     /// The account's agent on this Mac (`AppModel+Agent`), open with the
@@ -388,6 +488,14 @@ public final class AppModel {
     /// never a direct message beside it, and where `.agent` opens.
     public private(set) var agentChat: String?
 
+    /// The agent's name following the alias its contact carries
+    /// (`AgentNameFollow`).
+    var agentNameFollow = AgentNameFollow()
+
+    /// The person renamed the agent here: its contact's alias, which follows
+    /// when the bridge speaks under the new name, must not undo it meanwhile.
+    public func agentWasRenamed(to name: String) { agentNameFollow.renamed(to: name) }
+
     /// Your message the agent is still answering in its open DM
     /// (`AgentDM.unanswered`), worked out with its rows; nil over a jump's
     /// window, which may stop between your message and its reply.
@@ -404,6 +512,16 @@ public final class AppModel {
         contact.flatMap { contact in conversations.contains { $0.chat == contact } ? contact : nil }
     }
 
+    /// The agent takes the name its contact's alias gives: the account is the
+    /// one source of the name (the alias comes only from the contact's own
+    /// signed messages, `Storage.apply`'s `trustSender`).
+    private func followAgentAlias(_ rows: [Conversation]) {
+        guard let agent, let chat = agentChat, let row = rows.first(where: { $0.chat == chat }) else { return }
+        if let name = agentNameFollow.name(forAlias: row.alias, current: agent.name, defaultName: AgentSession.defaultName) {
+            try? agent.rename(name)
+        }
+    }
+
     private func followAgentChat() {
         let chat = Self.agentChat(contact: agentContact, in: conversations)
         if chat != agentChat {
@@ -412,8 +530,8 @@ public final class AppModel {
             if chat == nil { agentUnanswered = nil }
             // Not as the account closes, which takes the agent first.
             if let old, agent != nil, destination == .chat(old) { destination = .agent }
-            // The same for where Account's Chats goes back to (the brain moved from Account › Brain).
-            if let old, agent != nil, accountReturn == .chat(old) { accountReturn = .agent }
+            // The same for where the rail's Chats goes back to.
+            if let old, agent != nil, chatsReturn == .chat(old) { chatsReturn = .agent }
             if selectedChat == chat || selectedChat == old { rebuildChatRows() }
         }
         if destination == .agent, let agentChat { destination = .chat(agentChat) }
@@ -422,8 +540,10 @@ public final class AppModel {
     public var agentConnectFrom: AgentConnectSource?
     /// The Account category shown, kept while Account is closed (`openAccount`).
     public var accountPage = AccountPage.profile
-    /// What Account's Chats goes back to: what was open before it (`closeAccount`).
-    private var accountReturn: Destination?
+    /// The chat last open, for the Mac rail's Chats (`openChats`).
+    private var chatsReturn: Destination?
+    /// What was open in Apps last, the store or an app, for the Mac rail's Apps (`openApps`).
+    private var appsReturn: Destination?
     private var messagesTask: Task<Void, Never>?
     private var threadTask: Task<Void, Never>?
     private var pinTask: Task<Void, Never>?
@@ -432,14 +552,21 @@ public final class AppModel {
     private var accountTasks: [Task<Void, Never>] = []
     /// When the person last used Peel: the PIN entered, then each key press,
     /// click or scroll in its windows (`noteActivity`). The PIN timeout
-    /// counts from here. The PIN itself is never kept.
+    /// counts from here; on the iPhone the PIN is kept until it runs out
+    /// (`RememberedPIN`).
     @ObservationIgnored private var lastActiveAt: Date?
+    /// When Peel last went to the background (not merely inactive), until it is back.
+    @ObservationIgnored var leftForegroundAt: Date?
+    /// The lock screen is Face ID's check (`BiometricUnlock`), not the PIN's: within
+    /// the timeout, a face opens Peel with the kept PIN; typing the PIN still does.
+    public internal(set) var lockOffersBiometrics = false
 
-    /// Hours without use after which the app asks for the PIN again, in
-    /// front or not; 0 means only at launch. A preference of this device
-    /// (the PIN is this device's); one never set here takes the
-    /// `pinTimeoutHours` default earlier builds read, which is left in place.
-    public private(set) var pinTimeoutHours = 0
+    /// When the iPhone asks for the PIN (`PINTimeout`): 0 every time Peel
+    /// opens (at launch and back from the background), hours without use, or
+    /// `never`. The Mac asks at launch only (`Platform.locksOnlyAtLaunch`).
+    /// A preference of the account; one never set takes the `pinTimeoutHours`
+    /// default earlier builds read, else `PINTimeout.unsetDefault`.
+    public private(set) var pinTimeoutHours = PINTimeout.unsetDefault
 
     public init(platform: Platform) {
         self.platform = platform
@@ -459,23 +586,37 @@ public final class AppModel {
         // One call at a time: Talk and a group call each wait for the other.
         talk.otherCall = { [weak self] in self?.calls.call?.title }
         talk.groupCallsLeft = { [weak self] in await self?.calls.leaving?.value }
-        calls.busy = { [weak self] in self?.talk.isOn == true ? "Hang up the call with Jamie first." : nil }
+        // A box's Talk call starts as its member, with the token `Boxes` keeps (docs/box-talk.md).
+        talk.start = { [boxes] home, voice in
+            home.isBox ? try await boxes.talk(home, voice: voice) : try await home.startCall(voice: voice)
+        }
+        calls.busy = { [weak self] in self?.talk.isOn == true ? String(localized: "Hang up the call with Jamie first.", table: "Shared") : nil }
         // The dev setting's `-talkAtLaunch YES`: the call starts as Peel opens,
         // with or without an account (docs/talk.md).
         if let home = talk.developmentHome, UserDefaults.standard.bool(forKey: "talkAtLaunch") { talk.talk(to: home) }
         notifier.model = self
         proposals.orgs = { [weak self] in (self?.stadeum.live ?? [], self?.stadeum.link?.actor) }
+        proposals.boxes = boxes
+        // The phone draws a tribe's proposal cards alone: no lists to poll (docs/box-proposals.md, D6).
+        proposals.listsPending = agentHost != nil
         stadeum.sphinxProof = { [weak self] in try await self?.engine?.sphinxProof() }
         stadeum.opened = { [weak self] in self?.markLinkedJamies() }
         proposals.inFront = { [weak self] in self?.platform.presence.isFrontmost ?? false }
-        calls.chatTitle = { [weak self] chat in self?.chatTitle(chat) ?? "Call" }
+        calls.chatTitle = { [weak self] chat in self?.chatTitle(chat) ?? String(localized: "Call", table: "Shared") }
         calls.hiveCall = { [weak self] peer in
-            guard let self else { throw PeelError("Peel is closing.") }
+            guard let self else { throw PeelError(String(localized: "Peel is closing.", table: "Shared")) }
             return try await stadeum.callLink(on: peer)
         }
         calls.hiveTicket = { @MainActor [weak self] room, name, metadata in
-            guard let self else { throw PeelError("Peel is closing.") }
+            guard let self else { throw PeelError(String(localized: "Peel is closing.", table: "Shared")) }
             return try await stadeum.callTicket(room: room, participantName: name, metadata: metadata)
+        }
+        calls.boxCall = { [weak self] box, link, record in
+            guard let self else { throw PeelError(String(localized: "Peel is closing.", table: "Shared")) }
+            try await boxes.startCall(on: box, link: link, record: record, callServer: link.server)
+        }
+        calls.boxTicket = { @MainActor [weak self] link, name in
+            await self?.boxes.callTicket(for: link, name: name, callServer: self?.calls.server)
         }
         calls.chatNotice = { [weak self] chat, change in
             guard let self else { return }
@@ -487,7 +628,7 @@ public final class AppModel {
             guard let self else { return }
             notifier.moneyReceived(receipts)
             // Locked, nothing says how much, as the notification does not.
-            if phase == .ready, !isLockDue { CopyFeedback.announce("Received \(Receipt.label(receipts))") }
+            if phase == .ready, !isLockDue { CopyFeedback.announce(String(localized: "Received \(Receipt.label(receipts))", table: "Shared")) }
         }
     }
 
@@ -496,24 +637,32 @@ public final class AppModel {
     public var selectedChat: String? { destination?.chat }
 
     /// The sidebar's chats as shown: Unread, then the recent tribes and
-    /// direct messages, matching its search. The open chat, unread when it
-    /// was opened, stays in Unread until another is opened, so it does not
-    /// jump away as it is read and ⌥⇧↓ goes on from it.
+    /// direct messages, matching its search. A chat leaves Unread when it is
+    /// read, as its badge clears.
     public var sidebarSections: ChatSections {
-        var states = readStates
-        if let heldUnread, heldUnread.chat == selectedChat, states[heldUnread.chat]?.isUnread != true {
-            states[heldUnread.chat] = heldUnread
-        }
-        // The agent's DM is the agent's own row.
-        let chats = agentChat.map { agent in conversations.filter { $0.chat != agent } } ?? conversations
-        return ChatSections(chats, states: states, layout: sidebarLayout, query: searchQuery, open: selectedChat)
+        // The agent's DM is the agent's own row, until it is unread: then
+        // it is in Unread like any chat.
+        let chats = agentChat.map { agent in
+            readStates[agent]?.isUnread == true ? conversations : conversations.filter { $0.chat != agent }
+        } ?? conversations
+        return ChatSections(chats, states: readStates, layout: sidebarLayout, query: searchQuery, open: selectedChat)
     }
 
-    /// Go › Next (⌥⇧↓) or Previous (⌥⇧↑) Unread Chat: the next chat in the
-    /// sidebar's Unread section, going round. From anywhere in the main
-    /// window, as ⌘F (`takesCommands`).
+    /// The chat list, on the Mac and the iPhone: every chat but the agent's (Peel has its own
+    /// row, first), newest first, unread ones in place, matching its search.
+    public var latestChats: [Conversation] {
+        let query = searchQuery.trimmingCharacters(in: .whitespaces)
+        return conversations.filter { $0.chat != agentChat && ChatSections.matches($0.name, query: query) }
+    }
+
+    /// Go › Next (⌥⇧↓) or Previous (⌥⇧↑) Unread Chat: the next unread
+    /// chat as the chat list shows them (Peel's row first, then newest
+    /// first), going round. From anywhere in the main window, as ⌘F
+    /// (`takesCommands`).
     public func openUnread(by offset: Int) {
-        guard takesCommands, let chat = sidebarSections.unread(from: selectedChat, by: offset) else { return }
+        let shown = (agentChat.map { [$0] } ?? []) + latestChats.map(\.chat)
+        let unread = shown.filter { readStates[$0]?.isUnread == true }
+        guard takesCommands, let chat = ChatSections.step(unread, from: selectedChat, by: offset) else { return }
         destination = .chat(chat)
     }
 
@@ -524,18 +673,27 @@ public final class AppModel {
         destination = .account
     }
 
-    /// Account's Chats: back to what was open before, unless it went
-    /// meanwhile (a chat left or deleted, the agent's chat or automations
-    /// with the agent gone).
-    public func closeAccount() {
-        switch accountReturn {
-        case .chat(let chat)? where !conversations.contains(where: { $0.chat == chat }):
-            destination = nil
-        case .agent? where agent == nil, .automations? where agent == nil:
-            destination = nil
-        default:
-            destination = accountReturn
+    /// The Mac rail's Chats: what was last open in it (a chat, Mentions or
+    /// Threads), unless it went meanwhile;
+    /// none open (the empty start) when there was none.
+    public func openChats() {
+        switch chatsReturn {
+        case .chat(let chat)? where !conversations.contains(where: { $0.chat == chat }): destination = nil
+        case .agent? where agent == nil: destination = nil
+        default: destination = chatsReturn
         }
+    }
+
+    /// The Mac rail's Apps (⌘2): the app last open there, unless it is no
+    /// longer listed; else the store (Tom, 2026-11-27).
+    public func openApps() {
+        let listed: Bool
+        switch appsReturn {
+        case .app(let peer, let name)?: listed = stadeum.apps.contains { $0.id == WorkspaceApp.id(peer: peer, name: name) }
+        case .boxApp(let box, let name)?: listed = boxes.app(on: box, name: name) != nil
+        default: listed = false
+        }
+        destination = listed ? appsReturn : .apps
     }
 
     /// The open account's database while it is unlocked; nil when locked,
@@ -589,6 +747,8 @@ public final class AppModel {
     /// The connection was closed after a background fetch; it comes back when
     /// the app does.
     @ObservationIgnored private var needsReconnect = false
+    /// The ping and catch-up made as the app comes to the front, while one runs.
+    @ObservationIgnored private var verifyTask: Task<Void, Never>?
 
     /// Joins a start in flight, so a background start and the one at launch
     /// or tap never open the account twice.
@@ -612,8 +772,11 @@ public final class AppModel {
             return
         }
         guard !profile.requiresPIN else {
+            if await openWithRememberedPIN() { return }
             // Left from a session that ended without locking.
             notifier.removeAllDelivered()
+            Diagnostics.recordLock(.coldLaunch)
+            lockOffersBiometrics = false
             phase = .locked
             return
         }
@@ -621,7 +784,7 @@ public final class AppModel {
             try await open(profile, pin: "")
             enterApp()
         } catch {
-            notice = PeelError.noted(error, couldNot: "open the account")
+            notice = PeelError.noted(error, couldNot: String(localized: "open the account", table: "Shared"))
             phase = .onboarding
         }
     }
@@ -648,14 +811,17 @@ public final class AppModel {
             await start()
         }
         guard phase == .ready, let engine else { return false }
-        let wasOffline = connection != .connected
-        var reached = connection == .connected
+        // A connection that looks up may be dead, and one the app was away from is not trusted:
+        // the engine verifies it or rebuilds it (`appBecameActive`); it counts as reached once connected.
+        var wasOffline = connection != .connected
+        await engine.appBecameActive(reason: .push)
+        if await engine.connection != .connected { wasOffline = true }
+        var reached = !wasOffline
         if wasOffline {
-            await engine.reconnectNow()
-            while connection != .connected, ContinuousClock.now < deadline, !Task.isCancelled {
+            while await engine.connection != .connected, ContinuousClock.now < deadline, !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
             }
-            reached = connection == .connected
+            reached = await engine.connection == .connected
         }
         if reached {
             // Catch-up starts as the connection comes up; give it a moment to begin.
@@ -687,7 +853,47 @@ public final class AppModel {
             // Checking the PIN means deriving its key, which is slow on purpose.
             try await Task.detached { try profile.verifyPIN(pin) }.value
         }
+        rememberPIN(pin)
         enterApp()
+    }
+
+    /// The PIN kept while its timeout has not run out (the iPhone): Peel opens
+    /// with it, or, when Face ID is on, the lock screen asks for a face. False
+    /// when none is kept or it cannot be read (the phone was locked: a launch in
+    /// the background for a push, tried again as Peel comes to the front).
+    private func openWithRememberedPIN() async -> Bool {
+        guard let profile, !platform.locksOnlyAtLaunch, let pin = profile.rememberedPIN?.pin() else { return false }
+        if biometricCheckIsOn {
+            Diagnostics.recordLock(.biometricCheck)
+            lockOffersBiometrics = true
+            phase = .locked
+            return true
+        }
+        // Loading while it opens (slow on purpose), so the keypad cannot open the account a second time.
+        phase = .loading
+        do {
+            try await open(profile, pin: pin)
+        } catch {
+            if (error as? SecretStoreFailure) == .wrongPIN { profile.rememberedPIN?.forget() }
+            phase = .locked
+            return false
+        }
+        Diagnostics.recordLock(.rememberedPIN)
+        enterApp()
+        return true
+    }
+
+    /// Keeps a PIN just entered for the next launch, while the timeout allows
+    /// (the iPhone; "When Peel opens" keeps none). After `open`, which reads
+    /// the timeout from the account.
+    func rememberPIN(_ pin: String) {
+        guard !platform.locksOnlyAtLaunch, profile?.requiresPIN == true else { return }
+        profile?.rememberedPIN?.keep(pin, activeAt: .now, timeoutHours: pinTimeoutHours)
+    }
+
+    /// Face ID is on here, and the device can still ask for a face.
+    var biometricCheckIsOn: Bool {
+        biometryName != nil && profile?.biometrics?.isOn == true
     }
 
     /// Removes the account's words and data from this Mac, for when the PIN is
@@ -710,7 +916,7 @@ public final class AppModel {
         } catch {
             phase = .loading
             await start()
-            notice = PeelError.noted(error, couldNot: "forget the account")
+            notice = PeelError.noted(error, couldNot: String(localized: "forget the account", table: "Shared"))
             throw error
         }
     }
@@ -806,7 +1012,7 @@ public final class AppModel {
 
     /// Asks for a picture, beside the window.
     public func choosePicture() -> URL? {
-        platform.files.open(prompt: "Choose", multiple: false, directories: false, types: [.image])?.first
+        platform.files.open(prompt: String(localized: "Choose", table: "Shared"), multiple: false, directories: false, types: [.image])?.first
     }
 
     /// The twelve words, after the PIN. Nothing here keeps or logs them.
@@ -834,13 +1040,14 @@ public final class AppModel {
     /// Reseals the words under a new PIN, typed twice.
     public func changePIN(from oldPIN: String, to newPIN: String, confirmation: String) async throws {
         guard let profile else { throw PeelError("no profile") }
-        guard newPIN == confirmation else { throw PeelError("The new PINs don't match.") }
+        guard newPIN == confirmation else { throw PeelError(String(localized: "The new PINs don't match.", table: "Shared")) }
         try await Task.detached { try profile.changePIN(from: oldPIN, to: newPIN) }.value
     }
 
     public func setPINTimeout(hours: Int) async throws {
         try await signedIn().setPINTimeout(hours: hours)
         pinTimeoutHours = hours
+        profile?.rememberedPIN?.timeoutChanged(to: hours)
     }
 
     /// Asks for the PIN again if the timeout has passed. Called when the app
@@ -851,6 +1058,12 @@ public final class AppModel {
         Diagnostics.setForeground(true)
         activeLease.isForeground = true
         lockIfDue()
+        lockOnReturn()
+        leftForegroundAt = nil
+        // Locked at a launch that could not read the kept PIN (the phone was locked then).
+        if phase == .locked, engine == nil, !lockOffersBiometrics, !platform.locksOnlyAtLaunch {
+            Task { _ = await openWithRememberedPIN() }
+        }
         updateActiveLease()
         if needsReconnect {
             needsReconnect = false
@@ -862,6 +1075,18 @@ public final class AppModel {
         if phase == .ready {
             stadeum.cameToFront()
             proposals.cameToFront()
+            // A connection that looks alive after the app was away may be
+            // dead (the bolt would be green and nothing would arrive): ping
+            // it, then fetch what came, or connect again.
+            // Rapid flips of the scene phase come as several foregrounds: one
+            // verification at a time, the next skipped while it runs.
+            // The iPhone only: the Mac is never suspended, and its keep-alive and path monitor watch it.
+            if let engine, platform.suspendsInBackground, verifyTask == nil {
+                verifyTask = Task { [weak self] in
+                    await self?.verifyConnection(engine)
+                    self?.verifyTask = nil
+                }
+            }
         }
         // Asked first, so the open chat's `read` goes after the ask and its
         // answer is not applied over it.
@@ -873,6 +1098,24 @@ public final class AppModel {
         Task { await engine?.refreshPreferences() }
         Task { await notifier.refreshPermission() }
         checkOwnMessageStatus()
+        // A download cut off or failed while away (the system ends a transfer in the background).
+        retryPendingMedia()
+    }
+
+    /// Has the engine decide whether its connection can be trusted as the app comes to the
+    /// front (`Engine.appBecameActive`): verified by a real round trip when it was away briefly,
+    /// rebuilt when it was away long or the network changed, connected now when it is offline.
+    private func verifyConnection(_ engine: Engine) async {
+        await engine.appBecameActive(reason: .foreground)
+    }
+
+    /// Drops the open chat's notice if it is a stale one of the connection
+    /// failing (`ConnectionNotices`).
+    func dropStaleConnectionNotice(at now: Date = .now) {
+        guard let chat = selectedChat else { return }
+        if connectionNotices.isStale(conversationNotices[chat], in: chat, synced: connectionHealth == .synced, at: now) {
+            conversationNotices[chat] = nil
+        }
     }
 
     /// Asks the server, in the background, what became of the open chat's own
@@ -884,17 +1127,41 @@ public final class AppModel {
 
     public func lockIfDue() {
         guard isLockDue else { return }
+        lockForPIN(.idleTimeout)
+    }
+
+    /// Asks for the typed PIN: what notifications and the pasteboard say goes, and so
+    /// does the kept PIN, so a launch before it is typed asks for it too.
+    private func lockForPIN(_ reason: DiagnosticEvent.LockReason) {
         platform.pasteboard.clearSecret()
         notifier.removeAllDelivered()
+        profile?.rememberedPIN?.forget()
+        Diagnostics.recordLock(reason, idleSeconds: lastActiveAt.map { Int(Date.now.timeIntervalSince($0).rounded()) },
+                               timeoutHours: pinTimeoutHours)
+        lockOffersBiometrics = false
+        phase = .locked
+    }
+
+    /// Back from the background (the iPhone): "When Peel opens" asks for the PIN
+    /// every time; within the timeout, Face ID asks for a face every time when it
+    /// is on. Only a real trip to the background counts: Face ID's own sheet makes
+    /// Peel inactive, never backgrounded, so it cannot ask again for itself.
+    private func lockOnReturn() {
+        guard leftForegroundAt != nil, phase == .ready, profile?.requiresPIN == true,
+              !platform.locksOnlyAtLaunch else { return }
+        if pinTimeoutHours == 0 { return lockForPIN(.everyOpen) }
+        guard biometricCheckIsOn else { return }
+        Diagnostics.recordLock(.biometricCheck)
+        lockOffersBiometrics = true
         phase = .locked
     }
 
     /// Peel has gone unused for the PIN timeout, though it may not have
-    /// locked yet; notifications already say nothing.
-    /// Never skips only this idle lock: launch (`start`) still needs the PIN to
-    /// decrypt the account secret, and the PIN is not stored.
+    /// locked yet; notifications already say nothing. Never on the Mac, which
+    /// asks at launch only.
     public var isLockDue: Bool {
-        guard phase == .ready, profile?.requiresPIN == true, pinTimeoutHours != PINTimeout.never, pinTimeoutHours > 0, let lastActiveAt else { return false }
+        guard phase == .ready, profile?.requiresPIN == true, !platform.locksOnlyAtLaunch,
+              pinTimeoutHours != PINTimeout.never, pinTimeoutHours > 0, let lastActiveAt else { return false }
         return Date.now.timeIntervalSince(lastActiveAt) > Double(pinTimeoutHours) * 3600
     }
 
@@ -928,13 +1195,16 @@ public final class AppModel {
     public func createAccount(invite input: String, name: String, pin: String) async throws -> [String] {
         guard let profile else { throw PeelError("no profile") }
         try PIN.validate(pin)
-        guard let invite = try? Engine.parseInvite(input) else {
-            throw PeelError("That doesn't look like a Sphinx invite.")
+        // A `peel://join` link (or strut's join link) is read as the `sphinx.chat://` link the core takes.
+        guard let invite = try? Engine.parseInvite(InviteLink.fromClipboard(input) ?? input) else {
+            throw PeelError(String(localized: "That doesn't look like a Sphinx invite.", table: "Shared"))
         }
-        // Face ID left by an account forgotten part-way would hold its PIN.
+        // Face ID and a kept PIN left by an account forgotten part-way.
         try? profile.biometrics?.turnOff()
+        profile.rememberedPIN?.forget()
         let created = try await Account.signup(profile, invite: invite, alias: name, pin: pin)
         await attach(created.engine)
+        rememberPIN(pin)
         return Engine.words(in: created.mnemonic)
     }
 
@@ -945,10 +1215,12 @@ public final class AppModel {
         try PIN.validate(pin)
         let mnemonic = words.joined(separator: " ")
         try? profile.biometrics?.turnOff()
+        profile.rememberedPIN?.forget()
         let engine = try await Account.restore(profile, mnemonic: mnemonic, pin: pin)
         // Reset before the engine starts, so its first progress events are kept.
         restoreProgress = RestoreProgress()
         await attach(engine)
+        rememberPIN(pin)
         // A pairing kept from before the account was removed stays only if it was this account's.
         stadeum.accountRestored()
     }
@@ -962,6 +1234,7 @@ public final class AppModel {
     /// Opens the main window, from onboarding or the lock screen.
     public func enterApp() {
         lastActiveAt = .now
+        lockOffersBiometrics = false
         phase = .ready
         Task { await notifier.refreshPermission() }
     }
@@ -1035,7 +1308,7 @@ public final class AppModel {
             if let id = message.id {
                 guard let stored = try storage.message(id: id), !stored.deleted else {
                     destination = .chat(chat)
-                    conversationNotices[chat] = "That message was deleted"
+                    conversationNotices[chat] = String(localized: "That message was deleted", table: "Shared")
                     return
                 }
                 current = stored
@@ -1132,18 +1405,18 @@ public final class AppModel {
 
     public func resend(_ message: Message) async {
         guard let id = message.id else { return }
-        await attempt("send again", in: message.chat) { try await $0.resend(messageID: id) }
+        await attempt(String(localized: "send again", table: "Shared"), in: message.chat) { try await $0.resend(messageID: id) }
     }
 
     /// Deletes a message for everyone; a refusal shows in its chat.
     public func delete(_ message: Message) async {
         guard let id = message.id else { return }
-        await attempt("delete", in: message.chat) { try await $0.deleteMessage(id: id) }
+        await attempt(String(localized: "delete", table: "Shared"), in: message.chat) { try await $0.deleteMessage(id: id) }
     }
 
     public func discard(_ message: Message) async {
         guard let id = message.id else { return }
-        await attempt("discard", in: message.chat) { try await $0.discard(messageID: id) }
+        await attempt(String(localized: "discard", table: "Shared"), in: message.chat) { try await $0.discard(messageID: id) }
     }
 
     /// Runs an action on one chat; a failure shows above that chat's
@@ -1167,7 +1440,7 @@ public final class AppModel {
     }
 
     public func setMute(_ chat: String, _ level: MuteLevel) async {
-        await attempt("change notifications", in: chat) { try await $0.setMute(chat, level: level) }
+        await attempt(String(localized: "change notifications", table: "Shared"), in: chat) { try await $0.setMute(chat, level: level) }
     }
 
     /// The connection panel's action: ping online, skip the retry wait offline.
@@ -1217,7 +1490,7 @@ public final class AppModel {
             do {
                 try await engine.markRead(chat)
             } catch {
-                conversationNotices[chat] = PeelError.noted(error, couldNot: "mark as read")
+                conversationNotices[chat] = PeelError.noted(error, couldNot: String(localized: "mark as read", table: "Shared"))
             }
         }
     }
@@ -1238,7 +1511,7 @@ public final class AppModel {
         let open = chat == selectedChat
         if open { keepsUnread = chat }
         var marker: Int64?
-        let done = await attempt("mark as unread", in: chat) { engine in
+        let done = await attempt(String(localized: "mark as unread", table: "Shared"), in: chat) { engine in
             marker = try await engine.markUnread(chat, fromServerIndex: message?.serverIndex)
         }
         // Left and came back meanwhile: the hold has ended, so has this.
@@ -1272,6 +1545,20 @@ public final class AppModel {
     public func previewTribe(_ link: String) async throws -> TribeInfo {
         guard let engine else { throw PeelError("not signed in") }
         return try await engine.tribeInfo(link: link)
+    }
+
+    /// Opens the tribe a link names, inside Peel (`TribeRoute`): its chat when this account is in it, else
+    /// the Join form with the link filled in (`joiningTribeLink`), which looks up the price and waits for the
+    /// person's tap. The one place a tapped link, a card and an opened `peel://tribe` link go through.
+    /// False when `text` is not a tribe link.
+    @discardableResult
+    public func openTribeLink(_ text: String) -> Bool {
+        guard let route = TribeRoute.decide(text, tribes: tribes) else { return false }
+        switch route {
+        case .open(let pubkey): destination = .chat(pubkey)
+        case .join(let link): joiningTribeLink = link
+        }
+        return true
     }
 
     /// Reads a tribe linked in a message for its card, once per link
@@ -1361,14 +1648,14 @@ public final class AppModel {
     /// composer. Returns whether the answer went out.
     public func answerJoinRequest(_ message: Message, approve: Bool) async -> Bool {
         guard let uuid = message.uuid else { return false }
-        return await attempt(approve ? "approve" : "decline", in: message.chat) {
+        return await attempt(approve ? String(localized: "approve", table: "Shared") : String(localized: "decline", table: "Shared"), in: message.chat) {
             try await $0.answerJoinRequest(in: message.chat, .message(uuid: uuid), approve: approve)
         }
     }
 
     /// Pins a message (by uuid) for every member, or unpins with nil.
     public func pin(_ uuid: String?, in pubkey: String) async {
-        await attempt(uuid == nil ? "unpin" : "pin", in: pubkey) { try await $0.pinMessage(uuid, in: pubkey) }
+        await attempt(uuid == nil ? String(localized: "unpin", table: "Shared") : String(localized: "pin", table: "Shared"), in: pubkey) { try await $0.pinMessage(uuid, in: pubkey) }
     }
 
     /// Who can be @mentioned in a tribe, read off the main thread.
@@ -1415,7 +1702,7 @@ public final class AppModel {
     /// `#rrggbb` (`Engine.syncedColours`).
     public private(set) var syncedColours: [String: String] = [:]
     /// The file says Face ID is on on another device and it is off here:
-    /// You offers to turn it on, through the PIN (`turnOnBiometrics`).
+    /// You offers to turn it on, with a face (`turnOnBiometrics`).
     public internal(set) var biometricsOffered = false
     /// The file holds an agent key that differs from the one connected
     /// here; the connect panel offers it (`adoptSyncedAgentKey`).
@@ -1462,7 +1749,7 @@ public final class AppModel {
         let on = await Task.detached { biometrics.isOn }.value
         guard self.engine === engine else { return }
         if wish {
-            // Never turned on from the file: Face ID needs the PIN typed.
+            // Never turned on from the file: Face ID needs a face here.
             biometricsOffered = !on && BiometricUnlock.available != nil
         } else {
             biometricsOffered = false
@@ -1501,7 +1788,7 @@ public final class AppModel {
         return engine
     }
 
-    private func open(_ profile: Profile, pin: String) async throws {
+    func open(_ profile: Profile, pin: String) async throws {
         // Loading derives keys and opens the database; keep it off the main thread.
         let engine = try await Task.detached { try await Account.load(profile, pin: pin) }.value
         await attach(engine)
@@ -1511,7 +1798,14 @@ public final class AppModel {
     private func resetAccountState() {
         accountTasks.forEach { $0.cancel() }
         accountTasks = []
+        // The pinned apps' records are the account's: kept with it, not with the next one.
+        stadeum.saveRecords = nil
+        stadeum.pinnedIDs = { [] }
+        stadeum.seed(records: [])
         closeWallet()
+        boxes.close()
+        boxes.sign = nil
+        siteLocations = []
         agentHost?.close(in: self)
         proposals.close()
         platform.pasteboard.clearSecret()
@@ -1530,6 +1824,7 @@ public final class AppModel {
         destination = nil
         accountPage = .profile
         searchQuery = ""
+        sidebarSearch.clear()
         timeline = .empty
         openThread = nil
         threads = []
@@ -1538,7 +1833,9 @@ public final class AppModel {
         (pendingFiles.values.joined() + attachmentHandles.values.compactMap(\.localFile))
             .forEach { IncomingFiles.discard($0) }
         pendingFiles = [:]
+        cancelVideoJobs()
         attachmentPrices = [:]
+        modelSight.removeAll()
         composerFocus = [:]
         dropTarget = nil
         viewer = nil
@@ -1548,7 +1845,10 @@ public final class AppModel {
         threadRows = []
         readStates = [:]
         conversationNotices = [:]
+        connectionNotices = ConnectionNotices()
         notice = nil
+        caughtUpHere = false
+        syncFailing = false
         connection = .offline(retryIn: nil)
         connectionError = nil
         reconnectAt = nil
@@ -1574,10 +1874,13 @@ public final class AppModel {
         savedLayout = ChatSections.Layout()
         sidebarLayout = savedLayout
         senderZoneCache = [:]
+        agentNameFollow.reset()
         syncedColours = [:]
         biometricsOffered = false
         agentKeyAvailable = false
         lastActiveAt = nil
+        leftForegroundAt = nil
+        lockOffersBiometrics = false
         notifier.reset()
     }
 
@@ -1597,15 +1900,27 @@ public final class AppModel {
         echoedAliases = settings.echoedAliases
         refreshMentionAliases()
         myServer = settings.server
-        calls.attach(engine, server: settings.callServer, jamiePicks: settings.callJamie ?? [:])
-        pinTimeoutHours = settings.pinTimeoutHours ?? UserDefaults.standard.integer(forKey: "pinTimeoutHours")
+        calls.attach(engine, server: settings.callServer, jamiePicks: settings.callJamie ?? [:],
+                     tribeOrgs: settings.tribeCallOrg ?? [:])
+        boxes.sign = { try await engine.signBoxLink($0) }
+        boxes.accountName = { [weak self] in self?.myAlias }
+        if let profile { boxes.open(profile) }
+        pinTimeoutHours = settings.pinTimeoutHours ?? UserDefaults.standard.object(forKey: "pinTimeoutHours") as? Int
+            ?? PINTimeout.unsetDefault
         balanceMsat = settings.balanceMsat
         wordsConfirmed = settings.wordsConfirmed ?? false
         paymentConfirmationMsat = settings.paymentConfirmationMsat ?? Engine.defaultPaymentConfirmationMsat
         boostAmountMsat = settings.boostAmountMsat ?? Engine.defaultBoostAmountMsat
         autoDownloadsMedia = settings.autoDownloadsMedia ?? true
-        savedLayout = settings.sidebarLayout ?? ChatSections.Layout()
+        savedLayout = Self.layout(settings)
         sidebarLayout = savedLayout
+        // The pinned apps' kept records show at once, before any workspace answers (`Stadeum.seed`).
+        stadeum.pinnedIDs = { [weak self] in self?.sidebarLayout.pinnedApps ?? [] }
+        stadeum.saveRecords = { [weak self] records in
+            guard let engine = self?.engine else { return }
+            Task { try? await engine.setPinnedAppRecords(records) }
+        }
+        stadeum.seed(records: (try? await engine.pinnedAppRecords()) ?? [])
         activeLease.isForeground = platform.presence.isFrontmost
         connection = settings.connection
         updateActiveLease()
@@ -1616,9 +1931,8 @@ public final class AppModel {
         // With no agent here (the phone), the agent's DM is still the agent
         // chat: the agent is this account's own, from the same words.
         if agentHost == nil, let agent = try? await engine.agentPubkey(), self.engine === engine { agentContact = agent }
-        // The proposals' watch before the device requests, whose cards it keeps; only
-        // where their cards are drawn (the Mac: the phone has none yet, and would only poll).
-        if agentHost != nil { await proposals.open(storage) }
+        // The proposals' watch before the device requests, whose cards it keeps.
+        await proposals.open(storage)
         // A tribe's owner answers a proposal on Jamie's post by a reply to it (docs/hive-tribes.md).
         proposals.sendReply = { [weak self] text, tribe, post in try await self?.sendText(text, to: tribe, replyTo: post) }
         proposals.isTribe = { [weak self] chat in self?.tribes[chat] != nil }
@@ -1633,6 +1947,7 @@ public final class AppModel {
         if selectedChat != nil { observeMessages() }
         let walletTasks = await openWallet(engine)
         accountTasks = walletTasks + [
+            Task { await self.observeSiteLocations(storage) },
             Task { await self.observeConversations(storage) },
             Task { await self.observeTribes(storage) },
             Task { await self.observeInvites(storage) },
@@ -1651,14 +1966,14 @@ public final class AppModel {
             case .connection(let state):
                 connection = state
                 if state == .connected {
+                    caughtUpHere = false
                     connectionError = nil
                     if notice != nil, notice == serverCheckNotice { notice = nil }
+                    // What failed to download while offline is tried again.
+                    retryPendingMedia()
                     // The tribes an older Peel linked: their lists need the connection.
                     markLinkedJamies()
-                    Task {
-                        await engine.refreshReadsAndMutes()
-                        markEverythingReadIfClear()
-                    }
+                    Task { await engine.refreshReadsAndMutes() }
                 }
                 if case .offline(let seconds?) = state {
                     reconnectAt = .now.addingTimeInterval(TimeInterval(seconds))
@@ -1666,10 +1981,12 @@ public final class AppModel {
                     reconnectAt = nil
                 }
             case .conversationError(let chat, let message):
-                Diagnostics.note(errorKind: .engine)
-                conversationNotices[chat] = PeelError.problem(message)
+                Diagnostics.note(errorKind: .engine, detail: message)
+                let shown = PeelError.problem(message)
+                conversationNotices[chat] = shown
+                connectionNotices.noted(message, shown: shown, in: chat)
             case .connectionError(let message):
-                Diagnostics.note(errorKind: .connection)
+                Diagnostics.note(errorKind: .connection, detail: message)
                 connectionError = PeelError.problem(message)
             case .registered(let contactInfo):
                 myContactInfo = contactInfo
@@ -1678,10 +1995,14 @@ public final class AppModel {
             case .balance(let msat):
                 balanceMsat = msat
             case .coreError(let message):
-                Diagnostics.note(errorKind: .core)
+                Diagnostics.note(errorKind: .core, detail: message)
                 notice = PeelError.problem(message)
+            case .coreRecovered:
+                coreRecoveries += 1
+            case .syncFailing(let failing):
+                syncFailing = failing
             case .serverCheckError(let message):
-                Diagnostics.note(errorKind: .server)
+                Diagnostics.note(errorKind: .server, detail: message)
                 notice = PeelError.problem(message)
                 serverCheckNotice = notice
             case .history(let phase, let reached, let end):
@@ -1693,6 +2014,11 @@ public final class AppModel {
             case .historyResumed(let restart):
                 if restoreProgress.paused != nil { restoreProgress.outcome = nil }
                 if restart { (restoreProgress.contacts, restoreProgress.messages) = (nil, nil) }
+                caughtUpHere = false
+            case .caughtUp:
+                caughtUpHere = true
+                syncFailing = false
+                markEverythingReadIfClear()
             case .historyDone:
                 restoreProgress.restoring = false
                 restoreProgress.outcome = .finished
@@ -1711,10 +2037,13 @@ public final class AppModel {
                 echoedAliases = echoed
                 refreshMentionAliases()
             case .historyFailed(let reason):
+                Diagnostics.note(errorKind: .engine, detail: "history failed: \(reason)")
                 // Not the end of the first sync: what Resume brings in is not notified.
                 restoreProgress.outcome = .failed(PeelError.problem(reason))
-            case .transfer(let id, _, let bytes, let total):
+                caughtUpHere = false
+            case .transfer(let id, let direction, let bytes, let total):
                 attachment(id).transfer(bytes: bytes, total: total)
+                if direction == .upload, id == trackedUpload { uploadProgressed(bytes: bytes, total: total) }
             case .message(let row, _) where row.deleted:
                 // Its decrypted file is gone; nothing may still point at it.
                 if let id = row.id { attachmentHandles[id] = nil }
@@ -1722,6 +2051,8 @@ public final class AppModel {
                 notifier.received(message, arrival)
                 approveJamie(asking: message)
                 if message.fromMe { proposals.answered(byOwn: message) } else { proposals.noticed(message) }
+                // A received attachment downloads as it arrives (through the setting and limits), not when its tile first shows.
+                if arrival == .live { autoDownloadReceived(message) }
             case .moneyReceived(let message):
                 money.received(Receipt(message))
             case .invoicePaid(let invoice):
@@ -1735,7 +2066,13 @@ public final class AppModel {
                 paymentConfirmationMsat = settings.paymentConfirmationMsat ?? Engine.defaultPaymentConfirmationMsat
                 boostAmountMsat = settings.boostAmountMsat ?? Engine.defaultBoostAmountMsat
                 autoDownloadsMedia = settings.autoDownloadsMedia ?? true
-                if let hours = settings.pinTimeoutHours { pinTimeoutHours = hours }
+                let layout = Self.layout(settings, keeping: sidebarLayout)
+                savedLayout = layout
+                sidebarLayout = layout
+                if let hours = settings.pinTimeoutHours, hours != pinTimeoutHours {
+                    pinTimeoutHours = hours
+                    profile?.rememberedPIN?.timeoutChanged(to: hours)
+                }
                 await refreshSyncedPreferences(engine)
             case .sendStatus:
                 break
@@ -1755,12 +2092,13 @@ public final class AppModel {
                 conversations = rows
                 if changed { rebuildRows() }
                 followAgentChat()
+                followAgentAlias(rows)
                 if destination == nil, platform.opensFirstChat, let first = rows.first {
                     destination = .chat(first.chat)
                 }
             }
         } catch {
-            if !Task.isCancelled { notice = PeelError.noted(error, couldNot: "load the chats") }
+            if !Task.isCancelled { notice = PeelError.noted(error, couldNot: String(localized: "load the chats", table: "Shared")) }
         }
     }
 
@@ -1773,7 +2111,7 @@ public final class AppModel {
                 markSelectedChatRead()
             }
         } catch {
-            if !Task.isCancelled { notice = PeelError.noted(error, couldNot: "load unread counts") }
+            if !Task.isCancelled { notice = PeelError.noted(error, couldNot: String(localized: "load unread counts", table: "Shared")) }
         }
     }
 
@@ -1788,7 +2126,7 @@ public final class AppModel {
                 if selectedChat.map(me(in:)) != before { rebuildRows() }
             }
         } catch {
-            if !Task.isCancelled { notice = PeelError.noted(error, couldNot: "load tribes") }
+            if !Task.isCancelled { notice = PeelError.noted(error, couldNot: String(localized: "load tribes", table: "Shared")) }
         }
     }
 
@@ -1798,7 +2136,7 @@ public final class AppModel {
                 waitingMsat = msat
             }
         } catch {
-            if !Task.isCancelled { notice = PeelError.noted(error, couldNot: "load waiting payments") }
+            if !Task.isCancelled { notice = PeelError.noted(error, couldNot: String(localized: "load waiting payments", table: "Shared")) }
         }
     }
 
@@ -1809,7 +2147,7 @@ public final class AppModel {
                 pendingInvites = list.filter(\.isPending)
             }
         } catch {
-            if !Task.isCancelled { notice = PeelError.noted(error, couldNot: "load invites") }
+            if !Task.isCancelled { notice = PeelError.noted(error, couldNot: String(localized: "load invites", table: "Shared")) }
         }
     }
 
@@ -1844,7 +2182,7 @@ public final class AppModel {
                 }
             } catch {
                 guard !Task.isCancelled else { return }
-                notice = PeelError.noted(error, couldNot: "load this chat's messages")
+                notice = PeelError.noted(error, couldNot: String(localized: "load this chat's messages", table: "Shared"))
                 // Its list shows, empty, rather than nothing at all.
                 if loadedChat != chat { loadedChat = chat }
             }
@@ -1857,7 +2195,7 @@ public final class AppModel {
                     pinnedMessage = pinned
                 }
             } catch {
-                if !Task.isCancelled { notice = PeelError.noted(error, couldNot: "load the pinned message") }
+                if !Task.isCancelled { notice = PeelError.noted(error, couldNot: String(localized: "load the pinned message", table: "Shared")) }
             }
         }
     }
@@ -1875,14 +2213,14 @@ public final class AppModel {
                     rebuildThreadRows()
                 }
             } catch {
-                if !Task.isCancelled { notice = PeelError.noted(error, couldNot: "load the thread") }
+                if !Task.isCancelled { notice = PeelError.noted(error, couldNot: String(localized: "load the thread", table: "Shared")) }
             }
         }
     }
 
     private func observeRecentCalls(_ storage: Storage) async {
         do { try await calls.observeRecent(storage) } catch {
-            if !Task.isCancelled { notice = PeelError.noted(error, couldNot: "load recent calls") }
+            if !Task.isCancelled { notice = PeelError.noted(error, couldNot: String(localized: "load recent calls", table: "Shared")) }
         }
     }
 
@@ -1892,7 +2230,7 @@ public final class AppModel {
                 threads = rows
             }
         } catch {
-            if !Task.isCancelled { notice = PeelError.noted(error, couldNot: "load threads") }
+            if !Task.isCancelled { notice = PeelError.noted(error, couldNot: String(localized: "load threads", table: "Shared")) }
         }
     }
 }

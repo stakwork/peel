@@ -5,6 +5,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 import UserNotifications
+import WebKit
 
 // The iPhone's side of `Platform` (the Mac's is `MacPlatform.swift`). What
 // it cannot do yet throws or says so, and the views never offer it
@@ -15,7 +16,7 @@ extension Platform {
     static func phone() -> Platform {
         Platform(
             presence: PhonePresence(), files: PhoneFiles(), pasteboard: ClipboardPasteboard(),
-            playback: PhonePlayback(), web: { _ in PhoneWeb() }, calls: LiveKitCalls(), agent: nil,
+            playback: PhonePlayback(), web: { PhoneWeb(profile: $0) }, calls: LiveKitCalls(), agent: nil,
             // Chats is a list to come back to, not a pane to fill.
             opensFirstChat: false,
             // Face ID's on/off follows the account, as in the official iOS app.
@@ -23,8 +24,44 @@ extension Platform {
             // Never `setActive`: the phone gets badge-only pushes while the Mac is in use.
             sendsActiveLease: false,
             // Forget takes the token off the server under the ID it registered with.
-            pushAppID: { PushConfig.current?.appID }
+            pushAppID: { PushConfig.current?.appID },
+            // A catch-up in flight as Peel leaves the front gets a few seconds to finish.
+            backgroundWork: PhoneBackgroundWork(),
+            suspendsInBackground: true
         )
+    }
+}
+
+/// Time to finish a catch-up after the app left the front, as the push fetch asks for it
+/// (`PushRegistration.fetchOnReceive`): `UIApplication`'s background task.
+/// The expiry handler ends the task itself, as UIKit requires (an app that holds one past it is
+/// killed); the `end` that comes after, once the work has wound down, then does nothing.
+struct PhoneBackgroundWork: BackgroundWork {
+    /// Tasks begun and not yet ended.
+    @MainActor private static var open: Set<Int> = []
+
+    func begin(name: String, onExpire: @escaping @Sendable () -> Void) -> Int {
+        // The handler needs the task's identifier, which `beginBackgroundTask` returns.
+        let named = Named()
+        let task = UIApplication.shared.beginBackgroundTask(withName: name) {
+            onExpire()
+            // UIKit calls it on the main thread.
+            MainActor.assumeIsolated { Self.finish(named.token) }
+        }
+        named.token = task.rawValue
+        if task != .invalid { Self.open.insert(task.rawValue) }
+        return task.rawValue
+    }
+
+    private final class Named: @unchecked Sendable {
+        var token = UIBackgroundTaskIdentifier.invalid.rawValue
+    }
+
+    func end(_ token: Int) { Self.finish(token) }
+
+    private static func finish(_ token: Int) {
+        guard open.remove(token) != nil else { return }
+        UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: token))
     }
 }
 
@@ -74,11 +111,51 @@ struct PhonePlayback: Playback {
 
 /// No web pane yet; an HTML attachment says so where it was opened.
 final class PhoneWeb: WebPresenting {
-    func openDocument(_ file: URL, named name: String) async throws {
-        throw PeelError("Pages open on the Mac for now.")
+    private let profile: Profile?
+
+    init(profile: Profile?) {
+        self.profile = profile
     }
 
-    func forgetWebsiteData() async {}
+    func openDocument(_ file: URL, named name: String) async throws {
+        throw PeelError(String(localized: "Pages open on the Mac for now."))
+    }
+
+    /// The public sites' stores (`PublicPage.storeIdentifier`), the only
+    /// ones the iPhone keeps, as `remember` listed them: emptied, then
+    /// removed. Not `WKWebsiteDataStore.allDataStoreIdentifiers`, which
+    /// crashes in WebKit's store queue. WebKit refuses the removal while a
+    /// page still holds its store; its emptied folder is then left behind,
+    /// with nothing in it to sign anyone in.
+    func forgetWebsiteData() async {
+        guard let directory = profile?.directory else { return }
+        for id in Self.storeIDs(in: directory) {
+            await WKWebsiteDataStore(forIdentifier: id)
+                .removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+            try? await WKWebsiteDataStore.remove(forIdentifier: id)
+        }
+        try? FileManager.default.removeItem(at: Self.storesFile(in: directory))
+    }
+
+    /// A public site about to open: its store is listed in the profile, so
+    /// forgetting the account finds it.
+    static func remember(_ page: PublicPage, in profile: Profile?) {
+        guard let directory = profile?.directory else { return }
+        var ids = storeIDs(in: directory)
+        guard !ids.contains(page.storeIdentifier) else { return }
+        ids.append(page.storeIdentifier)
+        try? Data(ids.map(\.uuidString).joined(separator: "\n").utf8)
+            .write(to: storesFile(in: directory), options: .atomic)
+    }
+
+    private static func storesFile(in directory: URL) -> URL {
+        directory.appendingPathComponent("public-web-stores", isDirectory: false)
+    }
+
+    private static func storeIDs(in directory: URL) -> [UUID] {
+        guard let text = try? String(contentsOf: storesFile(in: directory), encoding: .utf8) else { return [] }
+        return text.split(whereSeparator: \.isNewline).compactMap { UUID(uuidString: String($0)) }
+    }
 }
 
 /// Calls over LiveKit, each an `IOSCallSession`, and Talk calls, each a `TalkSession`.
@@ -92,4 +169,4 @@ struct LiveKitCalls: CallProvider {
     }
 }
 
-extension IOSCallSession: OngoingCall {}
+extension IOSCallSession: SystemEndingCall {}

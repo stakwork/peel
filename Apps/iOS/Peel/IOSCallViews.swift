@@ -52,14 +52,14 @@ extension View {
     /// "Leave the call in #design and join?", the Mac's `CallSwitchConfirm`.
     func callSwitchConfirmation(_ pending: Binding<PendingCall?>, model: AppModel, router: PhoneRouter) -> some View {
         let action = pending.wrappedValue
-        let other = model.calls.otherCall(than: action?.room) ?? "the call"
+        let other = model.calls.otherCall(than: action?.room) ?? String(localized: "the call")
         let joining = action?.isJoin ?? true
         return confirmationDialog(
-            "Leave the call in \(other) and \(joining ? "join" : "start a new one")?",
+            joining ? String(localized: "Leave the call in \(other) and join?") : String(localized: "Leave the call in \(other) and start a new one?"),
             isPresented: Binding(get: { action != nil }, set: { if !$0 { pending.wrappedValue = nil } }),
             titleVisibility: .visible
         ) {
-            Button(joining ? "Leave and join" : "Leave and start") {
+            Button(joining ? String(localized: "Leave and join") : String(localized: "Leave and start")) {
                 pending.wrappedValue = nil
                 action?.run(model, router)
             }
@@ -144,8 +144,8 @@ struct IOSOnCallBar: View {
             connected: call.state == .connected,
             micOn: call.micOn,
             micDisabled: call.micAccess == .refused,
-            returnLabel: "Return to the call in \(call.title)",
-            leaveLabel: "Leave the call",
+            returnLabel: String(localized: "Return to the call in \(call.title)"),
+            leaveLabel: String(localized: "Leave the call"),
             toggleMic: call.toggleMicrophone,
             returnToCall: { router.callShown = true },
             leave: { model.calls.leave() }
@@ -167,17 +167,17 @@ struct IOSOnTalkBar: View {
         }()
         let phase = session?.phase
         OnCallBarLayout(
-            title: "Jamie · " + (model.talk.home?.name ?? ""),
+            title: String(localized: "Jamie · \(model.talk.home?.name ?? "")"),
             connected: phase.map { !$0.isOver && $0 != .connecting && $0 != .reconnecting } ?? false,
             micOn: session?.micOn ?? false,
             micDisabled: !(session?.micReady ?? false),
-            returnLabel: "Return to the call with Jamie",
-            leaveLabel: "Hang up",
+            returnLabel: String(localized: "Return to the call with Jamie"),
+            leaveLabel: String(localized: "Hang up"),
             toggleMic: { session?.toggleMicrophone() },
             returnToCall: { router.talkMinimized = false },
             leave: { model.talk.hangUp() }
         ) {
-            Text(phase?.words ?? "Calling Jamie…")
+            Text(phase?.words ?? String(localized: "Calling Jamie…"))
                 .phoneFont(.secondary)
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(1)
@@ -226,7 +226,7 @@ private struct OnCallBarLayout<Status: View>: View {
             }
             .buttonStyle(.plain)
             .disabled(micDisabled)
-            .accessibilityLabel(micOn ? "Mute" : "Unmute")
+            .accessibilityLabel(micOn ? Text("Mute") : Text("Unmute"))
             Button(action: leave) {
                 Image(systemName: "phone.down.fill")
                     .foregroundStyle(Theme.destructive)
@@ -250,6 +250,8 @@ private struct OnCallBarLayout<Status: View>: View {
 struct IOSCallScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(PhoneRouter.self) private var router
+    @State private var notice = RecordingNotice()
+    @State private var toast: String?
 
     var body: some View {
         Group {
@@ -265,6 +267,11 @@ struct IOSCallScreen: View {
         }
         .background(Theme.callBackground.ignoresSafeArea())
         .foregroundStyle(Theme.text)
+        // Everyone on the call is told it is being recorded, and when it stops.
+        .onChange(of: model.calls.phoneSession?.isRecording ?? false, initial: true) { _, recording in
+            if let words = notice.update(recording) { toast = words }
+        }
+        .recordingToast($toast)
         // The call went from anywhere (Leave, another call): the screen goes.
         .onChange(of: model.calls.call == nil) { _, gone in if gone { router.callShown = false } }
         .onAppear { if model.calls.call == nil { router.callShown = false } }
@@ -286,7 +293,10 @@ struct IOSCallScreen: View {
                     CallTitle(title: call.title)
                         .phoneFont(.row)
                         .lineLimit(1)
-                    IOSCallStatusText(call: call)
+                    HStack(spacing: Theme.Space.sm) {
+                        IOSCallStatusText(call: call)
+                        if call.isRecording { RecordingIndicator() }
+                    }
                 }
                 .padding(.horizontal, Theme.touchTarget)
             }
@@ -304,8 +314,8 @@ private struct IOSCallStage: View {
         GeometryReader { geometry in
             if let focus = call.focus, let main = call.tiles.first(where: { $0.id == focus }) {
                 let others = call.tiles.filter { $0.id != focus }
+                // Everyone else in a row above it (stadeum plans/call-canvas.md §6.5).
                 VStack(spacing: Self.gap) {
-                    IOSCallTile(call: call, tile: main, avatarSize: 96) { call.toggleFocus(main.id) }
                     if !others.isEmpty {
                         ScrollView(.horizontal) {
                             LazyHStack(spacing: Self.gap) {
@@ -317,6 +327,7 @@ private struct IOSCallStage: View {
                         }
                         .frame(height: 120)
                     }
+                    IOSCallTile(call: call, tile: main, avatarSize: 96, focused: true) { call.toggleFocus(main.id) }
                 }
                 .padding(Theme.Space.md)
             } else {
@@ -346,14 +357,51 @@ private struct IOSCallStage: View {
 
 /// A person or a shared screen. A tap focuses it, or, on the focused tile,
 /// goes back to the grid. A long press on Jamie's turns its voice on or off.
+/// Jamie's screen, focused, is the app it shows when that is a linked box's
+/// (stadeum plans/call-canvas.md §6.5): taps go to the page, and a button
+/// goes back.
 private struct IOSCallTile: View {
     @Environment(AppModel.self) private var model
     let call: IOSCallSession
     let tile: IOSCallSession.Tile
     let avatarSize: CGFloat
+    var focused = false
     let tap: () -> Void
+    /// The box's page for Jamie's screen while it is large (`Boxes.screen`),
+    /// and the link it was opened for; nil keeps the video.
+    @State private var page: (app: URL, request: OrgPageRequest)?
 
     var body: some View {
+        Group {
+            // Only for the link it was opened for: the large tile may be another's by now.
+            if focused, let page, page.app == tile.app, model.boxes.shows(page.request) {
+                live(page.request)
+            } else {
+                tileBody
+            }
+        }
+        .task(id: focused ? tile.app : nil) {
+            page = nil
+            guard focused, let app = tile.app else { return }
+            let opened = await model.boxes.screen(app, in: call.link, from: tile.person.identity)
+            if !Task.isCancelled { page = opened.map { (app, $0) } }
+        }
+    }
+
+    /// The box's app in the video's place.
+    private func live(_ page: OrgPageRequest) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
+        return OrgPageInPlace(page: page) { self.page = nil }
+            .id(page.id)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Theme.divider, lineWidth: 1) }
+            .overlay(alignment: .topTrailing) {
+                GlassButton("arrow.down.right.and.arrow.up.left", label: String(localized: "Show everyone"), action: tap)
+                    .padding(Theme.Space.sm)
+            }
+    }
+
+    @ViewBuilder private var tileBody: some View {
         if tile.isJamie {
             let speaks = call.jamieSpeaks
             content
@@ -362,7 +410,7 @@ private struct IOSCallTile: View {
                         Label("Speak replies aloud", systemImage: "speaker.wave.2")
                     }
                 }
-                .accessibilityAction(named: speaks ? "Stop speaking replies" : "Speak replies aloud") {
+                .accessibilityAction(named: speaks ? Text("Stop speaking replies") : Text("Speak replies aloud")) {
                     call.setJamieSpeaks(!speaks)
                 }
         } else {
@@ -373,8 +421,8 @@ private struct IOSCallTile: View {
     @ViewBuilder private var content: some View {
         let shown = model.avatar(of: tile.person)
         let name = tile.isScreen
-            ? (tile.isYou ? "Your screen" : "\(shown.name)’s screen")
-            : (tile.isYou ? "You" : shown.name)
+            ? (tile.isYou ? String(localized: "Your screen") : String(localized: "\(shown.name)’s screen"))
+            : (tile.isYou ? String(localized: "You") : shown.name)
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
         ZStack(alignment: .bottomLeading) {
             tile.isScreen ? Theme.callBackground : Theme.quote
@@ -419,7 +467,7 @@ private struct IOSCallTile: View {
         .contentShape(shape)
         .onTapGesture(perform: tap)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(tile.speaking ? "\(name), speaking" : name)
+        .accessibilityLabel(tile.speaking ? String(localized: "\(name), speaking") : name)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Shows this large, or everyone")
     }
@@ -436,16 +484,16 @@ private struct IOSCallControls: View {
             HStack(spacing: Theme.Space.md) {
                 round(
                     call.micOn ? "mic" : "mic.slash", on: call.micOn,
-                    label: call.micOn ? "Mute" : "Unmute", refused: call.micAccess == .refused,
+                    label: call.micOn ? String(localized: "Mute") : String(localized: "Unmute"), refused: call.micAccess == .refused,
                     action: call.toggleMicrophone
                 )
                 round(
                     call.cameraOn ? "video" : "video.slash", on: call.cameraOn,
-                    label: call.cameraOn ? "Turn camera off" : "Turn camera on", refused: call.cameraAccess == .refused,
+                    label: call.cameraOn ? String(localized: "Turn camera off") : String(localized: "Turn camera on"), refused: call.cameraAccess == .refused,
                     action: call.toggleCamera
                 )
                 if call.cameraOn {
-                    round("arrow.triangle.2.circlepath.camera", on: true, label: "Flip camera", refused: false, action: call.flipCamera)
+                    round("arrow.triangle.2.circlepath.camera", on: true, label: String(localized: "Flip camera"), refused: false, action: call.flipCamera)
                 }
                 Button { model.calls.leave() } label: {
                     Image(systemName: "phone.down.fill")
@@ -480,20 +528,24 @@ private struct IOSCallControls: View {
     /// Quiet lines under the bar: access iOS refused, something that went
     /// wrong, a connection that was lost.
     @ViewBuilder private var notes: some View {
-        let refused = [call.micAccess == .refused ? "the microphone" : nil, call.cameraAccess == .refused ? "the camera" : nil]
-            .compactMap { $0 }
-        if !refused.isEmpty {
-            note("Can't use \(refused.joined(separator: " or "))", action: "Open Settings") {
+        let micRefused = call.micAccess == .refused, cameraRefused = call.cameraAccess == .refused
+        if micRefused || cameraRefused {
+            note(micRefused && cameraRefused ? String(localized: "Can't use the microphone or the camera")
+                    : micRefused ? String(localized: "Can't use the microphone") : String(localized: "Can't use the camera"),
+                 action: String(localized: "Open Settings")) {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
+        }
+        if let notice = call.encryptionNotice {
+            note(notice)
         }
         if let notice = call.deviceNotice {
             note(notice)
         }
         if call.state == .lost {
             note(model.calls.failures[call.link.room]
-                    ?? (call.connectedAt == nil ? "Could not connect to the call" : "Lost the connection to the call"),
-                 action: model.calls.joiningRoom == call.link.room ? nil : "Rejoin") { model.calls.rejoin() }
+                    ?? (call.connectedAt == nil ? String(localized: "Could not connect to the call") : String(localized: "Lost the connection to the call")),
+                 action: model.calls.joiningRoom == call.link.room ? nil : String(localized: "Rejoin")) { model.calls.rejoin() }
         }
     }
 

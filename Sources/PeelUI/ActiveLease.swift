@@ -130,7 +130,8 @@ extension AppModel {
         guard platform.sendsActiveLease, activeLease.isRunning, let engine else { return }
         activeLease.stop()
         let done = DispatchSemaphore(value: 0)
-        Task.detached {
+        // .userInitiated to match the blocked waiter below (avoids priority inversion).
+        Task.detached(priority: .userInitiated) {
             await ActiveLease.sendInactive(through: engine)
             done.signal()
         }
@@ -148,8 +149,14 @@ extension AppModel {
             !readStates.isEmpty, unreadCount == 0, let engine,
             readAllGate.allows(now: .now)
         else { return }
-        let defaults = UserDefaults.standard
-        guard readAllGate.claim(now: .now, defaults: defaults) else { return }
-        Task { try? await engine.markEverythingRead() }
+        Task {
+            // Only after history caught up, with nothing new stored meanwhile
+            // and still nothing unread; the gate is claimed only on sending.
+            guard await engine.allowsReadAll(unread: unreadCount),
+                phase == .ready, connection == .connected, unreadCount == 0,
+                readAllGate.claim(now: .now, defaults: UserDefaults.standard)
+            else { return }
+            try? await engine.markEverythingRead()
+        }
     }
 }

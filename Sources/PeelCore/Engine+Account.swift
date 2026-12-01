@@ -86,7 +86,7 @@ extension Engine {
         let words = Self.words(in: mnemonic)
         guard words.count == 12, (try? Self.seed(of: mnemonic)) == seed else { throw Failure.notThisAccountsWords }
         guard answers.count >= Self.wordsChecked, answers.keys.allSatisfy(words.indices.contains) else {
-            throw PeelError("three of the twelve words are needed")
+            throw PeelError(String(localized: "three of the twelve words are needed", table: "Shared"))
         }
         let wrong = answers.filter { Self.words(in: $0.value) != [words[$0.key]] }.keys.sorted()
         guard wrong.isEmpty else { throw Failure.wrongWords(positions: wrong.map { $0 + 1 }) }
@@ -223,9 +223,9 @@ extension Engine {
         return memes.publicURL(muid).absoluteString
     }
 
-    /// Hours after which an app asks for the PIN again; 0 means only at
-    /// launch, `PINTimeout.never` never after launch, nil that this account
-    /// has never set it. Kept in the official `pin_timeout`'s form and
+    /// When an app asks for the PIN (`PINTimeout`): 0 every time it opens,
+    /// hours without use, `PINTimeout.never` never; nil that this account has
+    /// never set it. Kept in the official `pin_timeout`'s form and
     /// converted here (`PINTimeout.peelHours(fromOfficial:)`).
     public func pinTimeoutHours() throws -> Int? {
         try storage.preference(.pinTimeout).map(PINTimeout.peelHours(fromOfficial:))
@@ -245,14 +245,28 @@ extension Engine {
         try set(.notificationText, shows)
     }
 
-    /// Whether images and videos download as they show; on unless turned
-    /// off (also for a preferences file from before the setting).
+    /// Whether received media (images, videos, voice messages, payment
+    /// pictures) downloads on its own; on unless turned off (also for a
+    /// preferences file from before the setting). Off: only a tap fetches.
+    /// To make it off by default, flip the `?? true` here and in `AppModel`
+    /// (the property's initial value, its reset and its two reads of settings).
     public func autoDownloadsMedia() throws -> Bool {
         try storage.preference(.autoDownloadMedia) ?? true
     }
 
     public func setAutoDownloadsMedia(_ on: Bool) throws {
         try set(.autoDownloadMedia, on)
+    }
+
+    /// Whether the chat list is on Recent, as synced between the account's
+    /// devices (`peel.chats_recent_view`); nil until it was ever chosen, when
+    /// the local layout's `combinedView` stands.
+    public func chatsRecentView() throws -> Bool? {
+        try storage.preference(.chatsRecentView)
+    }
+
+    public func setChatsRecentView(_ recent: Bool) throws {
+        try set(.chatsRecentView, recent)
     }
 
     /// What an app's notification does; banner and sound unless chosen.
@@ -283,6 +297,15 @@ extension Engine {
         try storage.set(String(decoding: try JSONEncoder().encode(layout), as: UTF8.self), for: .sidebarLayout)
     }
 
+    /// The records of the pinned workspace apps, as last read (none until one is saved).
+    public func pinnedAppRecords() throws -> [PinnedAppRecord] {
+        JSON.decode([PinnedAppRecord].self, from: try storage.value(for: .pinnedAppRecords)) ?? []
+    }
+
+    public func setPinnedAppRecords(_ records: [PinnedAppRecord]) throws {
+        try storage.set(String(decoding: try JSONEncoder().encode(records), as: UTF8.self), for: .pinnedAppRecords)
+    }
+
     /// The system automations Peel has turned on once, by workflow
     /// (`Setting.systemAutomationsOn`).
     public func systemAutomationsOn() throws -> Set<String> {
@@ -296,6 +319,17 @@ extension Engine {
     /// The Jamie picked for calls in each chat (`Setting.callJamie`).
     public func callJamie() throws -> [String: String] {
         JSON.decode([String: String].self, from: try storage.value(for: .callJamie)) ?? [:]
+    }
+
+    /// The default Stadeum workspace for calls in each tribe (`Setting.tribeCallOrg`).
+    public func tribeCallOrg() throws -> [String: String] {
+        JSON.decode([String: String].self, from: try storage.value(for: .tribeCallOrg)) ?? [:]
+    }
+
+    public func setTribeCallOrg(_ orgs: [String: String]) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        try storage.set(String(decoding: try encoder.encode(orgs), as: UTF8.self), for: .tribeCallOrg)
     }
 
     public func setCallJamie(_ picks: [String: String]) throws {
@@ -324,7 +358,9 @@ extension Engine {
         public let notificationStyle: NotificationPolicy.Style?
         public let notificationSound: String?
         public let sidebarLayout: ChatSections.Layout?
+        public let chatsRecentView: Bool?
         public let callJamie: [String: String]?
+        public let tribeCallOrg: [String: String]?
         public let wordsConfirmed: Bool?
         public let connection: ConnectionState
         /// A restore from the words has not finished (`Setting.needsRestore`).
@@ -341,7 +377,8 @@ extension Engine {
             notificationShowsText: try? notificationShowsText(),
             autoDownloadsMedia: try? autoDownloadsMedia(),
             notificationStyle: try? notificationStyle(), notificationSound: try? notificationSound(), sidebarLayout: try? sidebarLayout(),
-            callJamie: try? callJamie(), wordsConfirmed: try? wordsConfirmed(), connection: connection, restoring: restoring
+            chatsRecentView: (try? chatsRecentView()) ?? nil,
+            callJamie: try? callJamie(), tribeCallOrg: try? tribeCallOrg(), wordsConfirmed: try? wordsConfirmed(), connection: connection, restoring: restoring
         )
     }
 

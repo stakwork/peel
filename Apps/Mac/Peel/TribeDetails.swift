@@ -28,7 +28,7 @@ struct TribeDetailsPanel: View {
     private var info: TribeInfo? { details?.info }
 
     var body: some View {
-        DockedPanel(title: "Tribe details", close: done) {
+        DockedPanel(title: String(localized: "Tribe details"), close: done) {
             hero
             facts
             if !tribe.pages.isEmpty {
@@ -39,6 +39,10 @@ struct TribeDetailsPanel: View {
             }
             if model.offersJamie(in: tribe) {
                 TribeJamieSection(tribe: tribe)
+                    .padding(.top, 18)
+            }
+            if !model.stadeum.live.isEmpty {
+                TribeCallOrgSection(tribe: tribe)
                     .padding(.top, 18)
             }
             if tribe.canPost {
@@ -87,15 +91,15 @@ struct TribeDetailsPanel: View {
 
     @ViewBuilder private var facts: some View {
         FactList {
-            Fact("Owner") { owner }
+            Fact(String(localized: "Owner")) { owner }
             switch memberList {
-            case nil: Fact("Members") { known(nil) }
-            case .success(let members): Fact("Members") { Text(members.countLabel) }
+            case nil: Fact(String(localized: "Members")) { known(nil) }
+            case .success(let members): Fact(String(localized: "Members")) { Text(members.countLabel) }
             case .failure: EmptyView()
             }
-            Fact("To join") { known(info?.joinPrice.described) }
-            Fact("Each message") { Text(tribe.messagePrice.described) }
-            Fact("Escrow") { Text(tribe.escrowLine(millis: info?.escrowMillis)) }
+            Fact(String(localized: "To join")) { known(info?.joinPrice.described) }
+            Fact(String(localized: "Each message")) { Text(tribe.messagePrice.described) }
+            Fact(String(localized: "Escrow")) { Text(tribe.escrowLine(millis: info?.escrowMillis)) }
         }
         .monospacedDigit()
         .padding(.top, 14)
@@ -118,7 +122,7 @@ struct TribeDetailsPanel: View {
                 Text(alias).lineLimit(1)
             }
         } else {
-            known(info == nil ? nil : "Not given")
+            known(info == nil ? nil : String(localized: "Not given"))
         }
     }
 
@@ -157,12 +161,12 @@ struct TribeDetailsPanel: View {
             // Side by side while they fit, the buttons under the code when not.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 14) {
-                    QRCodeTile(text: link, label: "QR code of the tribe link", size: 112)
+                    QRCodeTile(text: link, label: String(localized: "QR code of the tribe link"), size: 112)
                     shareButtons(link)
                     Spacer(minLength: 0)
                 }
                 VStack(alignment: .leading, spacing: 14) {
-                    QRCodeTile(text: link, label: "QR code of the tribe link", size: 112)
+                    QRCodeTile(text: link, label: String(localized: "QR code of the tribe link"), size: 112)
                     shareButtons(link)
                 }
             }
@@ -212,17 +216,18 @@ struct TribeDetailsPanel: View {
             details = try await model.tribeDetails(tribe.pubkey)
             problem = nil
         } catch {
-            problem = PeelError.problem(error, couldNot: "load tribe details")
+            problem = PeelError.problem(error, couldNot: String(localized: "load tribe details"))
         }
     }
 }
 
 /// "Jamie", for the tribe's owner (docs/hive-tribes.md): which of your
-/// Stadeum orgs answers `@jamie` here: one of them or No Jamie, as Hive
-/// has it (`TribeJamiePicker`), and with no Jamie yet the org the tribe's
-/// app or second brain is on, in one click; once Jamie is in, whether it
-/// knows who is speaking (the members list's word, and your switch).
-/// Unpaired, Connect Stadeum pairs this Mac from here.
+/// Stadeum orgs or linked boxes answers `@jamie` here: one of them or No
+/// Jamie, as Hive and each box have it (`TribeJamiePicker`), and with no
+/// Jamie yet the org or box the tribe's app or second brain is on, in one
+/// click; once Jamie is in, whether it knows who is speaking (the members
+/// list's word, and your switch). Unpaired, Connect Stadeum pairs this Mac
+/// from here, unless a box already offers Jamie.
 private struct TribeJamieSection: View {
     @Environment(AppModel.self) private var model
     let tribe: Tribe
@@ -232,20 +237,26 @@ private struct TribeJamieSection: View {
     var body: some View {
         let stadeum = model.stadeum
         let connected = stadeum.status == .connected
+        let choices = model.jamieChoices
         FormSection("Jamie") {
+            if choices.offers(in: tribe.pubkey) {
+                answersFrom(choices)
+            }
             switch stadeum.status {
+            case .connected, .off where choices.offersBoxes(in: tribe.pubkey):
+                EmptyView()
             case .off, .needsPairing:
-                FormItem(label: "Stadeum", helper: model.brain == .thisMac
-                         ? "Connect Stadeum to let one of your orgs answer @jamie here."
-                         : "Your assistant runs on your home server. Turn off Always on to connect Stadeum.",
+                FormItem(label: "Hive", helper: model.brain == .thisMac
+                         ? String(localized: "Connect Hive to let one of your workspaces answer @jamie here.")
+                         : String(localized: "Your assistant runs on your home server. Turn off Always on to connect Hive."),
                          problem: stadeum.problem) {
                     if model.brain == .thisMac {
-                        Button(stadeum.status == .off ? "Connect Stadeum" : "Connect again") { model.connectHive() }
+                        Button(stadeum.status == .off ? String(localized: "Connect Hive") : String(localized: "Connect again")) { model.connectHive() }
                             .buttonStyle(.peel(.outline))
                     }
                 }
             case .pairing(let pairing):
-                FormItem(label: "Pair this Mac") {
+                FormItem(label: String(localized: "Pair this Mac")) {
                     HStack(alignment: .top) {
                         StadeumPairingCode(pairing: pairing)
                         Spacer(minLength: 0)
@@ -253,50 +264,56 @@ private struct TribeJamieSection: View {
                             .buttonStyle(.peel(.ghost))
                     }
                 }
-            case .connected:
-                if let pick = stadeum.jamiePick(of: tribe.pubkey) {
-                    let seesSenders = model.jamieSeesSenders(in: tribe.pubkey)
-                    FormItem(label: "Answers from",
-                             helper: TribeJamiePicker.helper(pick: pick, in: tribe, stadeum: stadeum, seesSenders: seesSenders),
-                             problem: picker.problem ?? model.othersJamie(in: tribe.pubkey)) {
-                        HStack(spacing: Theme.Space.sm) {
-                            PeelDropdown(selection: pick, options: stadeum.jamieOptions(for: tribe.pubkey).map { (value: $0.id, label: $0.name) }) { id in
-                                Task { await picker.pick(id, for: tribe, with: model) }
-                            }
-                            .fixedSize()
-                            .disabled(picker.working)
-                            if let suggested = model.jamieSuggestion(for: tribe) {
-                                Button { Task { await picker.pick(suggested.id, for: tribe, with: model) } } label: {
-                                    Text("Add Jamie from \(suggested.name)").buttonProgress(picker.working)
-                                }
-                                .buttonStyle(.peel(.outline))
-                                .disabled(picker.working)
-                            } else if picker.working {
-                                ProgressView().controlSize(.small)
-                            }
-                        }
+            }
+        }
+        // Read again each time the details open (the other device may have changed it), once paired, and for each box linked.
+        .task(id: connected) {
+            if connected { await stadeum.readJamieLinks() }
+        }
+        .task(id: model.boxes.links.map(\.url)) { await model.boxes.readPlaces() }
+    }
+
+    /// "Answers from": the pick and what else there is, once every source has said.
+    @ViewBuilder private func answersFrom(_ choices: JamieChoices) -> some View {
+        if let pick = choices.pick(of: tribe.pubkey) {
+            let seesSenders = model.jamieSeesSenders(in: tribe.pubkey)
+            FormItem(label: String(localized: "Answers from"),
+                     helper: TribeJamiePicker.helper(pick: pick, in: tribe, choices: choices, seesSenders: seesSenders),
+                     problem: picker.problem ?? model.jamieTwice(in: tribe.pubkey) ?? model.othersJamie(in: tribe.pubkey) ?? model.jamieProblem) {
+                HStack(spacing: Theme.Space.sm) {
+                    PeelDropdown(selection: pick.id, options: choices.options(for: tribe.pubkey).map { (value: $0.id, label: $0.name) }) { id in
+                        Task { await picker.pick(id, for: tribe, with: model) }
                     }
-                    if let seesSenders {
-                        FormSwitchRow(label: TribeJamiePicker.showsSenders, detail: model.jamieMarkNotes[tribe.pubkey],
-                                      isOn: Binding(get: { seesSenders }, set: { on in
-                                          Task { await picker.showSenders(on, in: tribe, with: model) }
-                                      }))
-                            .disabled(picker.working)
-                    }
-                } else {
-                    FormItem(label: "Answers from", helper: stadeum.jamieProblem == nil ? "Asking Stadeum…" : nil,
-                             problem: stadeum.jamieProblem) {
-                        if stadeum.jamieProblem != nil {
-                            Button("Try again") { Task { await stadeum.readJamieLinks() } }
-                                .buttonStyle(.peel(.outline))
+                    .fixedSize()
+                    .disabled(picker.working)
+                    if let suggested = choices.suggestion(for: tribe) {
+                        Button { Task { await picker.pick(suggested.id, for: tribe, with: model) } } label: {
+                            Text("Add Jamie from \(suggested.name)").buttonProgress(picker.working)
                         }
+                        .buttonStyle(.peel(.outline))
+                        .disabled(picker.working)
+                    } else if picker.working {
+                        ProgressView().controlSize(.small)
                     }
                 }
             }
-        }
-        // Read again each time the details open (the other device may have changed it), and once paired.
-        .task(id: connected) {
-            if connected { await stadeum.readJamieLinks() }
+            if let seesSenders {
+                FormSwitchRow(label: TribeJamiePicker.showsSenders, detail: model.jamieMarkNotes[tribe.pubkey],
+                              isOn: Binding(get: { seesSenders }, set: { on in
+                                  Task { await picker.showSenders(on, in: tribe, with: model) }
+                              }))
+                    .disabled(picker.working)
+            }
+        } else {
+            let problem = model.jamieProblem
+            FormItem(label: String(localized: "Answers from"),
+                     helper: problem == nil ? model.jamieAskingBox.map { String(localized: "Asking \($0)…") } ?? String(localized: "Asking Hive…") : nil,
+                     problem: problem) {
+                if problem != nil {
+                    Button("Try again") { Task { await model.readJamies() } }
+                        .buttonStyle(.peel(.outline))
+                }
+            }
         }
     }
 }
@@ -315,11 +332,11 @@ private struct TribeIdentitySection: View {
 
     var body: some View {
         @Bindable var draft = draft
-        FormSection("How you appear in #\(tribe.displayName)") {
-            FormItem(label: "Name", helper: draft.note, problem: draft.problem) {
-                FormTextField(label: "Name", prompt: accountName, text: $draft.alias)
+        FormSection(String(localized: "How you appear in #\(tribe.displayName)")) {
+            FormItem(label: String(localized: "Name"), helper: draft.note, problem: draft.problem) {
+                FormTextField(label: String(localized: "Name"), prompt: accountName, text: $draft.alias)
             }
-            FormItem(label: "Photo") {
+            FormItem(label: String(localized: "Photo")) {
                 PictureField(
                     picture: Avatar(name: draft.alias.trimmed.nilIfEmpty ?? accountName, url: draft.photoURL ?? model.myPhotoURL,
                                     size: Theme.AvatarSize.xl, hue: model.myHue),
@@ -365,6 +382,35 @@ struct TagChips: View {
                 } else {
                     Chip(tag)
                 }
+            }
+        }
+    }
+}
+
+/// "Call workspace" — the Stadeum workspace that calls started in
+/// this tribe default to, on this device.
+private struct TribeCallOrgSection: View {
+    @Environment(AppModel.self) private var model
+    let tribe: Tribe
+
+    var body: some View {
+        let orgs = model.stadeum.live
+        let currentId = model.calls.tribeOrgs[tribe.pubkey]
+        let options: [(value: String, label: String)] = [("", String(localized: "No default"))]
+            + orgs.map { (value: $0.id, label: $0.name) }
+        FormSection(String(localized: "Call workspace")) {
+            FormItem(
+                label: String(localized: "Default workspace"),
+                helper: String(localized: "Calls started in this tribe will use this workspace by default.")
+            ) {
+                PeelDropdown(
+                    selection: currentId ?? "",
+                    options: options
+                ) { id in
+                    let peer = orgs.first { $0.id == id }
+                    model.calls.setTribeOrg(peer, for: tribe.pubkey)
+                }
+                .fixedSize()
             }
         }
     }

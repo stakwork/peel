@@ -4,13 +4,17 @@ import PeelUI
 
 // MARK: - The screen
 
-/// Payment history in one plain list grouped by time, newest first, with
-/// Receive and Pay an invoice in the header. A payment's detail, Receive
-/// and Pay open in the pane on the right. Older pages load as the list
-/// scrolls; an invoice dropped on the window opens Pay.
+/// Payments (Tom, 2026-11-27; the board's "Payments as a column"): the
+/// history as a column beside the rail, as the chat list is on Chats, and
+/// beside it the wallet: the balance with Deposit and Withdraw, whose forms
+/// open as a card under them (`PaymentCard`), or a payment's details
+/// when one is picked. Older pages load as the list scrolls; ⌃⌘S puts the
+/// list away; an invoice dropped on the window opens Withdraw.
 struct PaymentsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.appearsActive) private var appearsActive
+    /// The list put away (⌃⌘S, `ColumnToggle`): the wallet full width.
+    @AppStorage("paymentsListHidden") private var listHidden = false
 
     enum Pane: Equatable {
         case detail(String)
@@ -20,7 +24,7 @@ struct PaymentsView: View {
 
     @State private var feed: PaymentsFeed
     @State private var pane: Pane?
-    /// What the Pay pane holds, kept while it is closed and reopened.
+    /// What Withdraw holds, kept while it is closed and reopened.
     @State private var invoiceText = ""
     init(model: AppModel) {
         _feed = State(initialValue: PaymentsFeed(model: model))
@@ -30,32 +34,21 @@ struct PaymentsView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                DetailHeader(title: "Payments",
-                             subtitle: model.waitingMsat > 0 ? "\(Sats.format(msat: model.waitingMsat)) waiting" : nil,
-                             leading: { EmptyView() }) {
-                    HStack(spacing: Theme.Space.sm) {
-                        HeaderAction(title: "Receive", systemImage: "arrow.down.left", active: pane == .receive) {
-                            pane = pane == .receive ? nil : .receive
-                        }
-                        HeaderAction(title: "Pay an invoice", systemImage: "arrow.up.right", active: pane == .pay) {
-                            pane = pane == .pay ? nil : .pay
-                        }
-                    }
+            if !listHidden {
+                PaymentsColumn(feed: feed, pane: $pane)
+            }
+            Group {
+                if case .detail(let id) = pane {
+                    detail(id)
+                } else {
+                    wallet
                 }
-                list
             }
-            .frame(minWidth: 380, maxWidth: .infinity)
-            if let pane {
-                Theme.divider.frame(width: 1)
-                paneView(pane)
-                    .frame(width: 360)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .background(Theme.panel)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            // Beside the list its header starts at its edge; with the list
+            // away, where MainView starts a page at the rail.
+            .transformEnvironment(\.headerLeadingInset) { if !listHidden { $0 = 0 } }
         }
-        .animation(.easeOut(duration: 0.2), value: pane == nil)
         .task(id: feed.paging.limit) { await feed.follow() }
         .task(id: feed.refreshTrigger) { await feed.refreshSoon() }
         // Seen only once the window is in front: until then the row keeps
@@ -72,16 +65,84 @@ struct PaymentsView: View {
         .onExitCommand { pane = nil }
     }
 
+    /// The balance, Deposit and Withdraw, and the open one's form under them.
+    private var wallet: some View {
+        VStack(spacing: 0) {
+            DetailHeader(title: String(localized: "Wallet"))
+            ScrollView {
+                VStack(spacing: Theme.Space.lg) {
+                    WalletBalance()
+                    HStack(spacing: Theme.Space.sm) {
+                        WalletButton(title: String(localized: "Deposit"), systemImage: "arrow.down", variant: .primary,
+                                     opens: .receive, pane: $pane)
+                        WalletButton(title: String(localized: "Withdraw"), systemImage: "arrow.up", variant: .outline,
+                                     opens: .pay, pane: $pane)
+                    }
+                    switch pane {
+                    case .receive:
+                        ReceivePane { pane = nil }
+                    case .pay:
+                        PayInvoicePane(text: $invoiceText, history: items, show: { pane = .detail($0) },
+                                       receive: { pane = .receive }) { pane = nil }
+                    default:
+                        EmptyView()
+                    }
+                }
+                .frame(maxWidth: 440)
+                .padding(.top, 70)
+                .padding(.bottom, Theme.Space.xl)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    /// A payment picked in the list, beside it; its close goes back to the wallet.
+    @ViewBuilder private func detail(_ id: String) -> some View {
+        if let item = items.first(where: { $0.id == id }) {
+            PaymentDetailPane(item: item) { pane = nil }
+        } else {
+            PaneFrame(title: String(localized: "Payment"), close: { pane = nil }) {
+                Text("This payment is gone.")
+                    .font(Theme.font(13))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+    }
+}
+
+/// The history beside the rail, at the chat list's width: newest first,
+/// grouped by time, a row picked opening its details beside it.
+private struct PaymentsColumn: View {
+    @Environment(AppModel.self) private var model
+    let feed: PaymentsFeed
+    @Binding var pane: PaymentsView.Pane?
+    /// The chat list's width, so the column's edge holds still going between them.
+    @AppStorage("sidebarWidth") private var width = PaneDivider.columnStandard
+
+    private var items: [PaymentItem] { feed.items }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                ColumnHeader(title: String(localized: "Payments")) { EmptyView() }
+                list
+            }
+            .frame(width: width)
+            .background(Theme.sidebar)
+            PaneDivider.column($width)
+        }
+    }
+
     @ViewBuilder private var list: some View {
         if items.isEmpty {
-            EmptyState(feed.problem ?? (model.connection == .connected ? "No payments yet." : "Not connected."))
+            EmptyState(feed.problem ?? (model.connection == .connected ? String(localized: "No payments yet.") : String(localized: "Not connected.")))
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     let sections = Dictionary(grouping: items) { PaymentSection($0.date) }
                     ForEach(PaymentSection.allCases, id: \.self) { section in
                         if let rows = sections[section] {
-                            SectionHeader(section.rawValue)
+                            SectionHeader(section.title)
                                 .padding(.horizontal, Theme.Space.md)
                                 .padding(.top, 18)
                                 .padding(.bottom, 6)
@@ -97,7 +158,7 @@ struct PaymentsView: View {
                     if feed.loadingOlder || (feed.problem != nil && feed.paging.hasMore) {
                         HStack(spacing: Theme.Space.sm) {
                             if feed.loadingOlder { ProgressView().controlSize(.small) }
-                            Text(feed.loadingOlder ? "Loading older payments" : feed.problem ?? "")
+                            Text(feed.loadingOlder ? String(localized: "Loading older payments") : feed.problem ?? "")
                                 .muted()
                         }
                         .padding(Theme.Space.md)
@@ -109,51 +170,54 @@ struct PaymentsView: View {
             }
             .overlay(alignment: .bottom) {
                 // More below: the list fades out rather than stopping at an edge.
-                LinearGradient(colors: [Theme.background.opacity(0), Theme.background], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [Theme.sidebar.opacity(0), Theme.sidebar], startPoint: .top, endPoint: .bottom)
                     .frame(height: 28)
                     .allowsHitTesting(false)
             }
         }
     }
+}
 
-    @ViewBuilder private func paneView(_ pane: Pane) -> some View {
-        switch pane {
-        case .detail(let id):
-            if let item = items.first(where: { $0.id == id }) {
-                PaymentDetailPane(item: item) { self.pane = nil }
-            } else {
-                PaneFrame(title: "Payment", close: { self.pane = nil }) {
-                    Text("This payment is gone.")
-                        .font(Theme.font(13))
-                        .foregroundStyle(Theme.secondaryText)
-                }
-            }
-        case .receive:
-            ReceivePane { self.pane = nil }
-        case .pay:
-            PayInvoicePane(text: $invoiceText, history: items, show: { self.pane = .detail($0) }, receive: {
-                self.pane = .receive
-            }) { self.pane = nil }
+/// The wallet's balance, large: read here so a change to it redraws only
+/// this, not the list beside it.
+private struct WalletBalance: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("Balance")
+                .font(Theme.font(12))
+                .foregroundStyle(Theme.tertiaryText)
+            BigAmount(amount: model.money.shownMsat.map { Sats.number(msat: $0) } ?? "–",
+                      size: 44, unitSize: 18, spacing: 8)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// The small buttons in the Payments header: outline, secondary (lit) while
-/// their pane is open.
-private struct HeaderAction: View {
+/// Deposit and Withdraw under the balance: Deposit filled, Withdraw
+/// outlined, each opening its form below and ringed while it is open.
+private struct WalletButton: View {
     let title: String
     let systemImage: String
-    let active: Bool
-    let action: () -> Void
+    let variant: PeelButton.Variant
+    let opens: PaymentsView.Pane
+    @Binding var pane: PaymentsView.Pane?
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 11, weight: .semibold))
-                Text(title)
+        let open = pane == opens
+        Button { pane = open ? nil : opens } label: {
+            Label(title, systemImage: systemImage)
+                .frame(minWidth: 120)
+        }
+        .buttonStyle(.peel(variant))
+        .overlay {
+            if open {
+                RoundedRectangle(cornerRadius: Theme.Radius.control + 3, style: .continuous)
+                    .strokeBorder(Theme.accent.opacity(0.5), lineWidth: 3)
+                    .padding(-3)
+                    .allowsHitTesting(false)
             }
         }
-        .buttonStyle(.peel(active ? .secondary : .outline, size: .sm))
     }
 }

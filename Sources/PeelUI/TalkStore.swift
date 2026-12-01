@@ -2,11 +2,11 @@ import Foundation
 import PeelCore
 import PeelDiagnostics
 
-/// Talk to Jamie (docs/talk.md): the voice call with an org's agent this
-/// device is on, or starting, or why it could not start. Beside
-/// `CallStore`, not in it: a home names the room (`TalkHome.startCall`),
-/// with no call link, call server or chat. `AppModel.talk`; the call screen
-/// shows while there is a `home`.
+/// Talk to Jamie (docs/talk.md): the voice call with an org's agent, or a
+/// linked box's (docs/box-talk.md), this device is on, or starting, or why
+/// it could not start. Beside `CallStore`, not in it: a home names the room
+/// (`start`), with no call link, call server or chat. `AppModel.talk`; the
+/// call screen shows while there is a `home`.
 @MainActor @Observable
 public final class TalkStore {
     public enum State {
@@ -32,6 +32,10 @@ public final class TalkStore {
     @ObservationIgnored var otherCall: () -> String? = { nil }
     /// Waits for the group calls left to say goodbye (`CallStore.leaving`).
     @ObservationIgnored var groupCallsLeft: () async -> Void = {}
+    /// Asks `home` for the room, Jamie in the voice given: an org's with
+    /// its token (`TalkHome.startCall`). `AppModel` sends a box's to
+    /// `Boxes.talk`, as the box's member.
+    @ObservationIgnored var start: (TalkHome, TalkVoice) async throws -> TalkTicket = { try await $0.startCall(voice: $1) }
     /// The goodbye of the rooms left, which a quit waits for.
     @ObservationIgnored public private(set) var leaving: Task<Void, Never>?
 
@@ -63,14 +67,14 @@ public final class TalkStore {
             return
         }
         if let other = otherCall() {
-            state = .failed("Leave the call in \(other) first, then talk to Jamie.")
+            state = .failed(String(localized: "Leave the call in \(other) first, then talk to Jamie.", table: "Shared"))
             return
         }
         state = .starting
         starting = Task {
             let state: State
             do {
-                let ticket = try await home.startCall(voice: asked)
+                let ticket = try await start(home, asked)
                 // The rooms left before have said goodbye first: on the phone,
                 // their leaving would take the audio session from this one.
                 await leaving?.value
@@ -89,7 +93,7 @@ public final class TalkStore {
             } catch {
                 guard !Task.isCancelled else { return }
                 Diagnostics.note(errorKind: .call)
-                state = .failed(PeelError.problem(error, couldNot: "start the call"))
+                state = .failed(PeelError.problem(error, couldNot: String(localized: "start the call", table: "Shared")))
             }
             self.state = state
         }
@@ -146,9 +150,10 @@ public final class TalkStore {
 
 extension AppModel {
     /// Where Talk can call, in the order shown: the dev setting's home, then
-    /// each Stadeum workspace in use.
+    /// each Stadeum workspace in use, then each linked box whose Jamie takes
+    /// calls (docs/box-talk.md), from `Boxes` and never `Stadeum.live`.
     public var talkHomes: [TalkHome] {
-        (talk.developmentHome.map { [$0] } ?? []) + stadeum.live.compactMap(TalkHome.init(peer:))
+        (talk.developmentHome.map { [$0] } ?? []) + stadeum.live.compactMap(TalkHome.init(peer:)) + boxes.talkHomes
     }
 }
 
@@ -202,16 +207,16 @@ public enum TalkPhase: Equatable, Sendable {
 
     public var words: String {
         switch self {
-        case .connecting: "Connecting…"
-        case .reconnecting: "Reconnecting…"
-        case .waiting(left: false): "Waiting for Jamie…"
-        case .waiting(left: true): "Jamie left the call"
-        case .gettingReady: "Jamie is getting ready…"
-        case .listening: "Listening"
-        case .thinking: "Thinking…"
-        case .speaking: "Speaking"
-        case .ended(connected: true): "The call ended"
-        case .ended(connected: false): "Could not connect to the call"
+        case .connecting: String(localized: "Connecting…", table: "Shared")
+        case .reconnecting: String(localized: "Reconnecting…", table: "Shared")
+        case .waiting(left: false): String(localized: "Waiting for Jamie…", table: "Shared")
+        case .waiting(left: true): String(localized: "Jamie left the call", table: "Shared")
+        case .gettingReady: String(localized: "Jamie is getting ready…", table: "Shared")
+        case .listening: String(localized: "Listening", table: "Shared")
+        case .thinking: String(localized: "Thinking…", table: "Shared")
+        case .speaking: String(localized: "Speaking", table: "Shared")
+        case .ended(connected: true): String(localized: "The call ended", table: "Shared")
+        case .ended(connected: false): String(localized: "Could not connect to the call", table: "Shared")
         }
     }
 
@@ -225,7 +230,7 @@ public enum TalkPhase: Equatable, Sendable {
 /// says will not encrypt or decrypt, and whether a packet of the agent's text
 /// would not decrypt. The agent's state comes over LiveKit's signaling, which
 /// is not encrypted, so a call whose key does not match would otherwise say
-/// "Speaking" over silence. `notice` is what the call screen says instead.
+/// String(localized: "Speaking", table: "Shared") over silence. `notice` is what the call screen says instead.
 public struct TalkEncryption: Equatable, Sendable {
     /// The tracks failing now, by publication id: true for the member's own
     /// (it will not encrypt), false for the agent's (it will not decrypt).
@@ -233,8 +238,8 @@ public struct TalkEncryption: Equatable, Sendable {
     /// A text packet would not decrypt. No later state clears it.
     private var textFailed = false
 
-    public static let agentUnheard = "This call's encryption failed: Jamie can't be heard."
-    public static let youUnheard = "This call's encryption failed: Jamie can't hear you."
+    public static let agentUnheard = String(localized: "This call's encryption failed: Jamie can't be heard.", table: "Shared")
+    public static let youUnheard = String(localized: "This call's encryption failed: Jamie can't hear you.", table: "Shared")
 
     public init() {}
 

@@ -86,7 +86,10 @@ final class CallFloatingBar {
         if !panel.isVisible {
             let bar = CallFloatingBarView(call: call, returnToCall: { [weak window] in
                 guard let window else { return }
-                NSApplication.shared.activate()
+                // The bar is a non-activating panel, so Peel is not the active
+                // app; the cooperative `activate()` is refused then and the
+                // window never came forward.
+                NSApp.activate(ignoringOtherApps: true)
                 if window.isMiniaturized { window.deminiaturize(nil) }
                 window.makeKeyAndOrderFront(nil)
             }, leave: leave, panel: { [weak panel] in panel }, moved: { Self.remembered = $0 })
@@ -169,18 +172,18 @@ private struct CallFloatingBarView: View {
     var body: some View {
         HStack(spacing: Theme.Space.md) {
             handle
-            IconButton(help: call.micOn ? "Mute" : "Unmute", variant: .outline, action: call.toggleMicrophone) {
+            IconButton(help: call.micOn ? String(localized: "Mute") : String(localized: "Unmute"), variant: .outline, action: call.toggleMicrophone) {
                 Image(systemName: call.micOn ? "mic" : "mic.slash")
                     .foregroundStyle(call.micOn ? Theme.text : Theme.secondaryText)
             }
             .disabled(call.micAccess == .refused)
-            IconButton(help: call.cameraOn ? "Turn camera off" : "Turn camera on", variant: .outline, action: call.toggleCamera) {
+            IconButton(help: call.cameraOn ? String(localized: "Turn camera off") : String(localized: "Turn camera on"), variant: .outline, action: call.toggleCamera) {
                 Image(systemName: call.cameraOn ? "video" : "video.slash")
                     .foregroundStyle(call.cameraOn ? Theme.text : Theme.secondaryText)
             }
             .disabled(call.cameraAccess == .refused)
             share
-            IconButton("arrow.up.forward.square", help: "Return to call", variant: .outline, action: returnToCall)
+            IconButton("arrow.up.forward.square", help: String(localized: "Return to call"), variant: .outline, action: returnToCall)
             Button(action: leave) {
                 HStack(spacing: 6) {
                     Image(systemName: "phone.down.fill").font(.system(size: 12))
@@ -253,17 +256,43 @@ private struct CallFloatingBarView: View {
             .accessibilityLabel("Move call bar")
     }
 
+    /// Whether Peel's own windows are in the share: on while they are shown.
+    /// Shown only while not sharing; applies when the next share starts.
+    @ViewBuilder private var includePeelToggle: some View {
+        let on = call.includePeelWindows
+        IconButton("macwindow.on.rectangle", help: on ? String(localized: "Peel windows are in the share. Click to leave them out") : String(localized: "Peel windows are left out of the share. Click to include them"), variant: .outline, lit: on, tint: on ? Theme.callShare : nil) {
+            call.includePeelWindows.toggle()
+        }
+    }
+
     /// Share the entire screen, or stop sharing.
     @ViewBuilder private var share: some View {
         if call.sharing != nil {
-            IconButton("rectangle.inset.filled.and.person.filled", help: "Stop sharing", variant: .outline, lit: true) {
-                call.stopScreenShare()
+            // One purple capsule: pause sits inside the share control, so
+            // the two read as a single "you are sharing" control.
+            HStack(spacing: 2) {
+                IconButton("rectangle.inset.filled.and.person.filled", help: String(localized: "Stop sharing"), variant: .outline, tint: Theme.callShare) {
+                    call.stopScreenShare()
+                }
+                IconButton(call.sharePaused ? "play.fill" : "pause.fill", help: call.sharePaused ? String(localized: "Resume sharing") : String(localized: "Pause sharing"), variant: .outline, tint: Theme.callShare) {
+                    call.toggleScreenSharePause()
+                }
+                .accessibilityLabel(call.sharePaused ? Text("Resume sharing") : Text("Pause sharing"))
             }
+            .padding(2)
+            .background(Theme.callShare.opacity(0.25), in: RoundedRectangle(cornerRadius: Theme.Radius.control + 2, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control + 2, style: .continuous).strokeBorder(Theme.callShare, lineWidth: 1.5))
         } else {
-            IconButton("rectangle.inset.filled.and.person.filled", help: "Share your entire screen", variant: .outline) {
-                call.startScreenShare(.display)
+            // Share and its Peel-windows option, side by side in one grey box.
+            HStack(spacing: 2) {
+                IconButton("rectangle.inset.filled.and.person.filled", help: call.includePeelWindows ? String(localized: "Share your entire screen (including Peel windows)") : String(localized: "Share your entire screen"), variant: .outline) {
+                    call.startScreenShare(.display)
+                }
+                .disabled(call.state != .connected)
+                includePeelToggle
             }
-            .disabled(call.state != .connected)
+            .padding(2)
+            .background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.Radius.control + 2, style: .continuous))
         }
     }
 }

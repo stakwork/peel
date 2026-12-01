@@ -27,6 +27,8 @@ final class AgentBridge {
     /// The start in flight, and the strut it started beside.
     @ObservationIgnored var starting: Task<Void, Never>?
     @ObservationIgnored var strut: MemoryServer?
+    /// The one announcement of a rename that may still be sent (`AliasAnnouncement`).
+    @ObservationIgnored var aliasAnnouncement = AliasAnnouncement()
     /// This start may pair the agent (an invite, a key exchange): it came
     /// from the person's Set up, where the cost was shown. A start on its
     /// own, never; any stop forgets it.
@@ -67,11 +69,8 @@ struct AgentSetUp: Equatable {
 
     /// What the first set-up shows before anything is paid.
     static let offer = AgentSetUp(
-        line: "Your assistant gets its own Sphinx account, made from your words, and becomes a contact you message from this Mac or your phone. "
-            + "Setting it up costs up to \(Sats.format(msat: BundledBridge.setUpMsat)) from your balance: "
-            + "\(Sats.format(msat: BundledBridge.inviteMsat)) to open its account and "
-            + "\(Sats.format(msat: Engine.keyExchangeMsat + Engine.pingMsat(toTribe: false))) to add it as a contact.",
-        action: "Set up"
+        line: String(localized: "Your assistant gets its own Sphinx account, made from your words, and becomes a contact you message from this Mac or your phone. Setting it up costs up to \(Sats.format(msat: BundledBridge.setUpMsat)) from your balance: \(Sats.format(msat: BundledBridge.inviteMsat)) to open its account and \(Sats.format(msat: Engine.keyExchangeMsat + Engine.pingMsat(toTribe: false))) to add it as a contact."),
+        action: String(localized: "Set up")
     )
 }
 
@@ -86,30 +85,30 @@ extension AppModel {
     var agentSetUp: AgentSetUp {
         // Needed first only to set it up: an account it has already stays.
         guard agent?.connection != nil || agentContact != nil else {
-            return AgentSetUp(line: "Connect a model first: your assistant answers with it.")
+            return AgentSetUp(line: String(localized: "Connect a model first: your assistant answers with it."))
         }
         if brain?.moved != nil {
-            return AgentSetUp(line: "Your assistant runs on your home server. Message it in Direct messages.")
+            return AgentSetUp(line: String(localized: "Your assistant runs on your home server. Message it in Direct messages."))
         }
         guard brain == .thisMac else {
-            return AgentSetUp(line: "Peel couldn't tell where your assistant runs. Choose Use this Mac under Always on to use it.")
+            return AgentSetUp(line: String(localized: "Peel couldn't tell where your assistant runs. Choose Use this Mac under Always on to use it."))
         }
         guard hasOwnStrut else {
             return AgentSetUp(line: profile?.kind == .development
-                ? "This development profile runs your assistant only when Peel is started with -strut YES."
-                : "This copy of Peel has no memory of its own to run your assistant.")
+                ? String(localized: "This development profile runs your assistant only when Peel is started with -strut YES.")
+                : String(localized: "This copy of Peel has no memory of its own to run your assistant."))
         }
         switch agentBridge.status {
-        case .off: return AgentSetUp(line: "Starting Peel's memory…", busy: true)
+        case .off: return AgentSetUp(line: String(localized: "Starting Peel's memory…"), busy: true)
         case .notSetUp: return .offer
         case .starting:
-            return AgentSetUp(line: agentBridge.pairing ? "Setting up your assistant's account. This can take a minute." : "Starting your assistant…",
+            return AgentSetUp(line: agentBridge.pairing ? String(localized: "Setting up your assistant's account. This can take a minute.") : String(localized: "Starting your assistant…"),
                               busy: true)
         case .running:
             return AgentSetUp(line: agent?.connection == nil
-                ? "Your assistant is a contact in Direct messages. It answers once you connect a model."
-                : "Your assistant is a contact in Direct messages.")
-        case .failed(let problem): return AgentSetUp(line: problem, problem: true, action: "Try again")
+                ? String(localized: "Your assistant is a contact in Direct messages. It answers once you connect a model.")
+                : String(localized: "Your assistant is a contact in Direct messages."))
+        case .failed(let problem): return AgentSetUp(line: problem, problem: true, action: String(localized: "Try again"))
         }
     }
 
@@ -149,7 +148,7 @@ extension AppModel {
             do {
                 _ = try await engine.sendControl(ControlEnvelope(op: .cancel), text: "Stop", to: agentChat)
             } catch {
-                conversationNotices[agentChat] = PeelError.noted(error, couldNot: "stop the agent")
+                conversationNotices[agentChat] = PeelError.noted(error, couldNot: String(localized: "stop the agent"))
             }
         }
     }
@@ -189,6 +188,79 @@ extension AppModel {
         lookForBridge(pairing: pair)
     }
 
+    /// The agent was renamed here. The name is the agent's account's nickname:
+    /// runner takes it at launch (`RUNNER_ALIAS`) and live after
+    /// (`PUT /alias`, `BundledBridge.setAlias`). A running bridge is told at
+    /// once, with no restart, and the agent's next message carries the name to
+    /// every device and back here (`AgentNameFollow`); the agent sends nothing
+    /// extra. Only when that fails (a bundled runner older than the route, the
+    /// account not registered yet, no answer) is the bridge started again
+    /// with the new name, as before. A bridge that is off or failed is left alone.
+    /// `old` is the name before the rename, nil if there was none: the
+    /// bridge announces the new name (one note from the agent) only for a
+    /// real change (`AliasAnnouncement.shouldAnnounce`). When the bridge had
+    /// to start again, the note is tried once it runs, a few times, and only
+    /// while this is still the latest rename.
+    func agentRenamed(from old: String?, to name: String) {
+        agentWasRenamed(to: name)
+        let bridge = agentBridge
+        let announce = AliasAnnouncement.shouldAnnounce(old: old, new: name)
+        let token = bridge.aliasAnnouncement.begin()
+        if !announce { bridge.aliasAnnouncement.finish(token) }
+        switch bridge.status {
+        case .running:
+            guard let running = bridge.bridge else { return }
+            Task {
+                if await running.setAlias(name, announce: announce) {
+                    bridge.aliasAnnouncement.finish(token)
+                    return
+                }
+                // The name may have changed again, or the bridge gone, meanwhile.
+                guard agent?.name == name, bridge.status == .running else { return }
+                restartBridgeForAlias()
+                if announce { await announceAfterRestart(name, token: token) }
+            }
+        case .starting:
+            // It reads the name the agent has when it launches, which may be the old one.
+            restartBridgeForAlias()
+            if announce { Task { await announceAfterRestart(name, token: token) } }
+        default: break
+        }
+    }
+
+    /// Once the restarted bridge runs, asks it to announce `name`: up to
+    /// `AliasAnnouncement.tries` times, for an account not registered yet
+    /// (503). Stops on a 404 (no such route: nothing can be announced, and
+    /// the bridge's first message carries the alias anyway), or when a newer
+    /// rename or a change of name has superseded this one.
+    private func announceAfterRestart(_ name: String, token: Int) async {
+        let bridge = agentBridge
+        defer { bridge.aliasAnnouncement.finish(token) }
+        func wanted() -> Bool { bridge.aliasAnnouncement.isCurrent(token) && agent?.name == name }
+        // Until it runs again; a start that fails or is stopped ends the wait.
+        var waited = 0
+        while bridge.status != .running {
+            guard wanted(), bridge.status == .starting || waited == 0, waited < 60 else { return }
+            try? await Task.sleep(for: .seconds(1))
+            waited += 1
+        }
+        for attempt in 0..<AliasAnnouncement.tries {
+            guard wanted(), bridge.status == .running, let running = bridge.bridge else { return }
+            let status = await running.aliasStatus(name, announce: true)
+            switch AliasAnnouncement.step(afterStatus: status) {
+            case .done, .stop: return
+            case .retry:
+                if attempt + 1 < AliasAnnouncement.tries { try? await Task.sleep(for: AliasAnnouncement.wait) }
+            }
+        }
+    }
+
+    private func restartBridgeForAlias() {
+        // `lookForBridge` starts again only for a strut it has not started on.
+        agentBridge.strut = nil
+        lookForBridge()
+    }
+
     /// Starts the bridge when the agent is open here and Peel's own strut
     /// runs, and stops it when either is no longer so. Looked at when the agent
     /// opens and whenever strut starts or stops; a strut started again
@@ -200,7 +272,7 @@ extension AppModel {
               let server = strut?.server else {
             // Peel's strut stopped under it: said, with Try again, since nothing else starts it again now.
             if bridgeRunsHere, bridge.status != .off {
-                bridge.fail("Peel's memory on this Mac stopped.")
+                bridge.fail(String(localized: "Peel's memory on this Mac stopped."))
             } else if bridge.status != .off {
                 bridge.stop()
             }
@@ -223,7 +295,7 @@ extension AppModel {
             } catch {
                 guard !Task.isCancelled else { return }
                 bridge.bridge?.stop(quietly: true)
-                bridge.status = .failed(PeelError.noted(error, couldNot: "start the agent's bridge"))
+                bridge.status = .failed(PeelError.noted(error, couldNot: String(localized: "start the agent's bridge")))
             }
         }
     }
@@ -231,7 +303,7 @@ extension AppModel {
     /// The bridge for `profile`, set up for the agent's account (`BundledBridge.setUp`).
     private func startBridge(_ bridge: AgentBridge, for profile: Profile, engine: Engine, beside server: MemoryServer) async throws {
         guard let running = bridge.bridge ?? BundledBridge(data: BundledBridge.dataFolder(for: profile)) else {
-            throw PeelError("This build of Peel has no bridge (scripts/stage-bridge.sh).")
+            throw PeelError(String(localized: "This build of Peel has no bridge (scripts/stage-bridge.sh)."))
         }
         bridge.bridge = running
         // Who the owner is on their orgs, for runner's calls to strut.
@@ -241,27 +313,28 @@ extension AppModel {
             guard let bridge, let running, running.server == nil, bridge.bridge === running,
                   bridge.status != .off else { return }
             bridge.strut = nil
-            bridge.status = .failed("The agent's bridge stopped.")
+            bridge.status = .failed(String(localized: "The agent's bridge stopped."))
             // No step posts to its port again.
             Task { try? await AutomationsClient(server: server).forgetBridge() }
         }
         // The steps the orchestrator's turns ask this Mac through, before the bridge runs a turn.
         let client = AutomationsClient(server: server)
         try await client.installOrchestrator()
-        // Its orgs, before a turn can name one.
-        await syncHive(on: server)
-        let account = try await running.setUp(on: engine, beside: server, alias: agent?.name ?? "Agent", pair: bridge.pairing)
+        // Its orgs and linked servers, before a turn can name one; the orgs' apps read again, not waited for.
+        await syncPeers(on: server)
+        refreshApps()
+        let account = try await running.setUp(on: engine, beside: server, alias: agent?.name ?? String(localized: "Agent"), pair: bridge.pairing)
         try Task.checkCancellation()
         // Only now does this Mac answer the agent's requests: its reads and cards.
         try await engine.setDeviceAgent(account.pubkey)
         agentContact = account.pubkey
         // Where the steps reach the bridge now.
-        guard let reached = running.server else { throw PeelError("The agent's bridge stopped.") }
+        guard let reached = running.server else { throw PeelError(String(localized: "The agent's bridge stopped.")) }
         try await client.useBridge(reached)
         try Task.checkCancellation()
         bridge.status = .running
-        // The orgs' tokens, for runner's rooms on their struts.
-        await handHiveToBridge()
+        // The workspaces' and servers' tokens, for runner's rooms on their struts.
+        await handPeersToBridge()
         // The person's automations run here now, their reports to the DM.
         await moveAutomations(on: server, to: Orchestrator.automationWorkflow, callback: reached.runEnds)
     }

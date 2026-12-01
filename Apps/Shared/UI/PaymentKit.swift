@@ -27,10 +27,10 @@ struct SignedAmount: View {
     private var label: String {
         let amount = Sats.format(msat: msat)
         switch status {
-        case .complete: return "\(incoming ? "Received" : "Sent") \(amount)"
-        case .pending: return "\(incoming ? "Receiving" : "Sending") \(amount), pending"
-        case .unsettled: return "\(incoming ? "Receiving" : "Sending") \(amount), not settled"
-        case .failed: return "\(incoming ? "Receipt" : "Send") of \(amount) failed"
+        case .complete: return incoming ? String(localized: "Received \(amount)", table: "Shared") : String(localized: "Sent \(amount)", table: "Shared")
+        case .pending: return incoming ? String(localized: "Receiving \(amount), pending", table: "Shared") : String(localized: "Sending \(amount), pending", table: "Shared")
+        case .unsettled: return incoming ? String(localized: "Receiving \(amount), not settled", table: "Shared") : String(localized: "Sending \(amount), not settled", table: "Shared")
+        case .failed: return incoming ? String(localized: "Receiving \(amount) failed", table: "Shared") : String(localized: "Sending \(amount) failed", table: "Shared")
         }
     }
 }
@@ -45,14 +45,28 @@ struct BigAmount: View {
     var struck = false
     var unitSize: CGFloat = 15
     var spacing: CGFloat = 7
+    /// The number `amount` shows, for a figure that changes in place (the
+    /// balance): it rolls digit by digit when the change comes in an
+    /// animation (`MoneyArrivals` rolls only a rise a payment explains),
+    /// and otherwise just changes. nil for a figure that never changes.
+    var rolling: Double?
+    /// The widest the figure will be while it rolls, laid out hidden, so
+    /// "sats" never slides as digits come.
+    var widest: String?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: spacing) {
-            Text(amount)
-                .font(Theme.font(size, .bold))
-                .strikethrough(struck)
-                .foregroundStyle(color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.foreground))
-            Text("sats").font(Theme.font(unitSize)).foregroundStyle(Theme.secondaryText)
+            ZStack(alignment: .leading) {
+                if let widest { Text(widest).hidden() }
+                Text(amount)
+                    .strikethrough(struck)
+                    .foregroundStyle(color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.foreground))
+                    .contentTransition(rolling.map { reduceMotion ? .identity : .numericText(value: $0) } ?? .identity)
+            }
+            .font(Theme.font(size, .bold))
+            Text("sats", tableName: "Shared").font(Theme.font(unitSize)).foregroundStyle(Theme.secondaryText)
         }
         .monospacedDigit()
     }

@@ -1,5 +1,6 @@
 import PeelCore
 import PeelUI
+import Photos
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -73,7 +74,7 @@ struct PhoneComposer: View {
                 ReplyingTo(message: target) { model.cancelReply(in: composer) }
             }
             if !files.isEmpty {
-                FilesTray(files: files) { model.removeFile($0, from: composer) }
+                FilesTray(files: files, composer: composer) { model.removeFile($0, from: composer) }
             }
             HStack(alignment: .bottom, spacing: 0) {
                 if recorder.state.isRecording {
@@ -86,8 +87,8 @@ struct PhoneComposer: View {
                     .padding(.leading, 16)
                 }
                 if let paysTo, composer.chat != nil, composer.thread == nil {
-                    ComingButton(systemImage: "bolt", label: "Send sats",
-                                 note: "Sending sats to \(paysTo) from here is coming. Send from the Mac for now.")
+                    ComingButton(systemImage: "bolt", label: String(localized: "Send sats"),
+                                 note: String(localized: "Sending sats to \(paysTo) from here is coming. Send from the Mac for now."))
                         // Hidden while the mic is held, keeping its space so
                         // the mic does not move under the finger.
                         .opacity(recorder.state.isRecording ? 0 : 1)
@@ -147,7 +148,7 @@ private struct SendButton: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .accessibilityLabel("Send")
-        .accessibilityHint(enabled ? "" : "Set your name first, in You")
+        .accessibilityHint(enabled ? Text("Set your name first, in You") : Text(verbatim: ""))
     }
 }
 
@@ -215,7 +216,7 @@ private struct AttachButton: View {
                 Task {
                     switch shot {
                     case .photo(let image): add(await Task.detached { PickedFiles.photo(image) }.value)
-                    case .video(let url): add(await Task.detached { PickedFiles.video(url) }.value)
+                    case .video(let url): add(await PickedFiles.cameraVideo(url))
                     }
                 }
             }
@@ -232,7 +233,7 @@ private struct AttachButton: View {
         if !picked.refused.isEmpty, let chat = composer.chat {
             // The kind only: the refusals name files.
             Diagnostics.note(errorKind: .refused)
-            model.conversationNotices[chat] = PeelError.problem(picked.refused.joined(separator: " "), couldNot: "attach")
+            model.conversationNotices[chat] = PeelError.problem(picked.refused.joined(separator: " "), couldNot: String(localized: "attach"))
         }
     }
 }
@@ -255,7 +256,7 @@ enum PickedFiles {
                         files += picked.files
                         refused += picked.refused
                     } catch {
-                        refused.append("The video: \(PeelError.readable(error)).")
+                        refused.append(String(localized: "The video: \(PeelError.readable(error))."))
                     }
                     continue
                 }
@@ -272,10 +273,32 @@ enum PickedFiles {
 
     static func photo(_ image: UIImage) -> (files: [URL], refused: [String]) {
         do {
-            guard let data = jpeg(image) else { throw PeelError("the photo could not be read") }
+            guard let data = jpeg(image) else { throw PeelError(String(localized: "the photo could not be read")) }
             return ([try IncomingFiles.write(data, type: .jpeg)], [])
         } catch {
             return ([], [PeelError.readable(error)])
+        }
+    }
+
+    /// A video the camera recorded. One that will be compressed to send goes
+    /// to Photos untouched first, since Peel keeps only the compressed copy
+    /// (a video from the library is already there). Then as `video(_:)`.
+    static func cameraVideo(_ url: URL) async -> (files: [URL], refused: [String]) {
+        if IncomingFiles.awaitsCompression(url) { await saveToPhotos(url) }
+        return await Task.detached { video(url) }.value
+    }
+
+    /// Adds the video file to the photo library as it is. Without the
+    /// person's yes it does nothing: the send goes on.
+    private static func saveToPhotos(_ url: URL) async {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else { return }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                _ = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+            }
+        } catch {
+            Diagnostics.note(errorKind: .refused)
         }
     }
 
@@ -295,7 +318,7 @@ enum PickedFiles {
             return ([try IncomingFiles.accept(target, in: folder)], [])
         } catch {
             if let copy { IncomingFiles.discard(copy) }
-            return ([], ["The video: \(PeelError.readable(error))."])
+            return ([], [String(localized: "The video: \(PeelError.readable(error)).")])
         }
     }
 
@@ -327,7 +350,7 @@ enum PickedFiles {
     private static func write(_ data: Data, isGIF: Bool, index: Int) throws -> URL {
         if isGIF { return try IncomingFiles.write(data, type: .gif, index: index) }
         guard let image = UIImage(data: data), let jpeg = jpeg(image) else {
-            throw PeelError("a photo could not be read")
+            throw PeelError(String(localized: "a photo could not be read"))
         }
         return try IncomingFiles.write(jpeg, type: .jpeg, index: index)
     }
@@ -443,16 +466,49 @@ private struct ReplyingTo: View {
 
 /// The files waiting to go, each with its remove button.
 private struct FilesTray: View {
+    @Environment(AppModel.self) private var model
     let files: [URL]
+    let composer: ComposerID
     let remove: (URL) -> Void
 
+    /// In the agent's DM, a file the model does not see itself is read on
+    /// the Mac (`AttachmentReader`), which the phone cannot tell is running:
+    /// said once under the tray.
+    private var readOnTheMac: Bool {
+        model.isAgentChat(composer) && files.contains { !model.modelMaySee($0, in: composer) }
+    }
+
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            tray
+            if readOnTheMac {
+                Text("The agent reads files on your Mac, so Peel needs to be open there.")
+                    .phoneFont(.secondary)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 4)
+            }
+        }
+    }
+
+    private var tray: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Theme.Space.sm) {
                 ForEach(files, id: \.self) { file in
+                    VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 4) {
-                        Image(systemName: "doc").accessibilityHidden(true)
+                        if let job = model.compression(of: file) {
+                            ProgressView(value: job.progress).progressViewStyle(.circular).controlSize(.small)
+                                .accessibilityHidden(true)
+                        } else {
+                            Image(systemName: "doc").accessibilityHidden(true)
+                        }
                         Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        if let job = model.compression(of: file) {
+                            // Send may be tapped meanwhile: the upload starts when this is done.
+                            Text("Compressing \(Int(job.progress * 100))%").foregroundStyle(Theme.secondaryText).lineLimit(1)
+                        }
                         Button { remove(file) } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(Theme.secondaryText)
@@ -467,6 +523,10 @@ private struct FilesTray: View {
                     .frame(maxWidth: 200)
                     .padding(.leading, 10)
                     .background(Theme.quote, in: Capsule())
+                    // The agent's DM only: a picture's switch for the model.
+                    ModelSightToggle(file: file, composer: composer)
+                        .padding(.leading, 10)
+                    }
                 }
             }
             .padding(.horizontal, 10)

@@ -208,6 +208,10 @@ struct InviteShareLinkTests {
         var odd = made
         odd.link = "something"
         #expect(odd.shareLink == "something")
+        // Made as peel://join since sphinx-rs v0.8.46: shared as made.
+        let peel = InviteRecord(code: "c", link: "peel://join?action=i&d=x", amountMsat: 1, nickname: nil, message: nil,
+                                tag: nil, status: .ready, createdAt: 0)
+        #expect(peel.shareLink == "peel://join?action=i&d=x")
     }
 }
 

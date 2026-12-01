@@ -116,8 +116,28 @@ struct InviteTests {
         #expect(parsed.inviterAlias == "Ann")
     }
 
+    /// The core reads Peel's link as it reads the Sphinx one (sphinx-rs v0.8.46),
+    /// and the same invite as its `peel://join` form (`InviteLink.normalized`).
+    @Test func parsesThePeelLink() throws {
+        let key = [UInt8](repeating: 2, count: 33)
+        let lsp = [UInt8](repeating: 3, count: 33)
+        let sphinx = invite(host: "h:1", code: Array(repeating: 9, count: 32), contact: (key, lsp, 1234, "Ann"))
+        let peel = InviteLink.normalized(sphinx)
+        #expect(peel.hasPrefix("peel://join?action=i&d="))
+        let fromPeel = try Engine.parseInvite(peel)
+        let fromSphinx = try Engine.parseInvite(sphinx)
+        #expect(fromPeel.code == fromSphinx.code)
+        #expect(fromPeel.server == "h:1")
+        #expect(fromPeel.inviterAlias == "Ann")
+        #expect(fromPeel.inviterContactInfo == fromSphinx.inviterContactInfo)
+        // The prefix in any case.
+        let shouting = "PEEL://JOIN?ACTION=I&" + peel.dropFirst("peel://join?action=i&".count)
+        #expect(try Engine.parseInvite(shouting).server == "h:1")
+    }
+
     @Test func rejectsInviteWithoutData() {
         #expect(throws: (any Error).self) { try Engine.parseInvite("sphinx.chat://?action=i&x=1") }
+        #expect(throws: (any Error).self) { try Engine.parseInvite("peel://join?action=i&x=1") }
         #expect(throws: (any Error).self) { try Engine.parseInvite("d=!!!") }
     }
 }

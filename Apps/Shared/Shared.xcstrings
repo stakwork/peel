@@ -7835,6 +7835,23 @@
         }
       }
     },
+    "Peel invite" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel invite"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitación de Peel"
+          }
+        }
+      }
+    },
     "Peel is closing." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10300,23 +10317,6 @@
         }
       }
     },
-    "Sphinx invite" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sphinx invite"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Invitación de Sphinx"
-          }
-        }
-      }
-    },
     "Spoken replies" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10776,19 +10776,19 @@
         }
       }
     },
-    "That doesn't look like a Sphinx invite." : {
+    "That doesn't look like a Peel invite." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "That doesn't look like a Sphinx invite."
+            "value" : "That doesn't look like a Peel invite."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eso no parece una invitación de Sphinx."
+            "value" : "Eso no parece una invitación de Peel."
           }
         }
       }

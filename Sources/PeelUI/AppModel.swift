@@ -1205,7 +1205,7 @@ public final class AppModel {
         guard let profile else { throw PeelError("no profile") }
         try PIN.validate(pin)
         guard let invite = try? Engine.parseInvite(InviteLink.normalized(input)) else {
-            throw PeelError(String(localized: "That doesn't look like a Sphinx invite.", table: "Shared"))
+            throw PeelError(String(localized: "That doesn't look like a Peel invite.", table: "Shared"))
         }
         // Face ID and a kept PIN left by an account forgotten part-way.
         try? profile.biometrics?.turnOff()

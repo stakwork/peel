@@ -183,7 +183,7 @@ struct Onboarding: View {
                         }
                     }
                     // Apple's own paste control: pasting from it asks nothing ("Allow Paste?"), unlike reading the
-                    // clipboard unasked. A strut https join link becomes the link the core reads, as the clipboard path does.
+                    // clipboard unasked. Any invite (a sphinx.chat:// or strut https join link too) shows as its peel://join link.
                     PasteButton(payloadType: String.self) { strings in
                         guard let text = strings.first else { return }
                         invite = InviteLink.normalized(text)

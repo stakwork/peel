@@ -36,7 +36,13 @@ final class DeviceCards {
             engine: engine, rules: agent.rules,
             proposals: ProposalReader(
                 read: read,
-                peer: { record in try await strut().peerRequest(from: record) },
+                peer: { [weak self] record in
+                    // Carded only as what Peel put on strut: a linked server's (docs/box-agent-peer.md) as one.
+                    guard let (servers, workspaces) = await MainActor.run(body: { self?.model.map { ($0.askableServers, $0.stadeum.live) } }) else {
+                        throw PeelError("Peel's account is not open.")
+                    }
+                    return try await strut().peerRequest(from: record, servers: servers, workspaces: workspaces)
+                },
                 keep: { [weak self] request, record in
                     await self?.model?.proposals.keep(record, source: .local, request: request.id,
                                                       notAfter: Int64(request.deadline.timeIntervalSince1970))

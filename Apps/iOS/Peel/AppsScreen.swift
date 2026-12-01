@@ -155,7 +155,7 @@ struct AppsScreen: View {
                 ContentUnavailableView.search(text: query.trimmingCharacters(in: .whitespaces))
             } else if apps.isEmpty, opened.isEmpty, !homes.isEmpty {
                 // The Talk rows show; the apps section says why it is empty.
-                if stadeum.readingApps { PeelSpinner() }
+                if stadeum.readingApps { ProgressView() }
             } else if apps.isEmpty, opened.isEmpty {
                 if nowhere {
                     ContentUnavailableView {

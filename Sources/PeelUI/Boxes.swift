@@ -19,8 +19,9 @@ import PeelDiagnostics
 /// docs/hive-tribes.md, "From a box"), joins group calls the person
 /// starts with it, encrypted (`calls`, `startCall`, `callTicket`;
 /// docs/hive-calls.md, "From a box"), and takes Talk calls (`talkHomes`,
-/// `talk`; docs/box-talk.md). A token the box no longer takes is renewed
-/// once before any of these gives up (`asMember`).
+/// `talk`; docs/box-talk.md). Its proposals are read and decided there as
+/// its member (`proposals(on:_:)`, docs/box-proposals.md). A token the box
+/// no longer takes is renewed once before any of these gives up (`asMember`).
 @MainActor @Observable
 public final class Boxes {
     /// The boxes linked, in the order they were linked.
@@ -72,6 +73,10 @@ public final class Boxes {
     @ObservationIgnored public var sign: (@Sendable (BoxChallenge) async throws -> VisitorSignature)?
     /// The open account's own name (its alias), sent with a link.
     @ObservationIgnored public var accountName: (@MainActor () -> String?)?
+    /// Called after a link is kept (linked, renewed), forgotten or let go,
+    /// never as the account opens or closes: the Mac puts the servers on its
+    /// strut again (docs/box-agent-peer.md).
+    @ObservationIgnored public var linksChanged: (@MainActor () -> Void)?
 
     @ObservationIgnored private var profile: Profile?
     /// What the account kept could not be read: nothing is written over it
@@ -198,6 +203,7 @@ public final class Boxes {
             links = kept
             forgetReads(of: box.url)
             problem = nil
+            linksChanged?()
         } catch {
             problem = PeelError.noted(error, couldNot: String(localized: "forget \(box.title)", table: "Shared"))
         }
@@ -215,23 +221,29 @@ public final class Boxes {
     }
 
     /// `call` as `box`'s member with the token kept. One the box no longer
-    /// takes (a 401, `BoxClient.TokenRefused`) is renewed once and `call`
+    /// takes (a 401: `BoxClient.TokenRefused`, or a `StrutRefusal` of strut's
+    /// proposals client) is renewed once and `call`
     /// made again; a box that no longer links the key (its renewal's `403
     /// not_linked`) is let go (`notice`). A 401 to the renewed token is said
     /// and the box kept: the renewal just proved the link, and a route that
     /// forwards another service's answer (the voice service's own 401 on a
     /// secret strut and it no longer share) answers it too.
     private func asMember<T>(_ box: BoxLink, _ call: (BoxLink) async throws -> T) async throws -> T {
-        guard let kept = links.first(where: { $0.url == box.url }) else {
+        guard let kept = link(at: box.url) else {
             throw PeelError(String(localized: "Peel is no longer linked to \(box.title).", table: "Shared"))
         }
-        do { return try await call(kept) } catch is BoxClient.TokenRefused {}
+        do { return try await call(kept) } catch where Self.refusesToken(error) {}
         guard let renewed = try await renewOnce(kept) else { throw PeelError(Self.unlinked(kept)) }
         do {
             return try await call(renewed)
-        } catch is BoxClient.TokenRefused {
+        } catch where Self.refusesToken(error) {
             throw PeelError(String(localized: "\(renewed.title) did not accept your sign-in", table: "Shared") + ".")
         }
+    }
+
+    /// Whether `error` is a box's 401: the token kept no longer taken.
+    private static func refusesToken(_ error: any Error) -> Bool {
+        error is BoxClient.TokenRefused || (error as? StrutRefusal)?.status == 401
     }
 
     /// `home(of:)`, or nil with why it does not open in `problem` (or `notice`, a box let go).
@@ -257,6 +269,25 @@ public final class Boxes {
     public func page(showing handle: AgentArtifact.Handle, title: String) async -> OrgPageRequest? {
         guard let box = handle.link(in: links) else { return nil }
         return await page(of: box)?.showing(handle.shown, title: title)
+    }
+
+    // MARK: - A server's Jamie from the agent
+
+    /// The servers that go on the Mac's strut as peers beside `workspaces`
+    /// (`BoxLink.peers`): what the agent's `＠` offers and asks.
+    public func peers(besides workspaces: [HivePeer]) -> [BoxLink] {
+        BoxLink.peers(of: links, besides: workspaces, allowsLoopback: profile?.kind == .development)
+    }
+
+    /// A deliverable from `server`'s Jamie in the agent's DM, its handle
+    /// naming the server by its id on the Mac's strut (`/peers/peel/…`,
+    /// `@peel/<app>`): on the server's own strut UI as its member, that hop
+    /// taken off (`AgentArtifact.Handle.onOrg`), the token checked first as
+    /// Open checks it (`page(of:)`). Nil for a handle naming another, or with
+    /// why in `problem` (or `notice`), as Open.
+    public func page(on server: BoxLink, showing handle: AgentArtifact.Handle, title: String) async -> OrgPageRequest? {
+        guard handle.peer == server.peerID, let shown = handle.onOrg else { return nil }
+        return await page(of: server)?.showing(shown, title: title)
     }
 
     /// The app `name` alone on `box`'s own strut UI, as its member
@@ -509,6 +540,25 @@ public final class Boxes {
         calls[box.url]?.records != false
     }
 
+    // MARK: - Proposals
+
+    /// The box linked here at exactly `box` (`BoxLink.url`, as
+    /// `Seller.base` reads it); nil for any other address.
+    public func link(at box: URL) -> BoxLink? {
+        links.first { $0.url == box }
+    }
+
+    /// `call` on strut's proposals on the box linked at `box`, as its member
+    /// with the token kept now (`asMember`: one the box no longer takes
+    /// renewed once), sent to the kept link's own address, never another
+    /// (docs/box-proposals.md). Throws, unasked, for an address not linked here.
+    public func proposals<T: Sendable>(on box: URL, _ call: @Sendable (StrutProposalClient) async throws -> T) async throws -> T {
+        guard let link = link(at: box) else {
+            throw PeelError(String(localized: "Peel is no longer linked to \(BoxLink.title(of: box)).", table: "Shared"))
+        }
+        return try await asMember(link) { try await call(try BoxClient(box: $0.url).proposals($0)) }
+    }
+
     // MARK: - Talk
 
     /// `box`'s Talk home (docs/box-talk.md), when it last said its Jamie
@@ -531,7 +581,7 @@ public final class Boxes {
     /// asked; throws why not in words.
     public func talk(_ home: TalkHome, voice: TalkVoice?) async throws -> TalkTicket {
         let unlinked = PeelError(String(localized: "Peel is no longer linked to \(home.name).", table: "Shared"))
-        guard home.isBox, let box = links.first(where: { $0.url == home.url }) else { throw unlinked }
+        guard home.isBox, let box = link(at: home.url) else { throw unlinked }
         let generation = generation
         let ticket = try await asMember(box) { try await BoxClient(box: $0.url).talk($0, voice: voice) }
         // Forgotten, or the account closed, while it was asked: no room is joined.
@@ -553,7 +603,7 @@ public final class Boxes {
     public func screen(_ url: URL, in link: CallLink, from participant: String) async -> OrgPageRequest? {
         guard let app = BoxApp(url, on: links.map(\.url)), let known = inCall[CallKey(link)],
               known.box == app.box, known.jamie == participant,
-              let box = links.first(where: { $0.url == app.box }) else { return nil }
+              let box = self.link(at: app.box) else { return nil }
         let generation = generation
         guard let home = try? await home(of: box), generation == self.generation else { return nil }
         return home.showing(app.link)
@@ -656,7 +706,7 @@ public final class Boxes {
     /// box's token kept is no longer `box`'s (renewed meanwhile): calls that
     /// meet a refused token at once sign once.
     private func renewOnce(_ box: BoxLink) async throws -> BoxLink? {
-        if let current = links.first(where: { $0.url == box.url }), current.token != box.token { return current }
+        if let current = link(at: box.url), current.token != box.token { return current }
         if let renewal = renewals[box.url] { return try await renewal.value }
         let renewal = Task { try await renew(box) }
         renewals[box.url] = renewal
@@ -672,6 +722,7 @@ public final class Boxes {
         try BoxLink.write(kept, to: profile.boxes)
         links = kept
         problem = nil
+        linksChanged?()
     }
 
     /// Lets `box` go: its member removed the link there.
@@ -682,6 +733,7 @@ public final class Boxes {
         links = kept
         forgetReads(of: box.url)
         notice = Self.unlinked(box)
+        linksChanged?()
     }
 
     /// What is said of a box that no longer links the key.
@@ -761,5 +813,19 @@ private final class TicketRace {
         waiting?.resume(returning: ticket)
         waiting = nil
         timer?.cancel()
+    }
+}
+
+extension AppModel {
+    /// The linked servers the Mac puts on its strut as peers beside the
+    /// workspaces (`BoxLink.peers`, docs/box-agent-peer.md): what the
+    /// agent's `＠` offers and asks.
+    public var serverPeers: [BoxLink] { boxes.peers(besides: stadeum.live) }
+
+    /// The linked server a deliverable from the agent's DM is on: the one
+    /// its handle's first hop names; nil for a workspace's or none.
+    public func server(of handle: AgentArtifact.Handle) -> BoxLink? {
+        guard let peer = handle.peer else { return nil }
+        return serverPeers.first { $0.peerID == peer }
     }
 }

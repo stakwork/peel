@@ -177,6 +177,12 @@ public struct BoxLink: Codable, Sendable, Equatable, Identifiable, CustomStringC
         if labels.count > 1, labels.first == "strut" { labels.removeFirst() }
         return labels.first.map(String.init) ?? host
     }
+    /// What a card from the box at `url`, not linked here, says by its
+    /// host (a deliverable's, a proposal's): "strut.acme.com isn't linked here".
+    public static func notLinked(_ url: URL) -> String {
+        let host = TextLine.clean(Seller.host(of: url) ?? url.absoluteString, max: 80)
+        return String(localized: "\(host) isn't linked here", table: "Shared")
+    }
     /// Who Peel is linked as there: their name, else their actor.
     public var person: String { Self.person(name: name, actor: actor) ?? "" }
 
@@ -380,6 +386,46 @@ public struct BoxClient: Sendable {
             return busy(who)
         default:
             return PeelError("\(who) could not \(linking ? "link Peel" : "renew Peel's link"): \(said ?? "HTTP \(status)").")
+        }
+    }
+}
+
+// MARK: - A server as a peer of Peel's own strut
+
+/// A linked server on Peel's own strut, beside Hive's workspaces
+/// (docs/box-agent-peer.md): the agent's `＠<short name>` hands a turn to
+/// its Jamie with `strut/run-workflow`, as the member, in the member's own
+/// thread there.
+extension BoxLink {
+    /// Its id on Peel's strut, and what `＠` names it by: its short name.
+    public var peerID: String { title }
+
+    /// Its record on Peel's strut (`PUT /peers/:id`), in the shape a
+    /// workspace's takes. The description tells the model who the person is
+    /// there, which a hand-off's thread is under (`ownsSession`).
+    public var strutRecord: HivePeer {
+        HivePeer(id: peerID, baseUrl: url.absoluteString, token: token, label: title,
+                 description: "Jamie on the Stadeum server \(host). The user is \(actor) there: its session is \(actor)/<conversation>.")
+    }
+
+    /// Whether `session` is the member's own thread on the server: their
+    /// actor, or a thread under it, an id strut takes (`Handle.isID`). A
+    /// person token's run opens only those as they are; any other id goes
+    /// under strut's `peer/`, which is keyed by the id, not the person.
+    public func ownsSession(_ session: String) -> Bool {
+        (session == actor || session.hasPrefix(actor + "/")) && AgentArtifact.Handle.isID(session)
+    }
+
+    /// The servers of `links` that go on Peel's strut, in the order linked:
+    /// each one Peel sends a token to (`reachable`), whose short name is a
+    /// peer id that no workspace and no server linked before it has (it
+    /// waits off strut until the other goes), and whose member's actor can
+    /// begin a thread there.
+    public static func peers(of links: [BoxLink], besides workspaces: [HivePeer], allowsLoopback: Bool) -> [BoxLink] {
+        var taken = Set(workspaces.map(\.id))
+        return links.filter { link in
+            reachable(link.url, allowsLoopback: allowsLoopback) && AgentArtifact.Handle.isPeerID(link.peerID)
+                && AgentArtifact.Handle.isID(link.actor) && !link.actor.contains("/") && taken.insert(link.peerID).inserted
         }
     }
 }

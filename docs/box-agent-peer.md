@@ -1,8 +1,11 @@
 # Peel's agent asks a Stadeum server's Jamie
 
-Status (2026-11-30): **decided, nothing built.** Evan took the defaults
-for D2–D6 and the short name for D1 (in bold at the end); the plan is
-written with them.
+Status (2026-11-30): **decided; all four items built.** Item 1 (Mac and
+iPhone) is stakwork/peel#645, item 2 (runner) stakwork/sphinx#450 and
+item 4 (Android) stakwork/peel-android#161, all merged; item 3 (runner's
+rooms on the servers) is `feature/runner-server-rooms` ("Built: item 3"
+below). Evan took the defaults for D2–D6 and the short name for D1 (in
+bold at the end); the plan is written with them.
 
 ## Why
 
@@ -214,9 +217,11 @@ iPhone or Android to the agent ("@peel …") is handed off all the same once
 the Mac does it. What the other devices need is to open the reply's
 deliverables: a handle on `/peers/peel/…` finds no workspace
 there (`Stadeum.opening` answers `.notPaired`). With D5 each looks for a
-linked server with that id first and opens the rest of the path on the
-server, as its member (the iPhone's `Boxes.home(of:)` with `showing`, the
-path box-tribe cards use; Android's `BoxesModel.page`).
+linked server with that id (one no workspace there has, the Mac's own
+rule) and opens the rest of the path on the server, as its member (the
+iPhone's `Boxes.page(onServer:)`, over `Boxes.home(of:)` with `showing`,
+the path box-tribe cards use; Android's `BoxesModel.page`). Only in the
+agent's DM: in a tribe anyone could have named the server.
 
 ## With the sibling plans
 
@@ -231,6 +236,131 @@ path box-tribe cards use; Android's `BoxesModel.page`).
   is that plan's; this plan reads none. If it needs a key for a server
   beside `ProposalKey`'s workspace, the peer id here (D1, the short name)
   is one no workspace has.
+
+## Built: item 1 (2026-11-30)
+
+- **PeelCore** (`BoxLink.swift`, "A server as a peer of Peel's own
+  strut"): `BoxLink.peerID` (the short name), `strutRecord` (the record, with the
+  description naming the member's actor), `ownsSession` (the member's own
+  thread, strut's id rule through `Handle.isID`) and
+  `BoxLink.peers(of:besides:allowsLoopback:)`, the one rule for which
+  servers go on strut.
+- **PeelUI**: `AppModel.serverPeers` (that rule over the linked boxes and
+  `stadeum.live`, what every caller reads) and `server(of:)`, the server a
+  deliverable's first hop names. `Boxes`: `peers(besides:)`;
+  `linksChanged`, called after a link is kept, renewed, let go or
+  forgotten, never on open or close; `page(on:showing:title:)`, a
+  deliverable from the agent's DM on its server as the member, the first
+  hop taken off (`OrgPageRequest.showing(_: OrgPage, title:)`).
+- **PeelAgent**: `peerRequest(from:servers:workspaces:)` reads the call's
+  `session`, and cards it only as what Peel put on strut: a linked
+  server's (`PeerRequest.server`) where strut's record for its id points at
+  that server (`Seller.base`), else a workspace's where it points at that
+  workspace; anything else (a record a failed sync left, one pointing
+  elsewhere) is refused, never carded as anyone's. A `session` or
+  `workflow` that is not a name counts as more than the card shows. Once allowed, a server's call
+  is read again and sent only if it still goes to the same member there. `DeviceActions.peerCall` words a
+  server's card and refuses a call to its Jamie whose session is missing or
+  not the member's own, and one to another of its workflows naming
+  another's ("Not sent: a request to peel names the session
+  alice/<conversation>, the user's own thread there."). A server's Always
+  is kept under `box:<url>#<actor>` (`serverRuleTarget`, `isServerRule`),
+  so it never covers a workspace or another member. Peel's prompt section
+  (`Orchestrator.workspacesPrompt`) has the servers' paragraph.
+- **Mac**: `syncHive` is `syncPeers(on:)`, the workspaces and
+  `serverPeers` together, one at a time, a sync asked for the same strut
+  while another waits to start joining it (`MacStadeumHost.peerSync`,
+  `peerSyncWaiting`), only on the strut it was asked for; one that fails
+  is said with the workspaces and the servers and tried once more a minute
+  on. Closing the account forgets all of it. The Hive callers read the apps after it. What a sync that went
+  through put is kept (`syncedServers`): the card's reader passes only the
+  servers still that member there (`askableServers`) and `stadeum.live`.
+  The servers' Always rules follow strut (`revokeServerRules`) as the
+  agent opens, after each sync and when a link changes (`serversChanged`,
+  the `Boxes` hook, set in `openHive`, which also syncs while strut runs);
+  `revokeWorkspaceRules` skips servers' rules. The agent chat's `＠` lists
+  the servers after the workspaces (short name, host beside it,
+  `server.rack`). Account › Connections › Stadeum servers: a server the
+  agent can ask says "Asks you before each request" or "Sends without
+  asking", with Ask first (`AskingLine`, `AskFirstButton`, shared with the
+  workspace row; `AppModel.peerRule`).
+- **iPhone**: `AgentArtifactLine` opens a server's deliverable from the
+  agent's DM on that server, named by its short name; not in a tribe, and
+  never for one a workspace there opens.
+- **Tests**: `BoxLinkTests.aServerGoesOnPeelsStrutUnderItsShortName`;
+  `HiveTests.aHandOffIsAServersOnlyWhereStrutsRecordPointsAtIt`,
+  `aServersCardNamesItAndOnlyTheMembersOwnThreadGoes` (the words, the
+  refused threads, the Always key) and
+  `aServersJamieIsAskedAsTheMemberInTheirOwnThread` (two staged struts, the
+  second a server with a person token it minted for alice: the record under
+  the short name, nothing reaching the server before the card, the card's
+  words, and once decided the server's Jamie answering as alice in
+  `alice/peel/agent-1/dm`, nothing under `peer/`);
+  `BoxesTests.aServersLinkIsFollowedAndItsJamiesDeliverableOpensOnIt`. The
+  stand-in model's reply (`ModelStub.toolUse`) moved to PeelTestSupport,
+  shared with the integration journeys.
+- **Checked offscreen** (`check-app.sh`, a stand-in server): linked, and
+  its row in Connections asks first. The `＠` picker was not reached: a
+  development profile's agent chat takes no message unless its agent runs
+  (`-strut YES`) and is set up on a Sphinx server.
+- **Reviewed**: `/simplify` (four angles), an independent adversarial
+  review, `/security-review` (nothing at the bar) and `/code-review`
+  (xhigh). Their fixes are in.
+- **Left, from the reviews**: a refusal the agent reads ("must name the
+  session alice/<conversation>") is worded as the workspace refusals are,
+  and was not seen in the DM; the iPhone decides a deliverable's server
+  with its own Stadeum pairing and links, not the Mac's (a workspace on the
+  Mac only, named like a server here, opens on the person's own server);
+  `HivePeer`, which now also holds a server's token, prints it (its own
+  `description` field takes the name a redaction would need); the
+  stand-in journey's local `call` and polls beside the integration tests'
+  `strutCall` and `eventually`, in a target this one cannot import.
+
+## Built: item 3 (2026-11-30)
+
+- **The pin.** `Vendor/runner.lock` is at sphinx `19b9225c` (#451, the
+  daemon's proposal posts, after #450). Runner's own dependencies did not
+  move, so `Vendor/runner.Cargo.lock` stands. Stage it again once per Mac
+  (`scripts/stage-bridge.sh`); a stage from before #450 refuses a
+  hand-over with no Hive actor.
+- **The hand-over.** `BundledBridge.usePeers(actor:tokens:actors:)` sends
+  runner's `PUT /peers { actor?, tokens, actors }`. The Mac's
+  `handPeersToBridge` (was `handHiveToBridge`) hands over the whole set
+  each time: the workspaces' tokens under the Hive actor (none without a
+  pairing), and the linked servers', each under its member's actor. Only
+  what the last sync that went through put on strut, at the same address
+  (`syncedWorkspaces`, `syncedServers`), and none after a failed one, so a
+  token never meets a record strut holds for another peer under its id; a
+  workspace's id wins over a server's. So `MacStadeumHost.unpaired` is
+  gone: a hand-over after a disconnect simply holds no workspaces.
+  `syncPeers` hands over at the end of every sync, so a link, renewal,
+  Forget or let-go (the `Boxes` hook) reaches runner too, and drops what it
+  did if strut started again or the account closed while it ran; the
+  bridge's start still hands over once it runs. A failed sync is tried
+  once more a minute on; until one goes through, runner holds no rooms.
+- **Tests.** `BundledBridgeTests.theStagedRunnerTakesEachPeersActor` (with
+  `PEEL_BRIDGE_STAGE` at the new stage: a Hive actor or none, a server's
+  own, none clearing, a bad actor refused). The journey
+  `Orchestrator.aServersJobReachesTheDM` (local stack, two staged struts,
+  the staged runner): Alice asks her agent to ask her server; the card is
+  the server's; its Jamie starts a job; the job's end reaches her room
+  there, which runner holds under her member's actor, and the DM wakes with
+  its result.
+- **Left, from the reviews.** Runner matches a token to a strut by peer
+  id alone, and keeps what it was last handed across a restart. When an id
+  changes hands between launches (a server's short name taken by a Hive
+  workspace, which needs both a clash and a restart), runner's first rooms
+  after the restart use the stored token against the new record for a few
+  seconds, until Peel's hand-over replaces it. The fix is runner's: take
+  each token's base URL beside it and open a room only where strut's
+  record has that address. `handPeersToBridge` itself is checked by the
+  journey's runner half and by reading, not by a test of its own.
+- **A server that moves.** Runner's room uses the address strut's record
+  holds, which is the one Peel linked. A server reached at a new address
+  keeps working there while its old address still answers. Linked again at
+  the new address, the second link has the same short name, so the first
+  keeps it until it is forgotten (item 1's rule). Nothing here assumes an
+  address never changes, and nothing follows a move by itself.
 
 ## Work items
 

@@ -337,6 +337,25 @@ public final class AppModel {
     /// The latest error that belongs to no conversation (the engine's own,
     /// a failed observation), shown across the main window until dismissed.
     public var notice: String?
+    /// The invite a tapped `peel://join` link brought, as the `sphinx.chat://?…` link the core reads,
+    /// for onboarding to fill in (`takePendingInvite`). In memory only and never logged: an invite is a
+    /// secret until it is used.
+    public private(set) var pendingInvite: String?
+
+    /// Holds `link` for onboarding, or says why not when this Peel already has an account.
+    public func take(invite link: String) {
+        if profile?.hasAccount == true {
+            notice = String(localized: "This Peel already has an account, so the invite wasn't used.")
+        } else {
+            pendingInvite = link
+        }
+    }
+
+    /// The invite waiting for onboarding, once.
+    public func takePendingInvite() -> String? {
+        defer { pendingInvite = nil }
+        return pendingInvite
+    }
     /// A tribe link to join that is waiting for its form (`openTribeLink`): the Join form over the window
     /// (the Mac's popover, the iPhone's sheet) with it filled in, until it closes.
     public var joiningTribeLink: String?
@@ -424,8 +443,9 @@ public final class AppModel {
     public let stadeum = Stadeum()
     /// The strut boxes this account is linked to, beside Stadeum (`Boxes`).
     public let boxes = Boxes()
-    /// The proposals shown as cards in the agent chat: Peel's own strut's
-    /// and the person's on each workspace, as last read (`ProposalWatch`).
+    /// The proposals shown as cards: in the agent chat, Peel's own strut's
+    /// and the person's on each workspace and box; in a tribe, under Jamie's
+    /// post; as last read (`ProposalWatch`).
     public let proposals = ProposalWatch()
     /// What the app supplies: panels, the clipboard, playback, calls, presence.
     @ObservationIgnored public let platform: Platform
@@ -580,6 +600,9 @@ public final class AppModel {
         if let home = talk.developmentHome, UserDefaults.standard.bool(forKey: "talkAtLaunch") { talk.talk(to: home) }
         notifier.model = self
         proposals.orgs = { [weak self] in (self?.stadeum.live ?? [], self?.stadeum.link?.actor) }
+        proposals.boxes = boxes
+        // The phone draws a tribe's proposal cards alone: no lists to poll (docs/box-proposals.md, D6).
+        proposals.listsPending = agentHost != nil
         stadeum.sphinxProof = { [weak self] in try await self?.engine?.sphinxProof() }
         stadeum.opened = { [weak self] in self?.markLinkedJamies() }
         proposals.inFront = { [weak self] in self?.platform.presence.isFrontmost ?? false }
@@ -1916,9 +1939,8 @@ public final class AppModel {
         // With no agent here (the phone), the agent's DM is still the agent
         // chat: the agent is this account's own, from the same words.
         if agentHost == nil, let agent = try? await engine.agentPubkey(), self.engine === engine { agentContact = agent }
-        // The proposals' watch before the device requests, whose cards it keeps; only
-        // where their cards are drawn (the Mac: the phone has none yet, and would only poll).
-        if agentHost != nil { await proposals.open(storage) }
+        // The proposals' watch before the device requests, whose cards it keeps.
+        await proposals.open(storage)
         // A tribe's owner answers a proposal on Jamie's post by a reply to it (docs/hive-tribes.md).
         proposals.sendReply = { [weak self] text, tribe, post in try await self?.sendText(text, to: tribe, replyTo: post) }
         proposals.isTribe = { [weak self] chat in self?.tribes[chat] != nil }

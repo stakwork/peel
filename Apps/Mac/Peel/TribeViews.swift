@@ -166,7 +166,7 @@ struct TribeSettingsForm: View {
 struct TribeServerProgress: View {
     var body: some View {
         HStack {
-            PeelSpinner(size: 16, delayed: false)
+            ProgressView().controlSize(.small)
             Text("Loading…")
                 .muted()
         }

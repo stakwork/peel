@@ -102,6 +102,12 @@ A box's own Jamie answers in the tribes its people add there as places:
 the tribe's Jamie row offers each linked box beside Stadeum's orgs
 (`docs/hive-tribes.md`, "From a box"), and the deliverables in its replies
 open on the box as the member, from the box linked at that address only.
+The proposals its Jamie posts there are filled from the box and decided on
+it as the member, by the person strut's record names
+(`Boxes.proposals(on:_:)` over PeelCore's `StrutProposalClient`, which a
+Hive workspace's proposals share; `docs/box-proposals.md`), and on the Mac
+the person's own pending ones there join the workspaces' at the end of the
+agent chat.
 
 ## Decided
 
@@ -116,6 +122,13 @@ open on the box as the member, from the box linked at that address only.
   also lists a linked box's apps beside Hive's, read by `Boxes` and never
   put in `Stadeum` ([box-apps.md](box-apps.md)); Open still shows the
   box's own UI.
+- **The agent asks a box's Jamie through Peel's strut, the box still out
+  of `Stadeum.live`** ([box-agent-peer.md](box-agent-peer.md)). On the Mac
+  each linked box goes on Peel's own strut as a peer under its short name,
+  with the member's token, beside the workspaces (`BoxLink.peers`,
+  `syncPeers`), and follows each renewal, Forget and let-go through
+  `Boxes.linksChanged`. `＠peel` in the agent's DM hands the turn to its
+  Jamie behind the workspace card, in the member's own thread there.
 - **"A 401 on use"** is checked at Open (`GET /apps` with the token), the
   read Apps' list of the box's apps makes too. A page already open
   that the box stops answering is not watched; the next Open renews. strut

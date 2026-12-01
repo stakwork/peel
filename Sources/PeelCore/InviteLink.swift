@@ -13,6 +13,10 @@ import Foundation
 /// Tasks) to open once the account is ready; it lives in the link alone, which
 /// the core passes over.
 ///
+/// Links Peel makes for an invite (`peelLink(from:)`) are the `peel://join?…`
+/// form; the `sphinx.chat://?…` form stays read everywhere it was, until it
+/// is deprecated.
+///
 /// Peel does not register `sphinx.chat`: the Sphinx app registers it too, and
 /// iOS does not say which app opens a scheme two apps claim.
 ///
@@ -28,6 +32,9 @@ public enum InviteLink {
 
     /// What every `sphinx.chat` invite link starts with.
     private static let linkPrefix = "\(scheme)://?"
+
+    /// What every `peel://join` invite link starts with.
+    private static let peelPrefix = "peel://join?"
 
     /// Strut's join page path (stakwork/strut `src/public-join.ts`): the
     /// invite rides after its `#`.
@@ -58,15 +65,29 @@ public enum InviteLink {
         return fromClipboard(trimmed) ?? trimmed
     }
 
+    /// The `peel://join?…` link to share for an invite in the `sphinx.chat://?…`
+    /// link the core makes, with the same query; nil when `link` is not an
+    /// invite link, or its query would not read back as one (`fromPeelLink`
+    /// holds it to the same rules), so only a link that works is ever made.
+    public static func peelLink(from link: String) -> String? {
+        guard let core = invite(link) else { return nil }
+        let shared = "\(peelPrefix)\(core.dropFirst(linkPrefix.count))"
+        guard let url = URL(string: shared), let back = fromPeelLink(url),
+              back.lowercased() == core.lowercased() else { return nil }
+        return shared
+    }
+
     /// An invite link on the clipboard: only a whole `sphinx.chat://?action=i&…`
-    /// link, or strut's join link (`fromJoinLink`), which is taken as the same
-    /// link. Anything else someone copied is nil, so it never lands in the
+    /// or `peel://join?action=i&…` link, or strut's join link (`fromJoinLink`),
+    /// which is taken as the same `sphinx.chat://?…` link. Anything else someone copied is nil, so it never lands in the
     /// invite field. The whole text must be the link: no whitespace inside.
     public static func fromClipboard(_ text: String?) -> String? {
         guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
         let link: String
         if trimmed.lowercased().hasPrefix(linkPrefix) {
             link = trimmed
+        } else if trimmed.lowercased().hasPrefix(peelPrefix) {
+            return URL(string: trimmed).flatMap(fromPeelLink)
         } else if let joined = fromJoinLink(trimmed) {
             link = joined
         } else {

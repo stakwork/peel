@@ -2361,23 +2361,6 @@
         }
       }
     },
-    "Accepting…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Accepting…"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aceptando…"
-          }
-        }
-      }
-    },
     "Access" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3530,23 +3513,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "App"
-          }
-        }
-      }
-    },
-    "Applied" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Applied"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aplicada"
           }
         }
       }
@@ -7189,40 +7155,6 @@
         }
       }
     },
-    "Done at %@." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Done at %@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hecho a las %@."
-          }
-        }
-      }
-    },
-    "Done." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Done."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hecho."
-          }
-        }
-      }
-    },
     "Download" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7971,23 +7903,6 @@
         }
       }
     },
-    "Failed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Failed"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Falló"
-          }
-        }
-      }
-    },
     "Fee" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8362,23 +8277,6 @@
         }
       }
     },
-    "From %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "From %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "De %@"
-          }
-        }
-      }
-    },
     "From now on, new versions wait here until you make them live." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8549,40 +8447,6 @@
         }
       }
     },
-    "give the agent your Hive workspaces" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "give the agent your Hive workspaces"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dar al agente tus espacios de Hive"
-          }
-        }
-      }
-    },
-    "give the agent's bridge your Hive workspaces" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "give the agent's bridge your Hive workspaces"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dar al puente del agente tus espacios de Hive"
-          }
-        }
-      }
-    },
     "Give your assistant its own account" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8647,23 +8511,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vuelve atrás"
-          }
-        }
-      }
-    },
-    "Gone" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gone"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ya no está"
           }
         }
       }
@@ -11558,23 +11405,6 @@
         }
       }
     },
-    "No answer yet: the reply may not have reached Jamie. You can answer again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No answer yet: the reply may not have reached Jamie. You can answer again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aún no hay respuesta: es posible que tu respuesta no haya llegado a Jamie. Puedes responder de nuevo."
-          }
-        }
-      }
-    },
     "No apps match “%@”." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12238,40 +12068,6 @@
         }
       }
     },
-    "Not done: %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not done: %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se hizo: %@"
-          }
-        }
-      }
-    },
-    "Not done." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not done."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se hizo."
-          }
-        }
-      }
-    },
     "Not everything is shown." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12489,23 +12285,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No subido"
-          }
-        }
-      }
-    },
-    "Not yours" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not yours"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No es tuya"
           }
         }
       }
@@ -15821,40 +15600,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rechazar"
-          }
-        }
-      }
-    },
-    "Rejected" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rejected"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rechazada"
-          }
-        }
-      }
-    },
-    "Rejecting…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rejecting…"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rechazando…"
           }
         }
       }
@@ -19589,23 +19334,6 @@
         }
       }
     },
-    "The card ran out before it was answered; nothing was done." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The card ran out before it was answered; nothing was done."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La tarjeta caducó antes de recibir respuesta; no se hizo nada."
-          }
-        }
-      }
-    },
     "the focus moved" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20000,40 +19728,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El paso no funcionó"
-          }
-        }
-      }
-    },
-    "The step did not work: %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The step did not work: %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El paso no funcionó: %@"
-          }
-        }
-      }
-    },
-    "The step did not work." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The step did not work."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El paso no funcionó."
           }
         }
       }
@@ -21653,23 +21347,6 @@
         }
       }
     },
-    "Waiting for a decision." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting for a decision."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esperando una decisión."
-          }
-        }
-      }
-    },
     "Waiting for approval" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -23111,6 +22788,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "↓↑ para moverte · Retorno para abrir · Esc para borrar"
+          }
+        }
+      }
+    },
+    "give the agent your Hive workspaces and Stadeum servers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "give the agent your Hive workspaces and Stadeum servers"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dar al agente tus espacios de Hive y servidores de Stadeum"
+          }
+        }
+      }
+    },
+    "change how a Stadeum server is asked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "change how a Stadeum server is asked"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cambiar cómo se le pregunta a un servidor de Stadeum"
           }
         }
       }

@@ -52,14 +52,18 @@ struct Composer: View {
 
     /// What the word being typed can become (`MentionQuery`), an exact
     /// match first, so Return never swaps a finished `@ann` for `@anna`: in
-    /// a tribe, its people; in the agent's DM, the Stadeum workspaces it can
-    /// ask (by id or label) and, for a `/` opening the message, its commands.
+    /// a tribe, its people; in the agent's DM, the Stadeum workspaces (by id
+    /// or label) and the linked Stadeum servers (by short name) it can ask
+    /// and, for a `/` opening the message, its commands.
     private var suggestions: [ComposerSuggestion] {
         guard let mention, mention != dismissedMention, let trigger = mention.first else { return [] }
         let typed = String(mention.dropFirst())
         let agent = model.isAgentChat(composer)
         if trigger == "/" { return agent ? MentionQuery.suggestions(ComposerSuggestion.commands, names: \.names, typed: typed) : [] }
-        if agent { return MentionQuery.suggestions(model.stadeum.live.map(ComposerSuggestion.init(workspace:)), names: \.names, typed: typed) }
+        if agent {
+            let askable = model.stadeum.live.map(ComposerSuggestion.init(workspace:)) + model.serverPeers.map(ComposerSuggestion.init(server:))
+            return MentionQuery.suggestions(askable, names: \.names, typed: typed)
+        }
         return MentionQuery.suggestions(mentionable, typed: typed).map(ComposerSuggestion.init(member:))
     }
 
@@ -342,9 +346,10 @@ private struct ReplyBar: View {
 }
 
 /// One thing the word being typed can become: a tribe's member, a Stadeum
-/// workspace the agent can ask, or one of the agent DM's commands.
+/// workspace or linked Stadeum server the agent can ask, or one of the agent
+/// DM's commands.
 struct ComposerSuggestion: Identifiable, Equatable {
-    enum Kind: Equatable { case member(TribeMember), workspace, command }
+    enum Kind: Equatable { case member(TribeMember), workspace, server, command }
     let id: String
     /// What replaces the word, its trigger included.
     let insert: String
@@ -364,8 +369,23 @@ struct ComposerSuggestion: Identifiable, Equatable {
                   names: [workspace.id] + (workspace.label.map { [$0] } ?? []), kind: .workspace)
     }
 
+    /// By its short name, its host beside it (docs/box-agent-peer.md).
+    init(server: BoxLink) {
+        self.init(id: "@" + server.peerID, insert: "@" + server.peerID, title: server.title, detail: server.host,
+                  names: [server.peerID], kind: .server)
+    }
+
     private init(id: String, insert: String, title: String, detail: String? = nil, names: [String], kind: Kind) {
         (self.id, self.insert, self.title, self.detail, self.names, self.kind) = (id, insert, title, detail, names, kind)
+    }
+
+    /// The icon a workspace, server or command shows in place of an avatar.
+    var symbol: String {
+        switch kind {
+        case .workspace: "building.2"
+        case .server: "server.rack"
+        case .member, .command: "plus.bubble"
+        }
     }
 
     /// The commands the agent's bridge takes in its DM.
@@ -403,8 +423,8 @@ struct MentionSuggestions: View {
                             case .member(let member):
                                 Avatar(name: member.alias, url: member.photoURL, size: Theme.AvatarSize.sm,
                                        hue: model.hue(of: member))
-                            case .workspace, .command:
-                                Image(systemName: suggestion.kind == .workspace ? "building.2" : "plus.bubble")
+                            case .workspace, .server, .command:
+                                Image(systemName: suggestion.symbol)
                                     .font(.system(size: 12))
                                     .foregroundStyle(Theme.secondaryText)
                                     .frame(width: Theme.AvatarSize.sm, height: Theme.AvatarSize.sm)

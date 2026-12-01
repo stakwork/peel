@@ -8,7 +8,9 @@ tribes server with sphinx#419 and Hive with #5688, and is safe without
 either. From a box (below): Peel's side built 2026-11-20 against strut
 #787; it needs a box whose Sphinx daemon runs stakwork/sphinx#440 in
 `DAEMON_REPLY=strut` mode. A box's deliverables as cards: Peel's side
-built 2026-11-30 (below, "From a box", "Deliverables").
+built 2026-11-30 (below, "From a box", "Deliverables"). A box's proposals
+as cards, decided on the box: Peel's side built 2026-11-30 on the Mac and
+the iPhone (below, "From a box", "Proposals"; docs/box-proposals.md).
 
 A tribe's owner links the tribe to one of the orgs Peel is paired with
 (Stadeum). From then on anyone in the tribe can write `@jamie …`, and
@@ -363,6 +365,67 @@ them a reply carries no `box` and shows its text, as before.
   ran as: a person token reads every GET on its box.
 - A card whose box refuses even a renewed token says why where Open does
   (Stadeum servers), not in the chat.
+
+**Proposals.** [box-proposals.md](box-proposals.md), work item 3: Peel's
+side built 2026-11-30, Mac and iPhone (one PR, D4). It needs the daemon's
+post to name its box and carry Hive's stub (item 2, stakwork/sphinx), and
+for an outcome after a decision made outside the tribe, a strut that lets a
+host read its own conversations' proposals (item 1). Without them a post
+reads as none of a box's and shows its text, as before.
+- The post carries `{ "strut": { box, conversation, proposals: [{ id,
+  step, title, status, url }] } }`. `StrutProposals` reads `box` where
+  there is no `workspace`, with `Seller.base` as a deliverable's, and the
+  post's `conversation`, which must be a host's own (`host/<host>/…`,
+  `ProposalRecord.isHostConversation`); a post with neither reads as none
+  (today's daemon's `{ conversation, proposals: [{ id, title }] }` too).
+  The entries are read as Hive's stub alone: the post's own `by`,
+  `approver`, `card`, `input`, `summary` and `rationale` are dropped, so its
+  card is always the box's record. Posts stored before this build are read
+  again as the watch opens (`proposalPostsVersion` "4"). The source is `ProposalSource.box(<address>)`, kept as
+  `box:<address>`; the post's conversation is kept with it
+  (`TribePost.conversation`, the `proposal` table's v41 column).
+- **Filled** at Hive's three moments (`ProposalWatch.fillCard`: the post
+  taken up, the card opened, an outcome), never on a timer, with `GET
+  <kept BoxLink.url>/proposals/:id` as the member (`Boxes.proposals(on:)`,
+  `asMember`: a 401 renewed once), never the post's string. strut's record
+  is the card only when its `by.conversation` is the post's
+  (`TribePost.carries`), so a post naming the person's own Jamie app
+  proposal never draws it. A 404, a 403, another conversation's record or
+  no answer leave the post's title; a silent box is tried a few times,
+  longer apart.
+- **Not linked here:** the title and "<host> isn't linked here"
+  (`BoxLink.notLinked`, the deliverables' line). Nothing is requested.
+- **Whose buttons** (`KeptProposal.boxDecider`): the reader whose
+  `BoxLink.actor` there is the record's `by.actor`. No owner fallback:
+  everyone else sees the card and its badge with no line under it
+  (`TribeDecider.notHere`), the post's text says who decides.
+- **Deciding** (`ProposalWatch.decide`, which `answerInTribe` takes a
+  box's card to, D1): `POST <box>/proposals/:id/decide { action }` as the
+  member, in every tribe, never a reply; and only for the reader the
+  record names. The answer: 200 is the record after (`KeptProposal.take(read:)`,
+  never behind the posts); 409 the record as it stands; 403
+  `admin_required:` "Only an admin of <name> can accept this.", any other
+  403 "You can't decide this one here."; 400 "<name> refused: <strut's
+  words>"; 404 "<name> no longer has this proposal."; no answer "<name>
+  could not be reached, so nothing was decided. Try again in a moment."
+  `<name>` is the box's short name (`BoxLink.title`).
+- **Only an admin accepts it** (`approver: "admin"`, D5): Reject alone, and
+  "Only an admin of <name> can accept this." (`ProposalWatch.onlyAdminAccepts`);
+  an accept is never sent. The same on a workspace's card at the end of the
+  agent chat, which Peel decides with the person's token too.
+- **The outcome** Jamie posts in the post's thread (`{ box, conversation,
+  proposals: [{ id, step, title, status, error? }] }`) ends the card for
+  everyone, from the post's poster only, as Hive's.
+- **On the Mac**, each linked box's `GET /proposals?status=pending` (the
+  person's own threads there: the Jamie app, a hand-off from Peel's agent)
+  joins the workspaces' at the end of the agent chat under its short name,
+  decided there (D6). A post never takes a card the list gave.
+- **On the iPhone** the watch opens too, for a tribe's cards alone (no
+  lists, no `readLocal`, `ProposalWatch.listsPending`). Its card under the
+  post (`TribeProposalCards`, Apps/iOS) shows the title, where it is from
+  and how it stands; a tap opens it in a sheet with the facts and, for the
+  one who decides it, the card's own buttons. Hive's tribe cards come with
+  it (D7), answered by a reply as on the Mac.
 
 **Not built.**
 - The launch's sweep (`markLinkedJamies`) marks Hive's tribes only. A box's

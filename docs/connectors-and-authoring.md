@@ -333,6 +333,11 @@ design: strut's `specs/DESKTOP.md` (the client's side of
 is the agent's DM, not a list of conversations, and runner, not Peel,
 holds the rooms and does the wake (below).
 
+A linked Stadeum server is a peer of Peel's strut too, beside the
+workspaces and never in `Stadeum.live`: `＠peel` reaches its Jamie the same
+way, with the member's token and in the member's own thread there
+([box-agent-peer.md](box-agent-peer.md)).
+
 ### What is built
 
 | Piece | Where |
@@ -410,7 +415,9 @@ not running (Phase 2).
   <actor>`, so `GET /jobs?mine=1` on the local strut finds your jobs.
 - **Tokens:** strut never returns a peer's token, so Peel hands runner
   the org tokens it renews (to runner's store, beside the agent seed),
-  and again after each renewal. On a home server the device credential
+  and again after each renewal; a linked Stadeum server's with its
+  member's own actor (`PUT /peers` `actors`, sphinx#450,
+  [box-agent-peer.md](box-agent-peer.md)). On a home server the device credential
   moves to the brain and runner renews itself (open question 9).
 
 ### Identity

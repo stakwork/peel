@@ -140,7 +140,7 @@ struct ActionLabel: View {
     var body: some View {
         ZStack {
             Text(LocalizedStringKey(title)).opacity(working ? 0 : 1)
-            if working { PeelSpinner(delayed: false) }
+            if working { ProgressView() }
         }
         .frame(maxWidth: .infinity)
     }

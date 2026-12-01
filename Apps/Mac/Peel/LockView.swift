@@ -30,7 +30,9 @@ struct LockView: View {
                 PinField(pin: $pin, refusals: refusals) { Task { await unlock() } }
                     .disabled(working)
                     .frame(maxWidth: 360)
-                PeelSpinner(size: 16, active: working)
+                ProgressView()
+                    .controlSize(.small)
+                    .opacity(working ? 1 : 0)
                 // For a lost PIN.
                 ForgetAccountControl(
                     trigger: String(localized: "Forgot your PIN? Forget this account on this Mac"),

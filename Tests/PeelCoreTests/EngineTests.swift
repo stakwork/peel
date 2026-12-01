@@ -135,6 +135,28 @@ struct InviteTests {
         #expect(try Engine.parseInvite(shouting).server == "h:1")
     }
 
+    /// Onboarding's check before Continue: either form of a well-formed
+    /// invite passes, as its `peel://join` form; a malformed one, or one
+    /// with no server Peel connects to, is an `InviteProblem`.
+    @Test func checksAnInviteBeforeSignup() throws {
+        let key = [UInt8](repeating: 2, count: 33)
+        let lsp = [UInt8](repeating: 3, count: 33)
+        let sphinx = invite(host: "broker.example.com:8883", code: Array(repeating: 5, count: 32), contact: (key, lsp, 7, "Ann"))
+        let peel = InviteLink.normalized(sphinx)
+        #expect(try Engine.signupInvite(sphinx).server == "broker.example.com:8883")
+        #expect(try Engine.signupInvite(peel).server == "broker.example.com:8883")
+        #expect(try Engine.signupInvite("  \(peel)\n").inviterAlias == "Ann")
+        for bad in ["", "hello", "peel://join?action=i", "peel://join?action=i&x=1", "sphinx.chat://?action=i&d=!!!",
+                    "peel://join?action=i&d=AAAA"] {
+            #expect(throws: Engine.InviteProblem.self, "\(bad)") { try Engine.signupInvite(bad) }
+        }
+        // Well formed, but no server Peel would connect to: a host with no port, or plaintext to another machine.
+        for host in ["broker.example.com", "mqtt://broker.example.com:1883"] {
+            let link = invite(host: host, code: Array(repeating: 5, count: 32), contact: nil)
+            #expect(throws: Engine.InviteProblem.self, "\(host)") { try Engine.signupInvite(link) }
+        }
+    }
+
     @Test func rejectsInviteWithoutData() {
         #expect(throws: (any Error).self) { try Engine.parseInvite("sphinx.chat://?action=i&x=1") }
         #expect(throws: (any Error).self) { try Engine.parseInvite("peel://join?action=i&x=1") }

@@ -333,8 +333,8 @@ extension AppModel {
         try await client.useBridge(reached)
         try Task.checkCancellation()
         bridge.status = .running
-        // The orgs' tokens, for runner's rooms on their struts.
-        await handHiveToBridge()
+        // The workspaces' and servers' tokens, for runner's rooms on their struts.
+        await handPeersToBridge()
         // The person's automations run here now, their reports to the DM.
         await moveAutomations(on: server, to: Orchestrator.automationWorkflow, callback: reached.runEnds)
     }

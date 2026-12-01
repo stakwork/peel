@@ -530,6 +530,96 @@ extension Journeys {
             for person in [alice, other] { await person.close() }
         }
 
+        /// A linked Stadeum server's Jamie starts a job (docs/box-agent-peer.md,
+        /// item 3). Alice asks her agent to ask her server; the hand-off is a
+        /// card on her Mac, allowed; the server's Jamie (a second strut, with
+        /// a person token it minted for her member, alice) starts a job and
+        /// says so. The job ends on the server, its end reaches alice's room
+        /// there, which runner holds under her member's own actor
+        /// (sphinx#450), and the agent's DM wakes with its result.
+        @Test(.enabled(if: staged))
+        @MainActor
+        func aServersJobReachesTheDM() async throws {
+            let (alice, other) = try await Journeys.Payments.pair()
+            let found = "3 cards are open on the canvas \(UUID().uuidString.prefix(6))"
+            let peerID = OSAllocatedUnfairLock(initialState: "")
+            let woken = OSAllocatedUnfairLock(initialState: false)
+            let model = try await HTTPStub(contentType: "text/event-stream") { _, request in
+                let body = String(request[(request.range(of: "\r\n\r\n")?.upperBound ?? request.endIndex)...])
+                let answered = body.contains(#""type":"tool_result""#)
+                // The DM woken by the job's end, on Alice's own strut: the job's reply is in its prompt.
+                if body.contains("finished its turn"), body.contains(found) {
+                    woken.withLock { $0 = true }
+                    return Self.toolUse("final_answer", ["text": found, "artifacts": []])
+                }
+                if body.contains("Ask my server what is open") {
+                    if answered { return Self.toolUse("final_answer", ["text": "Asked your server.", "artifacts": []]) }
+                    // The thread there: her member's actor, then this DM's conversation as runner names it.
+                    let conversation = body.range(of: #"Conversation ([A-Za-z0-9._/-]+?)\. "#, options: .regularExpression)
+                        .map { String(body[$0].dropFirst("Conversation ".count).dropLast(2)) } ?? "peel/agent-1/dm"
+                    return Self.toolUse("strut_run_workflow", ["peer": peerID.withLock { $0 }, "workflow": "orchestrator", "room": true,
+                                                               "input": ["prompt": "Find what is open on the canvas", "session": "alice/\(conversation)"]])
+                }
+                // The server's Jamie, then the job it starts there.
+                if body.contains("Find what is open on the canvas") {
+                    return answered ? Self.toolUse("final_answer", ["text": "Started a job to count them.", "artifacts": []])
+                        : Self.toolUse("job_start", ["prompt": "Count the open cards", "title": "Canvas"])
+                }
+                return Self.toolUse("final_answer", ["text": found, "artifacts": []])
+            }
+            let root = FileManager.default.temporaryDirectory.appending(path: "peel-server-job-journey-\(UUID().uuidString)")
+            setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:\(model.port)", 1)
+            let mine = try #require(BundledStrut(folder: BundledStrut.staged, data: root.appending(path: "mine"),
+                                                 secretKey: FileItem(file: root.appending(path: "mine-key"))))
+            let box = try #require(BundledStrut(folder: BundledStrut.staged, data: root.appending(path: "box"),
+                                                secretKey: FileItem(file: root.appending(path: "box-key"))))
+            let bridge = try #require(BundledBridge(executable: BundledBridge.staged, data: root.appending(path: "bridge")))
+            defer {
+                bridge.stop(quietly: true)
+                mine.stop(quietly: true)
+                box.stop(quietly: true)
+                model.stop()
+                unsetenv("ANTHROPIC_BASE_URL")
+                try? FileManager.default.removeItem(at: root)
+            }
+            let (local, server) = (try await mine.start(), try await box.start())
+            let credential = AgentCredential(provider: .anthropic, model: "claude-sonnet-4-5", apiKey: "stand-in")
+            for strut in [local, server] { try await AutomationsClient(server: strut).setModel(credential) }
+            let client = AutomationsClient(server: local)
+            try await client.installOrchestrator()
+            let token = try #require(try await Self.strutCall("POST", "peers/tokens", ["actor": "alice"], on: server)["token"]?.string)
+            let link = BoxLink(url: server.base, actor: "alice", name: "Alice", token: token, exp: .distantFuture, linkedAt: Date(), renewedAt: Date())
+            peerID.withLock { $0 = link.peerID }
+            // As the Mac does after a sync: the server on strut, its token and actor handed to runner.
+            try await client.syncPeers([link.strutRecord])
+            let agent = try await bridge.setUp(on: alice.engine, beside: local, alias: "Agent", pair: true).pubkey
+            let running = try #require(bridge.server)
+            try await client.useBridge(running)
+            try await bridge.usePeers(actor: nil, tokens: [link.peerID: link.token], actors: [link.peerID: link.actor])
+
+            // Her Mac: the hand-off's card, allowed once.
+            let cards = OSAllocatedUnfairLock(initialState: [ToolIntent]())
+            let rules = ApprovalRules(store: try SQLiteAgentStore.inMemory(device: "mac"))
+            let reader = ProposalReader(read: { id in try await client.readProposal(id) },
+                                        peer: { record in try await client.peerRequest(from: record, servers: [link], workspaces: []) },
+                                        keep: { _, _ in })
+            let actions = DeviceActions(engine: alice.engine, rules: rules, proposals: reader) { _, approval in
+                cards.withLock { $0.append(approval.intent) }
+                return .allowOnce
+            }
+            await alice.engine.answerDeviceRequests(with: actions.handler)
+            try await alice.engine.setDeviceAgent(agent)
+
+            try await alice.engine.sendText("Ask my server what is open", to: agent)
+            try await eventually("the job's result in the DM", timeout: .seconds(120)) {
+                try alice.messages(in: agent).contains { !$0.fromMe && $0.content == found }
+            }
+            // It came by the DM's own wake, from the room runner holds on the server as alice.
+            #expect(woken.withLock { $0 })
+            #expect(cards.withLock { $0 }.first?.details == ["To Jamie on \(link.host), as Alice"])
+            for person in [alice, other] { await person.close() }
+        }
+
         /// Milestone 2, "it acts for you" (docs/agent-on-strut.md, PR 7). Alice
         /// asks her agent to post to her tribe in a couple of minutes: one card
         /// on her Mac, the automation and its grant. At that minute strut fires

@@ -415,7 +415,9 @@ not running (Phase 2).
   <actor>`, so `GET /jobs?mine=1` on the local strut finds your jobs.
 - **Tokens:** strut never returns a peer's token, so Peel hands runner
   the org tokens it renews (to runner's store, beside the agent seed),
-  and again after each renewal. On a home server the device credential
+  and again after each renewal; a linked Stadeum server's with its
+  member's own actor (`PUT /peers` `actors`, sphinx#450,
+  [box-agent-peer.md](box-agent-peer.md)). On a home server the device credential
   moves to the brain and runner renews itself (open question 9).
 
 ### Identity

@@ -731,8 +731,8 @@ is a short plan. Update the status and the journal when you finish something.
   `Stadeum` (the user-facing name of Hive): the orgs and the linked boxes
   put on strut as peers (`syncPeers`, one at a time; `serversChanged`, a
   box's link changed, its Always rules following; `peerRule`,
-  docs/box-agent-peer.md) and the orgs' tokens handed
-  to the bridge when they change, strut
+  docs/box-agent-peer.md) and their tokens handed to the bridge after
+  each sync (`handPeersToBridge`, the whole set), strut
   started again for another person, the workspaces' "Always allow" rules,
   Pair again after a revoke, Unpair; and the apps, the person's own on
   Peel's strut and those the workspaces pinned read through it,
@@ -1257,7 +1257,9 @@ is a short plan. Update the status and the journal when you finish something.
     contact is used again), one invite per store, its sats asked back
     once the agent registered; its store, excluded from backups,
     owner-only beside the account's, erased with it; gone by itself if
-    Peel dies (`RUNNER_EXIT_ON_STDIN_EOF`). Tested in `BundledBridgeTests`
+    Peel dies (`RUNNER_EXIT_ON_STDIN_EOF`); `usePeers`, the peers' tokens
+    with the Hive actor and each linked server's member actor (`PUT
+    /peers`, docs/box-agent-peer.md). Tested in `BundledBridgeTests`
     (the staged runner when there is one) and the journey `Journeys/Bridge`
   - `Orchestrator.swift` — Peel's half of strut's `orchestrator`
     (`docs/agent-on-strut.md` "Built: PR 5"): the host delta `BundledStrut`

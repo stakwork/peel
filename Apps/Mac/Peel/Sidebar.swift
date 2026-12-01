@@ -458,7 +458,7 @@ struct SidebarMessageResults: View {
         if search.searching && search.messages.isEmpty {
             SidebarSection(String(localized: "Messages")) {
                 HStack(spacing: 6) {
-                    PeelSpinner(size: 12, delayed: false)
+                    ProgressView().controlSize(.mini)
                     Text("Searching…")
                 }
                 .font(Theme.font(13))

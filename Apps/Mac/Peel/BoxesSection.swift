@@ -44,7 +44,7 @@ struct BoxesSection: View {
                     Fact(offer.host) {
                         Text("Linking Peel…").muted()
                     } trailing: {
-                        PeelSpinner(size: 16, delayed: false)
+                        ProgressView().controlSize(.small)
                     }
                 }
                 // Those the agent can ask: on strut beside the workspaces (docs/box-agent-peer.md).

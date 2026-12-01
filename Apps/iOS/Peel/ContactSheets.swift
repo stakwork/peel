@@ -180,7 +180,7 @@ struct InviteDetailScreen: View {
             if let invite {
                 content(invite)
             } else {
-                PeelSpinner().frame(maxWidth: .infinity)
+                ProgressView().frame(maxWidth: .infinity)
             }
         } actions: {
             if let invite { actions(invite) }

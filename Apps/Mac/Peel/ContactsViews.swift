@@ -168,7 +168,7 @@ struct AddContactForm: View {
                 .disabled(reading || attempt.working)
             }
             Spacer(minLength: 0)
-            if reading { PeelSpinner(size: 16) }
+            if reading { ProgressView().controlSize(.small) }
         }
         .padding(10)
         .background(
@@ -360,7 +360,7 @@ private struct InviteDetail: View {
             if let invite {
                 content(invite)
             } else {
-                PeelSpinner(size: 16).padding(.vertical, Theme.Space.md)
+                ProgressView().controlSize(.small).padding(.vertical, Theme.Space.md)
             }
         } footer: {
             if let invite { footer(invite) }

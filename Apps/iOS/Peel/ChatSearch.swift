@@ -81,7 +81,7 @@ struct PhoneChatSearchBar: View {
                 .autocorrectionDisabled()
                 .onSubmit(submit)
             if search.searching, search.matches.isEmpty {
-                PeelSpinner(size: 16)
+                ProgressView().controlSize(.small)
             } else {
                 Text(hint)
                     .phoneFont(.secondary)

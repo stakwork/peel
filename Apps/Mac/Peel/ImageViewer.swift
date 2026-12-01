@@ -46,7 +46,7 @@ struct ImageViewer: View {
                                 .font(Theme.font(13))
                                 .foregroundStyle(Theme.secondaryText)
                         } else {
-                            PeelSpinner(size: 32)
+                            PeelSpinner(size: 32, tint: .white)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

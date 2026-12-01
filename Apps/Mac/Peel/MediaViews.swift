@@ -298,7 +298,7 @@ struct VideoTile: View {
             } else if handle.isIdle {
                 Text("Waiting to download").muted()
             } else {
-                PeelSpinner(size: 16)
+                ProgressView().controlSize(.small)
             }
         }
         .multilineTextAlignment(.center)

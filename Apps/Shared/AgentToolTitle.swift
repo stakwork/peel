@@ -48,7 +48,7 @@ enum AgentToolTitle {
         "job_get": String(localized: "Checked on a task", table: "Shared"),
         "job_read": String(localized: "Read a task's file", table: "Shared"),
         // Hive workspaces, paired as peers.
-        "strut_list_peers": String(localized: "Looked at your Hive workspaces", table: "Shared"),
+        "strut_list_peers": String(localized: "Looked at the workspaces and servers you can ask", table: "Shared"),
         "strut_run_workflow": String(localized: "Asked a Hive workspace", table: "Shared"),
     ]
 

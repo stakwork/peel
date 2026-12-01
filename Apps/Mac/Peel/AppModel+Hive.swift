@@ -202,6 +202,9 @@ extension AppModel {
         if !servers.isEmpty { boxes.problem = problem }
     }
 
+    /// Seconds before each further try of a failed peer sync.
+    static let peerSyncDelays = [15, 60, 180, 600]
+
     /// Strut's peers made the kept workspaces and the linked servers that go
     /// beside them (`serverPeers`, docs/box-agent-peer.md): each put on, any
     /// other taken off. One at a time, each reading what is kept as it
@@ -211,7 +214,7 @@ extension AppModel {
     /// (`handPeersToBridge`). Called as the bridge starts and
     /// when either changes; a failure is said in Account › Connections, not
     /// the agent chat.
-    func syncPeers(on server: MemoryServer, retrying: Bool = false) async {
+    func syncPeers(on server: MemoryServer, attempt: Int = 0) async {
         let host = macAgent.stadeumHost
         if let waiting = host.peerSyncWaiting, waiting.server == server { return await waiting.task.value }
         let before = host.peerSync
@@ -237,11 +240,13 @@ extension AppModel {
                 host.syncedWorkspaces = []
                 host.syncedServers = []
                 sayPeersProblem(failure, servers: servers)
-                // Tried again once, a minute on.
-                if !retrying {
+                // Tried again a minute on, then every few: one miss (strut still starting, a
+                // restart) must not leave the agent with no peers for the whole session.
+                if attempt < Self.peerSyncDelays.count {
+                    let delay = Self.peerSyncDelays[attempt]
                     Task {
-                        try? await Task.sleep(for: .seconds(60))
-                        await self.syncPeers(on: server, retrying: true)
+                        try? await Task.sleep(for: .seconds(delay))
+                        await self.syncPeers(on: server, attempt: attempt + 1)
                     }
                 }
             } else {

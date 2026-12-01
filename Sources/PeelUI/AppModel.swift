@@ -582,6 +582,10 @@ public final class AppModel {
         } catch {
             notice = PeelError.noted(error)
         }
+        // A reinstall finds the Keychain of the app that was deleted: clear it before the profile is used.
+        #if canImport(Security)
+        if let profile { FreshInstall.run(profile: profile, wiper: SystemKeychainWiper()) }
+        #endif
         talk.developmentHome = profile.flatMap { TalkHome.development(for: $0) }
         // One call at a time: Talk and a group call each wait for the other.
         talk.otherCall = { [weak self] in self?.calls.call?.title }
@@ -767,6 +771,11 @@ public final class AppModel {
         guard phase == .loading, let profile else { return }
         Diagnostics.setAction(.launch)
         defer { Diagnostics.setAction(.other) }
+        // Words with no database are what a deleted app left in the Keychain: start over.
+        if FreshInstall.clearLeftovers(of: profile) {
+            phase = .onboarding
+            return
+        }
         guard profile.hasAccount else {
             phase = .onboarding
             return
@@ -1195,8 +1204,7 @@ public final class AppModel {
     public func createAccount(invite input: String, name: String, pin: String) async throws -> [String] {
         guard let profile else { throw PeelError("no profile") }
         try PIN.validate(pin)
-        // A `peel://join` link (or strut's join link) is read as the `sphinx.chat://` link the core takes.
-        guard let invite = try? Engine.parseInvite(InviteLink.fromClipboard(input) ?? input) else {
+        guard let invite = try? Engine.parseInvite(InviteLink.normalized(input)) else {
             throw PeelError(String(localized: "That doesn't look like a Sphinx invite.", table: "Shared"))
         }
         // Face ID and a kept PIN left by an account forgotten part-way.
@@ -1221,7 +1229,7 @@ public final class AppModel {
         restoreProgress = RestoreProgress()
         await attach(engine)
         rememberPIN(pin)
-        // A pairing kept from before the account was removed stays only if it was this account's.
+        // Forgetting removed the pairing, so a restored account shows the reconnect hint until it pairs again.
         stadeum.accountRestored()
     }
 

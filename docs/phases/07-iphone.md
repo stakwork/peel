@@ -1628,3 +1628,14 @@ Checked: by reading only. New `ScanLabelTests` (labels, brackets) not run. Not r
 Built: signup no longer shows the twelve words; after the PIN a new account opens straight away (`Onboarding`: invite, name, PIN), as on Android. You follows the design board's "A, refined" (2026-11-26): you in one card (`IdentityCard`: photo, name, balance, the code button for `ContactSheet` with the QR code, Copy and Share), then Security, Agent, Apps (Connected apps and Site location, then `StadeumSection` and `BoxesSection` kept whole), Payments, Media and Help. Until three words are typed back (`AppModel.wordsConfirmed`, a local setting, never synced), `BackupCard` sits under the top card, the row says "Not backed up" and the tab has an accent "!" badge. Back up account (`WordsScreen`) explains the words, then the PIN, the words, "I've written them down", three typed back; passing returns to You with `WordsCheckedNote` once for a few seconds. Checked, the row and screen are Recovery words (reminders, Show words). No "Backed up" wording: the person holds the keys. The Mac is unchanged.
 
 Checked: built for the simulator and walked on an iPhone 18 Pro (iOS 27) against a local stack (`scripts/test-stack.sh`) with two throwaway accounts: signup, the not-backed-up card, row and badge, the tutorial, PIN, words and check, the one-time note clearing, Recovery words, the contact sheet. Face ID's row was not seen (no biometrics in the simulator).
+
+### Deleting the app removes the account (fresh install, Forget)
+
+The Keychain survives deleting Peel, so a reinstall used to open the old
+words on an empty database. `FreshInstall` (PeelCore) now wipes Peel's
+Keychain items on a first launch with no marker and no database, and
+`performStart` clears words that have no database. Forget this account
+removes the Hive pairing and the push key too (the pairing no longer
+survives it; a restored account pairs again). A worker's invite is read
+from `peel://join`, a join link or `sphinx.chat://` everywhere, and a
+tapped invite on a phone that has an account says so in a notice.

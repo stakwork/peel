@@ -16,16 +16,6 @@ final class ScreenShare {
     enum Content {
         case display, window, application
 
-        /// The line under the control bar while it is shared.
-        func note(includingPeel: Bool) -> String {
-            switch self {
-            case .display:
-                includingPeel ? String(localized: "You're sharing your screen, with Peel's windows") : String(localized: "You're sharing your screen, without Peel's windows")
-            case .window: String(localized: "You're sharing a window")
-            case .application: String(localized: "You're sharing an app")
-            }
-        }
-
         /// The picker's modes for this kind, one or several of it.
         var pickerModes: SCContentSharingPickerMode {
             switch self {

@@ -585,13 +585,6 @@ private struct CallControls: View {
         if let notice = call.encryptionNotice {
             note(notice)
         }
-        if let sharing = call.sharing {
-            if call.sharePaused {
-                note(String(localized: "Sharing paused: others see the last frame"), action: String(localized: "Resume"), perform: call.resumeScreenShare)
-            } else {
-                note(sharing.note(includingPeel: call.sharingIncludesPeel), action: String(localized: "Stop"), perform: call.stopScreenShare)
-            }
-        }
         let micRefused = call.micAccess == .refused, cameraRefused = call.cameraAccess == .refused
         if micRefused || cameraRefused {
             let refusedText = micRefused && cameraRefused ? String(localized: "Can't use the microphone or the camera")

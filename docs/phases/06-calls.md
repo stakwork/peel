@@ -1225,9 +1225,7 @@ the build, so it lands before any UI depends on it.
       captured), and in the app, where Bob's own Peel window shared with the
       cloak on reached Alice blank. While a display is shared, Peel is also
       blank in screenshots and other apps' shares.
-    - The bar: Share, filled "Stop sharing" while you share; under it
-      "You're sharing your screen, without Peel's windows" (or "a window",
-      "an app") · Stop. The share stops on Stop, on the menu bar's Stop or a
+    - The bar: Share, filled "Stop sharing" while you share. The share stops on it, on the menu bar's Stop or a
       closed window (macOS ends the stream), on leaving, and when the call is
       lost.
   - **Focus**, as the official app (`RoomView.swift` ~L800, `focusParticipant`):
@@ -1887,8 +1885,7 @@ open; for 6, Tom checks PR 2's token and presence on production himself.
   leaving, a lost connection (all go through `stopSharing`) and a new share.
   The publication is unmuted before it is unpublished.
 - UI: a Pause/Resume pill beside Stop sharing in the call window's bar, a
-  pause/play icon button in the floating bar, and the note under the bar
-  reads "Sharing paused: no one sees your screen" with a Resume action.
+  pause/play icon button in the floating bar; no note sits under the bar.
   Viewers (and your own tile) get a "Sharing paused" placeholder in the
   screen tile (`Tile.paused`: a screen publication that is muted) rather
   than the tile vanishing.

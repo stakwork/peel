@@ -6237,19 +6237,19 @@
         }
       }
     },
-    "Looked at your Hive workspaces" : {
+    "Looked at the workspaces and servers you can ask" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Looked at your Hive workspaces"
+            "value" : "Looked at the workspaces and servers you can ask"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Miró tus espacios de trabajo de Hive"
+            "value" : "Miró los espacios de trabajo y servidores a los que puedes preguntar"
           }
         }
       }

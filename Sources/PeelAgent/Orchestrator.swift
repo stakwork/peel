@@ -186,8 +186,11 @@ public enum Orchestrator {
         message; when they have connected several and did not say which, ask which. You cannot tag @Jamie by \
         itself from here: Jamie is in many workspaces, so the name alone is ambiguous, and the workspace's handle \
         says which Jamie. Tagging @Jamie works directly only in a Sphinx tribe, which points at one workspace \
-        (that is a message to the tribe, not something you ask). When no workspace is connected, say Peel must \
-        first be connected to one in Hive, or linked to a Stadeum server.
+        (that is a message to the tribe, not something you ask). What you can ask is whatever strut/list-peers \
+        returns: workspaces and linked Stadeum servers alike, so call it before saying there is none, and never \
+        answer from Hive alone. When it lists none, say Peel is not connected to any yet: a workspace through Hive, \
+        or a Stadeum server linked in Account › Connections (Peel retries putting a linked server there; \
+        restarting Peel does too).
 
         A Stadeum server the user has linked Peel to is a peer too, by its short name (@peel), and strut/list-peers \
         says so in its description, with who the user is there. Ask its Jamie the same way: strut/run-workflow { peer: \

@@ -106,7 +106,7 @@ struct Onboarding: View {
         case .invite where inviteFromLink:
             let alias = (try? Engine.parseInvite(invite))?.inviterAlias?.trimmed.nilIfEmpty
             let works = (try? Engine.parseInvite(invite)) != nil
-            StepPage(title: String(localized: "Invite applied"), detail: String(localized: "No need to paste anything."),
+            StepPage(title: String(localized: "You're invited"),
                      progress: progress(step), problem: problem) {
                 VStack(alignment: .leading, spacing: Theme.Space.md) {
                     if works {
@@ -114,36 +114,42 @@ struct Onboarding: View {
                             Image(systemName: "checkmark.seal.fill")
                                 .font(.system(size: 28))
                                 .foregroundStyle(Theme.accent)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Invite applied")
-                                    .font(Theme.font(17, .semibold))
-                                if let alias {
-                                    Text("From \(alias)")
-                                        .font(Theme.font(14))
-                                        .foregroundStyle(Theme.secondaryText)
-                                } else {
-                                    Text("Your invite link is ready. Tap Continue.")
+                            if let alias {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(verbatim: alias)
+                                        .font(Theme.font(17, .semibold))
+                                    Text("invited you to Peel")
                                         .font(Theme.font(14))
                                         .foregroundStyle(Theme.secondaryText)
                                 }
+                            } else {
+                                Text("Your invite is ready")
+                                    .font(Theme.font(17, .semibold))
                             }
                         }
                         .padding(Theme.Space.md)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fieldBox(focused: false)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(alias.map { String(localized: "Invite applied, from \($0)") } ?? String(localized: "Invite applied"))
+                        .accessibilityLabel(alias.map { String(localized: "Invited by \($0)") } ?? String(localized: "Your invite is ready"))
                     } else {
                         ProblemText(String(localized: "This invite link doesn't work. Ask for a new invite."))
                     }
-                    Button { inviteFromLink = false; invite = "" } label: { ActionLabel(String(localized: "Use a different invite")) }
-                        .secondaryAction()
                 }
             } actions: {
                 continueButton(enabled: !invite.trimmed.isEmpty) {
                     router.takeInviteApp(from: invite)
                     go(.name)
                 }
+                // Rarely wanted, so a plain link under Continue rather than a second button beside it.
+                Button { inviteFromLink = false; invite = "" } label: {
+                    Text("Use a different invite")
+                        .font(Theme.font(15))
+                        .frame(minHeight: Theme.touchTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.link)
             }
         case .invite:
             StepPage(title: String(localized: "Paste your invite"), detail: String(localized: "The link or code someone sent you."),

@@ -3901,23 +3901,6 @@
         }
       }
     },
-    "From %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "From %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "De %@"
-          }
-        }
-      }
-    },
     "GIF" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4309,40 +4292,6 @@
         }
       }
     },
-    "Invite applied" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Invite applied"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Invitación aplicada"
-          }
-        }
-      }
-    },
-    "Invite applied, from %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Invite applied, from %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Invitación aplicada, de %@"
-          }
-        }
-      }
-    },
     "Invite someone" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4390,6 +4339,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invitación, sin apodo"
+          }
+        }
+      }
+    },
+    "Invited by %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invited by %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitación de %@"
           }
         }
       }
@@ -5410,23 +5376,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sin Jamie"
-          }
-        }
-      }
-    },
-    "No need to paste anything." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No need to paste anything."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No hace falta pegar nada."
           }
         }
       }
@@ -10650,6 +10599,23 @@
         }
       }
     },
+    "You're invited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're invited"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te han invitado"
+          }
+        }
+      }
+    },
     "You're on this call" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10701,19 +10667,19 @@
         }
       }
     },
-    "Your invite link is ready. Tap Continue." : {
+    "Your invite is ready" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your invite link is ready. Tap Continue."
+            "value" : "Your invite is ready"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu enlace de invitación está listo. Toca Continuar."
+            "value" : "Tu invitación está lista"
           }
         }
       }
@@ -11054,6 +11020,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "en %@"
+          }
+        }
+      }
+    },
+    "invited you to Peel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "invited you to Peel"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "te invitó a Peel"
           }
         }
       }

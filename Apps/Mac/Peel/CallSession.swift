@@ -120,8 +120,6 @@ final class CallSession {
     /// Whether the next share includes Peel's own windows, which are left out
     /// by default. Applies when a share starts, not to one already running.
     var includePeelWindows = false
-    /// Whether the running share includes Peel's own windows.
-    var sharingIncludesPeel: Bool { share?.includesPeel ?? false }
     /// The tile shown large with the others in a strip beside it; nil for
     /// the grid. A screen someone starts sharing takes it.
     private(set) var focus: Tile.ID?

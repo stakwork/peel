@@ -95,6 +95,8 @@ public final class AgentSession {
         public let provider: AgentProvider
         public let model: String
         public let keyHint: String
+        /// The endpoint of a `.custom` provider (not a secret).
+        public var baseURL: String? = nil
     }
 
     /// The earlier conversation, oldest first.
@@ -293,7 +295,8 @@ public final class AgentSession {
 
 extension AgentSession.Connection {
     init(_ credential: AgentCredential) {
-        self.init(provider: credential.provider, model: credential.model, keyHint: credential.keyHint)
+        self.init(provider: credential.provider, model: credential.model, keyHint: credential.keyHint,
+                  baseURL: credential.baseURL)
     }
 }
 

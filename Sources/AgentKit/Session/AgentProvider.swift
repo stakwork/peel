@@ -1,11 +1,13 @@
 import Foundation
 
 /// A model service the agent can answer with: DATA, not code. The four
-/// built-ins (`defaults`) are ordinary records the person can edit or delete,
-/// and any OpenAI-, Anthropic-, Google- or OpenRouter-compatible service is
-/// added the same way (name, base URL, API style, key, extra headers). strut
-/// is handed the records (`AutomationsClient.setModel`) and calls the model
-/// as `<id>/<model>`.
+/// built-ins (`defaults`) are strut's own providers: the person gives each a
+/// key and models, or deletes it, but its name, style and endpoint are fixed
+/// (`fixed`). Any other OpenAI-, Anthropic-, Google- or OpenRouter-compatible
+/// service, another endpoint for one of those APIs included, is added as a
+/// provider of its own (name, base URL, API style, key, extra headers). strut
+/// is handed the built-ins' keys and the added records
+/// (`AutomationsClient.setModel`) and calls the model as `<id>/<model>`.
 public struct AgentProvider: Codable, Sendable, Hashable, Identifiable, CustomStringConvertible, CustomDebugStringConvertible,
     CustomReflectable
 {
@@ -109,6 +111,20 @@ public struct AgentProvider: Codable, Sendable, Hashable, Identifiable, CustomSt
         models.first { $0.id == id }?.name ?? id
     }
 
+    /// One of the four built-ins: only its key and models are the person's.
+    public var isBuiltIn: Bool { Self.defaults.contains { $0.id == id } }
+
+    /// A built-in with its own name, style and endpoint (its key and models
+    /// kept), as one edited before they were fixed reads now; any other
+    /// provider as it is. strut refuses a record that would replace one of
+    /// its own providers, so a built-in never carries an endpoint of its own.
+    public var fixed: AgentProvider {
+        guard var builtIn = Self.defaults.first(where: { $0.id == id }) else { return self }
+        builtIn.apiKey = apiKey
+        builtIn.modelIDs = modelIDs
+        return builtIn
+    }
+
     /// The same record without its key: what a screen may hold.
     public var withoutKey: AgentProvider {
         var copy = self
@@ -152,9 +168,10 @@ public struct AgentCredential: Codable, Sendable, Equatable, CustomStringConvert
     public var agentName: String?
 
     public init(provider: AgentProvider, model: String, providers: [AgentProvider]? = nil, agentName: String? = nil) {
+        let provider = provider.fixed
         self.provider = provider
         self.model = model
-        var list = providers ?? AgentProvider.defaults
+        var list = (providers ?? AgentProvider.defaults).map(\.fixed)
         if let at = list.firstIndex(where: { $0.id == provider.id }) { list[at] = provider } else { list.append(provider) }
         self.providers = list
         self.agentName = agentName
@@ -184,8 +201,8 @@ public struct AgentCredential: Codable, Sendable, Equatable, CustomStringConvert
         model = try c.decode(String.self, forKey: .model)
         agentName = try c.decodeIfPresent(String.self, forKey: .agentName)
         if let current = try? c.decode(AgentProvider.self, forKey: .provider) {
-            provider = current
-            providers = try c.decodeIfPresent([AgentProvider].self, forKey: .providers) ?? AgentProvider.defaults
+            provider = current.fixed
+            providers = (try c.decodeIfPresent([AgentProvider].self, forKey: .providers) ?? AgentProvider.defaults).map(\.fixed)
         } else {
             let legacyID = try c.decode(String.self, forKey: .provider)
             var legacy = AgentProvider.defaults.first { $0.id == legacyID } ?? .anthropic

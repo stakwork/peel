@@ -25,6 +25,37 @@ struct AgentProviderTests {
         #expect(!"\(credential)".contains("k]") && !"\(credential)".contains("api-key"))
     }
 
+    /// A built-in is strut's own provider: its name, style and endpoint are
+    /// fixed, and only its key and models are the person's. One edited before
+    /// that reads back fixed; an added provider reads back as it was.
+    @Test func aBuiltInKeepsItsOwnEndpoint() throws {
+        var edited = AgentProvider.anthropic
+        edited.name = "My Anthropic"
+        edited.style = .openai
+        edited.baseURL = "https://proxy.example/v1"
+        edited.headers = ["x-org": "acme"]
+        edited.apiKey = "k"
+        edited.modelIDs = ["claude-x"]
+        #expect(edited.isBuiltIn)
+        var fixed = AgentProvider.anthropic
+        fixed.apiKey = "k"
+        fixed.modelIDs = ["claude-x"]
+        #expect(edited.fixed == fixed)
+
+        let proxy = AgentProvider(id: "proxy", name: "Proxy", style: .anthropic, baseURL: "https://p/v1", apiKey: "k")
+        #expect(!proxy.isBuiltIn && proxy.fixed == proxy)
+        let encoder = JSONEncoder()
+        let anthropicJSON = try JSONSerialization.jsonObject(with: encoder.encode(edited))
+        let proxyJSON = try JSONSerialization.jsonObject(with: encoder.encode(proxy))
+        let stored = try JSONSerialization.data(withJSONObject: [
+            "provider": anthropicJSON, "model": "claude-x", "providers": [anthropicJSON, proxyJSON],
+        ])
+        let back = try JSONDecoder().decode(AgentCredential.self, from: stored)
+        #expect(back.provider == fixed)
+        #expect(back.providers == [fixed, proxy])
+        #expect(AgentCredential(provider: edited, model: "claude-x").provider == fixed)
+    }
+
     @Test func ids() {
         #expect(AgentProvider.id(for: "My Proxy!", avoiding: []) == "my-proxy")
         #expect(AgentProvider.id(for: "My Proxy", avoiding: ["my-proxy"]) == "my-proxy-2")

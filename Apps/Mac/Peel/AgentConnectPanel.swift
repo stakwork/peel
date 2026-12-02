@@ -3,9 +3,9 @@ import SwiftUI
 import PeelCore
 import PeelUI
 
-/// Connect a model. Providers are the person's own, editable list (the four
-/// built-ins as ordinary records, and any they add): name, API style, base
-/// URL, key, extra headers. The model is typed, or fetched from the service's
+/// Connect a model. Providers are the person's own list: the four built-ins,
+/// which take only a key, and any they add (name, API style, base URL, key,
+/// extra headers). The model is typed, or fetched from the service's
 /// own `/models`. All of it is kept in this Mac's Keychain and handed to
 /// strut, which the agent answers with (`AppModel.modelChanged`). A key that
 /// could not be kept says so under it. Opens beside the button that opened it.
@@ -64,19 +64,22 @@ struct AgentConnectPanel: View {
                         Button("Remove") { remove() }.buttonStyle(.peel(.outline)).disabled(providers.count < 2)
                     }
                 }
-                if selected != nil {
-                    FormItem(label: String(localized: "Name")) {
-                        FormTextField(label: String(localized: "Name"), text: field(\.name, default: ""))
-                    }
-                    FormItem(label: String(localized: "API style")) {
-                        PeelDropdown(
-                            selection: selected?.style ?? .openai,
-                            options: AgentProvider.Style.allCases.map { ($0, $0.name) }
-                        ) { field(\.style, default: .openai).wrappedValue = $0 }
-                    }
-                    FormItem(label: String(localized: "Base URL")) {
-                        FormTextField(label: String(localized: "Base URL"), prompt: selected?.style.defaultBaseURL,
-                                      text: baseURLText)
+                if let selected {
+                    // A built-in is strut's own provider: only its key is the person's.
+                    if !selected.isBuiltIn {
+                        FormItem(label: String(localized: "Name")) {
+                            FormTextField(label: String(localized: "Name"), text: field(\.name, default: ""))
+                        }
+                        FormItem(label: String(localized: "API style")) {
+                            PeelDropdown(
+                                selection: selected.style,
+                                options: AgentProvider.Style.allCases.map { ($0, $0.name) }
+                            ) { field(\.style, default: .openai).wrappedValue = $0 }
+                        }
+                        FormItem(label: String(localized: "Base URL")) {
+                            FormTextField(label: String(localized: "Base URL"), prompt: selected.style.defaultBaseURL,
+                                          text: baseURLText)
+                        }
                     }
                     FormItem(label: String(localized: "API key"), problem: problem) {
                         HStack(spacing: 8) {
@@ -89,15 +92,17 @@ struct AgentConnectPanel: View {
                             .buttonStyle(.peel(.outline))
                         }
                     }
-                    if let page = selected?.keyPage {
-                        Button("Get a key from \(selected?.name ?? "")") { model.web.open(page) }
+                    if let page = selected.keyPage {
+                        Button("Get a key from \(selected.name)") { model.web.open(page) }
                             .buttonStyle(.peel(.link, size: .sm))
                     }
-                    FormItem(label: String(localized: "Extra headers (one “Name: value” per line)")) {
-                        FormTextField(label: String(localized: "Extra headers"), text: $headerText, axis: .vertical, monospaced: true)
-                            .onChange(of: headerText) { _, text in
-                                field(\.headers, default: [:]).wrappedValue = Self.headers(from: text)
-                            }
+                    if !selected.isBuiltIn {
+                        FormItem(label: String(localized: "Extra headers (one “Name: value” per line)")) {
+                            FormTextField(label: String(localized: "Extra headers"), text: $headerText, axis: .vertical, monospaced: true)
+                                .onChange(of: headerText) { _, text in
+                                    field(\.headers, default: [:]).wrappedValue = Self.headers(from: text)
+                                }
+                        }
                     }
                 }
                 if model.agentKeyAvailable {

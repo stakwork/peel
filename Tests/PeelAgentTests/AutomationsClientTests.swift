@@ -259,7 +259,9 @@ struct AutomationsClientTests {
         // `peel-automation`'s token and port go with any hand-over: nothing listens for them.
         var store = secrets(stub, from: held)
         // The records strut reads the person's providers from: only the connected one has a key here.
-        let records = try JSONDecoder().decode([AutomationsClient.StrutProvider].self, from: Data(try #require(store.removeValue(forKey: "STRUT_PROVIDERS")).utf8))
+        let raw = try #require(store["STRUT_PROVIDERS"])
+        store["STRUT_PROVIDERS"] = nil
+        let records = try JSONDecoder().decode([AutomationsClient.StrutProvider].self, from: Data(raw.utf8))
         #expect(records.map(\.id) == [provider.id])
         #expect(store == ["STRUT_DEFAULT_MODEL": named, secret: "sk-test-1234"])
         try await client.setModel(nil)
@@ -276,7 +278,9 @@ struct AutomationsClientTests {
         let ollama = AgentProvider(id: "ollama", name: "Ollama", style: .openai, baseURL: "http://localhost:11434/v1")
         try await client.setModel(AgentCredential(provider: mistral, model: "mistral-large-latest", providers: [mistral, ollama]))
         var store = secrets(stub, from: [:])
-        let records = try JSONDecoder().decode([AutomationsClient.StrutProvider].self, from: Data(try #require(store.removeValue(forKey: "STRUT_PROVIDERS")).utf8))
+        let raw = try #require(store["STRUT_PROVIDERS"])
+        store["STRUT_PROVIDERS"] = nil
+        let records = try JSONDecoder().decode([AutomationsClient.StrutProvider].self, from: Data(raw.utf8))
         #expect(records == [
             .init(id: "mistral", apiStyle: "openai", baseUrl: "https://api.mistral.ai/v1", apiKey: "k", headers: ["x-org": "acme"]),
             .init(id: "ollama", apiStyle: "openai", baseUrl: "http://localhost:11434/v1", apiKey: "none", headers: nil),

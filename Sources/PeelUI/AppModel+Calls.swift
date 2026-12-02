@@ -20,8 +20,8 @@ extension AppModel {
     /// docs/hive-calls.md).
     public func callJamie(in chat: String) -> CallJamie? {
         let tribe = tribes[chat]
-        // Per-chat pick (""=no Jamie, nil=unset) wins; otherwise the tribe-level default.
-        let picked = calls.jamiePicks[chat] ?? calls.tribeOrgs[chat]
+        // Per-chat pick (""=no Jamie, nil=unset).
+        let picked = calls.jamiePicks[chat]
         if let picked, case .box(let url) = JamieSource(id: picked) {
             return boxes.links.first { $0.url.absoluteString == url }.map(CallJamie.box)
         }

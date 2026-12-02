@@ -176,6 +176,25 @@ public enum CallChatWire {
         return url
     }
 
+    /// The call's summary on the box, built from the `screen` link Jamie
+    /// shows while it records: the same app and box, opened on the call
+    /// (`call=<job>`, the canvas's deep link for a recorded call and its
+    /// summary) in place of `present=<job>`. Nil while Jamie shows no such
+    /// link, and for one that names no call. The page shows the notes of a
+    /// call still going on, as it shows a finished one.
+    public static func jamieSummary(_ attributes: [String: String]) -> URL? {
+        guard let screen = jamieScreen(attributes),
+              var parts = URLComponents(url: screen, resolvingAgainstBaseURL: false),
+              let items = parts.queryItems, let input = items.first(where: { $0.name == "input" })?.value,
+              var inner = URLComponents(string: "?" + input),
+              let job = inner.queryItems?.first(where: { $0.name == "present" || $0.name == "call" })?.value,
+              !job.isEmpty
+        else { return nil }
+        inner.queryItems = [URLQueryItem(name: "call", value: job)]
+        parts.queryItems = items.map { $0.name == "input" ? URLQueryItem(name: "input", value: inner.percentEncodedQuery) : $0 }
+        return parts.url
+    }
+
     /// Turns Jamie's voice on or off for the whole call:
     /// `{"type":"tts-toggle","enabled":…}`, which sphinx-voice answers by
     /// setting its `tts` attribute. `decode` never reads it as a message.

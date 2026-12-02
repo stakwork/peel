@@ -127,6 +127,7 @@ private struct CallRoomView: View {
                 .lineLimit(1)
             CallStatusText(call: call, size: 13)
             if call.isRecording { RecordingIndicator() }
+            summaryLink
         }
         .padding(.horizontal, 110)
         .frame(maxWidth: .infinity)
@@ -153,6 +154,20 @@ private struct CallRoomView: View {
         }
         .accessibilityLabel("Layout")
         .accessibilityValue(layout.title)
+    }
+
+    /// A link to the call's summary page, as soon as there is one: while the
+    /// call is still going on too.
+    @ViewBuilder private var summaryLink: some View {
+        if let url = call.summaryURL {
+            Button { NSWorkspace.shared.open(url) } label: {
+                Label("Call summary", systemImage: "doc.text")
+                    .font(Theme.font(12))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.accent)
+            .help(Text("Open the call's summary"))
+        }
     }
 
     private var keepOnTop: some View {

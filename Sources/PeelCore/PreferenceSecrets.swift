@@ -28,11 +28,11 @@ enum ChatColour {
 /// third-party key, so it never prints it, and it lives in memory for the
 /// length of one sync (or one connect); it is never stored in a database.
 public struct AgentConfig: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
-    /// The services the official apps name. Peel's `.openRouter` is
-    /// written as "OpenRouter", which they may not know and read as
+    /// The services the official apps name. Peel's `.openRouter` and `.google` are
+    /// written as "OpenRouter" and "Google", which they may not know and read as
     /// Anthropic (decision 11); an unknown one read from the file is not applied.
     public enum Provider: String, Sendable, CaseIterable {
-        case anthropic, openai, openrouter
+        case anthropic, openai, openrouter, google
 
         /// As the official apps write it.
         public var officialName: String {
@@ -40,6 +40,7 @@ public struct AgentConfig: Sendable, Equatable, CustomStringConvertible, CustomD
             case .anthropic: "Anthropic"
             case .openai: "OpenAI"
             case .openrouter: "OpenRouter"
+            case .google: "Google"
             }
         }
 

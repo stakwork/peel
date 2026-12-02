@@ -248,12 +248,13 @@ struct AutomationsClientTests {
         (AgentProvider.anthropic, "claude-sonnet-5-5", "anthropic/claude-sonnet-5-5", "ANTHROPIC_API_KEY"),
         (.openAI, "gpt-5", "openai/gpt-5", "OPENAI_API_KEY"),
         (.openRouter, "anthropic/claude-sonnet-5.5", "openrouter/anthropic/claude-sonnet-5.5", "OPENROUTER_API_KEY"),
+        (.google, "gemini-4-argon", "google/gemini-4-argon", "GOOGLE_API_KEY"),
     ])
     func theConnectedModelIsHandedToStrut(provider: AgentProvider, model: String, named: String, secret: String) async throws {
         let (stub, client) = try await strut()
         defer { stub.stop() }
         let held = ["STRUT_DEFAULT_MODEL": "old/model", "ANTHROPIC_API_KEY": "old", "OPENAI_API_KEY": "old",
-                    "OPENROUTER_API_KEY": "old", "PEEL_AUTOMATION_TOKEN": "token"]
+                    "OPENROUTER_API_KEY": "old", "GOOGLE_API_KEY": "old", "PEEL_AUTOMATION_TOKEN": "token"]
         try await client.setModel(AgentCredential(provider: provider, model: model, apiKey: "sk-test-1234"))
         // `peel-automation`'s token and port go with any hand-over: nothing listens for them.
         #expect(secrets(stub, from: held) == ["STRUT_DEFAULT_MODEL": named, secret: "sk-test-1234"])

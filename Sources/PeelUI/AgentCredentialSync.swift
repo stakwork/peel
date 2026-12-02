@@ -33,6 +33,7 @@ struct AgentCredentialSync: SyncedAgentCredential {
         case .anthropic: .anthropic
         case .openAI: .openai
         case .openRouter: .openrouter
+        case .google: .google
         }
     }
 
@@ -41,6 +42,7 @@ struct AgentCredentialSync: SyncedAgentCredential {
         case .anthropic: .anthropic
         case .openai: .openAI
         case .openrouter: .openRouter
+        case .google: .google
         }
     }
 }

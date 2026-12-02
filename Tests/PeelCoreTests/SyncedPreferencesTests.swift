@@ -127,6 +127,7 @@ struct SyncedPreferencesTests {
         #expect(read("OpenAI|k1") == AgentConfig(provider: .openai, apiKey: "k1", name: nil))
         // Everything between the first and the last part is the key.
         #expect(read("openai|a|b|c|Bot") == AgentConfig(provider: .openai, apiKey: "a|b|c", name: "Bot"))
+        #expect(read("Google|k|") == AgentConfig(provider: .google, apiKey: "k", name: nil))
         #expect(read("OPENROUTER|k|") == AgentConfig(provider: .openrouter, apiKey: "k", name: nil))
         #expect(read("Anthropic||Bot") == nil && read("Anthropic|") == nil)
         #expect(read("Gemini|k|Bot") == nil && read("k|Bot") == nil && read("Anthropic") == nil && read("") == nil)

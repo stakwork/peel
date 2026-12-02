@@ -186,12 +186,16 @@ public enum CallChatWire {
         guard let screen = jamieScreen(attributes),
               var parts = URLComponents(url: screen, resolvingAgainstBaseURL: false),
               let items = parts.queryItems, let input = items.first(where: { $0.name == "input" })?.value,
-              var inner = URLComponents(string: "?" + input),
+              let inner = URLComponents(string: "?" + input),
               let job = inner.queryItems?.first(where: { $0.name == "present" || $0.name == "call" })?.value,
               !job.isEmpty
         else { return nil }
-        inner.queryItems = [URLQueryItem(name: "call", value: job)]
-        parts.queryItems = items.map { $0.name == "input" ? URLQueryItem(name: "input", value: inner.percentEncodedQuery) : $0 }
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        guard let value = "call=\(job)".addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+        parts.percentEncodedQueryItems = (parts.percentEncodedQueryItems ?? []).map {
+            $0.name == "input" ? URLQueryItem(name: "input", value: value) : $0
+        }
         return parts.url
     }
 

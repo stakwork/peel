@@ -262,6 +262,17 @@ struct AutomationsClientTests {
         #expect(secrets(stub, from: held).isEmpty)
     }
 
+    /// A custom endpoint also hands over its URL, and it goes when another model is connected.
+    @Test func aCustomEndpointIsHandedToStrut() async throws {
+        let (stub, client) = try await strut()
+        defer { stub.stop() }
+        let held = ["CUSTOM_BASE_URL": "old", "ANTHROPIC_API_KEY": "old"]
+        try await client.setModel(AgentCredential(provider: .custom, model: "mistral-large-latest", apiKey: "k",
+                                                  baseURL: "https://api.mistral.ai/v1"))
+        #expect(secrets(stub, from: held) == ["STRUT_DEFAULT_MODEL": "custom/mistral-large-latest", "CUSTOM_API_KEY": "k",
+                                              "CUSTOM_BASE_URL": "https://api.mistral.ai/v1"])
+    }
+
     /// strut's secret store after the PUTs and DELETEs it saw, from `held`.
     private func secrets(_ stub: HTTPStub, from held: [String: String]) -> [String: String] {
         var store = held

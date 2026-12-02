@@ -15,6 +15,8 @@ struct AgentConnectPanel: View {
     @State private var provider: AgentProvider
     @State private var modelID: String
     @State private var key = ""
+    @State private var baseURL: String
+    @State private var preset = AgentProvider.customPresets[0]
     @State private var problem: String?
 
     init(agent: AgentSession, done: @escaping () -> Void) {
@@ -23,6 +25,7 @@ struct AgentConnectPanel: View {
         let provider = agent.connection?.provider ?? .anthropic
         _provider = State(initialValue: provider)
         _modelID = State(initialValue: agent.connection?.model ?? provider.recommendedModel)
+        _baseURL = State(initialValue: agent.connection?.baseURL ?? "")
     }
 
     var body: some View {
@@ -39,6 +42,18 @@ struct AgentConnectPanel: View {
                         problem = nil
                     }
                 }
+                if provider == .custom {
+                    FormItem(label: String(localized: "Service")) {
+                        PeelDropdown(selection: preset, options: AgentProvider.customPresets.map { ($0, $0.name) }) { chosen in
+                            preset = chosen
+                            baseURL = chosen.baseURL
+                            modelID = chosen.model
+                        }
+                    }
+                    FormItem(label: String(localized: "Base URL")) {
+                        FormTextField(label: String(localized: "Base URL"), text: $baseURL, problem: false)
+                    }
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     FormItem(label: String(localized: "\(provider.name) API key"), problem: problem) {
                         HStack(spacing: 8) {
@@ -51,10 +66,12 @@ struct AgentConnectPanel: View {
                             .buttonStyle(.peel(.outline))
                         }
                     }
-                    Button("Get a key from \(provider.name)") {
-                        model.web.open(provider.keyPage)
+                    if let page = provider.keyPage {
+                        Button("Get a key from \(provider.name)") {
+                            model.web.open(page)
+                        }
+                        .buttonStyle(.peel(.link, size: .sm))
                     }
-                    .buttonStyle(.peel(.link, size: .sm))
                 }
                 if model.agentKeyAvailable {
                     // The preferences file holds a different key from your
@@ -66,12 +83,16 @@ struct AgentConnectPanel: View {
                     }
                 }
                 FormItem(label: String(localized: "Model")) {
+                    if provider == .custom {
+                        FormTextField(label: String(localized: "Model"), text: $modelID, problem: false)
+                    } else {
                     PeelDropdown(
                         selection: modelID,
                         options: provider.models.map { model in
                             (model.id, model.id == provider.recommendedModel ? "\(model.name) (recommended)" : model.name)
                         }
                     ) { modelID = $0 }
+                    }
                 }
             }
             .padding(.top, 10)
@@ -82,7 +103,7 @@ struct AgentConnectPanel: View {
                 Button("Connect") { connect() }
                     .buttonStyle(.peel(.primary))
                     .keyboardShortcut(.defaultAction)
-                    .disabled(key.trimmed.isEmpty)
+                    .disabled(key.trimmed.isEmpty || (provider == .custom && (baseURL.trimmed.isEmpty || modelID.trimmed.isEmpty)))
             }
         }
     }
@@ -91,7 +112,9 @@ struct AgentConnectPanel: View {
         let key = key.trimmed
         guard !key.isEmpty else { return }
         do {
-            try agent.connect(AgentCredential(provider: provider, model: modelID, apiKey: key))
+            try agent.connect(AgentCredential(
+                provider: provider, model: modelID.trimmed, apiKey: key,
+                baseURL: provider == .custom ? baseURL.trimmed : nil))
             // Chosen here, so it follows the account: dated and synced shortly.
             Task { try? await model.engine?.agentCredentialConnected() }
             done()

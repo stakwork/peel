@@ -43,3 +43,7 @@ Most are OpenAI-compatible, so one "Custom (OpenAI-compatible)" provider covers 
 4. Meanwhile, point users who want predictable cost at OpenRouter or a Google/other key.
 
 *Not verified here:* current vendor ToS wording; confirm with legal before shipping anything subscription-related.
+
+## Implemented in this PR: "Custom" provider
+Peel's connect panel has a **Custom** provider: pick a preset (xAI, Mistral, DeepSeek, Groq, Together, Fireworks, Azure OpenAI, Ollama, Other), which fills the base URL and a model; edit the URL, paste a key, type the model id. Stored in the Keychain (`AgentCredential.baseURL`), handed to strut as `STRUT_DEFAULT_MODEL=custom/<model>`, `CUSTOM_API_KEY`, `CUSTOM_BASE_URL`. Not synced to `ai_agent_config` (official apps have no name for it). strut side: stakwork/strut, "custom" provider in `aieo/provider.ts`.
+Presets' URLs/models are starting points to verify; Azure's URL is per resource and its "model" is a deployment name.

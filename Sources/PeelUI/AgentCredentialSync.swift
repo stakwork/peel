@@ -17,23 +17,26 @@ struct AgentCredentialSync: SyncedAgentCredential {
         guard let data = try item.read() else { return nil }
         let credential = try JSONDecoder().decode(AgentCredential.self, from: data)
         guard !credential.apiKey.isEmpty else { return nil }
-        return AgentConfig(provider: Self.provider(credential.provider), apiKey: credential.apiKey, name: credential.agentName)
+        // A custom endpoint has no name the official apps know: not synced.
+        guard let provider = Self.provider(credential.provider) else { return nil }
+        return AgentConfig(provider: provider, apiKey: credential.apiKey, name: credential.agentName)
     }
 
     func keep(_ config: AgentConfig) throws {
-        let provider = Self.provider(config.provider)
+        let provider: AgentProvider = Self.provider(config.provider)
         try item.write(JSONEncoder().encode(AgentCredential(
             provider: provider, model: provider.recommendedModel, apiKey: config.apiKey, agentName: config.name
         )))
         kept()
     }
 
-    static func provider(_ provider: AgentProvider) -> AgentConfig.Provider {
+    static func provider(_ provider: AgentProvider) -> AgentConfig.Provider? {
         switch provider {
         case .anthropic: .anthropic
         case .openAI: .openai
         case .openRouter: .openrouter
         case .google: .google
+        case .custom: nil
         }
     }
 

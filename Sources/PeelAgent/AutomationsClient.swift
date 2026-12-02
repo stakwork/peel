@@ -398,8 +398,12 @@ public struct AutomationsClient: Sendable {
         case .openAI: "OPENAI_API_KEY"
         case .openRouter: "OPENROUTER_API_KEY"
         case .google: "GOOGLE_API_KEY"
+        case .custom: "CUSTOM_API_KEY"
         }
     }
+
+    /// Where strut reads the `.custom` provider's endpoint from.
+    static let customBaseURLSecret = "CUSTOM_BASE_URL"
 
     /// Every provider's (`keySecret`).
     static let keySecrets = AgentProvider.allCases.map(keySecret)
@@ -415,9 +419,13 @@ public struct AutomationsClient: Sendable {
                                ["value": .string("\(credential.provider.rawValue)/\(credential.model)")], what: "the model")
             _ = try await call("PUT", "secrets/\(Self.keySecret(credential.provider))", ["value": .string(credential.apiKey)],
                                what: "the model's key")
+            if credential.provider == .custom, let url = credential.baseURL {
+                _ = try await call("PUT", "secrets/\(Self.customBaseURLSecret)", ["value": .string(url)], what: "the model's endpoint")
+            }
         }
         // `peel-automation`'s token and port go too: nothing listens for them now.
         let gone = (credential == nil ? [Self.modelSecret] : [])
+            + (credential?.provider == .custom ? [] : [Self.customBaseURLSecret])
             + AgentProvider.allCases.filter { $0 != credential?.provider }.map(Self.keySecret) + Self.oldSecrets
         try await deleteSecrets(gone, what: "the model's key")
     }

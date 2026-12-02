@@ -118,11 +118,15 @@ extension Engine {
     /// checked, so never a message a page chose. With the account's key,
     /// its Sphinx address too (`signInAddress`); with a domain's, none.
     func signVisitor(_ challenge: VisitorChallenge, as key: SignInKey) throws -> VisitorSignature {
-        let message = Data(challenge.text.utf8)
         switch key {
         case .root:
-            return try signWithAccountKey(message)
+            let address = signInAddress()
+            // Bind the normalized payout address into the signed message when present,
+            // so an intermediary cannot tamper with the route hint (<lsp_pubkey>_<scid>).
+            let payload = address.map { "\(challenge.text)\n\($0)" } ?? challenge.text
+            return try signWithAccountKey(Data(payload.utf8), address: address)
         case .domain:
+            let message = Data(challenge.text.utf8)
             let signed = try Sphinxrs.signBytesLud05(bip39Seed: bip39Seed, domain: challenge.host, msg: message)
             return VisitorSignature(key: signed.pubkey, sig: signed.sig)
         }
@@ -132,9 +136,9 @@ extension Engine {
     /// (child index 0; sphinx-rs `sign_bytes`), the key, and the account's
     /// Sphinx address beside it. Only for a strut challenge a caller read
     /// and checked: a visitor's (`signVisitor`) or a box's (`signBoxLink`).
-    private func signWithAccountKey(_ message: Data) throws -> VisitorSignature {
+    private func signWithAccountKey(_ message: Data, address: String? = nil) throws -> VisitorSignature {
         let sig = try Sphinxrs.signBytes(seed: seed, idx: 0, time: clock.next(), network: network, msg: message)
-        return VisitorSignature(key: accountKey, sig: sig, address: signInAddress())
+        return VisitorSignature(key: accountKey, sig: sig, address: address)
     }
 
     /// Signs a box's link challenge (strut's plans/people-and-hosts.md
@@ -142,7 +146,7 @@ extension Engine {
     /// sign-in with it is signed. Only a `BoxChallenge`, so never a message
     /// a page chose; the caller checked whom it names and where it is for.
     public func signBoxLink(_ challenge: BoxChallenge) throws -> VisitorSignature {
-        try signWithAccountKey(Data(challenge.text.utf8))
+        try signWithAccountKey(Data(challenge.text.utf8), address: signInAddress())
     }
 
     /// The account's own Sphinx address for a sign-in with its key: the

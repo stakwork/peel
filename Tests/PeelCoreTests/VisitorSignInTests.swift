@@ -368,6 +368,9 @@ struct VisitorSignInTests {
         let signed = try await engine.signVisitor(challenge, as: .root)
         #expect(signed.address == own)
         #expect(signed.result.objectValue["address"] == .string(own))
+        // The signature binds the normalized payout address to the challenge (`${challenge}\n${address}`).
+        let seed = try Sphinxrs.mnemonicToSeed(mnemonic: abandon.joined(separator: " "))
+        #expect(signed.sig == (try Sphinxrs.signBytes(seed: seed, idx: 0, time: "2", network: "bitcoin", msg: Data("\(challenge.text)\n\(own)".utf8))))
         let domain = try await engine.signVisitor(challenge, as: .domain)
         #expect(domain.address == nil && domain.result.objectValue["address"] == nil)
 

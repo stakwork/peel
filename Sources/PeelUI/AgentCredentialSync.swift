@@ -17,35 +17,21 @@ struct AgentCredentialSync: SyncedAgentCredential {
         guard let data = try item.read() else { return nil }
         let credential = try JSONDecoder().decode(AgentCredential.self, from: data)
         guard !credential.apiKey.isEmpty else { return nil }
-        // A custom endpoint has no name the official apps know: not synced.
-        guard let provider = Self.provider(credential.provider) else { return nil }
+        // Only a provider the official apps name is synced; the others stay on this device.
+        guard let provider = AgentConfig.Provider(rawValue: credential.provider.id) else { return nil }
         return AgentConfig(provider: provider, apiKey: credential.apiKey, name: credential.agentName)
     }
 
     func keep(_ config: AgentConfig) throws {
-        let provider: AgentProvider = Self.provider(config.provider)
+        // The provider the file names, its record kept as the person has it here.
+        let existing = try item.read().flatMap { try? JSONDecoder().decode(AgentCredential.self, from: $0) }
+        var provider = existing?.providers.first { $0.id == config.provider.rawValue }
+            ?? AgentProvider.defaults.first { $0.id == config.provider.rawValue }
+            ?? .anthropic
+        provider.apiKey = config.apiKey
         try item.write(JSONEncoder().encode(AgentCredential(
-            provider: provider, model: provider.recommendedModel, apiKey: config.apiKey, agentName: config.name
+            provider: provider, model: provider.recommendedModel, providers: existing?.providers, agentName: config.name
         )))
         kept()
-    }
-
-    static func provider(_ provider: AgentProvider) -> AgentConfig.Provider? {
-        switch provider {
-        case .anthropic: .anthropic
-        case .openAI: .openai
-        case .openRouter: .openrouter
-        case .google: .google
-        case .custom: nil
-        }
-    }
-
-    static func provider(_ provider: AgentConfig.Provider) -> AgentProvider {
-        switch provider {
-        case .anthropic: .anthropic
-        case .openai: .openAI
-        case .openrouter: .openRouter
-        case .google: .google
-        }
     }
 }

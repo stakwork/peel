@@ -3,74 +3,101 @@ import SwiftUI
 import PeelCore
 import PeelUI
 
-/// Connect a model: the provider, its API key (pasted, or typed) and the
-/// model, kept in this Mac's Keychain and handed to strut, which the agent
-/// answers with (`AppModel.modelChanged`). A key that could not be kept
-/// says so under it. Opens beside the button that opened it.
+/// Connect a model. Providers are the person's own, editable list (the four
+/// built-ins as ordinary records, and any they add): name, API style, base
+/// URL, key, extra headers. The model is typed, or fetched from the service's
+/// own `/models`. All of it is kept in this Mac's Keychain and handed to
+/// strut, which the agent answers with (`AppModel.modelChanged`). A key that
+/// could not be kept says so under it. Opens beside the button that opened it.
 struct AgentConnectPanel: View {
     @Environment(AppModel.self) private var model
     let agent: AgentSession
     let done: () -> Void
 
-    @State private var provider: AgentProvider
+    @State private var providers: [AgentProvider]
+    @State private var selectedID: String
     @State private var modelID: String
-    @State private var key = ""
-    @State private var baseURL: String
-    @State private var preset = AgentProvider.customPresets[0]
+    /// The headers as typed, one `Name: value` a line.
+    @State private var headerText: String
     @State private var problem: String?
+    @State private var fetching = false
+    @State private var fetchProblem: String?
 
     init(agent: AgentSession, done: @escaping () -> Void) {
         self.agent = agent
         self.done = done
-        let provider = agent.connection?.provider ?? .anthropic
-        _provider = State(initialValue: provider)
-        _modelID = State(initialValue: agent.connection?.model ?? provider.recommendedModel)
-        _baseURL = State(initialValue: agent.connection?.baseURL ?? "")
+        let list = agent.providerList()
+        let current = agent.connection?.provider.id
+        let selected = list.first { $0.id == current } ?? list.first ?? .anthropic
+        _providers = State(initialValue: list)
+        _selectedID = State(initialValue: selected.id)
+        _modelID = State(initialValue: agent.connection?.model ?? selected.recommendedModel)
+        _headerText = State(initialValue: Self.text(of: selected.headers))
+    }
+
+    private var selected: AgentProvider? { providers.first { $0.id == selectedID } }
+
+    /// A binding to one field of the selected provider.
+    private func field<T>(_ path: WritableKeyPath<AgentProvider, T>, default empty: T) -> Binding<T> {
+        Binding(
+            get: { selected?[keyPath: path] ?? empty },
+            set: { value in
+                guard let at = providers.firstIndex(where: { $0.id == selectedID }) else { return }
+                providers[at][keyPath: path] = value
+            })
+    }
+
+    private var baseURLText: Binding<String> {
+        Binding(get: { selected?.baseURL ?? "" }, set: { value in
+            guard let at = providers.firstIndex(where: { $0.id == selectedID }) else { return }
+            providers[at].baseURL = value.isEmpty ? nil : value
+        })
     }
 
     var body: some View {
         Panel(String(localized: "Connect a model"), close: done) {
             VStack(alignment: .leading, spacing: 16) {
                 FormItem(label: String(localized: "Provider")) {
-                    PeelDropdown(
-                        selection: provider,
-                        options: AgentProvider.allCases.map { ($0, "\($0.name) · \($0.detail)") }
-                    ) { chosen in
-                        guard chosen != provider else { return }
-                        provider = chosen
-                        modelID = chosen.recommendedModel
-                        problem = nil
+                    HStack(spacing: 8) {
+                        PeelDropdown(selection: selectedID, options: providers.map { ($0.id, $0.name) }) { choose($0) }
+                        Button("Add") { add() }.buttonStyle(.peel(.outline))
+                        Button("Remove") { remove() }.buttonStyle(.peel(.outline)).disabled(providers.count < 2)
                     }
                 }
-                if provider == .custom {
-                    FormItem(label: String(localized: "Service")) {
-                        PeelDropdown(selection: preset, options: AgentProvider.customPresets.map { ($0, $0.name) }) { chosen in
-                            preset = chosen
-                            baseURL = chosen.baseURL
-                            modelID = chosen.model
-                        }
+                if selected != nil {
+                    FormItem(label: String(localized: "Name")) {
+                        FormTextField(label: String(localized: "Name"), text: field(\.name, default: ""))
+                    }
+                    FormItem(label: String(localized: "API style")) {
+                        PeelDropdown(
+                            selection: selected?.style ?? .openai,
+                            options: AgentProvider.Style.allCases.map { ($0, $0.name) }
+                        ) { field(\.style, default: .openai).wrappedValue = $0 }
                     }
                     FormItem(label: String(localized: "Base URL")) {
-                        FormTextField(label: String(localized: "Base URL"), text: $baseURL, problem: false)
+                        FormTextField(label: String(localized: "Base URL"), prompt: selected?.style.defaultBaseURL,
+                                      text: baseURLText)
                     }
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    FormItem(label: String(localized: "\(provider.name) API key"), problem: problem) {
+                    FormItem(label: String(localized: "API key"), problem: problem) {
                         HStack(spacing: 8) {
-                            FormTextField(label: String(localized: "\(provider.name) API key"), text: $key, problem: problem != nil,
-                                          focusOnAppear: true, secure: true)
+                            FormTextField(label: String(localized: "API key"), text: field(\.apiKey, default: ""),
+                                          problem: problem != nil, focusOnAppear: true, secure: true)
                                 .onSubmit { connect() }
                             Button("Paste") {
-                                if let pasted = Clipboard.paste() { key = pasted.trimmed }
+                                if let pasted = Clipboard.paste() { field(\.apiKey, default: "").wrappedValue = pasted.trimmed }
                             }
                             .buttonStyle(.peel(.outline))
                         }
                     }
-                    if let page = provider.keyPage {
-                        Button("Get a key from \(provider.name)") {
-                            model.web.open(page)
-                        }
-                        .buttonStyle(.peel(.link, size: .sm))
+                    if let page = selected?.keyPage {
+                        Button("Get a key from \(selected?.name ?? "")") { model.web.open(page) }
+                            .buttonStyle(.peel(.link, size: .sm))
+                    }
+                    FormItem(label: String(localized: "Extra headers (one “Name: value” per line)")) {
+                        FormTextField(label: String(localized: "Extra headers"), text: $headerText, axis: .vertical, monospaced: true)
+                            .onChange(of: headerText) { _, text in
+                                field(\.headers, default: [:]).wrappedValue = Self.headers(from: text)
+                            }
                     }
                 }
                 if model.agentKeyAvailable {
@@ -82,18 +109,20 @@ struct AgentConnectPanel: View {
                             .buttonStyle(.peel(.link, size: .sm))
                     }
                 }
-                FormItem(label: String(localized: "Model")) {
-                    if provider == .custom {
-                        FormTextField(label: String(localized: "Model"), text: $modelID, problem: false)
-                    } else {
-                    PeelDropdown(
-                        selection: modelID,
-                        options: provider.models.map { model in
-                            (model.id, model.id == provider.recommendedModel ? "\(model.name) (recommended)" : model.name)
+                FormItem(label: String(localized: "Model"), problem: fetchProblem) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        FormTextField(label: String(localized: "Model"), text: $modelID, problem: fetchProblem != nil)
+                        HStack(spacing: 8) {
+                            Button(fetching ? "Fetching…" : "Fetch models") { fetchModels() }
+                                .buttonStyle(.peel(.outline)).disabled(fetching)
+                            if let choices = selected?.models, !choices.isEmpty {
+                                PeelDropdown(selection: modelID, options: choices.map { ($0.id, $0.name) }) { modelID = $0 }
+                            }
                         }
-                    ) { modelID = $0 }
                     }
                 }
+                Button("Restore built-in providers") { restoreDefaults() }
+                    .buttonStyle(.peel(.link, size: .sm))
             }
             .padding(.top, 10)
         } footer: {
@@ -103,18 +132,64 @@ struct AgentConnectPanel: View {
                 Button("Connect") { connect() }
                     .buttonStyle(.peel(.primary))
                     .keyboardShortcut(.defaultAction)
-                    .disabled(key.trimmed.isEmpty || (provider == .custom && (baseURL.trimmed.isEmpty || modelID.trimmed.isEmpty)))
+                    .disabled(!canConnect)
+            }
+        }
+    }
+
+    /// A key, or a URL of its own (a local service takes no key), and a model.
+    private var canConnect: Bool {
+        guard let selected else { return false }
+        return (!selected.apiKey.trimmed.isEmpty || !(selected.baseURL ?? "").trimmed.isEmpty) && !modelID.trimmed.isEmpty
+    }
+
+    private func choose(_ id: String) {
+        guard id != selectedID, let next = providers.first(where: { $0.id == id }) else { return }
+        selectedID = id
+        modelID = next.recommendedModel
+        headerText = Self.text(of: next.headers)
+        problem = nil
+        fetchProblem = nil
+    }
+
+    private func add() {
+        let id = AgentProvider.id(for: "provider", avoiding: Set(providers.map(\.id)))
+        providers.append(AgentProvider(id: id, name: String(localized: "New provider"), style: .openai))
+        choose(id)
+    }
+
+    private func remove() {
+        providers.removeAll { $0.id == selectedID }
+        if let first = providers.first { choose(first.id) }
+    }
+
+    private func restoreDefaults() {
+        for builtIn in AgentProvider.defaults where !providers.contains(where: { $0.id == builtIn.id }) { providers.append(builtIn) }
+    }
+
+    private func fetchModels() {
+        guard let provider = selected else { return }
+        fetching = true
+        fetchProblem = nil
+        Task {
+            defer { fetching = false }
+            do {
+                let ids = try await ProviderModels.fetch(for: provider)
+                guard let at = providers.firstIndex(where: { $0.id == provider.id }) else { return }
+                providers[at].modelIDs = ids
+                if !ids.contains(modelID), let first = ids.first { modelID = first }
+            } catch {
+                fetchProblem = PeelError.problem(error, couldNot: String(localized: "fetch the model list"))
             }
         }
     }
 
     private func connect() {
-        let key = key.trimmed
-        guard !key.isEmpty else { return }
+        guard var provider = selected, canConnect else { return }
+        provider.apiKey = provider.apiKey.trimmed
         do {
-            try agent.connect(AgentCredential(
-                provider: provider, model: modelID.trimmed, apiKey: key,
-                baseURL: provider == .custom ? baseURL.trimmed : nil))
+            // A name the person changed keeps its id: strut and the model's name use it.
+            try agent.connect(AgentCredential(provider: provider, model: modelID.trimmed, providers: providers))
             // Chosen here, so it follows the account: dated and synced shortly.
             Task { try? await model.engine?.agentCredentialConnected() }
             done()
@@ -134,5 +209,20 @@ struct AgentConnectPanel: View {
                 problem = PeelError.problem(error, couldNot: String(localized: "take the key from your other device"))
             }
         }
+    }
+
+    static func text(of headers: [String: String]) -> String {
+        headers.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "\n")
+    }
+
+    static func headers(from text: String) -> [String: String] {
+        var out: [String: String] = [:]
+        for line in text.split(whereSeparator: \.isNewline) {
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let name = line[..<colon].trimmingCharacters(in: .whitespaces)
+            let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            if !name.isEmpty { out[name] = value }
+        }
+        return out
     }
 }

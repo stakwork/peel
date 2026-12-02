@@ -44,6 +44,10 @@ Most are OpenAI-compatible, so one "Custom (OpenAI-compatible)" provider covers 
 
 *Not verified here:* current vendor ToS wording; confirm with legal before shipping anything subscription-related.
 
-## Implemented in this PR: "Custom" provider
-Peel's connect panel has a **Custom** provider: pick a preset (xAI, Mistral, DeepSeek, Groq, Together, Fireworks, Azure OpenAI, Ollama, Other), which fills the base URL and a model; edit the URL, paste a key, type the model id. Stored in the Keychain (`AgentCredential.baseURL`), handed to strut as `STRUT_DEFAULT_MODEL=custom/<model>`, `CUSTOM_API_KEY`, `CUSTOM_BASE_URL`. Not synced to `ai_agent_config` (official apps have no name for it). strut side: stakwork/strut, "custom" provider in `aieo/provider.ts`.
-Presets' URLs/models are starting points to verify; Azure's URL is per resource and its "model" is a deployment name.
+## Implemented in this PR: providers are local, editable data
+- **Records, not enums.** `AgentProvider` is a record: id, name, API style (`openai` / `anthropic` / `google` / `openrouter`), base URL, key, extra headers, model list. Anthropic, OpenAI, Google and OpenRouter are just the default records: edit or remove them ("Restore built-in providers" brings them back). "Add" makes any other: Mistral, DeepSeek, Groq, Together, Fireworks, xAI (OpenAI style, their base URL), Azure OpenAI (OpenAI style, `https://<resource>.openai.azure.com/openai/v1`, header `api-key: <key>`, model = deployment name), Ollama (`http://localhost:11434/v1`, no key).
+- **Models** are typed, or fetched from the service's own `GET <base>/models` ("Fetch models"; each style's answer is parsed). A small bundled list only backs the built-ins until a fetch.
+- **Storage:** the whole list (keys included) lives in the Keychain item `AgentCredential` already used; the old single-key format still reads.
+- **strut:** Peel puts the list in strut's `STRUT_PROVIDERS` secret (JSON records) and the model as `<id>/<model>`; strut (stakwork/strut#993) builds any record's model, so no strut release is needed per provider. A record with a built-in id overrides that provider's endpoint/key/headers.
+- **Sync:** only the four built-in ids go to `ai_agent_config` (the official apps know no others).
+- Not built in this PR: per-provider "test key" and Bedrock/Vertex (multi-field auth).

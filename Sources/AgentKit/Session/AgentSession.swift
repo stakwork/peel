@@ -95,8 +95,6 @@ public final class AgentSession {
         public let provider: AgentProvider
         public let model: String
         public let keyHint: String
-        /// The endpoint of a `.custom` provider (not a secret).
-        public var baseURL: String? = nil
     }
 
     /// The earlier conversation, oldest first.
@@ -185,6 +183,12 @@ public final class AgentSession {
         if credential.agentName == nil { credential.agentName = (try? credentials.read())?.agentName }
         try credentials.write(credential)
         connection = Connection(credential)
+    }
+
+    /// The person's providers, keys included, for the connect panel to edit:
+    /// what they kept, else the defaults.
+    public func providerList() -> [AgentProvider] {
+        (try? credentials.read())?.providers ?? AgentProvider.defaults
     }
 
     /// Reads the connected model again, after the preferences sync kept a
@@ -295,8 +299,7 @@ public final class AgentSession {
 
 extension AgentSession.Connection {
     init(_ credential: AgentCredential) {
-        self.init(provider: credential.provider, model: credential.model, keyHint: credential.keyHint,
-                  baseURL: credential.baseURL)
+        self.init(provider: credential.provider.withoutKey, model: credential.model, keyHint: credential.keyHint)
     }
 }
 

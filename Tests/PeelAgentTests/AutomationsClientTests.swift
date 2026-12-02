@@ -257,20 +257,31 @@ struct AutomationsClientTests {
                     "OPENROUTER_API_KEY": "old", "GOOGLE_API_KEY": "old", "PEEL_AUTOMATION_TOKEN": "token"]
         try await client.setModel(AgentCredential(provider: provider, model: model, apiKey: "sk-test-1234"))
         // `peel-automation`'s token and port go with any hand-over: nothing listens for them.
-        #expect(secrets(stub, from: held) == ["STRUT_DEFAULT_MODEL": named, secret: "sk-test-1234"])
+        var store = secrets(stub, from: held)
+        // The records strut reads the person's providers from: only the connected one has a key here.
+        let records = try JSONDecoder().decode([AutomationsClient.StrutProvider].self, from: Data(try #require(store.removeValue(forKey: "STRUT_PROVIDERS")).utf8))
+        #expect(records.map(\.id) == [provider.id])
+        #expect(store == ["STRUT_DEFAULT_MODEL": named, secret: "sk-test-1234"])
         try await client.setModel(nil)
         #expect(secrets(stub, from: held).isEmpty)
     }
 
-    /// A custom endpoint also hands over its URL, and it goes when another model is connected.
-    @Test func aCustomEndpointIsHandedToStrut() async throws {
+    /// A provider the person added reaches strut as a record: id, style, URL, key and headers,
+    /// and is the model's prefix. A local service with no key is told "none".
+    @Test func anAddedProviderIsHandedToStrutAsARecord() async throws {
         let (stub, client) = try await strut()
         defer { stub.stop() }
-        let held = ["CUSTOM_BASE_URL": "old", "ANTHROPIC_API_KEY": "old"]
-        try await client.setModel(AgentCredential(provider: .custom, model: "mistral-large-latest", apiKey: "k",
-                                                  baseURL: "https://api.mistral.ai/v1"))
-        #expect(secrets(stub, from: held) == ["STRUT_DEFAULT_MODEL": "custom/mistral-large-latest", "CUSTOM_API_KEY": "k",
-                                              "CUSTOM_BASE_URL": "https://api.mistral.ai/v1"])
+        let mistral = AgentProvider(id: "mistral", name: "Mistral", style: .openai, baseURL: "https://api.mistral.ai/v1", apiKey: "k",
+                                    headers: ["x-org": "acme"])
+        let ollama = AgentProvider(id: "ollama", name: "Ollama", style: .openai, baseURL: "http://localhost:11434/v1")
+        try await client.setModel(AgentCredential(provider: mistral, model: "mistral-large-latest", providers: [mistral, ollama]))
+        var store = secrets(stub, from: [:])
+        let records = try JSONDecoder().decode([AutomationsClient.StrutProvider].self, from: Data(try #require(store.removeValue(forKey: "STRUT_PROVIDERS")).utf8))
+        #expect(records == [
+            .init(id: "mistral", apiStyle: "openai", baseUrl: "https://api.mistral.ai/v1", apiKey: "k", headers: ["x-org": "acme"]),
+            .init(id: "ollama", apiStyle: "openai", baseUrl: "http://localhost:11434/v1", apiKey: "none", headers: nil),
+        ])
+        #expect(store == ["STRUT_DEFAULT_MODEL": "mistral/mistral-large-latest"])
     }
 
     /// strut's secret store after the PUTs and DELETEs it saw, from `held`.

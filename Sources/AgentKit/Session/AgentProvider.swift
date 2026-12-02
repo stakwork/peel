@@ -1,16 +1,37 @@
 import Foundation
 
-/// The services the agent answers with, on a pasted API key that strut is
-/// given (`AutomationsClient.setModel`).
-public enum AgentProvider: String, Codable, CaseIterable, Sendable, Hashable {
-    case anthropic
-    case openAI = "openai"
-    case openRouter = "openrouter"
-    case google
-    /// Any OpenAI-compatible endpoint (Mistral, DeepSeek, Groq, Together,
-    /// Fireworks, xAI, Azure, Ollama, ...): the person gives its base URL,
-    /// a key and a model id. See `customPresets`.
-    case custom
+/// A model service the agent can answer with: DATA, not code. The four
+/// built-ins (`defaults`) are ordinary records the person can edit or delete,
+/// and any OpenAI-, Anthropic-, Google- or OpenRouter-compatible service is
+/// added the same way (name, base URL, API style, key, extra headers). strut
+/// is handed the records (`AutomationsClient.setModel`) and calls the model
+/// as `<id>/<model>`.
+public struct AgentProvider: Codable, Sendable, Hashable, Identifiable, CustomStringConvertible, CustomDebugStringConvertible,
+    CustomReflectable
+{
+    /// The wire protocol a service speaks. The raw value is strut's `apiStyle`.
+    public enum Style: String, Codable, CaseIterable, Sendable, Hashable {
+        case openai, anthropic, google, openrouter
+
+        public var name: String {
+            switch self {
+            case .openai: String(localized: "OpenAI-compatible", table: "Shared")
+            case .anthropic: String(localized: "Anthropic", table: "Shared")
+            case .google: String(localized: "Google Gemini", table: "Shared")
+            case .openrouter: String(localized: "OpenRouter", table: "Shared")
+            }
+        }
+
+        /// Where the style's own service lives: used when a record names no base URL.
+        public var defaultBaseURL: String {
+            switch self {
+            case .openai: "https://api.openai.com/v1"
+            case .anthropic: "https://api.anthropic.com/v1"
+            case .google: "https://generativelanguage.googleapis.com/v1beta"
+            case .openrouter: "https://openrouter.ai/api/v1"
+            }
+        }
+    }
 
     /// A model the provider offers, as the picker shows it.
     public struct Model: Sendable, Hashable {
@@ -18,116 +39,169 @@ public enum AgentProvider: String, Codable, CaseIterable, Sendable, Hashable {
         public let name: String
     }
 
-    public var name: String {
-        switch self {
-        case .anthropic: "Anthropic"
-        case .openAI: "OpenAI"
-        case .openRouter: "OpenRouter"
-        case .google: "Google"
-        case .custom: String(localized: "Custom", table: "Shared")
-        }
+    /// The name strut calls it by (`<id>/<model>`): lower case letters, digits, `-`, `_`.
+    public var id: String
+    public var name: String
+    public var style: Style
+    /// The endpoint, version path included; nil is the style's own.
+    public var baseURL: String?
+    /// The key. Empty for a local service that takes none (Ollama).
+    public var apiKey: String
+    /// Extra request headers (an Azure `api-key`, an organization id).
+    public var headers: [String: String]
+    /// The models the person typed or fetched from the service's `/models`.
+    /// Empty: the bundled fallback for a built-in, else none.
+    public var modelIDs: [String]
+    /// Where a person makes a key, when known.
+    public var keyPage: URL?
+
+    public init(
+        id: String, name: String, style: Style, baseURL: String? = nil, apiKey: String = "", headers: [String: String] = [:],
+        modelIDs: [String] = [], keyPage: URL? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.style = style
+        self.baseURL = baseURL
+        self.apiKey = apiKey
+        self.headers = headers
+        self.modelIDs = modelIDs
+        self.keyPage = keyPage
     }
 
-    /// One line under the name in the provider list.
-    public var detail: String {
-        switch self {
-        case .anthropic: String(localized: "Claude models · API key", table: "Shared")
-        case .openAI: String(localized: "GPT models · API key", table: "Shared")
-        case .openRouter: String(localized: "Many providers, one account · API key", table: "Shared")
-        case .google: String(localized: "Gemini models · API key", table: "Shared")
-        case .custom: String(localized: "Any OpenAI-compatible endpoint · URL and API key", table: "Shared")
-        }
-    }
+    // MARK: The default records
 
-    /// Where a person makes a key.
-    public var keyPage: URL? {
-        switch self {
-        case .anthropic: URL(string: "https://console.anthropic.com/settings/keys")!
-        case .openAI: URL(string: "https://platform.openai.com/api-keys")!
-        case .openRouter: URL(string: "https://openrouter.ai/settings/keys")!
-        case .google: URL(string: "https://aistudio.google.com/apikey")!
-        case .custom: nil
-        }
-    }
+    public static let anthropic = AgentProvider(
+        id: "anthropic", name: "Anthropic", style: .anthropic, keyPage: URL(string: "https://console.anthropic.com/settings/keys"))
+    public static let openAI = AgentProvider(
+        id: "openai", name: "OpenAI", style: .openai,
+        keyPage: URL(string: "https://platform.openai.com/api-keys"))
+    public static let google = AgentProvider(
+        id: "google", name: "Google", style: .google, keyPage: URL(string: "https://aistudio.google.com/apikey"))
+    public static let openRouter = AgentProvider(
+        id: "openrouter", name: "OpenRouter", style: .openrouter, keyPage: URL(string: "https://openrouter.ai/settings/keys"))
 
-    /// The picker's models, the recommended one first.
+    /// What a person starts with, and gets back from "Restore defaults".
+    public static let defaults: [AgentProvider] = [.anthropic, .openAI, .google, .openRouter]
+
+    /// A small bundled list for a default record that has no models of its own
+    /// yet: a starting point, never the source of truth (fetch the real list).
+    private static let bundledModels: [String: [Model]] = [
+        "anthropic": [Model(id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5"), Model(id: "claude-opus-5-5", name: "Claude Opus 5.5")],
+        "openai": [Model(id: "gpt-5", name: "GPT-5"), Model(id: "gpt-5-mini", name: "GPT-5 mini")],
+        "google": [Model(id: "gemini-4-argon", name: "Gemini 4 Argon"), Model(id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen")],
+        "openrouter": [Model(id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5"), Model(id: "openai/gpt-5", name: "GPT-5")],
+    ]
+
+    // MARK: Reading it
+
+    /// The picker's models: the person's or fetched ones, else the bundled fallback.
     public var models: [Model] {
-        switch self {
-        case .anthropic:
-            [Model(id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5"),
-             Model(id: "claude-opus-5-5", name: "Claude Opus 5.5"),
-             Model(id: "claude-haiku-5-5", name: "Claude Haiku 5.5")]
-        case .openAI:
-            [Model(id: "gpt-5", name: "GPT-5"), Model(id: "gpt-5-mini", name: "GPT-5 mini")]
-        case .openRouter:
-            [Model(id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5"),
-             Model(id: "openai/gpt-5", name: "GPT-5")]
-        case .google:
-            [Model(id: "gemini-4-argon", name: "Gemini 4 Argon"),
-             Model(id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen")]
-        case .custom:
-            []
-        }
+        let bundled = Self.bundledModels[id] ?? []
+        guard !modelIDs.isEmpty else { return bundled }
+        return modelIDs.map { model in Model(id: model, name: bundled.first { $0.id == model }?.name ?? model) }
     }
 
     public var recommendedModel: String { models.first?.id ?? "" }
-
-    /// Starting points for `.custom`: the endpoint and a model to try. Azure's
-    /// URL is per resource (and its model a deployment name), so it is a template.
-    public static let customPresets: [CustomPreset] = [
-        CustomPreset(name: "xAI", baseURL: "https://api.x.ai/v1", model: "grok-4"),
-        CustomPreset(name: "Mistral", baseURL: "https://api.mistral.ai/v1", model: "mistral-large-latest"),
-        CustomPreset(name: "DeepSeek", baseURL: "https://api.deepseek.com/v1", model: "deepseek-chat"),
-        CustomPreset(name: "Groq", baseURL: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile"),
-        CustomPreset(name: "Together", baseURL: "https://api.together.xyz/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo"),
-        CustomPreset(name: "Fireworks", baseURL: "https://api.fireworks.ai/inference/v1", model: "accounts/fireworks/models/llama-v3p3-70b-instruct"),
-        CustomPreset(name: "Azure OpenAI", baseURL: "https://YOUR-RESOURCE.openai.azure.com/openai/v1", model: ""),
-        CustomPreset(name: "Ollama (local)", baseURL: "http://localhost:11434/v1", model: ""),
-        CustomPreset(name: "Other", baseURL: "", model: ""),
-    ]
-
-    public struct CustomPreset: Sendable, Hashable {
-        public let name: String
-        public let baseURL: String
-        public let model: String
-    }
 
     /// A model's name as the picker shows it; an id it does not list as itself.
     public func modelName(_ id: String) -> String {
         models.first { $0.id == id }?.name ?? id
     }
+
+    /// The same record without its key: what a screen may hold.
+    public var withoutKey: AgentProvider {
+        var copy = self
+        copy.apiKey = ""
+        return copy
+    }
+
+    /// A new id from `name`, free among `taken`: "My Proxy" is `my-proxy`.
+    public static func id(for name: String, avoiding taken: Set<String>) -> String {
+        var slug = name.lowercased().map { $0.isLetter || $0.isNumber ? String($0) : "-" }.joined()
+        while slug.contains("--") { slug = slug.replacingOccurrences(of: "--", with: "-") }
+        slug = slug.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        let base = slug.isEmpty ? "provider" : slug
+        var candidate = base
+        var n = 2
+        while taken.contains(candidate) { candidate = "\(base)-\(n)"; n += 1 }
+        return candidate
+    }
+
+    public var description: String { "AgentProvider(\(id), \(style.rawValue), [key])" }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: ["id": id, "style": style]) }
 }
 
 /// A connected model: the provider, the model and the key. Kept whole in
 /// the device's Keychain (`AgentCredentialStore`), never in the agent's
-/// store; it prints without the key.
+/// store; it prints without the key. It also keeps the person's whole list of
+/// providers (`providers`, their keys too), so what they edited and added is
+/// there next time.
 public struct AgentCredential: Codable, Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible,
     CustomReflectable
 {
+    /// The connected provider, key included.
     public var provider: AgentProvider
     public var model: String
-    public var apiKey: String
-    /// The endpoint of a `.custom` provider; nil for the others.
-    public var baseURL: String?
+    /// Every provider the person has, the connected one among them.
+    public var providers: [AgentProvider]
     /// The agent's name from the preferences file (`ai_agent_config`),
     /// kept beside the key so it goes back unchanged; nil when none came.
     /// Stored credentials from before it was kept decode with none.
     public var agentName: String?
 
-    public init(provider: AgentProvider, model: String, apiKey: String, agentName: String? = nil, baseURL: String? = nil) {
+    public init(provider: AgentProvider, model: String, providers: [AgentProvider]? = nil, agentName: String? = nil) {
         self.provider = provider
         self.model = model
-        self.apiKey = apiKey
+        var list = providers ?? AgentProvider.defaults
+        if let at = list.firstIndex(where: { $0.id == provider.id }) { list[at] = provider } else { list.append(provider) }
+        self.providers = list
         self.agentName = agentName
-        self.baseURL = baseURL
     }
+
+    /// A built-in provider with `apiKey`.
+    public init(provider: AgentProvider, model: String, apiKey: String, agentName: String? = nil) {
+        var keyed = provider
+        keyed.apiKey = apiKey
+        self.init(provider: keyed, model: model, agentName: agentName)
+    }
+
+    public var apiKey: String { provider.apiKey }
 
     /// The key's last four characters, all a screen shows of it.
     public var keyHint: String { String(apiKey.suffix(4)) }
 
-    public var description: String { "AgentCredential(\(provider.rawValue), \(model), [key])" }
+    public var description: String { "AgentCredential(\(provider.id), \(model), [key])" }
     public var debugDescription: String { description }
-    public var customMirror: Mirror { Mirror(self, children: ["provider": provider, "model": model]) }
+    public var customMirror: Mirror { Mirror(self, children: ["provider": provider.id, "model": model]) }
+
+    // Stored before providers were data: `{provider: "anthropic", model, apiKey, agentName}`.
+    private enum CodingKeys: String, CodingKey { case provider, model, providers, agentName, apiKey }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        model = try c.decode(String.self, forKey: .model)
+        agentName = try c.decodeIfPresent(String.self, forKey: .agentName)
+        if let current = try? c.decode(AgentProvider.self, forKey: .provider) {
+            provider = current
+            providers = try c.decodeIfPresent([AgentProvider].self, forKey: .providers) ?? AgentProvider.defaults
+        } else {
+            let legacyID = try c.decode(String.self, forKey: .provider)
+            var legacy = AgentProvider.defaults.first { $0.id == legacyID } ?? .anthropic
+            legacy.apiKey = try c.decodeIfPresent(String.self, forKey: .apiKey) ?? ""
+            provider = legacy
+            providers = AgentProvider.defaults.map { $0.id == legacy.id ? legacy : $0 }
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(provider, forKey: .provider)
+        try c.encode(model, forKey: .model)
+        try c.encode(providers, forKey: .providers)
+        try c.encodeIfPresent(agentName, forKey: .agentName)
+    }
 }
 
 /// Where the connected model's credential is kept: this device's Keychain
@@ -136,4 +210,69 @@ public protocol AgentCredentialStore: Sendable {
     func read() throws -> AgentCredential?
     func write(_ credential: AgentCredential) throws
     func delete() throws
+}
+
+/// A provider's models, from the service itself: `GET <base>/models`, as each
+/// API style answers it. Nothing is hardcoded about what a service offers.
+public enum ProviderModels {
+    public enum Failure: Error, LocalizedError {
+        case refused(Int)
+        case unreadable
+
+        public var errorDescription: String? {
+            switch self {
+            case .refused(let status): String(localized: "The service answered HTTP \(status).", table: "Shared")
+            case .unreadable: String(localized: "The service's model list could not be read.", table: "Shared")
+            }
+        }
+    }
+
+    /// The request for `provider`'s model list.
+    public static func request(for provider: AgentProvider) -> URLRequest? {
+        let base = (provider.baseURL?.isEmpty == false ? provider.baseURL! : provider.style.defaultBaseURL)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard var components = URLComponents(string: base + "/models") else { return nil }
+        var headers = provider.headers
+        switch provider.style {
+        case .anthropic:
+            headers["x-api-key"] = provider.apiKey
+            headers["anthropic-version"] = "2023-06-01"
+        case .google:
+            components.queryItems = [URLQueryItem(name: "key", value: provider.apiKey), URLQueryItem(name: "pageSize", value: "200")]
+        case .openai, .openrouter:
+            if !provider.apiKey.isEmpty { headers["Authorization"] = "Bearer \(provider.apiKey)" }
+        }
+        guard let url = components.url else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        return request
+    }
+
+    /// The model ids in an answer, sorted. Google lists `models/<id>`, and
+    /// only those that can generate text; the others, `data[].id`.
+    public static func parse(_ data: Data, style: AgentProvider.Style) throws -> [String] {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Failure.unreadable }
+        let ids: [String]
+        switch style {
+        case .google:
+            let models = json["models"] as? [[String: Any]] ?? []
+            ids = models.compactMap { model in
+                guard let name = model["name"] as? String else { return nil }
+                if let methods = model["supportedGenerationMethods"] as? [String], !methods.contains("generateContent") { return nil }
+                return name.hasPrefix("models/") ? String(name.dropFirst("models/".count)) : name
+            }
+        default:
+            guard let list = json["data"] as? [[String: Any]] else { throw Failure.unreadable }
+            ids = list.compactMap { $0["id"] as? String }
+        }
+        return Array(Set(ids)).sorted()
+    }
+
+    /// Asks the service. Throws when it refuses (a wrong key, a service with no list).
+    public static func fetch(for provider: AgentProvider, session: URLSession = .shared) async throws -> [String] {
+        guard let request = request(for: provider) else { throw Failure.unreadable }
+        let (data, response) = try await session.data(for: request)
+        if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) { throw Failure.refused(status) }
+        return try parse(data, style: provider.style)
+    }
 }

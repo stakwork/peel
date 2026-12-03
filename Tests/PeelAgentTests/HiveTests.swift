@@ -914,7 +914,7 @@ struct HiveTests {
     static func link(hive: URL) throws -> HiveLink {
         let peers = try JSONDecoder().decode([HivePeer].self, from: Data("[\(peer("acme-hive", "Acme"))]".utf8))
         return HiveLink(hive: hive, credential: "hivedev_abc", deviceID: "dev-1", deviceName: "Mac", actor: "tom-cm1",
-                        peers: peers, errors: [], expiresAt: Date(timeIntervalSince1970: 1_793_000_000),
-                        renewedAt: Date(timeIntervalSince1970: 1_792_800_000))
+                        peers: peers, errors: [], expiresAt: Date(timeIntervalSince1970: 4_100_000_000),
+                        renewedAt: Date(timeIntervalSince1970: 4_099_800_000))
     }
 }

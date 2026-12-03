@@ -1575,8 +1575,9 @@ call window: mute, stop or pause a share, start one, get back, leave.
 - Order: the grip, the chat, a thin line, then Mute, Share and Leave
   together (who the call is with, then what you can do). The chat was
   between Mute and Share, which split the controls. The chat is a fixed
-  220 pt with the name cut short and a small ↗ after it, so the controls
-  never move as its words change (tribe name to "Sharing your screen").
+  220 pt with the name cut short, so the controls never move as its
+  words change (tribe name to "Sharing your screen"). No ↗ after it: a
+  click anywhere on it goes back, and the words need the room.
 - Decided: no active-speaker face or name; a picture that keeps changing
   in a small bar is noise. No "talking while muted" line: nothing detects
   speech on a muted microphone yet.

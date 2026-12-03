@@ -221,12 +221,9 @@ private struct CallFloatingBarView: View {
                     detail.lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Theme.secondaryText)
             }
             .padding(.leading, 4)
-            .padding(.trailing, 8)
+            .padding(.trailing, 10)
             .frame(width: 220, height: Self.height)
             .contentShape(Rectangle())
         }

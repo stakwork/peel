@@ -43,3 +43,11 @@ Most are OpenAI-compatible, so one "Custom (OpenAI-compatible)" provider covers 
 4. Meanwhile, point users who want predictable cost at OpenRouter or a Google/other key.
 
 *Not verified here:* current vendor ToS wording; confirm with legal before shipping anything subscription-related.
+
+## Implemented in this PR: providers are local, editable data
+- **Records, not enums.** `AgentProvider` is a record: id, name, API style (`openai` / `anthropic` / `google` / `openrouter`), base URL, key, extra headers, model list. Anthropic, OpenAI, Google and OpenRouter are the built-ins: strut's own providers, so the person gives each a key and models, or removes it ("Restore built-in providers" brings them back), but its name, style and endpoint are fixed (`AgentProvider.fixed`; one edited before reads back fixed). Another endpoint for one of those APIs (a proxy, Azure) is added as a provider of its own. "Add" makes any other: Mistral, DeepSeek, Groq, Together, Fireworks, xAI (OpenAI style, their base URL), Azure OpenAI (OpenAI style, `https://<resource>.openai.azure.com/openai/v1`, header `api-key: <key>`, model = deployment name), Ollama (`http://localhost:11434/v1`, no key).
+- **Models** are typed, or fetched from the service's own `GET <base>/models` ("Fetch models"; each style's answer is parsed). A small bundled list only backs the built-ins until a fetch.
+- **Storage:** the whole list (keys included) lives in the Keychain item `AgentCredential` already used; the old single-key format still reads.
+- **strut:** Peel puts each built-in's key under its own secret (`ANTHROPIC_API_KEY`, …) and the added providers in strut's `STRUT_PROVIDERS` secret (JSON records), and the model as `<id>/<model>`; strut (stakwork/strut#993) builds any record's model, so no strut release is needed per provider. strut refuses a record with a built-in's id (it would take that provider's calls off the gateway) and then ignores the whole list, so a built-in is never sent as a record.
+- **Sync:** only the four built-in ids go to `ai_agent_config` (the official apps know no others).
+- Not built in this PR: per-provider "test key" and Bedrock/Vertex (multi-field auth).

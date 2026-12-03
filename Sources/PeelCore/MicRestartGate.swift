@@ -1,6 +1,8 @@
 import Foundation
 
-/// Decides whether the call may restart the microphone on its own.
+/// Decides whether the call may restart the microphone on its own. A safety
+/// net: a device change switches devices on the same track, and a restart is
+/// only the last resort (a silent microphone, a publication that is gone).
 /// A restart unpublishes the track, so everyone sees the person muted, and
 /// it can make a Bluetooth headset change profile, which notifies a device
 /// change and asks for another restart. The gate refuses a restart while one

@@ -132,12 +132,9 @@ final class CallSession {
     private(set) var activeSpeaker: Tile.ID?
     /// When the speaker layout last moved, so a cough does not take the stage.
     @ObservationIgnored private var speakerSince = Date.distantPast
-    /// The system's default microphone as last read, by the device's own
-    /// name: what tells a change of default, whatever the language.
-    @ObservationIgnored private var defaultMicrophoneName: String?
-    /// The system's default speaker as last read, by the device's own
-    /// name: what tells a change of default, whatever the language.
-    @ObservationIgnored private var defaultSpeakerName: String?
+    /// The audio devices and the system's defaults as last handled, by
+    /// device UID: what a device change is compared with.
+    @ObservationIgnored private var route = AudioRouteSnapshot()
     /// The call window floats above other apps' windows, for this call.
     var keepOnTop = false
 
@@ -200,9 +197,10 @@ final class CallSession {
     @ObservationIgnored private var micMeterAdded = false
     @ObservationIgnored private var micWatchdog: Task<Void, Never>?
     @ObservationIgnored private var micRetryTask: Task<Void, Never>?
-    /// Whether the microphone may be restarted on its own now. A restart can
-    /// make a Bluetooth headset change profile, which fires another device
-    /// change.
+    /// Whether the microphone may be restarted on its own now. Only a last
+    /// resort (silent microphone, publication gone) restarts it: a restart
+    /// can make a Bluetooth headset change profile, which fires another
+    /// device change.
     @ObservationIgnored private var micRestartGate = MicRestartGate()
     /// Whether the person was told the microphone kept dropping.
     @ObservationIgnored private var micBudgetNoticeShown = false
@@ -303,6 +301,7 @@ final class CallSession {
     /// connect as well as at init, so a later session gets it too.
     private func claimAudioDevices() {
         Self.audioDevicesOwner = self
+        route = CallAudioDeviceInfo.snapshot()
         AudioManager.shared.onDeviceUpdate = { _ in
             Task { @MainActor in
                 let audio = AudioManager.shared
@@ -436,8 +435,9 @@ final class CallSession {
         refresh()
     }
 
-    /// Opens the microphone track afresh, on whatever device the engine now
-    /// uses; a track left from before a device change stays silent. The
+    /// Last resort, not the answer to a device change (that switches the
+    /// device under the same track). Opens the microphone track afresh, on
+    /// whatever device the engine now uses. The
     /// track is unpublished (which stops it) and a new one published, as
     /// muting and unmuting would keep the same capture running. Asked while
     /// another switch is running, it tries again shortly.
@@ -701,15 +701,12 @@ final class CallSession {
     }
 
     /// The offer under the bar: the Mac's own microphone, picked, and the
-    /// microphone track restarted on it.
+    /// microphone then heard on it, on the same track.
     func switchToBuiltInMicrophone() {
         let audio = AudioManager.shared
         let device = Self.builtInMicrophone(in: audio.inputDevices) ?? audio.defaultInputDevice
         chooseMicrophone(device.deviceId)
-        Task {
-            await reacquireMicrophone(automatic: false)
-            startMicWatchdog()
-        }
+        startMicWatchdog()
     }
 
     /// The Mac's own microphone: listed by itself, not Bluetooth.
@@ -744,8 +741,6 @@ final class CallSession {
         speakers = outputs.map(Self.device)
         microphone = Self.inUse(Self.pickedMicrophone, in: inputs)
         speaker = Self.inUse(Self.pickedSpeaker, in: outputs)
-        defaultMicrophoneName = inputs.first { $0.isDefault }?.name
-        defaultSpeakerName = outputs.first { $0.isDefault }?.name
     }
 
     /// WebRTC lists the system's default as an entry of its own, named
@@ -759,87 +754,110 @@ final class CallSession {
         list.contains { $0.deviceId == picked } ? picked : list.first { $0.isDefault }?.deviceId
     }
 
-    /// A microphone or speaker came or went: one picked that went is
-    /// replaced by the system's default, and the line under the bar says so.
-    /// One that came (AirPods back in) moves the call to the system's
-    /// default, which macOS points at it, and the engine is pointed afresh
-    /// so the microphone and the playout do not stay bound to a stale device.
+    /// A microphone or speaker came or went, or the system's default moved.
+    /// What to do follows from device identity (`AudioRoute`): a headset
+    /// changing profile, a sample rate change or an unrelated device coming
+    /// or going keeps everything as it is. A default that moved to another
+    /// device (and one picked that went away) switches the engine's device
+    /// under the same published track, so nobody sees a mute.
     private func audioDevicesChanged() {
         audioSettleTask = nil
         guard !leaving else { return }
         micSwitchOffer = nil
-        micWatchdog?.cancel()
-        micWatchdog = nil
         let audio = AudioManager.shared
-        let goneMic = audio.inputDevices.contains { $0.deviceId == microphone } ? nil : microphones.first { $0.id == microphone }
-        let goneSpeaker = audio.outputDevices.contains { $0.deviceId == speaker } ? nil : speakers.first { $0.id == speaker }
-        let knownMics = Set(microphones.map(\.id)), knownSpeakers = Set(speakers.map(\.id))
-        let addedMics = audio.inputDevices.filter { !knownMics.contains($0.deviceId) }
-        let addedSpeakers = audio.outputDevices.filter { !knownSpeakers.contains($0.deviceId) }
-        // The default entry keeps its id and changes the name of what it
-        // stands for.
-        let oldMicDefault = defaultMicrophoneName
-        let oldSpeakerDefault = defaultSpeakerName
-        let newMicDefault = audio.inputDevices.first { $0.isDefault }?.name
-        let newSpeakerDefault = audio.outputDevices.first { $0.isDefault }?.name
-        if goneMic != nil { Self.pickedMicrophone = nil }
-        if goneSpeaker != nil { Self.pickedSpeaker = nil }
-        let moveMic = goneMic != nil || !addedMics.isEmpty || (Self.pickedMicrophone == nil && oldMicDefault != newMicDefault)
-        let moveSpeaker = goneSpeaker != nil || !addedSpeakers.isEmpty || (Self.pickedSpeaker == nil && oldSpeakerDefault != newSpeakerDefault)
-        // Added devices take the call over the picked one: the system made
-        // them its default.
-        if !addedMics.isEmpty { Self.pickedMicrophone = nil }
-        if !addedSpeakers.isEmpty { Self.pickedSpeaker = nil }
-        if moveMic { audio.inputDevice = audio.defaultInputDevice }
-        if moveSpeaker { audio.outputDevice = audio.defaultOutputDevice }
-        if let gone = goneMic ?? goneSpeaker {
-            deviceNotice = goneMic != nil
-                ? String(localized: "\(gone.name) was disconnected; using the default microphone")
-                : String(localized: "\(gone.name) was disconnected; using the default speaker")
+        let before = route
+        let after = CallAudioDeviceInfo.snapshot()
+        // A pick of the default entry follows the system default.
+        let pickedMic = Self.pickedDevice(Self.pickedMicrophone, in: audio.inputDevices)
+        let pickedSpeaker = Self.pickedDevice(Self.pickedSpeaker, in: audio.outputDevices)
+        let micAction = AudioRoute.micAction(picked: pickedMic, before: before, after: after)
+        let speakerAction = AudioRoute.speakerAction(picked: pickedSpeaker, before: before, after: after)
+        let goneMic: String?, goneSpeaker: String?
+        if case .fallBack(let gone) = micAction { goneMic = microphones.first { $0.id == gone }?.name ?? gone } else { goneMic = nil }
+        if case .fallBack(let gone) = speakerAction { goneSpeaker = speakers.first { $0.id == gone }?.name ?? gone } else { goneSpeaker = nil }
+        route = after
+
+        var micMoved = false, speakerMoved = false
+        switch micAction {
+        case .keep: break
+        case .follow: micMoved = true
+        case .fallBack:
+            Self.pickedMicrophone = nil
+            micMoved = true
+        }
+        switch speakerAction {
+        case .keep: break
+        case .follow: speakerMoved = true
+        case .fallBack:
+            Self.pickedSpeaker = nil
+            speakerMoved = true
+        }
+        if micMoved || speakerMoved {
+            micWatchdog?.cancel()
+            micWatchdog = nil
+        }
+        if micMoved { audio.inputDevice = audio.defaultInputDevice }
+        if speakerMoved { audio.outputDevice = audio.defaultOutputDevice }
+        if let goneMic {
+            deviceNotice = String(localized: "\(goneMic) was disconnected; using the default microphone")
+        } else if let goneSpeaker {
+            deviceNotice = String(localized: "\(goneSpeaker) was disconnected; using the default speaker")
         }
         refreshAudioDevices()
+
         let describe = { (list: [AudioDevice], isInput: Bool) in
             list.map { CallAudioDeviceInfo.describe($0, isInput: isInput) }.joined(separator: ", ")
         }
-        let added = [describe(addedMics, true), describe(addedSpeakers, false)].filter { !$0.isEmpty }.joined(separator: ", ")
-        let removed = [goneMic?.name, goneSpeaker?.name].compactMap { $0 }.joined(separator: ", ")
-        let micNow = moveMic ? CallAudioDeviceInfo.describe(audio.defaultInputDevice, isInput: true) : "kept"
-        let speakerNow = moveSpeaker ? CallAudioDeviceInfo.describe(audio.defaultOutputDevice, isInput: false) : "kept"
-        let newMicDefaultInfo = audio.inputDevices.first { $0.isDefault }.map { CallAudioDeviceInfo.describe($0, isInput: true) }
-        let newSpeakerDefaultInfo = audio.outputDevices.first { $0.isDefault }.map { CallAudioDeviceInfo.describe($0, isInput: false) }
+        let oldInput = CallAudioDeviceInfo.describe(uid: before.defaultInput, among: audio.inputDevices)
+        let newInput = CallAudioDeviceInfo.describe(uid: after.defaultInput, among: audio.inputDevices)
+        let oldOutput = CallAudioDeviceInfo.describe(uid: before.defaultOutput, among: audio.outputDevices)
+        let newOutput = CallAudioDeviceInfo.describe(uid: after.defaultOutput, among: audio.outputDevices)
+        let micWords = Self.describe(micAction), speakerWords = Self.describe(speakerAction)
         Self.deviceLog.info("""
-            audio devices changed: added [\(added, privacy: .public)], \
-            removed [\(removed, privacy: .public)], \
-            microphone \(micNow, privacy: .public), \
-            speaker \(speakerNow, privacy: .public), \
-            default microphone \(oldMicDefault ?? "none", privacy: .public) -> \(newMicDefaultInfo ?? "none", privacy: .public), \
-            default speaker \(oldSpeakerDefault ?? "none", privacy: .public) -> \(newSpeakerDefaultInfo ?? "none", privacy: .public)
+            audio route: mic \(micWords, privacy: .public), \
+            speaker \(speakerWords, privacy: .public), \
+            default input \(oldInput, privacy: .public) -> \(newInput, privacy: .public), \
+            default output \(oldOutput, privacy: .public) -> \(newOutput, privacy: .public)
             """)
         Self.deviceLog.info("audio devices now: inputs [\(describe(audio.inputDevices, true), privacy: .public)], outputs [\(describe(audio.outputDevices, false), privacy: .public)]")
-        // The speaker moved (to the Mac) but the microphone stayed on
-        // another device, say AirPods taken out: offer the built-in one.
-        if moveSpeaker, !moveMic, let builtIn = Self.builtInMicrophone(in: audio.inputDevices) {
-            let inUse = audio.inputDevices.first { $0.deviceId == microphone }
-            let inUseName = inUse.map { $0.isDefault ? audio.defaultInputDevice.name : $0.name }
-            if let inUseName, inUseName != builtIn.name {
-                micSwitchOffer = (name: builtIn.name, id: builtIn.deviceId)
-                deviceNotice = String(localized: "Output moved to \(audio.defaultOutputDevice.name), but your microphone is still \(inUseName).")
-            }
+        if micMoved {
+            let device = CallAudioDeviceInfo.describe(audio.defaultInputDevice, isInput: true)
+            Self.deviceLog.info("microphone switched to \(device, privacy: .public) (track kept)")
         }
-        // The track bound to the old device is replaced when the devices it
-        // may be bound to moved, or the mic is off (but not while a restart
-        // runs: the mic is off then). Not right after a restart either: that
-        // can itself flip a headset's profile and notify again.
-        if wantsMic, moveMic || moveSpeaker || (!micOn && !switchingMic) {
-            guard mayRestartMicrophone() else { return }
-            // The engine restart from the device changes should finish before
-            // the track is reopened.
+
+        // The speaker moved (to the Mac, say) but the microphone stayed on
+        // another physical device, AirPods taken out: offer the built-in one.
+        if speakerMoved, !micMoved, let builtIn = Self.builtInMicrophone(in: audio.inputDevices),
+           let micUID = pickedMic ?? after.defaultInput, let speakerUID = after.defaultOutput,
+           AudioRoute.physicalKey(micUID) != AudioRoute.physicalKey(speakerUID),
+           AudioRoute.physicalKey(micUID) != AudioRoute.physicalKey(builtIn.deviceId) {
+            let inUseName = audio.inputDevices.first { $0.deviceId == micUID }?.name ?? audio.defaultInputDevice.name
+            micSwitchOffer = (name: builtIn.name, id: builtIn.deviceId)
+            deviceNotice = String(localized: "Output moved to \(audio.defaultOutputDevice.name), but your microphone is still \(inUseName).")
+        }
+
+        if wantsMic, micMoved || speakerMoved { startMicWatchdog() }
+        // Last resort: the publication itself is gone.
+        let published = room.localParticipant.audioTracks.contains { $0.source == .microphone }
+        if wantsMic, !published, !switchingMic, mayRestartMicrophone() {
             Task {
-                try? await Task.sleep(for: .milliseconds(500))
-                guard mayRestartMicrophone() else { return }
                 await reacquireMicrophone()
                 startMicWatchdog()
             }
+        }
+    }
+
+    /// The UID of a pick, or nil if none or if it is the default entry.
+    private static func pickedDevice(_ picked: String?, in list: [AudioDevice]) -> String? {
+        guard let picked else { return nil }
+        return list.first { $0.deviceId == picked }?.isDefault == true ? nil : picked
+    }
+
+    private static func describe(_ action: MicAction) -> String {
+        switch action {
+        case .keep(let reason): "keep(\(reason.rawValue))"
+        case .follow: "follow"
+        case .fallBack: "fallBack"
         }
     }
 
@@ -1240,12 +1258,54 @@ private enum CallAudioDeviceInfo {
         return "default -> " + line(target)
     }
 
+    /// A default's UID as last read, described from the listed device with
+    /// that UID, or by UID alone; `none` for no device.
+    @MainActor
+    static func describe(uid: String?, among list: [AudioDevice]) -> String {
+        guard let uid else { return "none" }
+        return line(name: list.first { $0.deviceId == uid }?.name ?? "?", uid: uid)
+    }
+
     private static func line(_ device: AudioDevice) -> String {
-        let uid = device.deviceId
-        guard let object = object(for: uid) else { return "\(device.name) [\(uid), ?, ?]" }
+        line(name: device.name, uid: device.deviceId)
+    }
+
+    private static func line(name: String, uid: String) -> String {
+        guard let object = object(for: uid) else { return "\(name) [\(uid), ?, ?]" }
         let transport = transport(of: object).map(transportName) ?? "?"
         let rate = sampleRate(of: object).map { "\(Int($0.rounded())) Hz" } ?? "?"
-        return "\(device.name) [\(uid), \(transport), \(rate)]"
+        return "\(name) [\(uid), \(transport), \(rate)]"
+    }
+
+    /// The devices LiveKit lists (without the default entry) and the UIDs of
+    /// the system's real default input and output.
+    @MainActor
+    static func snapshot() -> AudioRouteSnapshot {
+        let audio = AudioManager.shared
+        return AudioRouteSnapshot(
+            defaultInput: defaultUID(kAudioHardwarePropertyDefaultInputDevice),
+            defaultOutput: defaultUID(kAudioHardwarePropertyDefaultOutputDevice),
+            inputs: Set(audio.inputDevices.filter { !$0.isDefault }.map(\.deviceId)),
+            outputs: Set(audio.outputDevices.filter { !$0.isDefault }.map(\.deviceId))
+        )
+    }
+
+    /// The UID of the system's default input or output device, nil if
+    /// there is none or it cannot be read.
+    private static func defaultUID(_ selector: AudioObjectPropertySelector) -> String? {
+        var selectorAddress = address(selector)
+        var device = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &selectorAddress, 0, nil, &size, &device) == noErr,
+              device != AudioObjectID(kAudioObjectUnknown) else { return nil }
+        var uidAddress = address(kAudioDevicePropertyDeviceUID)
+        var uid: Unmanaged<CFString>?
+        var uidSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        let status = withUnsafeMutablePointer(to: &uid) {
+            AudioObjectGetPropertyData(device, &uidAddress, 0, nil, &uidSize, $0)
+        }
+        guard status == noErr, let uid else { return nil }
+        return uid.takeRetainedValue() as String
     }
 
     private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {

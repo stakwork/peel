@@ -347,15 +347,21 @@ private struct CallTileView: View {
     /// The box's app in the video's place.
     private func live(_ page: OrgPageRequest) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
-        return BoxPageView(page: page, failed: { self.page = nil; pageHasKeys = false }, keys: { pageHasKeys = $0 })
-            .id(page.id)
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(Theme.divider, lineWidth: 1) }
-            .overlay(alignment: .topTrailing) {
+        // The button sits in a strip above the page, not over it: the page's
+        // own top-right (its people, its menus) would sit under the button.
+        return VStack(spacing: 0) {
+            HStack {
+                Spacer(minLength: 0)
                 IconButton("arrow.down.right.and.arrow.up.left", help: String(localized: "Show everyone"), action: click)
                     .background(Theme.callTag, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-                    .padding(10)
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            BoxPageView(page: page, failed: { self.page = nil; pageHasKeys = false }, keys: { pageHasKeys = $0 })
+                .id(page.id)
+        }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(Theme.divider, lineWidth: 1) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: name))
             .preference(key: PageHasKeys.self, value: pageHasKeys)

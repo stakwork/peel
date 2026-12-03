@@ -251,20 +251,17 @@ struct ConversationScreen: View {
                     .padding(.horizontal, Theme.Space.md)
                     .padding(.bottom, Theme.Space.sm)
             } else if let conversation, !searching {
-                HStack(alignment: .bottom, spacing: 0) {
-                    PhoneComposer(
-                        composer: .chat(chat),
-                        placeholder: isAgent ? String(localized: "Ask Peel") : String(localized: "Message \(conversation.title)"),
-                        loadMentionable: conversation.isTribe ? model.mentionLoader(chat) : nil,
-                        paysTo: conversation.isTribe || isAgent ? nil : conversation.name
-                    )
+                PhoneComposer(
+                    composer: .chat(chat),
+                    placeholder: isAgent ? String(localized: "Ask Peel") : String(localized: "Message \(conversation.title)"),
+                    loadMentionable: conversation.isTribe ? model.mentionLoader(chat) : nil,
+                    paysTo: conversation.isTribe || isAgent ? nil : conversation.name
+                ) {
+                    // Voice mode, inside the bar. Its phrases (the "?") are
+                    // in the panel that takes the bar's place once it is on.
                     if isAgent {
-                        // Centred on the 44 pt voice button beside it.
-                        VoiceHelpButton(size: 36)
-                            .padding(.bottom, Theme.Space.sm + 4)
                         VoiceModeButton(voice: voice)
-                            .padding(.trailing, Theme.Space.sm)
-                            .padding(.bottom, Theme.Space.sm)
+                            .foregroundStyle(Theme.secondaryText)
                     }
                 }
             }

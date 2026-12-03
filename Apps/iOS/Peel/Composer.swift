@@ -10,10 +10,13 @@ import UniformTypeIdentifiers
 /// attach (+) outside a glass capsule; inside it the text, growing to about
 /// six lines then scrolling, the send-sats bolt in a direct message, and
 /// the mic while it is empty, Send (filled blue) once something is typed.
-/// `@` in a tribe lists who to mention above it. Its draft, what it replies
-/// to and its files are the model's (`drafts`, `replyTargets`,
+/// `@` in a tribe lists who to mention above it. A chat's own controls
+/// (the agent's voice mode) go in `accessory`, inside the capsule beside
+/// the mic, so the bar is one piece and the field keeps its width; like the
+/// mic they give way to Send once something is typed. Its draft, what it
+/// replies to and its files are the model's (`drafts`, `replyTargets`,
 /// `pendingFiles`), per composer, so a thread's draft outlives its sheet.
-struct PhoneComposer: View {
+struct PhoneComposer<Accessory: View>: View {
     @Environment(AppModel.self) private var model
     let composer: ComposerID
     let placeholder: String
@@ -21,6 +24,21 @@ struct PhoneComposer: View {
     var loadMentionable: (@MainActor @Sendable () async -> [TribeMember])?
     /// A direct message with someone (not the agent): the bolt shows.
     var paysTo: String?
+    /// Shown inside the capsule while the field is empty.
+    let accessory: Accessory
+
+    init(
+        composer: ComposerID, placeholder: String,
+        loadMentionable: (@MainActor @Sendable () async -> [TribeMember])? = nil,
+        paysTo: String? = nil,
+        @ViewBuilder accessory: () -> Accessory
+    ) {
+        self.composer = composer
+        self.placeholder = placeholder
+        self.loadMentionable = loadMentionable
+        self.paysTo = paysTo
+        self.accessory = accessory()
+    }
 
     @State private var mention: String?
     @State private var mentionable: [TribeMember] = []
@@ -102,6 +120,11 @@ struct PhoneComposer: View {
                     let hasName = model.myAlias?.nilIfEmpty != nil
                     SendButton(enabled: hasName) { Task { await model.sendDraft(from: composer) } }
                 } else {
+                    // Hidden while the mic is held, as the bolt is.
+                    accessory
+                        .opacity(recorder.state.isRecording ? 0 : 1)
+                        .allowsHitTesting(!recorder.state.isRecording)
+                        .accessibilityHidden(recorder.state.isRecording)
                     HoldToRecordButton(recorder: recorder) { file in sendVoice(file) }
                 }
             }
@@ -117,6 +140,16 @@ struct PhoneComposer: View {
             if phase != .active { recorder.cancel() }
         }
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.touchTarget / 2, style: .continuous))
+    }
+}
+
+extension PhoneComposer where Accessory == EmptyView {
+    init(
+        composer: ComposerID, placeholder: String,
+        loadMentionable: (@MainActor @Sendable () async -> [TribeMember])? = nil,
+        paysTo: String? = nil
+    ) {
+        self.init(composer: composer, placeholder: placeholder, loadMentionable: loadMentionable, paysTo: paysTo) { EmptyView() }
     }
 }
 

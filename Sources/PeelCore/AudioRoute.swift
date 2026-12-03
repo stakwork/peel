@@ -61,6 +61,15 @@ public enum AudioRoute {
         decide(picked: picked, before: before.defaultOutput, after: after.defaultOutput, present: after)
     }
 
+    /// The snapshot to remember after a change: a default that is missing for
+    /// a moment keeps the last one known.
+    public static func carried(from before: AudioRouteSnapshot, to after: AudioRouteSnapshot) -> AudioRouteSnapshot {
+        var carried = after
+        carried.defaultInput = after.defaultInput ?? before.defaultInput
+        carried.defaultOutput = after.defaultOutput ?? before.defaultOutput
+        return carried
+    }
+
     private static func decide(picked: String?, before: String?, after: String?, present: AudioRouteSnapshot) -> MicAction {
         if let picked {
             let keys = Set((present.inputs.union(present.outputs)).map(physicalKey))

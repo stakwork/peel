@@ -30,6 +30,27 @@ struct AudioRouteTests {
         #expect(AudioRoute.micAction(picked: nil, before: hfp, after: unchanged) == .keep(.sameDevice))
     }
 
+    @Test func defaultMissingForAMomentDoesNotRepointOnReturn() {
+        var gap = hfp
+        gap.inputs.remove(pods)
+        gap.outputs.remove(podsOut)
+        gap.defaultInput = nil
+        gap.defaultOutput = nil
+        #expect(AudioRoute.micAction(picked: nil, before: hfp, after: gap) == .keep(.noDefaultYet))
+        #expect(AudioRoute.speakerAction(picked: nil, before: hfp, after: gap) == .keep(.noDefaultYet))
+        let remembered = AudioRoute.carried(from: hfp, to: gap)
+        #expect(remembered.defaultInput == pods)
+        #expect(remembered.defaultOutput == podsOut)
+        let back = AudioRoute.carried(from: remembered, to: hfp)
+        #expect(AudioRoute.micAction(picked: nil, before: remembered, after: hfp) == .keep(.sameDevice))
+        #expect(AudioRoute.speakerAction(picked: nil, before: remembered, after: hfp) == .keep(.sameDevice))
+        #expect(back == hfp)
+    }
+
+    @Test func carriedKeepsAPresentDefaultAsIs() {
+        #expect(AudioRoute.carried(from: hfp, to: macOnly) == macOnly)
+    }
+
     @Test func sampleRateOnlyChangeKeeps() {
         #expect(AudioRoute.micAction(picked: nil, before: hfp, after: hfp) == .keep(.sameDevice))
         #expect(AudioRoute.speakerAction(picked: nil, before: hfp, after: hfp) == .keep(.sameDevice))

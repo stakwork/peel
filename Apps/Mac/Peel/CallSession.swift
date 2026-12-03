@@ -775,7 +775,7 @@ final class CallSession {
         let goneMic: String?, goneSpeaker: String?
         if case .fallBack(let gone) = micAction { goneMic = microphones.first { $0.id == gone }?.name ?? gone } else { goneMic = nil }
         if case .fallBack(let gone) = speakerAction { goneSpeaker = speakers.first { $0.id == gone }?.name ?? gone } else { goneSpeaker = nil }
-        route = after
+        route = AudioRoute.carried(from: before, to: after)
 
         var micMoved = false, speakerMoved = false
         switch micAction {

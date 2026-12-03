@@ -131,6 +131,12 @@ final class CallSession {
     private(set) var activeSpeaker: Tile.ID?
     /// When the speaker layout last moved, so a cough does not take the stage.
     @ObservationIgnored private var speakerSince = Date.distantPast
+    /// The system's default microphone as last read, by the device's own
+    /// name: what tells a change of default, whatever the language.
+    @ObservationIgnored private var defaultMicrophoneName: String?
+    /// The system's default speaker as last read, by the device's own
+    /// name: what tells a change of default, whatever the language.
+    @ObservationIgnored private var defaultSpeakerName: String?
     /// The call window floats above other apps' windows, for this call.
     var keepOnTop = false
 
@@ -728,6 +734,8 @@ final class CallSession {
         speakers = outputs.map(Self.device)
         microphone = Self.inUse(Self.pickedMicrophone, in: inputs)
         speaker = Self.inUse(Self.pickedSpeaker, in: outputs)
+        defaultMicrophoneName = inputs.first { $0.isDefault }?.name
+        defaultSpeakerName = outputs.first { $0.isDefault }?.name
     }
 
     /// WebRTC lists the system's default as an entry of its own, named
@@ -760,10 +768,10 @@ final class CallSession {
         let addedSpeakers = audio.outputDevices.filter { !knownSpeakers.contains($0.deviceId) }
         // The default entry keeps its id and changes the name of what it
         // stands for.
-        let oldMicDefault = microphones.first { $0.name.hasPrefix("System default") }?.name
-        let oldSpeakerDefault = speakers.first { $0.name.hasPrefix("System default") }?.name
-        let newMicDefault = audio.inputDevices.first { $0.isDefault }.map { Self.device($0).name }
-        let newSpeakerDefault = audio.outputDevices.first { $0.isDefault }.map { Self.device($0).name }
+        let oldMicDefault = defaultMicrophoneName
+        let oldSpeakerDefault = defaultSpeakerName
+        let newMicDefault = audio.inputDevices.first { $0.isDefault }?.name
+        let newSpeakerDefault = audio.outputDevices.first { $0.isDefault }?.name
         if goneMic != nil { Self.pickedMicrophone = nil }
         if goneSpeaker != nil { Self.pickedSpeaker = nil }
         let moveMic = goneMic != nil || !addedMics.isEmpty || (Self.pickedMicrophone == nil && oldMicDefault != newMicDefault)
@@ -785,7 +793,9 @@ final class CallSession {
             audio devices changed: added [\(names(addedMics + addedSpeakers))], \
             removed [\([goneMic?.name, goneSpeaker?.name].compactMap { $0 }.joined(separator: ", "))], \
             microphone \(moveMic ? (audio.defaultInputDevice.name) : "kept"), \
-            speaker \(moveSpeaker ? (audio.defaultOutputDevice.name) : "kept")
+            speaker \(moveSpeaker ? (audio.defaultOutputDevice.name) : "kept"), \
+            default microphone \(oldMicDefault ?? "none") -> \(newMicDefault ?? "none"), \
+            default speaker \(oldSpeakerDefault ?? "none") -> \(newSpeakerDefault ?? "none")
             """)
         // The speaker moved (to the Mac) but the microphone stayed on
         // another device, say AirPods taken out: offer the built-in one.

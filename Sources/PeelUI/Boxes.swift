@@ -601,12 +601,21 @@ public final class Boxes {
     /// not say who its Jamie is, a box that does not take the token, or one
     /// closed meanwhile: the call keeps the video then.
     public func screen(_ url: URL, in link: CallLink, from participant: String) async -> OrgPageRequest? {
-        guard let app = BoxApp(url, on: links.map(\.url)), let known = inCall[CallKey(link)],
-              known.box == app.box, known.jamie == participant,
-              let box = self.link(at: app.box) else { return nil }
+        guard let app = jamiesApp(url, in: link, from: participant), let box = self.link(at: app.box) else { return nil }
         let generation = generation
         guard let home = try? await home(of: box), generation == self.generation else { return nil }
         return home.showing(app.link)
+    }
+
+    /// `url` as an app on the box whose Jamie `participant` (their LiveKit
+    /// identity) is in `link`'s call, as this device knows it (`inCall`):
+    /// nil for any other address, box or participant, since anyone on a call
+    /// can take Jamie's name and attributes. What `screen` opens, and what
+    /// the call window's summary link is held to (`CallChatWire.jamieSummary`).
+    public func jamiesApp(_ url: URL, in link: CallLink, from participant: String) -> BoxApp? {
+        guard let app = BoxApp(url, on: links.map(\.url)), let known = inCall[CallKey(link)],
+              known.box == app.box, known.jamie == participant else { return nil }
+        return app
     }
 
     /// The person's own ticket into `link`'s encrypted call, under `name`,

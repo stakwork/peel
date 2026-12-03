@@ -154,8 +154,9 @@ private final class CallBarPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// A compact dark pill: the grip, Mute, the chat (back to the call), Share
-/// and Leave. While you share, the chat's line says what the call sees.
+/// A compact dark pill: the grip, the chat (back to the call), then the
+/// controls: Mute, Share and Leave. While you share, the chat's line says
+/// what the call sees.
 private struct CallFloatingBarView: View {
     @Environment(AppModel.self) private var model
     let call: CallSession
@@ -181,6 +182,8 @@ private struct CallFloatingBarView: View {
     var body: some View {
         HStack(spacing: 6) {
             handle
+            chat
+            Theme.callDivider.frame(width: 1, height: 20).padding(.horizontal, 2)
             CallControlBox(height: Self.height, kind: call.micOn ? .plain : .held) {
                 Button(action: call.toggleMicrophone) {
                     Image(systemName: call.micOn ? "mic" : "mic.slash").font(.system(size: 14))
@@ -190,7 +193,6 @@ private struct CallFloatingBarView: View {
                 .help(call.micOn ? Text("Mute") : Text("Unmute"))
                 .accessibilityLabel(call.micOn ? Text("Mute") : Text("Unmute"))
             }
-            chat
             share
             CallControlBox(height: Self.height, kind: .leave) {
                 Button(action: leave) {
@@ -208,7 +210,8 @@ private struct CallFloatingBarView: View {
     }
 
     /// The chat's picture and name, and the time and who is on, or what a
-    /// share shows: a click goes back to the call window.
+    /// share shows: a click goes back to the call window. First, at a fixed
+    /// width, so the controls after it never move as its words change.
     private var chat: some View {
         Button(action: returnToCall) {
             HStack(spacing: 10) {
@@ -217,10 +220,14 @@ private struct CallFloatingBarView: View {
                     title.font(Theme.font(13, .semibold)).lineLimit(1)
                     detail.lineLimit(1)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.secondaryText)
             }
             .padding(.leading, 4)
-            .padding(.trailing, 10)
-            .frame(height: Self.height)
+            .padding(.trailing, 8)
+            .frame(width: 220, height: Self.height)
             .contentShape(Rectangle())
         }
         .buttonStyle(ChatStyle())

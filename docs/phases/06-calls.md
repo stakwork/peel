@@ -1572,6 +1572,11 @@ call window: mute, stop or pause a share, start one, get back, leave.
   began with Peel's windows (`CallSession.sharingPeel`), "Only what you
   picked" for a window or app, "Paused. No one sees it". Stop sharing and
   Pause are one quiet purple capsule, no outline.
+- Order: the grip, the chat, a thin line, then Mute, Share and Leave
+  together (who the call is with, then what you can do). The chat was
+  between Mute and Share, which split the controls. The chat is a fixed
+  220 pt with the name cut short and a small ↗ after it, so the controls
+  never move as its words change (tribe name to "Sharing your screen").
 - Decided: no active-speaker face or name; a picture that keeps changing
   in a small bar is noise. No "talking while muted" line: nothing detects
   speech on a muted microphone yet.

@@ -588,7 +588,10 @@ final class IOSCallSession {
         let next = [true, false].flatMap { screen in everyone.compactMap { tile($0.0, isYou: $0.1, screen: screen) } }
         if next != tiles {
             tiles = next
-            let everyone = next.filter { !$0.isScreen && !$0.isJamie }.map(\.person)
+            // Jamie by name, as the chat's count has it (`CallParticipant.isJamie`):
+            // a Jamie without its `tts` attribute is still not a person here (you
+            // always are).
+            let everyone = next.filter { !$0.isScreen && ($0.isYou || !$0.person.isJamie) }.map(\.person)
             if everyone != people { people = everyone }
             refocus()
         }

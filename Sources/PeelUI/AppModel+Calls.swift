@@ -15,19 +15,28 @@ extension AppModel {
     }
 
     /// Where a call started in `chat` brings Jamie from: the org or box
-    /// picked there (a box while Peel is linked to it), else the tribe's
-    /// own org (its `app_url`'s swarm), else none (`HivePeer.jamie`,
-    /// docs/hive-calls.md).
+    /// picked there for calls (a box while Peel is linked to it), else, in
+    /// a tribe, where its Jamie answers from (tribe details, "Answers
+    /// from"), else the tribe's own org (its `app_url`'s swarm), else none
+    /// (`HivePeer.jamie`, docs/hive-calls.md).
     public func callJamie(in chat: String) -> CallJamie? {
         let tribe = tribes[chat]
-        // Per-chat pick (""=no Jamie, nil=unset).
-        let picked = calls.jamiePicks[chat]
+        let picked = Self.callSource(pick: calls.jamiePicks[chat], answersFrom: tribe.flatMap { jamieChoices.pick(of: $0.pubkey) })
         if let picked, case .box(let url) = JamieSource(id: picked) {
             return boxes.links.first { $0.url.absoluteString == url }.map(CallJamie.box)
         }
         return HivePeer.jamie(
             picked: picked, pages: [tribe?.appURL, tribe?.secondBrainURL], in: stadeum.live
         ).map(CallJamie.org)
+    }
+
+    /// The source a call's Jamie comes from, as a `JamieSource` id: the
+    /// call pick (`calls.jamiePicks`, "" for no Jamie) whenever one was
+    /// made, else the tribe Jamie's "Answers from" when it names a source
+    /// (not while its sources are still being asked, nor for no Jamie);
+    /// nil leaves it to the tribe's own org.
+    static func callSource(pick: String?, answersFrom: JamieSource?) -> String? {
+        pick ?? answersFrom.flatMap { $0 == .noJamie ? nil : $0.id }
     }
 
     /// Asks the server side to take Jamie out of the call in `room`, in

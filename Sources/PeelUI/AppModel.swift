@@ -653,10 +653,11 @@ public final class AppModel {
     }
 
     /// The chat list, on the Mac and the iPhone: every chat but the agent's (Peel has its own
-    /// row, first), newest first, unread ones in place, matching its search.
+    /// row, first), new contacts (NEW) first, then newest first, unread ones in place, matching its search.
     public var latestChats: [Conversation] {
         let query = searchQuery.trimmingCharacters(in: .whitespaces)
-        return conversations.filter { $0.chat != agentChat && ChatSections.matches($0.name, query: query) }
+        let shown = conversations.filter { $0.chat != agentChat && ChatSections.matches($0.name, query: query) }
+        return ChatSections.newFirst(shown, states: readStates)
     }
 
     /// Go › Next (⌥⇧↓) or Previous (⌥⇧↑) Unread Chat: the next unread

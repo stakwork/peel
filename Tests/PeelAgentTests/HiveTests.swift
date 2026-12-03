@@ -426,7 +426,11 @@ struct HiveTests {
         #expect(HivePeer.jamie(picked: nil, pages: [], in: []) == nil)
     }
 
-    @Test func theLinkIsKeptWholeAndRenewedDaily() throws {
+    /// The link is kept whole; its peers are renewed every `renewEvery`, read
+    /// again when a screen that picks among them finds them older than
+    /// `openMaxAge`, and at once when the tokens are within `tokenMargin` of
+    /// expiring (they last a week).
+    @Test func theLinkIsKeptWholeAndRenewedOften() throws {
         let file = FileItem(file: FileManager.default.temporaryDirectory.appending(path: "peel-hive-\(UUID().uuidString)"))
         defer { try? file.delete() }
         #expect(try HiveLink.read(from: file) == nil)
@@ -434,10 +438,16 @@ struct HiveTests {
         try link.write(to: file)
         #expect(try HiveLink.read(from: file) == link)
         let renewed = link.renewedAt
-        #expect(!link.due(at: renewed.addingTimeInterval(3600)) && link.due(at: renewed.addingTimeInterval(HiveClient.renewEvery)))
+        #expect(!link.due(at: renewed.addingTimeInterval(60)))
+        #expect(!link.due(at: renewed.addingTimeInterval(HiveClient.renewEvery - 1)))
+        #expect(link.due(at: renewed.addingTimeInterval(HiveClient.renewEvery)))
+        #expect(!link.stale(after: HiveClient.openMaxAge, at: renewed.addingTimeInterval(60)))
+        #expect(link.stale(after: HiveClient.openMaxAge, at: renewed.addingTimeInterval(HiveClient.openMaxAge)))
         var expiring = link
-        expiring.expiresAt = renewed.addingTimeInterval(7200)
-        #expect(expiring.due(at: renewed.addingTimeInterval(60)))
+        expiring.expiresAt = renewed.addingTimeInterval(HiveClient.tokenMargin + 60)
+        #expect(!expiring.due(at: renewed.addingTimeInterval(30)))
+        #expect(expiring.due(at: renewed.addingTimeInterval(120)))
+        #expect(expiring.stale(after: .infinity, at: renewed.addingTimeInterval(120)))
     }
 
     /// The card for a call to an org: worded from strut's record and showing

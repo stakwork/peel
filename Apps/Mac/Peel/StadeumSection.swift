@@ -12,6 +12,7 @@ import SwiftUI
 struct StadeumSection: View {
     @Environment(AppModel.self) private var model
     @State private var unpairing = false
+    @State private var refreshing = false
 
     var body: some View {
         let hive = model.stadeum
@@ -66,6 +67,19 @@ struct StadeumSection: View {
                             Text(failed.reason).muted().fixedSize(horizontal: false, vertical: true)
                         } trailing: {
                             EmptyView()
+                        }
+                    }
+                    if hive.status == .connected {
+                        Fact(String(localized: "Workspaces")) {
+                            Text("Renewed every few minutes. Refresh to see a new one now.")
+                                .muted()
+                                .fixedSize(horizontal: false, vertical: true)
+                        } trailing: {
+                            Button { Task { refreshing = true; await hive.refreshNow(); refreshing = false } } label: {
+                                Text("Refresh").buttonProgress(refreshing)
+                            }
+                            .buttonStyle(.peel(.outline))
+                            .disabled(refreshing)
                         }
                     }
                     Fact(String(localized: "This Mac")) {

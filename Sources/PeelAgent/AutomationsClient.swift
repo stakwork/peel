@@ -169,13 +169,14 @@ public struct AutomationRunRecord: Sendable, Equatable, Identifiable {
         return text.isEmpty ? message : text
     }
 
-    /// The provider a refusal names: Anthropic's header, OpenAI's or
-    /// OpenRouter's address; nil when it names none.
+    /// The provider a refusal names: Anthropic's header, OpenAI's,
+    /// OpenRouter's or Google's address; nil when it names none.
     static func provider(in message: String) -> AgentProvider? {
         let words = message.lowercased()
         if words.contains("x-api-key") { return .anthropic }
         if words.contains("openrouter") { return .openRouter }
         if words.contains("openai.com") { return .openAI }
+        if words.contains("x-goog-api-key") || words.contains("googleapis.com") { return .google }
         return nil
     }
 }
@@ -396,6 +397,7 @@ public struct AutomationsClient: Sendable {
         case .anthropic: "ANTHROPIC_API_KEY"
         case .openAI: "OPENAI_API_KEY"
         case .openRouter: "OPENROUTER_API_KEY"
+        case .google: "GOOGLE_API_KEY"
         }
     }
 

@@ -294,7 +294,19 @@ public final class Stadeum {
         keepRenewed(now: true)
     }
 
-    /// Renews whenever due, looking every hour while the account is open,
+    /// Re-reads Hive's peers now, whatever their age (the Refresh button).
+    public func refreshNow() async {
+        guard let link, link.revokedAt == nil else { return }
+        await renew(link)
+    }
+
+    /// Re-reads Hive's peers when older than `age` (a picker opening).
+    public func refreshIfOlder(than age: TimeInterval = HiveClient.openMaxAge) async {
+        guard let link, link.revokedAt == nil, link.stale(after: age) else { return }
+        await renew(link)
+    }
+
+    /// Renews whenever due, looking every few minutes while the account is open,
     /// and `now` too.
     private func keepRenewed(now: Bool) {
         renewing?.cancel()
@@ -305,7 +317,7 @@ public final class Stadeum {
                 // A revoked device's credential answers nothing but 401: it waits to be paired again.
                 if let link, link.revokedAt == nil, first || link.due() { await renew(link) }
                 first = false
-                try? await Task.sleep(for: .seconds(3600))
+                try? await Task.sleep(for: .seconds(300))
             }
         }
     }
@@ -337,7 +349,7 @@ public final class Stadeum {
             if renewed.identified == false { identify() }
         } catch is CancellationError {
         } catch {
-            // Tried again within the hour; the tokens last a week.
+            // Tried again shortly; the tokens last a week.
             guard generation == self.generation, self.link?.credential == link.credential else { return }
             problem = PeelError.noted(error, couldNot: String(localized: "renew your Hive workspaces", table: "Shared"))
         }

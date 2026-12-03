@@ -13,12 +13,18 @@ struct AgentCredentialSync: SyncedAgentCredential {
     /// reads it and hands it to strut as a manual connect does.
     let kept: @Sendable () -> Void
 
+    /// A provider the person added is connected: the file cannot hold it, so
+    /// the sync leaves the agent's key alone (as for a locked Keychain), never
+    /// taking the file's key over it nor offering it.
+    struct NotSynced: Error {}
+
     func read() throws -> AgentConfig? {
         guard let data = try item.read() else { return nil }
         let credential = try JSONDecoder().decode(AgentCredential.self, from: data)
+        // Only a provider the official apps name is synced; the others stay on this device. Nil here
+        // would read as nothing connected, and a newer key in the file would replace the connection.
+        guard let provider = AgentConfig.Provider(rawValue: credential.provider.id) else { throw NotSynced() }
         guard !credential.apiKey.isEmpty else { return nil }
-        // Only a provider the official apps name is synced; the others stay on this device.
-        guard let provider = AgentConfig.Provider(rawValue: credential.provider.id) else { return nil }
         return AgentConfig(provider: provider, apiKey: credential.apiKey, name: credential.agentName)
     }
 

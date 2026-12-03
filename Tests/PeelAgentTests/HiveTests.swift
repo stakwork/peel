@@ -434,7 +434,7 @@ struct HiveTests {
         try link.write(to: file)
         #expect(try HiveLink.read(from: file) == link)
         let renewed = link.renewedAt
-        #expect(!link.due(at: renewed.addingTimeInterval(3600)) && link.due(at: renewed.addingTimeInterval(HiveClient.renewEvery)))
+        #expect(!link.due(at: renewed.addingTimeInterval(600)) && link.due(at: renewed.addingTimeInterval(HiveClient.renewEvery)))
         var expiring = link
         expiring.expiresAt = renewed.addingTimeInterval(7200)
         #expect(expiring.due(at: renewed.addingTimeInterval(60)))

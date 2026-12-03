@@ -130,6 +130,15 @@ struct BoxCallsTests {
         #expect(opened?.link.input == input)
     }
 
+    /// The call's summary link: Jamie's screen link, opened on the call.
+    @Test func theSummaryLinkIsJamiesScreenOnTheCall() {
+        let screen = "https://strut.stadeum.stakwork.ai/?app=stadeum%2Fcanvas%2Fcanvas&input=present%3Dcall-ab12"
+        let link = CallChatWire.jamieSummary(["screen": screen])
+        #expect(link?.absoluteString == "https://strut.stadeum.stakwork.ai/?app=stadeum%2Fcanvas%2Fcanvas&input=call%3Dcall-ab12")
+        #expect(CallChatWire.jamieSummary([:]) == nil)
+        #expect(CallChatWire.jamieSummary(["screen": "https://strut.stadeum.stakwork.ai/?app=canvas"]) == nil)
+    }
+
     /// Asking Jamie in posts the call's room and key, as the person, and
     /// `record` only when asked; done once the box says its Jamie is in,
     /// encrypted. A voice service from before group calls takes the body

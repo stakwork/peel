@@ -193,9 +193,12 @@ final class CallSession {
     @ObservationIgnored private var micMeterAdded = false
     @ObservationIgnored private var micWatchdog: Task<Void, Never>?
     @ObservationIgnored private var micRetryTask: Task<Void, Never>?
-    /// When the microphone was last restarted. A restart can make a
-    /// Bluetooth headset change profile, which fires another device change.
-    @ObservationIgnored private var lastMicRestart: ContinuousClock.Instant?
+    /// Whether the microphone may be restarted on its own now. A restart can
+    /// make a Bluetooth headset change profile, which fires another device
+    /// change.
+    @ObservationIgnored private var micRestartGate = MicRestartGate()
+    /// Whether the person was told the microphone kept dropping.
+    @ObservationIgnored private var micBudgetNoticeShown = false
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     /// Each person as last read, by identity, with the name and metadata
     /// it was read from: the room changes many times a second while people
@@ -427,7 +430,9 @@ final class CallSession {
     /// track is unpublished (which stops it) and a new one published, as
     /// muting and unmuting would keep the same capture running. Asked while
     /// another switch is running, it tries again shortly.
-    private func reacquireMicrophone(attempt: Int = 0) async {
+    /// `automatic` is false for a person's own choice, which the gate's
+    /// cooldown and budget never refuse.
+    private func reacquireMicrophone(automatic: Bool = true, attempt: Int = 0) async {
         guard wantsMic, !leaving else { return }
         guard !switchingMic else {
             guard attempt < Self.micRetryLimit else {
@@ -438,12 +443,16 @@ final class CallSession {
             micRetryTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(500))
                 guard !Task.isCancelled else { return }
-                await self?.reacquireMicrophone(attempt: attempt + 1)
+                await self?.reacquireMicrophone(automatic: automatic, attempt: attempt + 1)
             }
             return
         }
         switchingMic = true
-        defer { switchingMic = false }
+        micRestartGate.begin(at: .now, automatic: automatic)
+        defer {
+            switchingMic = false
+            micRestartGate.end(at: .now)
+        }
         let local = room.localParticipant
         do {
             if let publication = local.audioTracks.first(where: { $0.source == .microphone }) as? LocalTrackPublication {
@@ -456,23 +465,48 @@ final class CallSession {
             Self.deviceLog.error("microphone restart failed: \(String(describing: error))")
             deviceNotice = String(localized: "Could not turn the microphone on")
         }
-        lastMicRestart = .now
         refresh()
+    }
+
+    /// Whether an automatic microphone restart may run now. If not, logs why
+    /// and, when the budget is spent, tells the person once.
+    private func mayRestartMicrophone() -> Bool {
+        guard let refusal = micRestartGate.refusal(at: .now) else { return true }
+        Self.deviceLog.info("microphone restart skipped: \(refusal.rawValue)")
+        if refusal == .budget, !micBudgetNoticeShown {
+            micBudgetNoticeShown = true
+            deviceNotice = String(localized: "Your microphone kept dropping; choose it again in the device menu.")
+        }
+        return false
     }
 
     /// After a device change: if the microphone is on yet delivers nothing
     /// for a few seconds, it is restarted once; if it is still silent, the
-    /// line under the bar says so. One watchdog at a time.
+    /// line under the bar says so. Not while someone else speaks, as echo
+    /// cancellation quiets the microphone then, and each restart counts
+    /// against the gate. One watchdog at a time.
     private func startMicWatchdog() {
         micWatchdog?.cancel()
         micWatchdog = Task { @MainActor [weak self] in
             for restart in [true, false] {
                 guard let self else { return }
                 _ = micMeter.take()
-                try? await Task.sleep(for: Self.micSilenceWindow)
+                var othersSpoke = false
+                let step = Duration.milliseconds(250)
+                var waited = Duration.zero
+                while waited < Self.micSilenceWindow {
+                    try? await Task.sleep(for: step)
+                    waited += step
+                    if room.remoteParticipants.values.contains(where: { $0.isSpeaking }) { othersSpoke = true }
+                }
                 guard !Task.isCancelled, wantsMic, micOn, !leaving else { return }
                 if micMeter.take() > Self.micSilenceLevel { return }
+                if othersSpoke {
+                    Self.deviceLog.info("microphone quiet while others spoke; not restarting it")
+                    return
+                }
                 if restart {
+                    guard mayRestartMicrophone() else { return }
                     Self.deviceLog.info("microphone silent; restarting it")
                     await reacquireMicrophone()
                 } else {
@@ -647,7 +681,7 @@ final class CallSession {
         let device = Self.builtInMicrophone(in: audio.inputDevices) ?? audio.defaultInputDevice
         chooseMicrophone(device.deviceId)
         Task {
-            await reacquireMicrophone()
+            await reacquireMicrophone(automatic: false)
             startMicWatchdog()
         }
     }
@@ -754,17 +788,16 @@ final class CallSession {
             }
         }
         // The track bound to the old device is replaced when the devices it
-        // may be bound to moved, or the mic is off. Not right after a restart:
-        // that can itself flip a headset's profile and notify again.
-        if wantsMic, moveMic || moveSpeaker || !micOn {
-            if micOn, let last = lastMicRestart, last.duration(to: .now) < .seconds(5) {
-                Self.deviceLog.info("microphone restart skipped: restarted less than 5 seconds ago")
-                return
-            }
+        // may be bound to moved, or the mic is off (but not while a restart
+        // runs: the mic is off then). Not right after a restart either: that
+        // can itself flip a headset's profile and notify again.
+        if wantsMic, moveMic || moveSpeaker || (!micOn && !switchingMic) {
+            guard mayRestartMicrophone() else { return }
             // The engine restart from the device changes should finish before
             // the track is reopened.
             Task {
                 try? await Task.sleep(for: .milliseconds(500))
+                guard mayRestartMicrophone() else { return }
                 await reacquireMicrophone()
                 startMicWatchdog()
             }

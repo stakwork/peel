@@ -22588,6 +22588,23 @@
         }
       }
     },
+    "Your microphone kept dropping; choose it again in the device menu." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your microphone kept dropping; choose it again in the device menu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu micrófono se seguía cortando; vuelve a elegirlo en el menú de dispositivos."
+          }
+        }
+      }
+    },
     "Your microphone isn't picking anything up. Choose another in the device menu." : {
       "extractionState" : "manual",
       "localizations" : {

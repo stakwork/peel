@@ -10,6 +10,7 @@ import UIKit
 /// (strut's specs/DESKTOP.md, "A device with no strut of its own").
 struct StadeumSection: View {
     @Environment(AppModel.self) private var model
+    @State private var refreshing = false
 
     var body: some View {
         let stadeum = model.stadeum
@@ -49,6 +50,11 @@ struct StadeumSection: View {
                         .foregroundStyle(Theme.quietText(on: .raised))
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                Button { Task { refreshing = true; await stadeum.refreshNow(); refreshing = false } } label: {
+                    Text("Refresh workspaces").buttonProgress(refreshing)
+                }
+                .buttonStyle(.peel(.outline, size: .touch))
+                .disabled(refreshing)
                 Button("Disconnect") { stadeum.disconnect() }
                     .buttonStyle(.peel(.ghost, size: .touch))
             }

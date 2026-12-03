@@ -174,10 +174,13 @@ public struct HiveLink: Codable, Sendable, Equatable {
         try item.write(try JSONEncoder.hive.encode(self))
     }
 
-    /// Due for renewal: a day since the last, or its tokens within a day of expiring.
-    public func due(at now: Date = Date()) -> Bool {
-        now.timeIntervalSince(renewedAt) >= HiveClient.renewEvery
-            || expiresAt.map { $0.timeIntervalSince(now) < HiveClient.renewEvery } ?? false
+    /// Due for renewal: `renewEvery` since the last, or its tokens within a day of expiring.
+    public func due(at now: Date = Date()) -> Bool { stale(after: HiveClient.renewEvery, at: now) }
+
+    /// The peers are older than `age` seconds, or the tokens are within a day of expiring.
+    public func stale(after age: TimeInterval, at now: Date = Date()) -> Bool {
+        now.timeIntervalSince(renewedAt) >= age
+            || expiresAt.map { $0.timeIntervalSince(now) < HiveClient.tokenMargin } ?? false
     }
 }
 
@@ -225,8 +228,12 @@ extension Engine {
 public struct HiveClient: Sendable {
     /// Hive in production.
     public static let production = URL(string: "https://hive.sphinx.chat")!
-    /// How often the peers are renewed: their tokens last a week.
-    public static let renewEvery: TimeInterval = 24 * 3600
+    /// How often the peers are renewed, so a new workspace shows soon.
+    public static let renewEvery: TimeInterval = 15 * 60
+    /// How old the peers may be when a screen that picks among them opens.
+    public static let openMaxAge: TimeInterval = 2 * 60
+    /// Tokens are renewed this long before they expire (they last a week).
+    public static let tokenMargin: TimeInterval = 24 * 3600
     /// The most a Hive answer may be.
     static let limit = 512 * 1024
 

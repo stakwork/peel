@@ -95,7 +95,7 @@ private struct CallRoomView: View {
         .onChange(of: window) {
             window?.collectionBehavior.insert(.fullScreenPrimary)
             keepOnTopChanged()
-            if let window { bar.attach(window: window, call: call, leave: { model.calls.leave() }) } else { bar.detach() }
+            if let window { bar.attach(window: window, call: call, model: model, leave: { model.calls.leave() }) } else { bar.detach() }
         }
         .onChange(of: call.keepOnTop) { keepOnTopChanged() }
         // Everyone on the call is told it is being recorded, and when it stops.
@@ -177,11 +177,16 @@ private struct CallRoomView: View {
         return IconButton(help: on ? String(localized: "Stop keeping the call above other windows") : String(localized: "Keep the call above other windows")) {
             call.keepOnTop.toggle()
         } label: {
-            if on {
-                Image(systemName: "pin.fill").foregroundStyle(Theme.accent)
-            } else {
-                Image(systemName: "pin")
+            // A tall glyph: at the bar's 13 pt it stands taller than the
+            // layout icons beside it.
+            Group {
+                if on {
+                    Image(systemName: "pin.fill").foregroundStyle(Theme.accent)
+                } else {
+                    Image(systemName: "pin")
+                }
             }
+            .font(.system(size: 11))
         }
         .accessibilityValue(on ? Text("On") : Text("Off"))
     }
@@ -359,15 +364,21 @@ private struct CallTileView: View {
     /// The box's app in the video's place.
     private func live(_ page: OrgPageRequest) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
-        return BoxPageView(page: page, failed: { self.page = nil; pageHasKeys = false }, keys: { pageHasKeys = $0 })
-            .id(page.id)
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(Theme.divider, lineWidth: 1) }
-            .overlay(alignment: .topTrailing) {
+        // The button sits in a strip above the page, not over it: the page's
+        // own top-right (its people, its menus) would sit under the button.
+        return VStack(spacing: 0) {
+            HStack {
+                Spacer(minLength: 0)
                 IconButton("arrow.down.right.and.arrow.up.left", help: String(localized: "Show everyone"), action: click)
                     .background(Theme.callTag, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-                    .padding(10)
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            BoxPageView(page: page, failed: { self.page = nil; pageHasKeys = false }, keys: { pageHasKeys = $0 })
+                .id(page.id)
+        }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(Theme.divider, lineWidth: 1) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: name))
             .preference(key: PageHasKeys.self, value: pageHasKeys)
@@ -440,11 +451,14 @@ private struct CallControls: View {
     @State private var cameraChevron = MenuAnchor()
     @State private var shareChevron = MenuAnchor()
 
+    /// Every control's height: `PeelButton`'s `.lg`.
+    private static let height = PeelButton.Size.lg.height
+
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
                 segment(
-                    systemImage: call.micOn ? "mic" : "mic.slash", on: call.micOn,
+                    systemImage: call.micOn ? "mic" : "mic.slash", on: call.micOn, held: !call.micOn,
                     label: call.micOn ? "Mute" : "Unmute", key: "A", chevron: micChevron,
                     refused: call.micAccess == .refused, action: call.toggleMicrophone
                 )
@@ -455,13 +469,13 @@ private struct CallControls: View {
                 )
                 share
                 chat
-                Button {
-                    model.calls.leave()
-                } label: {
-                    pill("phone.down.fill", String(localized: "Leave"), weight: .bold, text: Theme.buttonText, fill: Theme.destructive)
-                        .padding(.horizontal, Theme.Space.xs)
+                CallControlBox(height: Self.height, kind: .leave) {
+                    Button { model.calls.leave() } label: {
+                        Label("Leave", systemImage: "phone.down.fill").font(Theme.font(13, .bold))
+                    }
+                    .buttonStyle(CallControlPart(padding: 14))
                 }
-                .buttonStyle(.plain)
+                .padding(.leading, Theme.Space.xs)
                 .help("Leave the call (⌘W)")
             }
             notes
@@ -474,10 +488,12 @@ private struct CallControls: View {
     /// Opens or closes the chat panel; the unread count shows while it is closed.
     private var chat: some View {
         let open = call.chatOpen
-        return Button { call.setChatOpen(!open) } label: {
-            pill(open ? "bubble.left.fill" : "bubble.left", String(localized: "Chat"), weight: .medium, text: Theme.text, fill: Theme.hover)
+        return CallControlBox(height: Self.height) {
+            Button { call.setChatOpen(!open) } label: {
+                Label("Chat", systemImage: open ? "bubble.left.fill" : "bubble.left")
+            }
+            .buttonStyle(CallControlPart(padding: 14))
         }
-        .buttonStyle(.plain)
         .keyboardShortcut("c", modifiers: [.command, .shift])
         .help(open ? Text("Hide chat (⌘⇧C)") : Text("Show chat (⌘⇧C)"))
         .accessibilityLabel(call.chatUnread > 0 && !open ? Text("Chat, \(call.chatUnread) unread") : Text("Chat"))
@@ -493,25 +509,21 @@ private struct CallControls: View {
     /// as in the floating bar, so pausing reads as part of the share.
     @ViewBuilder private var share: some View {
         if call.sharing != nil {
-            HStack(spacing: 2) {
+            CallControlBox(height: Self.height, kind: .sharing) {
                 Button { call.stopScreenShare() } label: {
-                    pill("rectangle.inset.filled.and.person.filled", String(localized: "Stop sharing"), weight: .medium,
-                         text: Theme.buttonText, fill: Theme.callShare)
+                    Label("Stop sharing", systemImage: "stop.fill")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(CallControlPart(padding: 14))
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .help("Stop sharing (⌘⇧S)")
+                CallControlLine()
                 Button { call.toggleScreenSharePause() } label: {
-                    pill(call.sharePaused ? "play.fill" : "pause.fill", call.sharePaused ? String(localized: "Resume") : String(localized: "Pause"), weight: .medium,
-                         text: Theme.buttonText, fill: Theme.callShare)
+                    Label(call.sharePaused ? String(localized: "Resume") : String(localized: "Pause"), systemImage: call.sharePaused ? "play.fill" : "pause.fill")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(CallControlPart(padding: 14))
                 .help(call.sharePaused ? Text("Resume sharing") : Text("Pause sharing"))
                 .accessibilityLabel(call.sharePaused ? Text("Resume sharing") : Text("Pause sharing"))
             }
-            .padding(2)
-            .background(Theme.callShare.opacity(0.25), in: RoundedRectangle(cornerRadius: Theme.Radius.card + 2, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card + 2, style: .continuous).strokeBorder(Theme.callShare, lineWidth: 1.5))
         } else {
             shareSegment
         }
@@ -520,64 +532,43 @@ private struct CallControls: View {
     /// The Share control and its chevron, which opens the share menu.
     private var shareSegment: some View {
         let unavailable = call.state != .connected
-        return HStack(spacing: 0) {
+        return CallControlBox(height: Self.height) {
             Button { call.startScreenShare(.display) } label: {
-                pill("rectangle.inset.filled.and.person.filled", String(localized: "Share"), weight: .medium, text: Theme.text, fill: .clear)
+                Label("Share", systemImage: "rectangle.inset.filled.and.person.filled")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(CallControlPart(padding: 14))
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .help("Share your entire screen (⌘⇧S)")
-            Theme.callChevronLine.frame(width: 1)
+            CallControlLine()
             chevron(shareChevron, help: String(localized: "Share the screen, a window or an app"), label: String(localized: "Choose what to share")) {
                 showShareMenu(at: shareChevron)
             }
         }
-        .frame(height: 44)
-        .background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
         .disabled(unavailable)
-        .opacity(unavailable ? 0.45 : 1)
     }
 
-    /// A labelled control in the bar: Share and Leave.
-    private func pill(_ systemImage: String, _ title: String, weight: Font.Weight, text: Color, fill: Color) -> some View {
-        HStack(spacing: Theme.Space.sm) {
-            Image(systemName: systemImage).font(.system(size: 14))
-            Text(title).font(Theme.font(13, weight))
-        }
-        .foregroundStyle(text)
-        .padding(.horizontal, 14)
-        .frame(height: 44)
-        .background(fill, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-        .contentShape(Rectangle())
-    }
-
-    /// A control and its chevron, which opens the device menu.
+    /// A control and its chevron, which opens the device menu. `held`: the
+    /// microphone while muted, pushed in.
     private func segment(
-        systemImage: String, on: Bool, label: String, key: String, chevron: MenuAnchor, refused: Bool,
+        systemImage: String, on: Bool, held: Bool = false, label: String, key: String, chevron: MenuAnchor, refused: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        HStack(spacing: 0) {
+        CallControlBox(height: Self.height, kind: held ? .held : .plain) {
             Button(action: action) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 16))
-                    .foregroundStyle(on ? Theme.text : Theme.secondaryText)
-                    .frame(minWidth: 48, maxHeight: .infinity)
-                    .padding(.horizontal, 2)
-                    .contentShape(Rectangle())
+                    .font(.system(size: 15))
+                    .foregroundStyle(on || held ? Theme.text : Theme.secondaryText)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(CallControlPart(width: 44))
             .disabled(refused)
             .keyboardShortcut(KeyEquivalent(Character(key.lowercased())), modifiers: [.command, .shift])
             .help("\(label) (⌘⇧\(key))")
             .accessibilityLabel(label)
-            Theme.callChevronLine.frame(width: 1)
+            CallControlLine()
             self.chevron(chevron, help: String(localized: "Microphone, speaker and camera"), label: String(localized: "Choose devices")) {
                 showDevices(at: chevron)
             }
         }
-        .frame(height: 44)
-        .background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-        .opacity(refused ? 0.45 : 1)
     }
 
     /// The chevron half of a segment, which opens a menu beside `anchor`.
@@ -586,11 +577,8 @@ private struct CallControls: View {
             Image(systemName: "chevron.up")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.secondaryText)
-                .frame(width: 26)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CallControlPart(width: 26))
         .help(help)
         .accessibilityLabel(label)
         .menuAnchor(anchor)
@@ -660,14 +648,14 @@ private struct CallControls: View {
 
     /// What the picker opens on: the entire screen, a window or an app.
     private func showShareMenu(at anchor: MenuAnchor) {
-        let entries: [MenuEntry] = [
-            .header("Share"),
-            .button("Entire screen", systemImage: "display") { call.startScreenShare(.display) },
-            .button("A window", systemImage: "macwindow") { call.startScreenShare(.window) },
-            .button("An app", systemImage: "app") { call.startScreenShare(.application) },
-            .divider,
-            .button("Include Peel windows", systemImage: "macwindow.on.rectangle", checked: call.includePeelWindows) { call.includePeelWindows.toggle() },
-        ]
+        let entries: [MenuEntry] = [.header("Share")]
+            + ScreenShare.Content.allCases.map { kind in
+                .button(kind.menuTitle, systemImage: kind.systemImage) { call.startScreenShare(kind) }
+            }
+            + [
+                .divider,
+                .button("Include Peel windows", systemImage: "macwindow.on.rectangle", checked: call.includePeelWindows) { call.includePeelWindows.toggle() },
+            ]
         presenter?.show(entries, at: anchor, source: "call-share", minWidth: 200)
     }
 }

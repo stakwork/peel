@@ -368,9 +368,9 @@ struct VisitorSignInTests {
         let signed = try await engine.signVisitor(challenge, as: .root)
         #expect(signed.address == own)
         #expect(signed.result.objectValue["address"] == .string(own))
-        // The signature binds the normalized payout address to the challenge (`${challenge}\n${address}`).
+        // A challenge without `signAddress` (an older strut): the challenge alone is signed.
         let seed = try Sphinxrs.mnemonicToSeed(mnemonic: abandon.joined(separator: " "))
-        #expect(signed.sig == (try Sphinxrs.signBytes(seed: seed, idx: 0, time: "2", network: "bitcoin", msg: Data("\(challenge.text)\n\(own)".utf8))))
+        #expect(signed.sig == (try Sphinxrs.signBytes(seed: seed, idx: 0, time: "2", network: "bitcoin", msg: Data(challenge.text.utf8))))
         let domain = try await engine.signVisitor(challenge, as: .domain)
         #expect(domain.address == nil && domain.result.objectValue["address"] == nil)
 
@@ -378,6 +378,30 @@ struct VisitorSignInTests {
         #expect(try await engine.signVisitor(challenge, as: .root).address == nil)
         try storage.set("\(accountKey)_\(key3G)", for: .contactInfo)
         #expect(try await engine.signVisitor(challenge, as: .root).address == nil)
+    }
+
+    /// A challenge that claims `signAddress` (a strut that checks it) gets
+    /// the address signed with it, `${challenge}\n${address}`, so nothing
+    /// between can change where a payout goes. The claim is the JSON `true`
+    /// alone, as strut's `visitorChallengeClaims` reads it.
+    @Test func theEngineSignsItsAddressWhenTheChallengeAsks() async throws {
+        let account = TempProfile()
+        defer { withExtendedLifetime(account) {} }
+        let storage = try registeredStorage(account)
+        let engine = try testEngine(storage)
+        let accountKey = await engine.accountKey
+        let own = "\(accountKey)_\(key3G)_1099511627776"
+        try storage.set(own, for: .contactInfo)
+        let challenge = try #require(challengeText("shop.example.com", claims: #","signAddress":true"#).flatMap(VisitorChallenge.init))
+        #expect(challenge.signAddress)
+
+        let signed = try await engine.signVisitor(challenge, as: .root)
+        #expect(signed.address == own)
+        let seed = try Sphinxrs.mnemonicToSeed(mnemonic: abandon.joined(separator: " "))
+        #expect(signed.sig == (try Sphinxrs.signBytes(seed: seed, idx: 0, time: "1", network: "bitcoin", msg: Data("\(challenge.text)\n\(own)".utf8))))
+
+        #expect(challengeText("shop.example.com").flatMap(VisitorChallenge.init)?.signAddress == false)
+        #expect(challengeText("shop.example.com", claims: #","signAddress":"true""#).flatMap(VisitorChallenge.init)?.signAddress == false)
     }
 
     // MARK: An invite's page
@@ -475,8 +499,8 @@ struct VisitorSignInTests {
 
     /// A challenge as strut makes one (its HMAC is the seller's to check;
     /// Peel never reads it).
-    func challengeText(_ host: String, key: String = "root", exp: Int64 = now * 1000 + 60_000) -> String? {
-        let claims = #"{"host":"\#(host)","visitorKey":"\#(key)","nonce":"6f0c3a9d","exp":\#(exp)}"#
+    func challengeText(_ host: String, key: String = "root", exp: Int64 = now * 1000 + 60_000, claims more: String = "") -> String? {
+        let claims = #"{"host":"\#(host)","visitorKey":"\#(key)","nonce":"6f0c3a9d","exp":\#(exp)\#(more)}"#
         return "strut-visitor.\(MediaToken.base64URLEncode(Data(claims.utf8)).replacingOccurrences(of: "=", with: "")).c2ln"
     }
 

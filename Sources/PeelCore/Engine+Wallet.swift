@@ -117,14 +117,16 @@ extension Engine {
     /// `sign_bytes_lud05`). Only a challenge the wallet host read and
     /// checked, so never a message a page chose. With the account's key,
     /// its Sphinx address too (`signInAddress`); with a domain's, none.
+    /// The address is signed with the challenge (`${challenge}\n${address}`)
+    /// when the challenge claims `signAddress`, so nothing between can change
+    /// its route hint; an older strut checks the challenge alone.
     func signVisitor(_ challenge: VisitorChallenge, as key: SignInKey) throws -> VisitorSignature {
         switch key {
         case .root:
             let address = signInAddress()
-            // Bind the normalized payout address into the signed message when present,
-            // so an intermediary cannot tamper with the route hint (<lsp_pubkey>_<scid>).
-            let payload = address.map { "\(challenge.text)\n\($0)" } ?? challenge.text
-            return try signWithAccountKey(Data(payload.utf8), address: address)
+            var message = challenge.text
+            if challenge.signAddress, let address { message += "\n\(address)" }
+            return try signWithAccountKey(Data(message.utf8), address: address)
         case .domain:
             let message = Data(challenge.text.utf8)
             let signed = try Sphinxrs.signBytesLud05(bip39Seed: bip39Seed, domain: challenge.host, msg: message)

@@ -457,9 +457,9 @@ public enum MessageType {
     /// Types sent again as they were when undelivered: they move no money.
     static let resendable = content + [invoice]
     /// Types that count as unread whoever they are for; a boost counts only
-    /// on this account's own message. A request asks something of you, and
-    /// so does a call.
-    public static let unreadTypes = content + [directPayment, invoice, call]
+    /// on this account's own message. A request (to pay, or to join a tribe
+    /// you own) asks something of you, and so does a call.
+    public static let unreadTypes = content + [directPayment, invoice, call, memberRequest]
     /// Types as an SQL `IN` list.
     static func sqlList(_ types: [Int]) -> String { types.map(String.init).joined(separator: ", ") }
     /// Every type a conversation shows: text, attachments, direct payments,

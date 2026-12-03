@@ -506,7 +506,17 @@ final class CallSession {
                     return
                 }
                 if restart {
-                    guard mayRestartMicrophone() else { return }
+                    if micRestartGate.refusal(at: .now) != nil {
+                        // Refused (the cooldown outlasts the silence window):
+                        // say so instead of returning silently. Keep a budget
+                        // notice that mayRestartMicrophone() may have set.
+                        _ = mayRestartMicrophone()
+                        Self.deviceLog.info("microphone still silent after a restart")
+                        if deviceNotice == nil {
+                            deviceNotice = String(localized: "Your microphone isn't picking anything up. Choose another in the device menu.")
+                        }
+                        return
+                    }
                     Self.deviceLog.info("microphone silent; restarting it")
                     await reacquireMicrophone()
                 } else {

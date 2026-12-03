@@ -51,6 +51,8 @@ public struct MicRestartGate: Sendable {
         inFlight = true
         lastStart = now
         if automatic {
+            // Copied first: the closure may not read `self` while `automaticStarts` changes.
+            let window = self.window
             automaticStarts.removeAll { $0.duration(to: now) >= window }
             automaticStarts.append(now)
         }

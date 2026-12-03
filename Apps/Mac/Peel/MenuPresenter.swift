@@ -210,7 +210,11 @@ final class MenuPresenter {
             // Redraw with the new choice checked; the menu stays where it is.
             if let rebuild = open.rebuild, self.open?.back == nil {
                 let fresh = rebuild()
-                if fresh.count == self.open?.entries.count { self.open?.entries = fresh }
+                // The entries may change in number (a choice can add or remove
+                // an item), so always take the fresh list; keep the highlight
+                // on a row that still exists.
+                self.open?.entries = fresh
+                if let h = self.open?.highlighted, h >= fresh.count { self.open?.highlighted = index }
             }
             return
         }

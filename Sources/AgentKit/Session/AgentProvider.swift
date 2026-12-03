@@ -6,6 +6,7 @@ public enum AgentProvider: String, Codable, CaseIterable, Sendable, Hashable {
     case anthropic
     case openAI = "openai"
     case openRouter = "openrouter"
+    case google
 
     /// A model the provider offers, as the picker shows it.
     public struct Model: Sendable, Hashable {
@@ -18,6 +19,7 @@ public enum AgentProvider: String, Codable, CaseIterable, Sendable, Hashable {
         case .anthropic: "Anthropic"
         case .openAI: "OpenAI"
         case .openRouter: "OpenRouter"
+        case .google: "Google"
         }
     }
 
@@ -27,6 +29,7 @@ public enum AgentProvider: String, Codable, CaseIterable, Sendable, Hashable {
         case .anthropic: String(localized: "Claude models · API key", table: "Shared")
         case .openAI: String(localized: "GPT models · API key", table: "Shared")
         case .openRouter: String(localized: "Many providers, one account · API key", table: "Shared")
+        case .google: String(localized: "Gemini models · API key", table: "Shared")
         }
     }
 
@@ -36,6 +39,7 @@ public enum AgentProvider: String, Codable, CaseIterable, Sendable, Hashable {
         case .anthropic: URL(string: "https://console.anthropic.com/settings/keys")!
         case .openAI: URL(string: "https://platform.openai.com/api-keys")!
         case .openRouter: URL(string: "https://openrouter.ai/settings/keys")!
+        case .google: URL(string: "https://aistudio.google.com/apikey")!
         }
     }
 
@@ -51,6 +55,9 @@ public enum AgentProvider: String, Codable, CaseIterable, Sendable, Hashable {
         case .openRouter:
             [Model(id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5"),
              Model(id: "openai/gpt-5", name: "GPT-5")]
+        case .google:
+            [Model(id: "gemini-4-argon", name: "Gemini 4 Argon"),
+             Model(id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen")]
         }
     }
 

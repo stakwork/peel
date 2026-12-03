@@ -1517,7 +1517,8 @@ still the one filled Stop sharing.
 ## Floating call bar
 
 A non-activating `NSPanel` (`Apps/Mac/Peel/CallFloatingBar.swift`) with
-Mute, Camera, Share / Stop sharing, Return to call and Leave, shown
+Mute, the chat (back to the call), Share / Stop sharing and Leave (see
+Redesign below), shown
 bottom-centre (dragged position remembered) whenever the call window is open
 but not key during a connected or reconnecting call, so you can control the
 call from another window or while sharing. `CallRoomView` owns it: attached
@@ -1548,6 +1549,74 @@ Open questions:
 - Full-screen and Spaces behaviour.
 - Interaction with Keep on top.
 - Multiple Peel windows.
+
+### Redesign (2026-12-03)
+
+Designed on a board with Tom from what the bar is for once you leave the
+call window: mute, stop or pause a share, start one, get back, leave.
+
+- The bar is now: grip, the chat's picture (`ConversationIcon`, with a
+  green dot while connected) with its name and "N on the call · time"
+  (after `RecordingIndicator` while recorded) as the way back to the call,
+  then Mute, Camera, Share with its chevron, and Leave. The separate
+  Return button is gone: the chat is the way back.
+- Share's chevron opens the call window's own share menu, item for item
+  (`ScreenShare.Content.menuTitle`, `systemImage`, one list for both),
+  Include Peel windows with it; the bar's own Peel-windows toggle is gone.
+  It is a native `NSMenu`: the bar never activates Peel, and
+  `MenuPresenter`'s menus need Peel active to take the keyboard and to
+  close on a click elsewhere.
+- While you share, the chat's line says what the call sees: "Peel windows
+  are hidden", or in amber "Peel windows are showing" when the share
+  began with Peel's windows (`CallSession.sharingPeel`), "Only what you
+  picked" for a window or app, "Paused. No one sees it". Stop sharing and
+  Pause are one quiet purple capsule, no outline.
+- Order: the grip, the chat, a thin line, then Mute, Camera, Share and Leave
+  together (who the call is with, then what you can do). The chat was
+  between Mute and Share, which split the controls. The chat is a fixed
+  220 pt with the name cut short, so the controls never move as its
+  words change (tribe name to "Sharing your screen"). No ↗ after it: a
+  click anywhere on it goes back, and the words need the room.
+- Camera is back on the bar, beside Mute, drawn as in the call window:
+  off is a grey crossed-out camera in a plain box, on lights the icon.
+  Only Mute is pushed in, so one glance still answers "am I muted".
+  Pushed-in-when-off and one mic | camera box were drawn and passed over.
+- Decided: no active-speaker face or name; a picture that keeps changing
+  in a small bar is noise. No "talking while muted" line: nothing detects
+  speech on a muted microphone yet.
+- One language on all three surfaces (the call window's bar, this bar, the
+  sidebar's `OnCallBar`), from the sidebar card: every control has 7 pt
+  corners and `PeelButton`'s outline (`fieldFill`, `inputBorder`), one
+  height per surface (`PeelButton.Size` `.lg` 40, `.md` 32, `.sm` 28),
+  sharing a `callShare` tint with no outline, Leave the only solid colour
+  in the same shape. `CallControlBox` / `CallControlPart` /
+  `CallControlLine` draw a control and its chevron in one box for the
+  window and this bar. The bar is a 12 pt panel (`Radius.panel`) so its
+  corners nest; the card gains Leave. Replaced the capsule bar, its round
+  buttons and the window's 44 pt filled boxes: four shapes in one bar and
+  a solid red disc read as off beside the light name block.
+- Muted is pushed in on all three (`CallControlKind.held`): the box loses
+  its outline and fills brighter (`inputBorder`), the crossed-out mic in
+  `text`. Decided against a colour: amber read as strange for a familiar
+  state, and red (Meet, Zoom, Discord) sits beside Leave's red.
+- Jamie is left out of `people` (the count and the faces) by name, as the
+  chat's presence count does (`CallParticipant.isJamie`), on the Mac and
+  the iPhone: a Jamie without its `tts` attribute counted as a person, so
+  the bar said "2 on the call" where the tribe said only you. What Jamie
+  may do (its screen, its chat) still wants the attribute. You always
+  count, whatever your own name.
+- Keep on top's pin is 11 pt: a tall glyph, it stood above the layout
+  icons at their 13.
+- Checked live by Tom on a real call (Mac). The iPhone change (the Jamie
+  filter) is compiled by CI only: the local xcframework is Mac-only.
+- The floating bar's new strings are in the Mac catalog with Spanish;
+  `scripts/check-localization.py` is clean for these files.
+- Review findings not applied: the mic's `segment` takes both `on` and
+  `held` (the icon is always `text` while held; harmless, and folding them
+  would change the camera's call too). A disabled box (Share while
+  connecting, a refused mic) dims its label to 0.5 but keeps its fill and
+  outline; the whole control used to fade to 0.45. Left as is, since only
+  the button inside is disabled, not the box.
 
 ## Hive calls with Jamie (2026-10-27)
 

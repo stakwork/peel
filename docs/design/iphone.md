@@ -56,6 +56,9 @@ All by Tom, 2026-10-14.
 7. **The composer** is a glass capsule. Attach (+) sits outside it, on the
    left. Inside: the mic while the field is empty, Send (filled blue) once
    something is typed. The send-sats bolt shows only in DMs, as on the Mac.
+   A chat's own controls go inside the capsule too, never beside it: the
+   agent DM's voice mode button sits left of the mic while the field is
+   empty, and voice mode's phrases (the "?") are in its panel.
 8. **The agent DM's header** shows the brain's status ("Mac asleep since
    08:15" after a grey hollow dot; a green dot when awake). A message sent
    while the brain sleeps is grey with a clock and "Queued until your Mac

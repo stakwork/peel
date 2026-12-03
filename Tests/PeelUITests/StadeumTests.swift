@@ -716,3 +716,45 @@ struct JamieSweepTests {
         #expect(said(JamieSweep.jamies(hive: nil, boxes: boxes)) == ["box-jamie tribe-b", "box-jamie tribe-c"])
     }
 }
+
+/// Whose Hive's Jamie is, on a tribe's list with no link of the person's
+/// (`JamieApprovals.isOthers`): what the "an org you didn't pick" warning
+/// goes by (`AppModel.othersJamie`).
+struct JamieLeavingTests {
+    private let club = strangerKey
+    private let jamie = key3G
+    private let removed = Date(timeIntervalSince1970: 1_000)
+
+    private func member(pending: Bool = false) -> TribeMember {
+        TribeMember(alias: "Jamie", photoURL: nil, pubkey: jamie, pending: pending)
+    }
+
+    /// The bug: moving a tribe from an org to a box unlinks it while Hive's
+    /// Jamie is still on the list, and Peel said someone else had linked
+    /// it. A Jamie the person took out a moment ago is their own, leaving,
+    /// whatever case its key and the tribe's are spelled in.
+    @Test func aJamieJustTakenOutIsNotSomeoneElses() {
+        var approvals = JamieApprovals()
+        #expect(approvals.isOthers(member(), jamie: jamie, in: club, now: removed))
+        approvals.leaving[JamieApprovals.key(club.uppercased(), jamie.uppercased())] = removed
+        #expect(!approvals.isOthers(member(), jamie: jamie, in: club, now: removed))
+        #expect(!approvals.isOthers(member(), jamie: jamie, in: club, now: removed.addingTimeInterval(59)))
+    }
+
+    /// What taking Jamie out must never hide: Jamie asking to join (the
+    /// owner's approval is what sends the tribe to that org), Jamie still
+    /// in a minute later (it did not leave, or someone linked the tribe
+    /// since), Jamie in another tribe, and a clock set back.
+    @Test(arguments: [
+        (pending: true, tribe: strangerKey, after: 1.0),
+        (pending: false, tribe: strangerKey, after: 60.0),
+        (pending: false, tribe: strangerKey, after: 6 * 3600.0),
+        (pending: false, tribe: key2G, after: 1.0),
+        (pending: false, tribe: strangerKey, after: -1.0),
+    ])
+    func takingJamieOutHidesNoOtherJamie(pending: Bool, tribe: String, after: TimeInterval) {
+        var approvals = JamieApprovals()
+        approvals.leaving[JamieApprovals.key(club, jamie)] = removed
+        #expect(approvals.isOthers(member(pending: pending), jamie: jamie, in: tribe, now: removed.addingTimeInterval(after)))
+    }
+}

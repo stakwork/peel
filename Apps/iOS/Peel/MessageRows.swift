@@ -40,9 +40,7 @@ struct ConversationRow: View, Equatable {
         case .paymentRequest:
             RequestRowView(row: row, composer: composer, flashed: flashed)
         case .request:
-            RowNote(text: row.approved.map {
-                $0 ? String(localized: "\(row.sender.name) wants to join · Approved") : String(localized: "\(row.sender.name) wants to join · Declined")
-            } ?? String(localized: "\(row.sender.name) wants to join"))
+            JoinRequestRow(message: row.message, sender: row.sender, approved: row.approved)
         case .note:
             RowNote(text: row.message.membershipNote(by: row.sender))
         case .control(let line):
@@ -804,6 +802,58 @@ struct QuietLine: View {
 }
 
 // MARK: - Between rows
+
+/// "Name wants to join", in a private tribe's chat: the owner's answer, or
+/// Decline and Approve for the owner to give one (as the Mac app shows it).
+struct JoinRequestRow: View {
+    @Environment(AppModel.self) private var model
+    let message: Message
+    let sender: Sender
+    /// Whether the owner approved, once answered.
+    let approved: Bool?
+    /// The answer on its way, as `sent`: true to approve. Each answer costs
+    /// the tribe's price, so it goes once. One the model already knows of
+    /// (`AppModel.joinAnswers`: Peel approving Jamie by itself, or one sent
+    /// before the row was drawn again) shows the same, with no buttons.
+    @State private var sending: Bool?
+    @State private var sent: Bool?
+
+    var body: some View {
+        VStack(spacing: 6) {
+            if let approved {
+                RowNote(text: approved ? String(localized: "\(sender.name) wants to join · Approved") : String(localized: "\(sender.name) wants to join · Declined"))
+            } else {
+                RowNote(text: String(localized: "\(sender.name) wants to join"))
+                if model.tribes[message.chat]?.canManage == true { buttons }
+            }
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if let sent = message.uuid.flatMap({ model.joinAnswers[$0] }) ?? sent {
+            Text(sent ? String(localized: "Approving…") : String(localized: "Declining…"))
+                .phoneFont(.secondary)
+                .foregroundStyle(Theme.secondaryText)
+        } else if sending != nil {
+            ProgressView()
+        } else {
+            HStack(spacing: Theme.Space.sm) {
+                Button("Decline") { run(false) }
+                    .buttonStyle(.peel(.ghost, size: .touch))
+                Button("Approve") { run(true) }
+                    .buttonStyle(.peel(.primary, size: .touch))
+            }
+        }
+    }
+
+    private func run(_ approve: Bool) {
+        sending = approve
+        Task {
+            if await model.answerJoinRequest(message, approve: approve) { sent = approve }
+            sending = nil
+        }
+    }
+}
 
 /// A tribe's note ("Ann joined"), a request to join, or a missing original.
 struct RowNote: View {

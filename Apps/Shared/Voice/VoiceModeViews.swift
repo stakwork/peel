@@ -20,7 +20,7 @@ struct VoiceModeButton: View {
     }
 }
 
-/// The "?" beside voice mode's button and in its panel: a popover with the
+/// The "?" in voice mode's panel: a popover with the
 /// phrases to say, from `VoiceCommandPhrases.english` so it never drifts.
 struct VoiceHelpButton: View {
     var size: CGFloat = 44

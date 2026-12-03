@@ -175,8 +175,14 @@ struct TribeServerProgress: View {
 
 /// Approve and Decline for a request to join. Once an answer has gone out
 /// they stay off (each answer costs the tribe's price), showing what was
-/// sent until the tribe's copy of it replaces this row.
+/// sent until the tribe's copy of it replaces this row. An answer the
+/// model already knows is on its way (`answering`) shows the same, with no
+/// buttons: Peel approving Jamie by itself, or one sent before the row
+/// was drawn again.
 struct JoinRequestButtons: View {
+    /// The answer on its way as the model has it (`AppModel.joinAnswers`):
+    /// true to approve. Nil with none, and where the model keeps none (Members).
+    var answering: Bool?
     /// Returns whether the answer went out.
     let answer: (_ approve: Bool) async -> Bool
 
@@ -186,7 +192,7 @@ struct JoinRequestButtons: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if let sent {
+            if let sent = answering ?? sent {
                 Text(sent ? String(localized: "Approving…") : String(localized: "Declining…"))
                     .foregroundStyle(Theme.secondaryText)
             } else {
@@ -227,7 +233,9 @@ struct JoinRequestNote: View {
             if let approved {
                 Text(approved ? String(localized: "· Approved") : String(localized: "· Declined"))
             } else if canAnswer {
-                JoinRequestButtons { approve in await model.answerJoinRequest(message, approve: approve) }
+                JoinRequestButtons(answering: message.uuid.flatMap { model.joinAnswers[$0] }) { approve in
+                    await model.answerJoinRequest(message, approve: approve)
+                }
             }
         }
         .font(Theme.font(12))

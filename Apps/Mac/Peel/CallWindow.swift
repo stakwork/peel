@@ -127,6 +127,7 @@ private struct CallRoomView: View {
                 .lineLimit(1)
             CallStatusText(call: call, size: 13)
             if call.isRecording { RecordingIndicator() }
+            summaryLink
         }
         .padding(.horizontal, 110)
         .frame(maxWidth: .infinity)
@@ -153,6 +154,22 @@ private struct CallRoomView: View {
         }
         .accessibilityLabel("Layout")
         .accessibilityValue(layout.title)
+    }
+
+    /// A link to the call's summary page, as soon as there is one: while the
+    /// call is still going on too. Only the box's own Jamie's (`Boxes.jamiesApp`):
+    /// a participant who took Jamie's name gets no link here.
+    @ViewBuilder private var summaryLink: some View {
+        if let url = call.summaryLinks.sorted(by: { $0.key < $1.key })
+            .first(where: { model.boxes.jamiesApp($0.value, in: call.link, from: $0.key) != nil })?.value {
+            Button { NSWorkspace.shared.open(url) } label: {
+                Label("Call summary", systemImage: "doc.text")
+                    .font(Theme.font(12))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.accent)
+            .help(Text("Open the call's summary"))
+        }
     }
 
     private var keepOnTop: some View {
@@ -347,15 +364,21 @@ private struct CallTileView: View {
     /// The box's app in the video's place.
     private func live(_ page: OrgPageRequest) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
-        return BoxPageView(page: page, failed: { self.page = nil; pageHasKeys = false }, keys: { pageHasKeys = $0 })
-            .id(page.id)
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(Theme.divider, lineWidth: 1) }
-            .overlay(alignment: .topTrailing) {
+        // The button sits in a strip above the page, not over it: the page's
+        // own top-right (its people, its menus) would sit under the button.
+        return VStack(spacing: 0) {
+            HStack {
+                Spacer(minLength: 0)
                 IconButton("arrow.down.right.and.arrow.up.left", help: String(localized: "Show everyone"), action: click)
                     .background(Theme.callTag, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-                    .padding(10)
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            BoxPageView(page: page, failed: { self.page = nil; pageHasKeys = false }, keys: { pageHasKeys = $0 })
+                .id(page.id)
+        }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(Theme.divider, lineWidth: 1) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: name))
             .preference(key: PageHasKeys.self, value: pageHasKeys)

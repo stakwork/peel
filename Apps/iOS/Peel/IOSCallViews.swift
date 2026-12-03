@@ -391,14 +391,19 @@ private struct IOSCallTile: View {
     /// The box's app in the video's place.
     private func live(_ page: OrgPageRequest) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
-        return OrgPageInPlace(page: page) { self.page = nil }
-            .id(page.id)
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(Theme.divider, lineWidth: 1) }
-            .overlay(alignment: .topTrailing) {
+        // The button sits in a strip above the page, not over it: the page's
+        // own top-right would sit under the button.
+        return VStack(spacing: 0) {
+            HStack {
+                Spacer(minLength: 0)
                 GlassButton("arrow.down.right.and.arrow.up.left", label: String(localized: "Show everyone"), action: tap)
-                    .padding(Theme.Space.sm)
             }
+            .padding(Theme.Space.sm)
+            OrgPageInPlace(page: page) { self.page = nil }
+                .id(page.id)
+        }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(Theme.divider, lineWidth: 1) }
     }
 
     @ViewBuilder private var tileBody: some View {

@@ -1791,6 +1791,49 @@ sphinx-rs v0.8.41. Details in `../hive-tribes.md`, "Who is asking".
   `../hive-tribes.md`, "Never a setting".
 - Open: Peel Android has no mark at all; the live check on a box.
 
+### A tribe moved to a box; a request being answered (2026-12-03)
+
+- Found live (cabal.stadeum.ai, 12-02): an owner who picked a box for a
+  tribe was told "Jamie is in this tribe for an org you didn't pick:
+  someone else linked it", and Approve on Jamie's request to join seemed
+  to do nothing, so they clicked it again and again. Jamie was in and
+  answering within the minute.
+- Why: (1) the pick was a move. It unlinks the org, and Hive's Jamie is
+  on the tribe's list for a moment after, with no link of the person's,
+  which is all `othersJamie` looked at. (2) Peel approves a box's Jamie
+  itself, but the request's row kept its buttons until the tribe's copy
+  of the answer came; a click then was refused as already answered, said
+  above the composer, and the buttons came back.
+- Done: a Jamie the person took out here is leaving for a minute, and one
+  in the tribe within it is not warned about; on the person's other
+  device, Jamie in a tribe with no link is looked at again ten seconds
+  later before it is said; a request's row says "Approving…" for any
+  answer on its way, Peel's own included, on the Mac and the iPhone.
+  Details in `../hive-tribes.md`, "Approving Jamie".
+- Not done: Peel removing Jamie from the tribe itself (`kickMember`) when
+  a link is taken out, which was the first plan. A kick makes Jamie's
+  service drop the tribe's link when it lands, whichever link is there
+  then, and the tribes server lowers the member count again for a member
+  already gone.
+- The independent review's findings, all applied: the first cut kept a
+  Jamie as leaving until a list showed it gone, which could hide a real
+  someone-else's Jamie for the rest of a session (a list was rarely read
+  again, and one asking to join kept it), so it is a minute and never one
+  asking to join; kept only after the unlink answered, so a Hive read
+  landing first reopened the bug; nothing for the other device; a failed
+  approval of Peel's own left on the row as "Approving…"; not reset with
+  the account.
+- Open: a Jamie that never leaves (its leave failed, or a tribes server
+  from before sphinx 4587a994) is warned about after the minute, in
+  words that blame someone else; Members removes it. On the other
+  device the Jamie row itself (not the notice) can say it for those ten
+  seconds if the tribe's details are open. With a tribe that has both
+  Jamies for a moment, approving the new one waits out the three tries
+  spent on the one already in (up to ten seconds). A click in Members
+  while Peel approves the same request is still refused in words. Peel
+  Android was not looked at. Not clicked in the running app; the iPhone
+  app not compiled here.
+
 ## Shared screen at full size (2026-10-30)
 
 Tom found a shared screen soft and jumpy on the other end. The share was

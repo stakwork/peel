@@ -319,6 +319,7 @@ private struct TribeJamie: View {
     let tribe: Tribe
 
     @State private var picker = TribeJamiePicker()
+    @State private var refreshing = false
 
     var body: some View {
         let stadeum = model.stadeum
@@ -345,7 +346,10 @@ private struct TribeJamie: View {
         }
         // Read again each time the details open (the other device may have changed it), once paired, and for each box linked.
         .task(id: connected) {
-            if connected { await stadeum.readJamieLinks() }
+            if connected {
+                await stadeum.refreshIfOlder()
+                await stadeum.readJamieLinks()
+            }
         }
         .task(id: model.boxes.links.map(\.url)) { await model.boxes.readPlaces() }
     }
@@ -371,6 +375,13 @@ private struct TribeJamie: View {
                 .foregroundStyle(Theme.text)
                 .padding(.horizontal, Theme.Space.md)
                 .frame(minHeight: Theme.touchTarget)
+            }
+            if model.stadeum.status == .connected {
+                Button { Task { refreshing = true; await model.stadeum.refreshNow(); refreshing = false } } label: {
+                    Text("Refresh workspaces").frame(maxWidth: .infinity).buttonProgress(refreshing)
+                }
+                .buttonStyle(.peel(.ghost, size: .touch))
+                .disabled(refreshing)
             }
             if let suggested = choices.suggestion(for: tribe) {
                 Button { Task { await picker.pick(suggested.id, for: tribe, with: model) } } label: {

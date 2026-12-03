@@ -41,10 +41,6 @@ struct TribeDetailsPanel: View {
                 TribeJamieSection(tribe: tribe)
                     .padding(.top, 18)
             }
-            if !model.stadeum.live.isEmpty {
-                TribeCallOrgSection(tribe: tribe)
-                    .padding(.top, 18)
-            }
             if tribe.canPost {
                 TribeIdentitySection(tribe: tribe)
                     .padding(.top, 18)
@@ -233,6 +229,7 @@ private struct TribeJamieSection: View {
     let tribe: Tribe
 
     @State private var picker = TribeJamiePicker()
+    @State private var refreshing = false
 
     var body: some View {
         let stadeum = model.stadeum
@@ -268,7 +265,10 @@ private struct TribeJamieSection: View {
         }
         // Read again each time the details open (the other device may have changed it), once paired, and for each box linked.
         .task(id: connected) {
-            if connected { await stadeum.readJamieLinks() }
+            if connected {
+                await stadeum.refreshIfOlder()
+                await stadeum.readJamieLinks()
+            }
         }
         .task(id: model.boxes.links.map(\.url)) { await model.boxes.readPlaces() }
     }
@@ -287,6 +287,15 @@ private struct TribeJamieSection: View {
                     }
                     .fixedSize()
                     .disabled(picker.working)
+                    if model.stadeum.status == .connected {
+                        IconButton("arrow.clockwise", help: String(localized: "Refresh workspaces"), working: refreshing) {
+                            Task {
+                                refreshing = true
+                                await model.stadeum.refreshNow()
+                                refreshing = false
+                            }
+                        }
+                    }
                     if let suggested = choices.suggestion(for: tribe) {
                         Button { Task { await picker.pick(suggested.id, for: tribe, with: model) } } label: {
                             Text("Add Jamie from \(suggested.name)").buttonProgress(picker.working)
@@ -376,35 +385,6 @@ struct TagChips: View {
                 } else {
                     Chip(tag)
                 }
-            }
-        }
-    }
-}
-
-/// "Call workspace" — the Stadeum workspace that calls started in
-/// this tribe default to, on this device.
-private struct TribeCallOrgSection: View {
-    @Environment(AppModel.self) private var model
-    let tribe: Tribe
-
-    var body: some View {
-        let orgs = model.stadeum.live
-        let currentId = model.calls.tribeOrgs[tribe.pubkey]
-        let options: [(value: String, label: String)] = [("", String(localized: "No default"))]
-            + orgs.map { (value: $0.id, label: $0.name) }
-        FormSection(String(localized: "Call workspace")) {
-            FormItem(
-                label: String(localized: "Default workspace"),
-                helper: String(localized: "Calls started in this tribe will use this workspace by default.")
-            ) {
-                PeelDropdown(
-                    selection: currentId ?? "",
-                    options: options
-                ) { id in
-                    let peer = orgs.first { $0.id == id }
-                    model.calls.setTribeOrg(peer, for: tribe.pubkey)
-                }
-                .fixedSize()
             }
         }
     }

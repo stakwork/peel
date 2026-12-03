@@ -1,5 +1,6 @@
 import AVFoundation
 import Combine
+import CoreAudio
 import SwiftUI
 import LiveKit
 import os
@@ -303,7 +304,11 @@ final class CallSession {
     private func claimAudioDevices() {
         Self.audioDevicesOwner = self
         AudioManager.shared.onDeviceUpdate = { _ in
-            Task { @MainActor in CallSession.audioDevicesOwner?.scheduleAudioDevicesChanged() }
+            Task { @MainActor in
+                let audio = AudioManager.shared
+                Self.deviceLog.info("audio device notification: \(audio.inputDevices.count, privacy: .public) inputs, \(audio.outputDevices.count, privacy: .public) outputs")
+                CallSession.audioDevicesOwner?.scheduleAudioDevicesChanged()
+            }
         }
     }
 
@@ -442,7 +447,7 @@ final class CallSession {
         guard wantsMic, !leaving else { return }
         guard !switchingMic else {
             guard attempt < Self.micRetryLimit else {
-                Self.deviceLog.error("microphone restart skipped: still switching after \(attempt) retries")
+                Self.deviceLog.error("microphone restart skipped: still switching after \(attempt, privacy: .public) retries")
                 return
             }
             micRetryTask?.cancel()
@@ -454,6 +459,8 @@ final class CallSession {
             return
         }
         switchingMic = true
+        Self.deviceLog.info("microphone restart starting (automatic: \(automatic, privacy: .public), micOn: \(self.micOn, privacy: .public), switching: \(self.switchingMic, privacy: .public))")
+        let started = ContinuousClock.now
         micRestartGate.begin(at: .now, automatic: automatic)
         defer {
             switchingMic = false
@@ -466,9 +473,12 @@ final class CallSession {
             }
             guard !leaving else { return }
             try await local.setMicrophone(enabled: true)
-            Self.deviceLog.info("microphone re-acquired")
+            let elapsed = ContinuousClock.now - started
+            let ms = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
+            let device = CallAudioDeviceInfo.describe(AudioManager.shared.inputDevice, isInput: true)
+            Self.deviceLog.info("microphone re-acquired in \(ms, privacy: .public) ms on \(device, privacy: .public)")
         } catch {
-            Self.deviceLog.error("microphone restart failed: \(String(describing: error))")
+            Self.deviceLog.error("microphone restart failed: \(String(describing: error), privacy: .public)")
             deviceNotice = String(localized: "Could not turn the microphone on")
         }
         refresh()
@@ -478,7 +488,7 @@ final class CallSession {
     /// and, when the budget is spent, tells the person once.
     private func mayRestartMicrophone() -> Bool {
         guard let refusal = micRestartGate.refusal(at: .now) else { return true }
-        Self.deviceLog.info("microphone restart skipped: \(refusal.rawValue)")
+        Self.deviceLog.info("microphone restart skipped: \(refusal.rawValue, privacy: .public)")
         if refusal == .budget, !micBudgetNoticeShown {
             micBudgetNoticeShown = true
             deviceNotice = String(localized: "Your microphone kept dropping; choose it again in the device menu.")
@@ -788,15 +798,24 @@ final class CallSession {
                 : String(localized: "\(gone.name) was disconnected; using the default speaker")
         }
         refreshAudioDevices()
-        let names = { (list: [AudioDevice]) in list.map(\.name).joined(separator: ", ") }
+        let describe = { (list: [AudioDevice], isInput: Bool) in
+            list.map { CallAudioDeviceInfo.describe($0, isInput: isInput) }.joined(separator: ", ")
+        }
+        let added = [describe(addedMics, true), describe(addedSpeakers, false)].filter { !$0.isEmpty }.joined(separator: ", ")
+        let removed = [goneMic?.name, goneSpeaker?.name].compactMap { $0 }.joined(separator: ", ")
+        let micNow = moveMic ? CallAudioDeviceInfo.describe(audio.defaultInputDevice, isInput: true) : "kept"
+        let speakerNow = moveSpeaker ? CallAudioDeviceInfo.describe(audio.defaultOutputDevice, isInput: false) : "kept"
+        let newMicDefaultInfo = audio.inputDevices.first { $0.isDefault }.map { CallAudioDeviceInfo.describe($0, isInput: true) }
+        let newSpeakerDefaultInfo = audio.outputDevices.first { $0.isDefault }.map { CallAudioDeviceInfo.describe($0, isInput: false) }
         Self.deviceLog.info("""
-            audio devices changed: added [\(names(addedMics + addedSpeakers))], \
-            removed [\([goneMic?.name, goneSpeaker?.name].compactMap { $0 }.joined(separator: ", "))], \
-            microphone \(moveMic ? (audio.defaultInputDevice.name) : "kept"), \
-            speaker \(moveSpeaker ? (audio.defaultOutputDevice.name) : "kept"), \
-            default microphone \(oldMicDefault ?? "none") -> \(newMicDefault ?? "none"), \
-            default speaker \(oldSpeakerDefault ?? "none") -> \(newSpeakerDefault ?? "none")
+            audio devices changed: added [\(added, privacy: .public)], \
+            removed [\(removed, privacy: .public)], \
+            microphone \(micNow, privacy: .public), \
+            speaker \(speakerNow, privacy: .public), \
+            default microphone \(oldMicDefault ?? "none", privacy: .public) -> \(newMicDefaultInfo ?? "none", privacy: .public), \
+            default speaker \(oldSpeakerDefault ?? "none", privacy: .public) -> \(newSpeakerDefaultInfo ?? "none", privacy: .public)
             """)
+        Self.deviceLog.info("audio devices now: inputs [\(describe(audio.inputDevices, true), privacy: .public)], outputs [\(describe(audio.outputDevices, false), privacy: .public)]")
         // The speaker moved (to the Mac) but the microphone stayed on
         // another device, say AirPods taken out: offer the built-in one.
         if moveSpeaker, !moveMic, let builtIn = Self.builtInMicrophone(in: audio.inputDevices) {
@@ -1205,5 +1224,89 @@ final class CallMicMeter: NSObject, AudioRenderer, Sendable {
             return Double(peak)
         }
         return 0
+    }
+}
+
+/// A one-line description of an audio device for the call-audio log:
+/// `name [uid, transport, rate]`. Read with CoreAudio, best-effort: what
+/// cannot be read shows as `?`, and nothing here throws.
+private enum CallAudioDeviceInfo {
+    /// For the default entry, the device it stands for, prefixed `default -> `.
+    @MainActor
+    static func describe(_ device: AudioDevice, isInput: Bool) -> String {
+        guard device.isDefault else { return line(device) }
+        let audio = AudioManager.shared
+        let target = isInput ? audio.defaultInputDevice : audio.defaultOutputDevice
+        return "default -> " + line(target)
+    }
+
+    private static func line(_ device: AudioDevice) -> String {
+        let uid = device.deviceId
+        guard let object = object(for: uid) else { return "\(device.name) [\(uid), ?, ?]" }
+        let transport = transport(of: object).map(transportName) ?? "?"
+        let rate = sampleRate(of: object).map { "\(Int($0.rounded())) Hz" } ?? "?"
+        return "\(device.name) [\(uid), \(transport), \(rate)]"
+    }
+
+    private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(
+            mSelector: selector,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+    }
+
+    /// The CoreAudio object for a device UID.
+    private static func object(for uid: String) -> AudioObjectID? {
+        var address = address(kAudioHardwarePropertyTranslateUIDToDevice)
+        var cfUID = uid as CFString
+        var object = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        let status = withUnsafeMutablePointer(to: &cfUID) { qualifier in
+            AudioObjectGetPropertyData(
+                AudioObjectID(kAudioObjectSystemObject), &address,
+                UInt32(MemoryLayout<CFString>.size), qualifier, &size, &object
+            )
+        }
+        return status == noErr && object != AudioObjectID(kAudioObjectUnknown) ? object : nil
+    }
+
+    private static func transport(of object: AudioObjectID) -> UInt32? {
+        var address = address(kAudioDevicePropertyTransportType)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        let status = AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value)
+        return status == noErr ? value : nil
+    }
+
+    private static func sampleRate(of object: AudioObjectID) -> Float64? {
+        var address = address(kAudioDevicePropertyNominalSampleRate)
+        var value: Float64 = 0
+        var size = UInt32(MemoryLayout<Float64>.size)
+        let status = AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value)
+        return status == noErr && value > 0 ? value : nil
+    }
+
+    private static func transportName(_ type: UInt32) -> String {
+        switch type {
+        case kAudioDeviceTransportTypeBluetooth: return "bluetooth"
+        case kAudioDeviceTransportTypeBluetoothLE: return "bluetooth-le"
+        case kAudioDeviceTransportTypeBuiltIn: return "built-in"
+        case kAudioDeviceTransportTypeUSB: return "usb"
+        case kAudioDeviceTransportTypeVirtual: return "virtual"
+        case kAudioDeviceTransportTypeAggregate: return "aggregate"
+        case kAudioDeviceTransportTypeAutoAggregate: return "auto-aggregate"
+        case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort: return "display"
+        // Continuity Capture ('ccwd' wired, 'ccwl' wireless), by value so the
+        // build does not depend on the SDK having the constants.
+        case 0x6363_7764, 0x6363_776C: return "continuity"
+        default: return fourCC(type)
+        }
+    }
+
+    private static func fourCC(_ value: UInt32) -> String {
+        let bytes = [24, 16, 8, 0].map { UInt8((value >> $0) & 0xFF) }
+        guard bytes.allSatisfy({ $0 >= 0x20 && $0 < 0x7F }) else { return "?" }
+        return String(decoding: bytes, as: UTF8.self)
     }
 }

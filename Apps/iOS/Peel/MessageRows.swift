@@ -812,7 +812,9 @@ struct JoinRequestRow: View {
     /// Whether the owner approved, once answered.
     let approved: Bool?
     /// The answer on its way, as `sent`: true to approve. Each answer costs
-    /// the tribe's price, so it goes once.
+    /// the tribe's price, so it goes once. One the model already knows of
+    /// (`AppModel.joinAnswers`: Peel approving Jamie by itself, or one sent
+    /// before the row was drawn again) shows the same, with no buttons.
     @State private var sending: Bool?
     @State private var sent: Bool?
 
@@ -828,7 +830,7 @@ struct JoinRequestRow: View {
     }
 
     @ViewBuilder private var buttons: some View {
-        if let sent {
+        if let sent = message.uuid.flatMap({ model.joinAnswers[$0] }) ?? sent {
             Text(sent ? String(localized: "Approving…") : String(localized: "Declining…"))
                 .phoneFont(.secondary)
                 .foregroundStyle(Theme.secondaryText)

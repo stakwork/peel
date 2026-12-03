@@ -49,22 +49,37 @@ extension AppModel {
     /// leaves Jamie linked and marked), best effort and without waiting on
     /// the tribes server, which drops it with the member anyway once Jamie
     /// leaves. A mark missed here is put back at the next connection
-    /// (`markLinkedJamies`). A throw is the source's refusal; a
-    /// `JamieStillIn` is an old one that would not go after a new one came.
+    /// (`markLinkedJamies`). One being removed is leaving
+    /// (`JamieApprovals.leaving`): its source tells it to go a moment after
+    /// the removal, so for a minute it is the person's own on its way out,
+    /// not someone else's (`othersJamie`). Kept from before the removal is
+    /// asked, since Hive may say the tribe is unlinked before its answer
+    /// comes, and let go when the removal is refused. A throw is the
+    /// source's refusal; a `JamieStillIn` is an old one that would not go
+    /// after a new one came.
     public func setJamie(_ source: JamieSource, for tribe: Tribe) async throws {
         let choices = jamieChoices
         guard let plan = choices.plan(source, in: tribe.pubkey) else {
             throw PeelError(String(localized: "Peel is still asking where Jamie is.", table: "Shared"))
         }
         if let add = plan.add, let jamie = try await addJamie(add, to: tribe, choices) {
+            jamieApprovals.leaving[JamieApprovals.key(tribe.pubkey, jamie)] = nil
             markJamie(jamie, in: tribe.pubkey)
         }
         for old in plan.remove {
+            let leaving = choices.jamie(of: old).map { JamieApprovals.key(tribe.pubkey, $0) }
+            if let leaving { jamieApprovals.leaving[leaving] = Date() }
             do {
-                if let unlinked = try await removeJamie(old, from: tribe, choices), let engine {
-                    try? await engine.stopShowingSenders(unlinked, in: tribe.pubkey)
+                if let unlinked = try await removeJamie(old, from: tribe, choices) {
+                    // Off the list Peel holds too, which the rows read: the count, and whose Jamie is in.
+                    knownMembers[tribe.pubkey]?.members.removeAll { $0.pubkey?.lowercased() == unlinked.lowercased() }
+                    if let engine { try? await engine.stopShowingSenders(unlinked, in: tribe.pubkey) }
+                } else if let leaving {
+                    jamieApprovals.leaving[leaving] = nil
                 }
-            } catch where source != .noJamie {
+            } catch {
+                if let leaving { jamieApprovals.leaving[leaving] = nil }
+                guard source != .noJamie else { throw error }
                 throw JamieStillIn(name: choices.name(of: old), error: error)
             }
         }
@@ -200,11 +215,21 @@ extension AppModel {
     /// whoever links it first), and that org reads what is said there. In
     /// the words a tribe's Jamie row and its notice show; nil otherwise.
     public func othersJamie(in tribe: String) -> String? {
-        guard stadeum.jamiePick(of: tribe) == "", let jamie = stadeum.jamieLinks?.jamie,
-              let member = knownMembers[tribe]?.member(jamie.pubkey) else { return nil }
+        guard let (jamie, member) = othersJamieMember(in: tribe) else { return nil }
         return member.pending
             ? String(localized: "\(jamie.alias) is asking to join for an org you didn't pick: someone else linked this tribe. Approving it sends what's said here to that org.", table: "Shared")
             : String(localized: "\(jamie.alias) is in this tribe for an org you didn't pick: someone else linked it, and that org reads what's said here. Remove it in Members.", table: "Shared")
+    }
+
+    /// Hive's Jamie on `tribe`'s list while Hive links the tribe to none of
+    /// the person's orgs, when that is someone else's doing
+    /// (`JamieApprovals.isOthers`): not one in the tribe that the person
+    /// took out here within the last minute, which is their own, leaving.
+    private func othersJamieMember(in tribe: String) -> (jamie: JamieAccount, member: TribeMember)? {
+        guard stadeum.jamiePick(of: tribe) == "", let jamie = stadeum.jamieLinks?.jamie,
+              let member = knownMembers[tribe]?.member(jamie.pubkey),
+              jamieApprovals.isOthers(member, jamie: jamie.pubkey, in: tribe) else { return nil }
+        return (jamie, member)
     }
 
     /// A request to join a tribe this account owns: approved unasked when
@@ -235,11 +260,21 @@ extension AppModel {
     /// put there (`jamies(in:)`). The server may list a request a moment
     /// after it arrives, so each is asked for up to three times. Each
     /// approval goes once a session: another costs the tribe's price again.
+    /// Hive's Jamie already in the tribe with no link is looked at again a
+    /// little later before it is said to be someone else's: the person may
+    /// have taken it out on their other device a moment ago (a move to a
+    /// box brings the box's Jamie asking, which is what started this
+    /// check), and it is gone by then. One asking to join is said at once.
+    /// A request that arrives meanwhile is looked at after (`approveJamie`).
     private func checkJamie(in tribe: String) async {
         for jamie in await jamies(in: tribe) { await approve(jamie, in: tribe) }
         // Hive's Jamie for someone else's link is never approved here: said, for the owner to decide.
         guard stadeum.jamiePick(of: tribe) == "" else { return }
         _ = try? await tribeMembers(tribe)
+        if othersJamieMember(in: tribe)?.member.pending == false {
+            try? await Task.sleep(for: .seconds(10))
+            _ = try? await tribeMembers(tribe)
+        }
         if let warning = othersJamie(in: tribe) { conversationNotices[tribe] = warning }
     }
 
@@ -270,15 +305,21 @@ extension AppModel {
             if attempt > 0 { try? await Task.sleep(for: .seconds(5)) }
             guard let engine, tribes[tribe]?.canManage == true else { return }
             do {
-                if try await engine.approveWaitingMember(jamie.pubkey, in: tribe) {
+                let approved = try await engine.approveWaitingMember(jamie.pubkey, in: tribe)
+                // The request's row says it is being approved, in place of its buttons.
+                await readJoinAnswers(from: engine)
+                if approved {
                     jamieApprovals.approved.insert(approval)
                     // In now, or once the server has the approval: marked to know who is speaking.
                     markJamie(jamie.pubkey, in: tribe)
                     return
                 }
             } catch Engine.Failure.alreadyAnswered {
+                await readJoinAnswers(from: engine)
                 return
             } catch {
+                // An approval that did not go is no longer on its way: the row offers its buttons again.
+                await readJoinAnswers(from: engine)
                 // Still in Members to approve by hand.
                 conversationNotices[tribe] = PeelError.noted(error, couldNot: String(localized: "approve \(jamie.alias)", table: "Shared"))
                 return
@@ -305,6 +346,28 @@ struct JamieApprovals {
     var approved: Set<String> = []
     /// Marks under way (`markJamie`), as "<tribe> <Jamie's key>".
     var marking: Set<String> = []
+    /// Jamies the person took out of a tribe here (`AppModel.setJamie`), as
+    /// `key` spells them, each with when: its source tells it to leave a
+    /// moment after the removal.
+    var leaving: [String: Date] = [:]
+    /// How long a Jamie taken out has to leave before it is someone else's again.
+    static let leaveTime: TimeInterval = 60
+
+    /// A tribe and a Jamie's key in it, as `leaving` keeps them: without case.
+    static func key(_ tribe: String, _ jamie: String) -> String {
+        "\(tribe.lowercased()) \(jamie.lowercased())"
+    }
+
+    /// Whether `member`, Hive's Jamie (`jamie`, its key) on `tribe`'s list
+    /// with no link of the person's, is there for someone else
+    /// (`AppModel.othersJamie`). One asking to join always is: approving it
+    /// is what sends the tribe to that org, so the owner is always told.
+    /// One in the tribe is, unless the person took it out here within the
+    /// last minute (`leaveTime`): past that it did not leave, or came back.
+    func isOthers(_ member: TribeMember, jamie: String, in tribe: String, now: Date = Date()) -> Bool {
+        guard !member.pending, let removed = leaving[Self.key(tribe, jamie)] else { return true }
+        return !(0..<Self.leaveTime).contains(now.timeIntervalSince(removed))
+    }
 }
 
 /// The sweep that keeps each of the person's Jamies knowing who is speaking

@@ -440,4 +440,24 @@ struct TribeSendersTests {
         #expect(PeelError.readable(Engine.Failure.sendersNotShown)
             == "the tribes server did not confirm it; it may not tell a member who is speaking yet")
     }
+
+    /// An answer that could not be sent is taken back: it is not on its way
+    /// (the request's row offers its buttons again, never "Approving…" for
+    /// good), and the next try is sent, not refused as already answered.
+    /// The offline core knows no tribe to send to, so each send is the
+    /// core's refusal, after the engine has taken the answer.
+    @Test func anAnswerThatCouldNotBeSentIsNotOnItsWay() async throws {
+        let storage = try ownedTribeStorage(profile, tribe: club)
+        try await withTestEngine(storage, on: Transport(publishing: { _, _ in })) { engine throws in
+            for _ in 0..<2 {
+                do {
+                    try await engine.answerJoinRequest(in: club, .message(uuid: "request-1"), approve: true)
+                    Issue.record("the offline core sent an answer")
+                } catch {
+                    #expect(!(error is Engine.Failure), "refused before the send: \(error)")
+                }
+                #expect(await engine.joinAnswersSent.isEmpty)
+            }
+        }
+    }
 }

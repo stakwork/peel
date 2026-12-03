@@ -126,6 +126,19 @@ and `TribeJamie` in the iPhone's `ChatDetails.swift`, over one model,
   the request after it arrives.
 - A failure shows above the tribe's composer. The owner can still approve
   in Members.
+- **The request's row.** An answer on its way shows on the request's row
+  in place of Decline and Approve ("Approving…"), whoever sent it: the
+  owner, or Peel for Jamie. The engine keeps each answer sent this session
+  under its request (`Engine.joinAnswersSent`, from the moment it goes;
+  one that could not be sent is taken back), and the model takes it after
+  each answer sent or refused (`AppModel.joinAnswers`). The row reads it
+  until the tribe's copy of the answer is stored, which is what it showed
+  before. Until 2026-12-03 only a click on that row said so, in the row's
+  own state: Peel's approval of Jamie left the buttons live until the
+  tribe's copy came, and a click then was refused as already answered,
+  said only above the composer, with the buttons back. A click in the
+  moment before the model has taken Peel's own answer is still refused by
+  the engine, but is no failure: the row then says "Approving…".
 - **Someone else's Jamie.** Hive gives a tribe to whoever links it first,
   and cannot tell who owns it. So Jamie may ask to join, or sit in a public
   tribe, for an org the owner did not pick. Peel never approves that one.
@@ -133,6 +146,33 @@ and `TribeJamie` in the iPhone's `ChatDetails.swift`, over one model,
   says it too (`AppModel.othersJamie`, from Jamie's key on the tribes
   server's list): approving or keeping it sends what is said in the tribe
   to that org.
+- **Never the person's own, leaving.** Taking Jamie out (No Jamie, or a
+  move to a box, which unlinks the org after the box took the tribe)
+  leaves Hive's Jamie on the tribes server's list for a moment with no
+  link of the person's: Hive tells it to leave, and the server drops it
+  when it does. Peel read that as someone else's Jamie and said so (found
+  live on cabal.stadeum.ai, 2026-12-02, and on 11-26).
+  - A Jamie the person takes out on this device is kept as leaving for a
+    minute (`JamieApprovals.leaving`, `leaveTime`; set in `setJamie`
+    before the removal is asked, since Hive may say the tribe is unlinked
+    before its answer comes; let go when the removal is refused) and
+    taken off the list Peel holds. In the tribe within that minute, it is
+    not someone else's (`JamieApprovals.isOthers`, which `othersJamie`
+    goes by).
+  - Only that is left alone. Jamie asking to join is always said,
+    whatever was just taken out: the owner's approval is what sends the
+    tribe to that org. Jamie still in after the minute is said too: it
+    did not leave, or someone linked the tribe since.
+  - The person's other device keeps no such thing. There the box's
+    Jamie's request starts the check while Hive's Jamie may still be on
+    the list, so one found in the tribe with no link is looked at again
+    ten seconds later, and only said if it is still there (`checkJamie`).
+    That holds the tribe's check for those seconds: a request arriving
+    meanwhile is looked at after.
+  - Peel does not remove Jamie from the tribe itself: the owner's kick
+    makes Jamie's service drop whatever link the tribe has when it lands,
+    which could undo a link made again just after, and the tribes server
+    counts a member out twice when the kick comes after Jamie's own leave.
 
 **Who is asking.** The tribes server rewrites every message it forwards
 as the tribe's, so Jamie sees an alias. Since sphinx#419 it tells a member
@@ -682,7 +722,13 @@ in `docs/testing.md`, "Proposal cards in a tribe".
   (Jamie joined again) put back, a tribe not owned left alone, an unlink
   sending it off; a server from before the command leaving it unmarked,
   `sendersNotShown`, and the next sweep asking again; an edit while the
-  mark waits not refused.
+  mark waits not refused; an answer to a request that could not be sent
+  not kept as on its way, and the next try not refused as answered.
+- `JamieLeavingTests` (in `StadeumTests.swift`): Hive's Jamie in a tribe
+  with no link not someone else's for a minute after the person took it
+  out, in whatever case the keys are spelled; one asking to join, one
+  still in after the minute, one in another tribe and a clock set back
+  all still someone else's.
 - `AuditSecretsTests`: no memes challenge under 8 bytes (a Hive token's 4)
   signed, the real server's and the stub's signed as before.
 - `SenderTests`: types 35 and 38 stored, live or from history, yet no line,
@@ -701,6 +747,13 @@ in `docs/testing.md`, "Proposal cards in a tribe".
 - The approval against a real tribes server. Its refusals are tested;
   approving a waiting member by key is the same `answerJoinRequest` path
   the Members panel uses.
+- An answer that went out kept under its request, and the row saying
+  "Approving…" for it: a send needs the tribe in the core, which the
+  offline tests do not have, and no journey approves a request. The
+  model's part (`joinAnswers`, `setJamie` keeping a Jamie as leaving,
+  `checkJamie` looking again) has no test of its own; the row was not
+  clicked in the running app, and the iPhone's was not compiled (no
+  iPhone slices of the core for this lock here).
 - Who is asking, live: a tribe on a tribes server with sphinx#419 and a
   Hive with #5688, a member paired with the org asking `@jamie` as
   themself and answering their own card, another member refused; the mark

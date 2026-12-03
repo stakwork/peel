@@ -733,6 +733,12 @@ public final class AppModel {
     /// shown outside the Members panel (`TribeMembers.countLabel`).
     public internal(set) var knownMembers: [String: TribeMembers] = [:]
     @ObservationIgnored private var readingMembers: Set<String> = []
+    /// The join requests being answered, by the request's uuid, each with
+    /// the answer on its way (true to approve), as the engine last said
+    /// (`Engine.joinAnswersSent`): the owner's own, and Peel's for Jamie.
+    /// A request's row shows it in place of its buttons until the tribe's
+    /// copy of the answer comes.
+    public private(set) var joinAnswers: [String: Bool] = [:]
     /// Jamie's approvals and marks this session (`approveJamie`, `markJamie`).
     @ObservationIgnored var jamieApprovals = JamieApprovals()
     /// The sweep that keeps Jamie knowing who is speaking (`markLinkedJamies`).
@@ -1650,16 +1656,39 @@ public final class AppModel {
     }
 
     public func answerJoinRequest(in pubkey: String, _ request: Engine.JoinRequest, approve: Bool) async throws {
-        try await signedIn().answerJoinRequest(in: pubkey, request, approve: approve)
+        let engine = try signedIn()
+        do {
+            try await engine.answerJoinRequest(in: pubkey, request, approve: approve)
+        } catch {
+            await readJoinAnswers(from: engine)
+            throw error
+        }
+        await readJoinAnswers(from: engine)
     }
 
     /// Answers a request shown in the open tribe; a failure shows above its
-    /// composer. Returns whether the answer went out.
+    /// composer. Returns whether the answer went out. A request already
+    /// being answered (Peel approving Jamie by itself, a moment before the
+    /// click) is no failure: its row now says so (`joinAnswers`).
     public func answerJoinRequest(_ message: Message, approve: Bool) async -> Bool {
-        guard let uuid = message.uuid else { return false }
-        return await attempt(approve ? String(localized: "approve", table: "Shared") : String(localized: "decline", table: "Shared"), in: message.chat) {
-            try await $0.answerJoinRequest(in: message.chat, .message(uuid: uuid), approve: approve)
+        guard let uuid = message.uuid, let engine else { return false }
+        conversationNotices[message.chat] = nil
+        do {
+            try await answerJoinRequest(in: message.chat, .message(uuid: uuid), approve: approve)
+            return true
+        } catch {
+            if case Engine.Failure.alreadyAnswered = error, self.engine === engine, joinAnswers[uuid] != nil { return false }
+            conversationNotices[message.chat] = PeelError.noted(
+                error, couldNot: approve ? String(localized: "approve", table: "Shared") : String(localized: "decline", table: "Shared"))
+            return false
         }
+    }
+
+    /// Takes what the engine says of the answers on their way
+    /// (`Engine.joinAnswersSent`), after each one sent or refused.
+    func readJoinAnswers(from engine: Engine) async {
+        let sent = await engine.joinAnswersSent
+        if self.engine === engine { joinAnswers = sent }
     }
 
     /// Pins a message (by uuid) for every member, or unpins with nil.
@@ -1826,6 +1855,8 @@ public final class AppModel {
         tribes = [:]
         linkedTribes = [:]
         knownMembers = [:]
+        joinAnswers = [:]
+        jamieApprovals.leaving = [:]
         jamieMarkNotes = [:]
         invites = [:]
         pendingInvites = []

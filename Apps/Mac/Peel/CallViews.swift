@@ -398,7 +398,7 @@ struct CallDeviceConfirm: View {
 // MARK: - On a call (C4)
 
 /// At the foot of the sidebar while you are on a call, like a huddle bar:
-/// the chat, the running time, who is on it, Mute and "Return to call".
+/// the chat, the running time, who is on it, Mute, "Return to call" and Leave.
 struct OnCallBar: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -429,18 +429,29 @@ struct OnCallBar: View {
                 .frame(minHeight: 20)
                 HStack(spacing: 6) {
                     let label = call.micOn ? String(localized: "Mute") : String(localized: "Unmute")
-                    IconButton(help: String(localized: "\(label) (⌘⇧A)"), variant: .outline, action: call.toggleMicrophone) {
-                        Image(systemName: call.micOn ? "mic" : "mic.slash")
-                            .foregroundStyle(call.micOn ? Theme.text : Theme.secondaryText)
+                    // Pushed in while muted, as in the call window and the floating bar.
+                    CallControlBox(height: PeelButton.Size.sm.height, kind: call.micOn ? .plain : .held) {
+                        Button(action: call.toggleMicrophone) {
+                            Image(systemName: call.micOn ? "mic" : "mic.slash").font(.system(size: 13))
+                        }
+                        .buttonStyle(CallControlPart(width: PeelButton.Size.sm.height))
+                        .disabled(call.micAccess == .refused)
+                        .keyboardShortcut("a", modifiers: [.command, .shift])
+                        .help(Text("\(label) (⌘⇧A)"))
+                        .accessibilityLabel(label)
                     }
-                    .disabled(call.micAccess == .refused)
-                    .keyboardShortcut("a", modifiers: [.command, .shift])
                     Button { openWindow(id: CallWindow.id) } label: {
                         Label("Return to call", systemImage: "arrow.up.forward.square")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.peel(.outline, size: .sm))
                     .help("Bring the call window forward")
+                    Button { model.calls.leave() } label: {
+                        Image(systemName: "phone.down.fill").font(.system(size: 12))
+                    }
+                    .buttonStyle(.peel(.destructive, size: .sm))
+                    .help("Leave the call")
+                    .accessibilityLabel("Leave the call")
                 }
             }
             .padding(.vertical, 10)

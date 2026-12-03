@@ -13,8 +13,25 @@ import Synchronization
 @MainActor
 final class ScreenShare {
     /// What the picker chose.
-    enum Content {
+    enum Content: CaseIterable {
         case display, window, application
+
+        /// Its row in the share menu, in the call window and the floating bar.
+        var menuTitle: String {
+            switch self {
+            case .display: String(localized: "Entire screen")
+            case .window: String(localized: "A window")
+            case .application: String(localized: "An app")
+            }
+        }
+
+        var systemImage: String {
+            switch self {
+            case .display: "display"
+            case .window: "macwindow"
+            case .application: "app"
+            }
+        }
 
         /// The picker's modes for this kind, one or several of it.
         var pickerModes: SCContentSharingPickerMode {

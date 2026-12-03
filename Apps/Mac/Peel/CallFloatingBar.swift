@@ -155,7 +155,7 @@ private final class CallBarPanel: NSPanel {
 }
 
 /// A compact dark pill: the grip, the chat (back to the call), then the
-/// controls: Mute, Share and Leave. While you share, the chat's line says
+/// controls: Mute, Camera, Share and Leave. While you share, the chat's line says
 /// what the call sees.
 private struct CallFloatingBarView: View {
     @Environment(AppModel.self) private var model
@@ -192,6 +192,18 @@ private struct CallFloatingBarView: View {
                 .disabled(call.micAccess == .refused)
                 .help(call.micOn ? Text("Mute") : Text("Unmute"))
                 .accessibilityLabel(call.micOn ? Text("Mute") : Text("Unmute"))
+            }
+            // Off is quiet, as in the call window: only Mute is pushed in.
+            CallControlBox(height: Self.height) {
+                Button(action: call.toggleCamera) {
+                    Image(systemName: call.cameraOn ? "video" : "video.slash")
+                        .font(.system(size: 14))
+                        .foregroundStyle(call.cameraOn ? Theme.text : Theme.secondaryText)
+                }
+                .buttonStyle(CallControlPart(width: Self.height))
+                .disabled(call.cameraAccess == .refused)
+                .help(call.cameraOn ? Text("Turn camera off") : Text("Turn camera on"))
+                .accessibilityLabel(call.cameraOn ? Text("Turn camera off") : Text("Turn camera on"))
             }
             share
             CallControlBox(height: Self.height, kind: .leave) {

@@ -1555,12 +1555,11 @@ Open questions:
 Designed on a board with Tom from what the bar is for once you leave the
 call window: mute, stop or pause a share, start one, get back, leave.
 
-- The bar is now: grip, Mute (amber while muted), the chat's picture
-  (`ConversationIcon`, with a green dot while connected) with its name and
-  "N on the call · time" (after `RecordingIndicator` while recorded) as the
-  way back to the call, Share with its chevron, and a round Leave. Camera
-  and the separate Return button are gone: turning a camera on where you
-  can't see yourself is a mistake waiting, and the chat is the way back.
+- The bar is now: grip, the chat's picture (`ConversationIcon`, with a
+  green dot while connected) with its name and "N on the call · time"
+  (after `RecordingIndicator` while recorded) as the way back to the call,
+  then Mute, Camera, Share with its chevron, and Leave. The separate
+  Return button is gone: the chat is the way back.
 - Share's chevron opens the call window's own share menu, item for item
   (`ScreenShare.Content.menuTitle`, `systemImage`, one list for both),
   Include Peel windows with it; the bar's own Peel-windows toggle is gone.
@@ -1572,12 +1571,16 @@ call window: mute, stop or pause a share, start one, get back, leave.
   began with Peel's windows (`CallSession.sharingPeel`), "Only what you
   picked" for a window or app, "Paused. No one sees it". Stop sharing and
   Pause are one quiet purple capsule, no outline.
-- Order: the grip, the chat, a thin line, then Mute, Share and Leave
+- Order: the grip, the chat, a thin line, then Mute, Camera, Share and Leave
   together (who the call is with, then what you can do). The chat was
   between Mute and Share, which split the controls. The chat is a fixed
   220 pt with the name cut short, so the controls never move as its
   words change (tribe name to "Sharing your screen"). No ↗ after it: a
   click anywhere on it goes back, and the words need the room.
+- Camera is back on the bar, beside Mute, drawn as in the call window:
+  off is a grey crossed-out camera in a plain box, on lights the icon.
+  Only Mute is pushed in, so one glance still answers "am I muted".
+  Pushed-in-when-off and one mic | camera box were drawn and passed over.
 - Decided: no active-speaker face or name; a picture that keeps changing
   in a small bar is noise. No "talking while muted" line: nothing detects
   speech on a muted microphone yet.

@@ -127,6 +127,7 @@ private struct CallRoomView: View {
                 .lineLimit(1)
             CallStatusText(call: call, size: 13)
             if call.isRecording { RecordingIndicator() }
+            summaryLink
         }
         .padding(.horizontal, 110)
         .frame(maxWidth: .infinity)
@@ -153,6 +154,22 @@ private struct CallRoomView: View {
         }
         .accessibilityLabel("Layout")
         .accessibilityValue(layout.title)
+    }
+
+    /// A link to the call's summary page, as soon as there is one: while the
+    /// call is still going on too. Only the box's own Jamie's (`Boxes.jamiesApp`):
+    /// a participant who took Jamie's name gets no link here.
+    @ViewBuilder private var summaryLink: some View {
+        if let url = call.summaryLinks.sorted(by: { $0.key < $1.key })
+            .first(where: { model.boxes.jamiesApp($0.value, in: call.link, from: $0.key) != nil })?.value {
+            Button { NSWorkspace.shared.open(url) } label: {
+                Label("Call summary", systemImage: "doc.text")
+                    .font(Theme.font(12))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.accent)
+            .help(Text("Open the call's summary"))
+        }
     }
 
     private var keepOnTop: some View {

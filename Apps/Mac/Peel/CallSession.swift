@@ -92,6 +92,11 @@ final class CallSession {
     /// so), or on the canvas by a box's Jamie (its `recording` attribute,
     /// `CallChatWire.jamieRecords`). Everyone on it must be told.
     private(set) var isRecording = false
+    /// The call's summary page on the box (`CallChatWire.jamieSummary`) each
+    /// participant named Jamie has shown, by their identity; kept after its
+    /// screen share stops. Anyone can take Jamie's name and attributes: the
+    /// window shows only the one from the box's own Jamie (`Boxes.jamiesApp`).
+    private(set) var summaryLinks: [String: URL] = [:]
     /// What will not encrypt or decrypt on an encrypted call
     /// (`CallEncryption`), said before anything else; nil while nothing fails.
     private(set) var encryptionNotice: String?
@@ -916,6 +921,11 @@ final class CallSession {
         // Any Jamie's: one who joined first under that name cannot hide the box's.
         let recording = room.isRecording || others.contains { Self.isJamie($0) && CallChatWire.jamieRecords($0.attributes) }
         if recording != isRecording { isRecording = recording }
+        var summaries = summaryLinks
+        for jamie in others where Self.isJamie(jamie) {
+            if let id = jamie.identity?.stringValue, let link = CallChatWire.jamieSummary(jamie.attributes) { summaries[id] = link }
+        }
+        if summaries != summaryLinks { summaryLinks = summaries }
         refreshEncryption()
         jamieIdentity = jamie?.identity
         if (jamie != nil) != jamieInCall {

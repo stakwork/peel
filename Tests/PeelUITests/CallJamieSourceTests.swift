@@ -4,6 +4,7 @@ import Testing
 
 /// Where a call's Jamie comes from in a tribe: the call menu's pick, else
 /// the tribe's "Answers from".
+@MainActor
 struct CallJamieSourceTests {
     @Test func theCallPickWinsOverAnswersFrom() {
         #expect(AppModel.callSource(pick: "acme", answersFrom: .box("https://lab.example/")) == "acme")

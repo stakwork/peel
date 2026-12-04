@@ -50,4 +50,3 @@ struct OrgPageRequestTests {
         #expect(request.request(at: URL(string: "https://evil.example/lab/?app=x")!) == nil)
     }
 }
-}

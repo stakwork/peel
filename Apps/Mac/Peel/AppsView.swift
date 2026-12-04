@@ -35,28 +35,28 @@ struct AppsView: View {
                 // No icon: the title starts where every page's does.
                 EmptyView()
             } trailing: {
-                // The person's own and the workspaces' now, not at the rail's next read.
-                IconButton("arrow.clockwise", help: String(localized: "Refresh"), working: model.stadeum.readingApps) {
+                // The person's own and the servers' now, not at the rail's next read.
+                IconButton("arrow.clockwise", help: String(localized: "Refresh"), working: model.ownApps.readingApps) {
                     model.refreshApps(force: true)
                 }
-                .disabled(model.stadeum.readingApps)
+                .disabled(model.ownApps.readingApps)
             }
             if !apps.isEmpty {
                 list
             } else {
-                // Building one is the way in; a workspace's come with Stadeum.
-                EmptyState(String(localized: "Ask Peel to build you one. Apps your Hive workspaces pin show here too."),
+                // Building one is the way in; a linked server's come with it.
+                EmptyState(String(localized: "Ask Peel to build you one. Apps your Stadeum servers list show here too."),
                            title: String(localized: "No apps yet")) {
                     HStack(spacing: Theme.Space.sm) {
                         Button("Ask Peel") { model.destination = .agent }.buttonStyle(.peel(.primary))
-                        if model.stadeum.live.isEmpty {
-                            Button("Connect Hive") { model.openAccount(.connections) }.buttonStyle(.peel(.outline))
+                        if model.boxes.links.isEmpty {
+                            Button("Link a Stadeum server") { model.openAccount(.connections) }.buttonStyle(.peel(.outline))
                         }
                     }
                 }
             }
         }
-        .task { model.refreshApps(workspaces: false) }
+        .task { model.refreshApps() }
         .onChange(of: query) { highlighted = nil }
         .onChange(of: source) { highlighted = nil }
         .onAppear { keys.start { handle($0) } }
@@ -253,7 +253,6 @@ private struct AppCard: View {
         }
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 0) {
-                if hovering { AppShareButton(app: app) }
                 if hovering || model.isPinned(app) { FavoriteButton(app: app) }
             }
             .padding(Theme.Space.sm)

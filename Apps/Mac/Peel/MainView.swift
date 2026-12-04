@@ -82,10 +82,8 @@ struct MainView: View {
         .background(WindowButtonsInBand())
         // A box's page goes with its link.
         .onChange(of: model.boxes.links) { model.web.boxesChanged(model.boxes) }
-        // A Hive link to a paired workspace's app opens the app; any other
-        // link goes where a message's link goes (`WebPane.linkAction`).
+        // A link goes where a message's link goes (`WebPane.linkAction`).
         .environment(\.openURL, OpenURLAction { url in
-            if model.openHiveAppLink(url) { return .handled }
             // A tribe link opens in Peel: its chat, or the Join form; never the system's.
             if model.openTribeLink(url.absoluteString) { return .handled }
             // A public app's link opens in Peel's web pane, as an external peel:// link does.
@@ -323,7 +321,7 @@ struct Detail: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background.ignoresSafeArea())
         // An app no longer listed keeps no page.
-        .onChange(of: model.stadeum.apps.map(\.id)) { _, listed in
+        .onChange(of: model.ownApps.apps.map(\.id)) { _, listed in
             model.appPages.evict(owners: { !listed.contains($0) })
         }
     }

@@ -81,8 +81,6 @@ public struct PushNameDirectory: Equatable, Sendable {
 public enum PushNotificationContent: Equatable, Sendable {
     /// Replace the notification's title and body.
     case text(title: String, body: String)
-    /// Show the notification as the server sent it (a Hive link's).
-    case asSent
 
     public static let generic = PushNotificationContent.text(title: "Peel", body: String(localized: "You have new messages", table: "Shared"))
 }
@@ -100,14 +98,6 @@ public enum PushNotificationResolver {
         let custom = aps?["custom_data"] as? [String: Any]
         guard let child = custom?["child"] as? String, !child.isEmpty else { return nil }
         return child
-    }
-
-    /// A Hive link rides in the same field (`workspace/feature:ID` or
-    /// `workspace/task:ID`) and its notification is worded by the server.
-    static func isHiveLink(_ child: String) -> Bool {
-        let parts = child.split(separator: "/", maxSplits: 1)
-        guard parts.count == 2 else { return false }
-        return parts[1].hasPrefix("feature:") || parts[1].hasPrefix("task:")
     }
 
     /// The words for a push. Any failure (no key, no child, a refused
@@ -128,7 +118,6 @@ public enum PushNotificationResolver {
     ) -> ResolvedPush {
         let generic = ResolvedPush(content: .generic, route: nil)
         guard let child = encryptedChild(from: userInfo) else { return generic }
-        if isHiveLink(child) { return ResolvedPush(content: .asSent, route: nil) }
         guard let pushKey, !pushKey.isEmpty,
               let index = try? decryptor.decrypt(child: child, pushKey: pushKey),
               let found = names?.name(forIndex: index)

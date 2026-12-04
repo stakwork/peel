@@ -28,12 +28,12 @@ struct OrgPageTests {
     }
 
     @Test func anOrgsAppOpensByItsNameThere() throws {
-        let page = try #require(AgentArtifact.Handle(app: "@acme/hive/board")?.onOrg)
-        #expect(page == OrgPage(peer: "acme", query: "app", value: "hive/board"))
-        #expect(query(page.url(on: URL(string: "https://acme.sphinx.chat/lab")!)) == "app=hive%2Fboard&solo=1")
+        let page = try #require(AgentArtifact.Handle(app: "@acme/club/board")?.onOrg)
+        #expect(page == OrgPage(peer: "acme", query: "app", value: "club/board"))
+        #expect(query(page.url(on: URL(string: "https://acme.sphinx.chat/lab")!)) == "app=club%2Fboard&solo=1")
     }
 
-    // MARK: - A box's deliverables in a tribe (docs/hive-tribes.md, "From a box")
+    // MARK: - A box's deliverables in a tribe (docs/box-proposals.md, "From a box")
 
     /// A box's Jamie's post in a tribe: `metadata.strut.box` and its entries.
     private func boxPost(box: String, entries: String) throws -> Message {
@@ -63,7 +63,7 @@ struct OrgPageTests {
         // A box at a mount path keeps it.
         let lab = try #require(try boxPost(box: "https://swarm.example/lab", entries: Self.plan).strutArtifacts.first?.handle)
         #expect(lab.link(in: [linked, BoxFixture.box("https://swarm.example/lab")])?.url.absoluteString == "https://swarm.example/lab")
-        // A Hive org's deliverable is on no box.
+        // A workspace's deliverable is on no box.
         #expect(AgentArtifact.Handle.file("/peers/acme/jobs/j7/files/plan.md").link(in: [linked]) == nil)
     }
 
@@ -71,67 +71,6 @@ struct OrgPageTests {
         let handle = try #require(try boxPost(box: "https://swarm.example/lab", entries: Self.plan).strutArtifacts.first?.handle)
         #expect(handle.notLinked == "swarm.example isn't linked here")
         #expect(AgentArtifact.Handle.file("/peers/acme/jobs/j7/files/plan.md").notLinked == nil)
-    }
-
-    // MARK: - Sharing an app
-
-    private func app(_ name: String, peer: String? = "sphinx") -> WorkspaceApp {
-        WorkspaceApp(peer: peer, name: name, title: name, about: nil)
-    }
-
-    @Test(arguments: [
-        ("board", "https://hive.sphinx.chat/w/sphinx/apps/board"),
-        ("acme/hvac/invoices", "https://hive.sphinx.chat/w/sphinx/apps/acme/hvac/invoices"),
-        ("my app/q&a", "https://hive.sphinx.chat/w/sphinx/apps/my%20app/q&a"),
-        ("a?b/c#d", "https://hive.sphinx.chat/w/sphinx/apps/a%3Fb/c%23d"),
-    ])
-    func aSharedAppIsHivesPageForItWithNothingElse(name: String, link: String) {
-        #expect(app(name).shareLink()?.absoluteString == link)
-    }
-
-    @Test func anAppOfThePersonsOwnHasNoLinkToShare() {
-        #expect(app("mine", peer: nil).shareLink() == nil)
-    }
-
-    @Test(arguments: ["board", "acme/hvac/invoices", "a.b-c_d/x9"])
-    func aShareLinkOpensTheSameAppItCameFrom(name: String) throws {
-        let link = try #require(app(name).shareLink())
-        #expect(OrgPage.hiveApp(link) == OrgPage(peer: "sphinx", query: "app", value: name))
-    }
-
-    @Test(arguments: [
-        "http://hive.sphinx.chat/w/sphinx/apps/board",
-        "https://example.com/w/sphinx/apps/board",
-        "https://hive.sphinx.chat.evil.com/w/sphinx/apps/board",
-        "https://evil.com/hive.sphinx.chat/w/sphinx/apps/board",
-        "https://user@hive.sphinx.chat/w/sphinx/apps/board",
-        "https://hive.sphinx.chat:8443/w/sphinx/apps/board",
-        "https://hive.sphinx.chat/w/sphinx/apps/",
-        "https://hive.sphinx.chat/w/sphinx/apps",
-        "https://hive.sphinx.chat/w/sphinx/apps/board/",
-        "https://hive.sphinx.chat/w/sphinx/apps/v2",
-        "https://hive.sphinx.chat/w/sphinx/apps/acme/v2/board",
-        "https://hive.sphinx.chat/w/sphinx/apps/data.db",
-        "https://hive.sphinx.chat/w/sphinx/apps/..",
-        "https://hive.sphinx.chat/w/sphinx/apps/a/../b",
-        "https://hive.sphinx.chat/w/sphinx/apps/a%2Fb",
-        "https://hive.sphinx.chat/w/sphinx/apps/%40acme",
-        "https://hive.sphinx.chat/w/sphinx/apps/board/extra//more",
-        "https://hive.sphinx.chat/w/sphinx/tasks/board",
-        "https://hive.sphinx.chat/x/sphinx/apps/board",
-        "https://hive.sphinx.chat/w/-bad/apps/board",
-    ])
-    func aLinkThatIsNotHivesPageForAnAppOpensNothing(link: String) throws {
-        #expect(OrgPage.hiveApp(try #require(URL(string: link))) == nil)
-    }
-
-    @Test(arguments: [
-        "HTTPS://HIVE.SPHINX.CHAT/w/sphinx/apps/board",
-        "https://hive.sphinx.chat/w/sphinx/apps/board?input=view-2",
-        "https://hive.sphinx.chat/w/sphinx/apps/board#top",
-    ])
-    func theSchemeAndHostIgnoreCaseAndTheQueryAndFragmentAreIgnored(link: String) throws {
-        #expect(OrgPage.hiveApp(try #require(URL(string: link))) == OrgPage(peer: "sphinx", query: "app", value: "board"))
     }
 
     @Test func oneOfTheBrainsOwnHasNoPageOnAnOrg() throws {
@@ -153,30 +92,6 @@ struct OrgPageTests {
         // The path's `%` escaped again, so strut's UI reads back exactly the path.
         #expect(query(url) == "artifact=%2Fjobs%2Fpeer%252Fj-1%2Ffiles%2FLisbon%2520plan.md&solo=1")
         #expect(!url.absoluteString.contains("key="))
-    }
-}
-
-/// A workspace's apps as the iPhone reads them: on the workspace's own
-/// strut, its `/lab` included, with the person's token as the bearer; only
-/// those pinned as tabs (asked with `pinned=1`), under names strut gives.
-struct WorkspaceAppTests {
-    @Test func aWorkspacesPinnedAppsAreReadOnItsOwnStrut() async throws {
-        let strut = try await HTTPStub { _, request in
-            guard request.hasPrefix("GET /lab/apps?pinned=1 "), request.contains("Authorization: Bearer jwt-acme") else { return (404, "{}") }
-            return (200, #"{"apps":[{"name":"hive/board","title":"Board","pinned":true,"activeVersion":"v3"},{"name":"scratch","title":"Scratch"}]}"#)
-        }
-        defer { strut.stop() }
-        let peer = StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "jwt-acme", label: "Acme")
-        let apps = try await WorkspaceApp.pinned(on: peer)
-        #expect(apps == [WorkspaceApp(peer: "acme", name: "hive/board", title: "Board", about: nil, version: "v3")])
-        #expect(apps.first?.id == "@acme/hive/board")
-    }
-
-    @Test func aWorkspaceThatRefusesSaysSo() async throws {
-        let strut = try await HTTPStub { _, _ in (401, #"{"error":"Unauthorized"}"#) }
-        defer { strut.stop() }
-        let peer = StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "old", label: "Acme")
-        await #expect(throws: AppsReadFailure(status: 401)) { try await WorkspaceApp.pinned(on: peer) }
     }
 }
 

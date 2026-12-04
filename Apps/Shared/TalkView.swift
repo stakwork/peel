@@ -73,9 +73,7 @@ struct TalkView: View {
             case .link(let url): TalkSafariView(url: url).ignoresSafeArea()
             }
         }
-        // Its workspace no longer in use, or its box gone: the page and its
-        // token go. The call stays up (docs/box-talk.md).
-        .onChange(of: model.stadeum.live) { closeGonePage() }
+        // Its box gone: the page and its token go. The call stays up (docs/box-talk.md).
         .onChange(of: model.boxes.links) { closeGonePage() }
         #endif
     }

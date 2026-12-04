@@ -294,16 +294,16 @@ struct DeviceRequestRuleTests {
         #expect(AgentArtifact.Handle(path: path) == nil)
     }
 
-    @Test(arguments: [("visits", nil as String?), ("strut/views", nil), ("@stakwork/visits", "stakwork"), ("@acme/hive/board", "acme"),
-                      ("visits@v2", nil), ("@acme/hive/board@v12", "acme")])
+    @Test(arguments: [("visits", nil as String?), ("strut/views", nil), ("@stakwork/visits", "stakwork"), ("@acme/club/board", "acme"),
+                      ("visits@v2", nil), ("@acme/club/board@v12", "acme")])
     func keepsAnAppStrutNames(app: String, peer: String?) {
         let handle = AgentArtifact.Handle(app: app)
         #expect(handle == .app(app) && handle?.peer == peer)
     }
 
     @Test func namesTheAppAndItsVersion() {
-        let named = AgentArtifact.Handle(app: "@acme/hive/board@v12")?.app
-        #expect(named?.name == "hive/board" && named?.version == "v12")
+        let named = AgentArtifact.Handle(app: "@acme/club/board@v12")?.app
+        #expect(named?.name == "club/board" && named?.version == "v12")
         let live = AgentArtifact.Handle(app: "visits")?.app
         #expect(live?.name == "visits" && live?.version == nil)
         #expect(AgentArtifact.Handle(path: "/artifacts/r7/x.md")?.app == nil)

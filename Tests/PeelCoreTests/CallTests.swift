@@ -75,17 +75,16 @@ struct CallLinkTests {
 
     @Test func keepsOnlyKnownQueryKeysAndEncodesTokensStrictly() throws {
         let link = try #require(CallLink(
-            message: "\(base)\(room)?roomName=other&callKey=a+b/c%3D&isHost=true&hiveToken=x.y_z-1", server: server
+            message: "\(base)\(room)?roomName=other&callKey=a+b/c%3D&isHost=true", server: server
         ))
         #expect(link.callKey == "a+b/c=")
-        #expect(link.hiveToken == "x.y_z-1")
-        #expect(link.url.absoluteString == "\(base)\(room)?callKey=a%2Bb%2Fc%3D&hiveToken=x.y_z-1")
+        #expect(link.url.absoluteString == "\(base)\(room)?callKey=a%2Bb%2Fc%3D")
         #expect(CallLink(message: link.url.absoluteString, server: server) == link)
     }
 
     @Test(arguments: [
         "startAudioOnly=true&startAudioOnly=false", "callKey=a&callKey=b", "callKey=a%20b", "callKey=a%26isHost%3Dtrue",
-        "hiveToken=", "callKey=%zz", "callKey=" + String(repeating: "a", count: 2049),
+        "hiveToken=x", "callKey=%zz", "callKey=" + String(repeating: "a", count: 2049),
     ])
     func refusesDuplicateOrUnsafeQueryValues(query: String) {
         #expect(CallLink(message: "\(base)\(room)?\(query)", server: server) == nil)
@@ -212,38 +211,13 @@ struct StartCallTests {
         #expect(await engine.callLink(in: deleted) == nil)
     }
 
-    /// The Jamie picked in each chat stays with the account (docs/hive-calls.md).
+    /// The Jamie picked in each chat stays with the account (docs/box-talk.md).
     @Test func theJamiePickedInEachChatIsKept() async throws {
         let engine = try engine(server: "mqtts://lsp.example.com:8883")
         #expect(try await engine.callJamie().isEmpty)
         try await engine.setCallJamie([keyG: "acme-hive", "tribe": ""])
         #expect(try await engine.callJamie() == [keyG: "acme-hive", "tribe": ""])
         #expect(await engine.settings().callJamie == [keyG: "acme-hive", "tribe": ""])
-    }
-}
-
-/// A call with Jamie in it is Hive's link, checked as any link (docs/hive-calls.md).
-struct HiveCallLinkTests {
-    private let hiveRoom = "sphinx.call.-acme-hive.sphinx.chat-.1792900000"
-
-    @Test(arguments: [true, false])
-    func hivesLinkIsPostedAsTheCallChosen(audioOnly: Bool) throws {
-        let link = try CallLink.hive(base + hiveRoom, server: server, audioOnly: audioOnly)
-        #expect(link.room == hiveRoom && link.audioOnly == audioOnly && link.callKey == nil)
-        #expect(link.url.absoluteString == base + hiveRoom + (audioOnly ? "?startAudioOnly=true" : ""))
-    }
-
-    @Test func aLinkOnAnotherServerIsRefusedNamingBoth() {
-        #expect {
-            try CallLink.hive("https://call.livekit.io/rooms/\(hiveRoom)", server: server, audioOnly: false)
-        } throws: { error in
-            "\(error)" == "Hive's call is on call.livekit.io, not on this account's call server (chat.sphinx.chat)."
-        }
-        #expect {
-            try CallLink.hive(base + "not-a-room", server: server, audioOnly: false)
-        } throws: { error in
-            "\(error)" == "Hive's call link is not one Peel can join."
-        }
     }
 }
 

@@ -6,16 +6,13 @@ import PeelCore
 /// "Built: proposal cards"; `AppModel.proposals`): Peel's own strut's, which the
 /// bridge brings to the Mac as `approve` device requests and the Mac reads
 /// from its strut's record (`readLocal`, kept here by `DeviceActions`
-/// through `keep`), and the person's own on each Stadeum workspace's strut
-/// and each box linked here (`boxes`, docs/box-proposals.md), read with the
+/// through `keep`), and the person's own on each box linked here
+/// (`boxes`, docs/box-proposals.md), read with the
 /// person token Peel holds there and decided with it here (`decide`), and
 /// those Jamie's posts in a tribe name (`noticed`,
-/// docs/hive-tribes.md, "Proposals in a tribe"), whose state comes from the
-/// tribe's posts (and, for a post that sent a stub, from the workspace's or
-/// the box's strut, read at a few moments: `fillCard`). A workspace's the
-/// tribe's owner answers by a reply to the post (`answerInTribe`, through
-/// `sendReply`); a box's, the person strut's record names decides on the box
-/// itself. Each is kept as last
+/// docs/box-proposals.md), whose state comes from the tribe's posts (and,
+/// for a post that sent a stub, from the box's strut, read at a few moments:
+/// `fillCard`). The person strut's record names decides on the box itself. Each is kept as last
 /// read (`Storage.keepProposal`), so a restart draws the cards as they
 /// stood before the next read. No one pushes a change, so this polls: the
 /// workspaces' and boxes' pending lists while Peel is in front (the Mac
@@ -52,9 +49,6 @@ public final class ProposalWatch {
     /// (`DeviceCards`); nil on a device with no strut, whose own cards are
     /// then only as last kept.
     @ObservationIgnored public var readLocal: (@Sendable (String) async throws -> ProposalRead)?
-    /// The workspaces and the person's actor on them, from the account's
-    /// Stadeum pairing (`AppModel`); a test's or the offscreen driver's stand-in.
-    @ObservationIgnored public var orgs: @MainActor () -> (peers: [StadeumPeer], actor: String?) = { ([], nil) }
     /// The boxes linked here (`AppModel.boxes`), whose proposals are read and
     /// decided as their member, only at a kept link's own address.
     @ObservationIgnored public var boxes: Boxes?
@@ -214,12 +208,13 @@ public final class ProposalWatch {
         byRequest[request].flatMap { kept[$0] }
     }
 
-    /// A workspace or a box by name, for its cards (a box's short name,
-    /// `BoxLink.title`); nil for Peel's own strut.
+    /// A box by name, for its cards (its short name, `BoxLink.title`); nil
+    /// for Peel's own strut. A card kept from a workspace (Hive's, which Peel
+    /// no longer reads) is named by its id.
     public func orgName(_ source: ProposalSource) -> String? {
         switch source {
         case .local: nil
-        case .org(let id): peer(id)?.name ?? "@" + StadeumPeer.name(label: nil, id: id)
+        case .org(let id): "@" + StadeumPeer.name(label: nil, id: id)
         case .box(let url): boxes?.link(at: url)?.title ?? BoxLink.title(of: url)
         }
     }
@@ -238,7 +233,6 @@ public final class ProposalWatch {
         case .local:
             return nil
         case .org(let id):
-            guard peer(id) == nil || unreadHere.contains(key) else { return nil }
             return String(localized: "This card opens for members of \(orgName(key.source) ?? id).", table: "Shared")
         case .box(let url):
             return boxes?.link(at: url) == nil ? BoxLink.notLinked(url) : nil
@@ -253,7 +247,7 @@ public final class ProposalWatch {
         if case .box(let url) = key.source {
             return kept[key]?.boxDecider(actor: boxes?.link(at: url)?.actor) ?? .notHere
         }
-        return kept[key]?.tribeDecider(actor: orgs().actor) ?? .owner
+        return kept[key]?.tribeDecider(actor: nil) ?? .owner
     }
 
     /// Under a card only an admin accepts (`ProposalRecord.onlyAdminAccepts`),
@@ -459,18 +453,14 @@ public final class ProposalWatch {
         return generation == self.generation
     }
 
-    private func peer(_ id: String) -> StadeumPeer? {
-        orgs().peers.first { $0.id == id }
-    }
-
     /// strut's proposals on `source` as the person, with their token where it
-    /// is: a paired workspace's, or a box linked here (at the kept link's own
-    /// address, `Boxes.proposals(on:_:)`); nil for Peel's own strut, a
-    /// workspace not paired and a box not linked, which are never asked.
+    /// is: a box linked here (at the kept link's own address,
+    /// `Boxes.proposals(on:_:)`); nil for Peel's own strut, a workspace
+    /// (never asked now) and a box not linked.
     private func remote(_ source: ProposalSource) -> Remote? {
         switch source {
         case .local: nil
-        case .org(let id): peer(id).map(Remote.org)
+        case .org: nil
         case .box(let url): boxes.flatMap { $0.link(at: url) == nil ? nil : .box(url, $0) }
         }
     }
@@ -735,18 +725,14 @@ public final class ProposalWatch {
     private typealias PendingList = (source: ProposalSource, remote: Remote, actor: String)
 
     /// The lists read for the cards at the end of the agent chat (`listsPending`):
-    /// each paired workspace's, as the person's actor there, and each box's
-    /// linked here, as its member; a box that refused even a renewed token
+    /// each box's linked here, as its member; a box that refused even a renewed token
     /// only when Peel comes to the front, so it is not signed for every 45 s.
     private func lists() -> [PendingList] {
         guard listsPending else { return [] }
-        let (peers, actor) = orgs()
-        let orgs = actor.map { actor in peers.map { (ProposalSource.org($0.id), Remote.org($0), actor) } } ?? []
-        let boxes = boxes.map { boxes in
+        return boxes.map { boxes in
             boxes.links.filter { listSoon || refused[.box($0.url)] == nil }
                 .map { (ProposalSource.box($0.url), Remote.box($0.url, boxes), $0.actor) }
         } ?? []
-        return orgs + boxes
     }
 
     /// Whether there is a list to read.
@@ -779,9 +765,7 @@ public final class ProposalWatch {
                 if unreachable.contains(source) { unreachable.remove(source) }
                 if refused[source] != nil { refused[source] = nil }
             case .failure(let refusal as StrutRefusal) where refusal.isAuth:
-                refused[source] = source.box == nil
-                    ? String(localized: "\(refusal.name) no longer takes this device's token; Hive renews it, or connect again.", table: "Shared")
-                    : String(localized: "\(refusal.name) did not accept your sign-in.", table: "Shared")
+                refused[source] = String(localized: "\(refusal.name) did not accept your sign-in.", table: "Shared")
                 if unreachable.contains(source) { unreachable.remove(source) }
                 continue
             case .failure(let refusal as PeelError) where source.box != nil:
@@ -912,15 +896,12 @@ public struct OrgCard: Equatable, Sendable {
 }
 
 /// Where the watch asks strut with the person's token (`ProposalWatch.remote`):
-/// a paired workspace, with its token from the pairing, or a box linked here,
-/// as its member through `Boxes` (a refused token renewed once).
+/// a box linked here, as its member through `Boxes` (a refused token renewed once).
 private enum Remote: Sendable {
-    case org(StadeumPeer)
     case box(URL, Boxes)
 
     func call<T: Sendable>(_ body: @Sendable (StrutProposalClient) async throws -> T) async throws -> T {
         switch self {
-        case .org(let peer): try await body(try peer.proposals)
         case .box(let url, let boxes): try await boxes.proposals(on: url, body)
         }
     }

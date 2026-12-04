@@ -205,7 +205,7 @@ extension Conversation {
 extension AgentArtifact {
     /// Whether opening it asks first: an app sent in a tribe, where anyone
     /// could have sent it, and which runs with the reader's own access to
-    /// its workspace (docs/hive-tribes.md, "Deliverables").
+    /// its workspace (docs/box-proposals.md, "Deliverables").
     public func asksBeforeOpening(inTribe: Bool) -> Bool {
         inTribe && handle?.shown.app != nil
     }

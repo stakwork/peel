@@ -140,26 +140,25 @@ struct AuditCallTests {
         #expect(names == ["roomName", "participantName"])
     }
 
-    /// T2.4: Peel's own links are never Hive links and carry nothing but
-    /// the room and the audio flag.
+    /// T2.4: Peel's own links carry nothing but the room and the audio flag.
     @Test func newLinksCarryNoKeys() throws {
         let link = try CallLink.new(server: "chat.sphinx.chat", audioOnly: true)
-        #expect(link.callKey == nil && link.hiveToken == nil)
+        #expect(link.callKey == nil)
         let query = URLComponents(url: link.url, resolvingAgainstBaseURL: false)?.queryItems?.map(\.name)
         #expect(query == ["startAudioOnly"])
         #expect(link.url.scheme == "https" && link.url.host == "chat.sphinx.chat")
     }
 
-    /// T2.4: a Hive link on the call server is joined with its key, and
+    /// T2.4: a link on the call server is joined with its key, and
     /// the same link on any other host is only a link.
-    @Test func hiveLinksAreJoinOnlyOnTheCallServer() throws {
-        let hiveRoom = "sphinx.call.-hive.example.com-.781603422.512"
+    @Test func linksAreJoinOnlyOnTheCallServer() throws {
+        let callRoom = "sphinx.call.-lab.example.com-.781603422.512"
         let link = try #require(CallLink(
-            message: "https://chat.sphinx.chat/rooms/\(hiveRoom)?callKey=abc", server: "chat.sphinx.chat"
+            message: "https://chat.sphinx.chat/rooms/\(callRoom)?callKey=abc", server: "chat.sphinx.chat"
         ))
         #expect(link.callKey == "abc")
-        #expect(CallLink(message: "https://hive.example.com/rooms/\(hiveRoom)?callKey=abc", server: "chat.sphinx.chat") == nil)
-        #expect(CallLink(message: "https://jitsi.sphinx.chat/\(hiveRoom)", server: "chat.sphinx.chat") == nil)
+        #expect(CallLink(message: "https://lab.example.com/rooms/\(callRoom)?callKey=abc", server: "chat.sphinx.chat") == nil)
+        #expect(CallLink(message: "https://jitsi.sphinx.chat/\(callRoom)", server: "chat.sphinx.chat") == nil)
     }
 
     /// T2.2: a ticket or presence for a link on another call server is

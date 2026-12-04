@@ -259,11 +259,10 @@ public final class TribeIdentityDraft {
     }
 }
 
-/// A tribe's Jamie row, on the Mac and the iPhone (docs/hive-tribes.md):
-/// which of the owner's Stadeum orgs or linked boxes answers `@jamie` in
-/// the tribe, or none, and whether Jamie knows who is speaking there. What
-/// is linked is Hive's and each box's, read through Stadeum and `Boxes`
-/// (`AppModel.jamieChoices`), so the owner's devices agree; a pick links or
+/// A tribe's Jamie row, on the Mac and the iPhone: which of the owner's
+/// linked boxes answers `@jamie` in the tribe, or none, and whether Jamie
+/// knows who is speaking there. What is linked is each box's, read through
+/// `Boxes` (`AppModel.jamieChoices`), so the owner's devices agree; a pick links or
 /// unlinks at once (`AppModel.setJamie`, which marks Jamie once it is in),
 /// and a refusal is said in place.
 @MainActor @Observable
@@ -273,7 +272,7 @@ public final class TribeJamiePicker {
 
     public init() {}
 
-    /// `id` picked (a `JamieSource.id`: an org's peer id, a box's, or ""
+    /// `id` picked (a `JamieSource.id`: a box's, or ""
     /// for No Jamie). Nothing to do when it is already all there is; a
     /// pick of what the row shows also takes out any other source that
     /// still has Jamie in the tribe.
@@ -295,7 +294,7 @@ public final class TribeJamiePicker {
 
     /// The line under the row: where Jamie answers `@jamie` from here, and
     /// whose access its turns use: the person asking, when the tribe tells
-    /// Jamie who is speaking (`seesSenders`) and the org or box knows them,
+    /// Jamie who is speaking (`seesSenders`) and the box knows them,
     /// else the person who linked it, or why the tribe does not tell it yet
     /// (`markNote`, `AppModel.jamieMarkNotes`); or what a pick does. Jamie
     /// itself always posts the reply.
@@ -303,15 +302,7 @@ public final class TribeJamiePicker {
         pick: JamieSource, in tribe: Tribe, choices: JamieChoices, seesSenders: Bool?, markNote: String?
     ) -> String {
         guard pick != .noJamie else {
-            let boxes = choices.options(for: tribe.pubkey).contains { JamieSource(id: $0.id).isBox }
-            switch (choices.orgs != nil, boxes) {
-            case (true, true):
-                return String(localized: "Pick one of your Hive workspaces or Stadeum servers: Jamie joins #\(tribe.displayName) and answers @jamie there from it, using your access to it.", table: "Shared")
-            case (false, true):
-                return String(localized: "Pick one of your Stadeum servers: Jamie joins #\(tribe.displayName) and answers @jamie there from that server, using your access to it.", table: "Shared")
-            default:
-                return String(localized: "Pick one of your Hive workspaces: Jamie joins #\(tribe.displayName) and answers @jamie there from that workspace, using your access to it.", table: "Shared")
-            }
+            return String(localized: "Pick one of your Stadeum servers: Jamie joins #\(tribe.displayName) and answers @jamie there from that server, using your access to it.", table: "Shared")
         }
         let org = choices.name(of: pick)
         guard seesSenders == true else {

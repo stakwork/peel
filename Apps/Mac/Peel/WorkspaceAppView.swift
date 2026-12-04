@@ -36,7 +36,6 @@ struct WorkspaceAppView: View {
                                        change: change)
                 }
                 FavoriteButton(app: app)
-                AppShareButton(app: app)
                 IconButton("arrow.up.forward.app", help: String(localized: "Open in new window")) { openInNewWindow() }
                     .disabled(model.memoryServer == nil)
                 IconButton("arrow.clockwise", help: String(localized: "Reload")) { loads += 1 }
@@ -115,22 +114,6 @@ struct WorkspaceAppView: View {
         let release: String?
         let server: MemoryServer?
         let loads: Int
-    }
-}
-
-/// Copies the link that shares an app (`WorkspaceApp.shareLink`): to the
-/// clipboard only, nothing is sent. Not shown for one of the person's own.
-struct AppShareButton: View {
-    @Environment(AppModel.self) private var model
-    let app: WorkspaceApp
-
-    var body: some View {
-        if let link = app.shareLink() {
-            IconButton("link", help: String(localized: "Copy link to share")) {
-                guard Clipboard.copy(link.absoluteString) else { return }
-                (model.mainPresenter as? MenuPresenter)?.showToast(String(localized: "Link copied"))
-            }
-        }
     }
 }
 

@@ -8,7 +8,7 @@ import Foundation
 // person's own on each Stadeum workspace's strut, read and decided with the
 // person token Peel holds (`StadeumPeer`), and in a tribe on Jamie's post,
 // which names the proposal in its metadata (`StrutProposals`,
-// docs/hive-tribes.md, "Proposals in a tribe"; its card read from the
+// docs/box-proposals.md, "Proposals in a tribe"; its card read from the
 // workspace's strut when the post sends none), where the tribe's owner
 // decides it by a reply. A linked box's Jamie posts them too
 // (docs/box-proposals.md): read and decided on that box with the member's
@@ -449,7 +449,7 @@ public struct ProposalKey: Hashable, Sendable {
 }
 
 /// What a post in a tribe says of strut's proposals
-/// (`metadata.strut.proposals`, docs/hive-tribes.md, "Proposals in a
+/// (`metadata.strut.proposals`, docs/box-proposals.md, "Proposals in a
 /// tribe"): Jamie's post that a turn made one carries each, with its `url`
 /// on the workspace's strut, as the record the post has of it: a stub (id,
 /// step, title, status: `ProposalRecord.isStub`, whose card is read from the
@@ -712,22 +712,6 @@ public struct StrutProposalClient: Sendable, CustomStringConvertible, CustomDebu
     /// One request with the person's token.
     private func send(_ method: String, _ url: URL, json: Data? = nil, what: String, timeout: TimeInterval) async throws -> (Int, Data) {
         try await Web.requestStrut(method, url, json: json, bearer: token, limit: Self.limit, what: what, timeout: timeout)
-    }
-}
-
-extension StadeumPeer {
-    /// strut's proposals on this workspace as the person, with their token.
-    /// Throws for an address Peel would not send it to.
-    public var proposals: StrutProposalClient {
-        get throws { try StrutProposalClient(strut: try strut, token: token, name: name) }
-    }
-
-    /// The workspace's strut, as a URL Peel may send its token to.
-    var strut: URL {
-        get throws {
-            guard let url = URL(string: baseUrl), Web.isStrut(url) else { throw PeelError("\(name)'s address could not be read.") }
-            return url
-        }
     }
 }
 

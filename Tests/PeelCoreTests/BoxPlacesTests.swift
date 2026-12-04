@@ -3,7 +3,7 @@ import Testing
 @testable import PeelCore
 @testable import PeelTestSupport
 
-/// Jamie from a box (docs/hive-tribes.md, "From a box"; strut's
+/// Jamie from a box (docs/box-proposals.md; strut's
 /// specs/API.md §13.4 and §13.6, "Places"): strut's three place routes as
 /// the person, on a stand-in, and a tribe's Jamie row put together from
 /// Stadeum's orgs and the boxes (`JamieChoices`): what it offers, what it
@@ -11,7 +11,6 @@ import Testing
 struct BoxPlacesTests {
     static let tribe = String(repeating: "ab", count: 33)
     static let boxJamie = String(repeating: "0c", count: 33)
-    static let hiveJamie = String(repeating: "0d", count: 33)
 
     /// A stand-in strut answering `respond` under the mount path `/lab`, and the box kept for it.
     private static func box(_ respond: @escaping @Sendable (String) -> (Int, String)) async throws -> (HTTPStub, BoxLink) {
@@ -104,113 +103,97 @@ struct BoxPlacesTests {
 
     // MARK: The row's choices
 
-    private static let acme = StadeumPeer(id: "acme", baseUrl: "https://swarm38.sphinx.chat:3355/lab", token: "t", label: "Acme")
     private static let lab = BoxFixture.box("https://lab.example.com")
     private static let shop = BoxFixture.box("https://shop.example.com/jamie")
 
-    /// Hive's answer with the tribe linked to `workspace`, or to none.
-    private static func hive(_ workspace: String?) -> JamieChoices.Orgs {
-        let tribes = workspace.map { [JamieLink(pubkey: tribe, host: "h", workspace: $0)] } ?? []
-        return .init(live: [acme], links: JamieLinks(jamie: JamieAccount(pubkey: hiveJamie, alias: "Jamie"), tribes: tribes))
-    }
-
-    /// The pick waits for every source: Hive while Stadeum is in use, and
-    /// each box, but one whose read failed. Then it is the one that has
-    /// Jamie in the tribe (an org first, when two have), or none; a tribe
-    /// in two is said as both.
-    @Test func thePickWaitsForEverySourceThenSaysWhereJamieIs() throws {
+    /// The pick waits for every box, but one whose read failed. Then it is
+    /// the one that has Jamie in the tribe, or none; a tribe in two is said
+    /// as both.
+    @Test func thePickWaitsForEveryBoxThenSaysWhereJamieIs() throws {
         let ready = BoxPlaces(jamie: Self.boxJamie, tribes: [])
         let holding = BoxPlaces(jamie: Self.boxJamie, tribes: [Self.tribe])
-        #expect(JamieChoices(orgs: .init(live: [Self.acme], links: nil)).pick(of: Self.tribe) == nil)
-        #expect(JamieChoices(orgs: nil, boxes: [Self.lab, Self.shop], places: [Self.lab.url: ready]).pick(of: Self.tribe) == nil)
-        #expect(JamieChoices(orgs: nil).pick(of: Self.tribe) == .noJamie)
-        #expect(JamieChoices(orgs: Self.hive("acme")).pick(of: Self.tribe.uppercased()) == .org("acme"))
+        #expect(JamieChoices(boxes: [Self.lab, Self.shop], places: [Self.lab.url: ready]).pick(of: Self.tribe) == nil)
+        #expect(JamieChoices().pick(of: Self.tribe) == .noJamie)
 
-        let onShop = JamieChoices(orgs: Self.hive(nil), boxes: [Self.lab, Self.shop], places: [Self.lab.url: ready, Self.shop.url: holding])
+        let onShop = JamieChoices(boxes: [Self.lab, Self.shop], places: [Self.lab.url: ready, Self.shop.url: holding])
         #expect(onShop.pick(of: Self.tribe) == JamieSource(Self.shop))
-        #expect(onShop.jamie(of: JamieSource(Self.shop)) == Self.boxJamie && onShop.jamie(of: .org("acme")) == Self.hiveJamie)
+        #expect(onShop.pick(of: Self.tribe.uppercased()) == JamieSource(Self.shop))
+        #expect(onShop.jamie(of: JamieSource(Self.shop)) == Self.boxJamie && onShop.jamie(of: .noJamie) == nil)
         #expect(onShop.pick(of: String(repeating: "cd", count: 33)) == .noJamie)
 
-        let both = JamieChoices(orgs: Self.hive("acme"), boxes: [Self.shop], places: [Self.shop.url: holding])
-        #expect(both.linked(Self.tribe) == [.org("acme"), JamieSource(Self.shop)])
+        let bothBoxes = JamieChoices(boxes: [Self.lab, Self.shop], places: [Self.lab.url: holding, Self.shop.url: holding])
+        #expect(bothBoxes.linked(Self.tribe) == [JamieSource(Self.lab), JamieSource(Self.shop)])
 
-        // A box whose read failed holds up nothing: the orgs are offered, and the box is not.
-        let down = JamieChoices(orgs: Self.hive("acme"), boxes: [Self.lab], failed: [Self.lab.url])
-        #expect(down.pick(of: Self.tribe) == .org("acme") && down.options(for: Self.tribe).map(\.id) == ["acme", ""])
-        #expect(!down.offersBoxes(in: Self.tribe))
+        // A box whose read failed holds up nothing: it is not offered, and the others are read.
+        let down = JamieChoices(boxes: [Self.lab, Self.shop], places: [Self.shop.url: holding], failed: [Self.lab.url])
+        #expect(down.pick(of: Self.tribe) == JamieSource(Self.shop))
+        #expect(!JamieChoices(boxes: [Self.lab], failed: [Self.lab.url]).offersBoxes(in: Self.tribe))
     }
 
-    /// The row offers each org in use, an org the tribe is linked to that
-    /// is no longer in use, each box with a Jamie ready by its name (one
-    /// without only when it has the tribe; two of one name by their hosts,
-    /// and on one host by their paths too), then No Jamie; each by an id
-    /// that reads back as its source, a box's never an org's.
-    @Test func theRowOffersOrgsThenBoxesThenNoJamie() throws {
+    /// The row offers each box with a Jamie ready by its name (one without
+    /// only when it has the tribe; two of one name by their hosts, and on
+    /// one host by their paths too), then No Jamie; each by an id that reads
+    /// back as its source.
+    @Test func theRowOffersBoxesThenNoJamie() throws {
         let unready = BoxFixture.box("https://old.example.com")
-        let choices = JamieChoices(orgs: Self.hive("initech"), boxes: [Self.lab, unready, Self.shop], places: [
+        let choices = JamieChoices(boxes: [Self.lab, unready, Self.shop], places: [
             Self.lab.url: BoxPlaces(jamie: Self.boxJamie, tribes: []),
             unready.url: BoxPlaces(jamie: nil, tribes: []),
             Self.shop.url: BoxPlaces(jamie: nil, tribes: [Self.tribe]),
         ])
         let options = choices.options(for: Self.tribe)
-        #expect(options.map(\.name) == ["Acme", "@initech", "lab", "shop", "No Jamie"])
-        #expect(options.map { JamieSource(id: $0.id) } == [.org("acme"), .org("initech"), JamieSource(Self.lab), JamieSource(Self.shop), .noJamie])
+        #expect(options.map(\.name) == ["lab", "shop", "No Jamie"])
+        #expect(options.map { JamieSource(id: $0.id) } == [JamieSource(Self.lab), JamieSource(Self.shop), .noJamie])
         #expect(JamieSource(id: JamieSource(Self.shop).id) == .box("https://shop.example.com/jamie"))
         #expect(!AgentArtifact.Handle.isPeerID(JamieSource(Self.lab).id))
-        #expect(JamieChoices(orgs: nil, boxes: [unready], places: [unready.url: BoxPlaces(jamie: nil, tribes: [])])
+        #expect(JamieChoices(boxes: [unready], places: [unready.url: BoxPlaces(jamie: nil, tribes: [])])
             .options(for: Self.tribe).map(\.id) == [""])
         let a = BoxFixture.box("https://lab.example.com/a"), b = BoxFixture.box("https://lab.example.com/b")
         let ready = BoxPlaces(jamie: Self.boxJamie, tribes: [])
-        #expect(JamieChoices(orgs: nil, boxes: [a, b, Self.shop], places: [a.url: ready, b.url: ready, Self.shop.url: ready])
+        #expect(JamieChoices(boxes: [a, b, Self.shop], places: [a.url: ready, b.url: ready, Self.shop.url: ready])
             .options(for: Self.tribe).map(\.name) == ["lab.example.com/a", "lab.example.com/b", "shop", "No Jamie"])
         // Two servers of one name on different hosts: each by its host.
         let mine = BoxFixture.box("https://strut.stadeum.example.com"), theirs = BoxFixture.box("https://strut.stadeum.example.org")
-        #expect(JamieChoices(orgs: nil, boxes: [mine, theirs], places: [mine.url: ready, theirs.url: ready])
+        #expect(JamieChoices(boxes: [mine, theirs], places: [mine.url: ready, theirs.url: ready])
             .options(for: Self.tribe).map(\.name) == ["strut.stadeum.example.com", "strut.stadeum.example.org", "No Jamie"])
     }
 
     /// A pick adds the new source first, then removes every other that has
-    /// Jamie in the tribe; an org in place of another is Hive's one link,
-    /// no removal. No Jamie removes them all. Nothing to do when the pick
-    /// is all there is, and nothing at all before every source has said.
+    /// Jamie in the tribe. No Jamie removes them all. Nothing to do when the
+    /// pick is all there is, and nothing at all before every box has said.
     @Test func aPickAddsTheNewSourceThenRemovesTheOthers() throws {
         let holding = BoxPlaces(jamie: Self.boxJamie, tribes: [Self.tribe])
+        let ready = BoxPlaces(jamie: Self.boxJamie, tribes: [])
         let shop = JamieSource(Self.shop), lab = JamieSource(Self.lab)
-        let onAcme = JamieChoices(orgs: Self.hive("acme"), boxes: [Self.lab, Self.shop],
-                                  places: [Self.lab.url: BoxPlaces(jamie: Self.boxJamie, tribes: []), Self.shop.url: BoxPlaces(jamie: Self.boxJamie, tribes: [])])
-        #expect(onAcme.plan(shop, in: Self.tribe)! == (add: shop, remove: [.org("acme")]))
-        #expect(onAcme.plan(.org("globex"), in: Self.tribe)! == (add: .org("globex"), remove: []))
-        #expect(onAcme.plan(.org("acme"), in: Self.tribe)! == (add: nil, remove: []))
-        #expect(onAcme.plan(.noJamie, in: Self.tribe)! == (add: nil, remove: [.org("acme")]))
-
-        let onShop = JamieChoices(orgs: Self.hive(nil), boxes: [Self.lab, Self.shop],
-                                  places: [Self.lab.url: BoxPlaces(jamie: Self.boxJamie, tribes: []), Self.shop.url: holding])
+        let onShop = JamieChoices(boxes: [Self.lab, Self.shop], places: [Self.lab.url: ready, Self.shop.url: holding])
         #expect(onShop.plan(lab, in: Self.tribe)! == (add: lab, remove: [shop]))
-        #expect(onShop.plan(.org("acme"), in: Self.tribe)! == (add: .org("acme"), remove: [shop]))
+        #expect(onShop.plan(shop, in: Self.tribe)! == (add: nil, remove: []))
+        #expect(onShop.plan(.noJamie, in: Self.tribe)! == (add: nil, remove: [shop]))
 
-        let both = JamieChoices(orgs: Self.hive("acme"), boxes: [Self.shop], places: [Self.shop.url: holding])
-        #expect(both.plan(shop, in: Self.tribe)! == (add: nil, remove: [.org("acme")]))
-        #expect(both.plan(.noJamie, in: Self.tribe)! == (add: nil, remove: [.org("acme"), shop]))
-        #expect(JamieChoices(orgs: .init(live: [Self.acme], links: nil)).plan(.org("acme"), in: Self.tribe) == nil)
+        let onNone = JamieChoices(boxes: [Self.lab, Self.shop], places: [Self.lab.url: ready, Self.shop.url: ready])
+        #expect(onNone.plan(shop, in: Self.tribe)! == (add: shop, remove: []))
+        #expect(onNone.plan(.noJamie, in: Self.tribe)! == (add: nil, remove: []))
+
+        let both = JamieChoices(boxes: [Self.lab, Self.shop], places: [Self.lab.url: holding, Self.shop.url: holding])
+        #expect(both.plan(shop, in: Self.tribe)! == (add: nil, remove: [lab]))
+        #expect(both.plan(.noJamie, in: Self.tribe)! == (add: nil, remove: [lab, shop]))
+        #expect(JamieChoices(boxes: [Self.lab], places: [:]).plan(shop, in: Self.tribe) == nil)
     }
 
-    /// With no Jamie yet, the one tap is the org the tribe's app or second
-    /// brain is on, as today; with none, a box with a Jamie ready at the
-    /// host one of them is on. Never once the tribe has a Jamie, nor a box
-    /// with no Jamie ready.
-    @Test func aBoxIsSuggestedOnlyWhereTheTribesPagesAreAndNoOrgIs() throws {
+    /// With no Jamie yet, the one tap is a box with a Jamie ready at the
+    /// host the tribe's app or second brain is on. Never once the tribe has
+    /// a Jamie, nor a box with no Jamie ready.
+    @Test func aBoxIsSuggestedOnlyWhereTheTribesPagesAre() throws {
         var tribe = Tribe(pubkey: Self.tribe, host: "h", isOwner: true)
         tribe.appURL = "https://LAB.example.com/apps/board"
         let ready = BoxPlaces(jamie: Self.boxJamie, tribes: [])
-        let choices = JamieChoices(orgs: Self.hive(nil), boxes: [Self.shop, Self.lab], places: [Self.shop.url: ready, Self.lab.url: ready])
+        let choices = JamieChoices(boxes: [Self.shop, Self.lab], places: [Self.shop.url: ready, Self.lab.url: ready])
         #expect(choices.suggestion(for: tribe) == .init(id: JamieSource(Self.lab).id, name: "lab"))
 
-        tribe.secondBrainURL = "https://swarm38.sphinx.chat/brain"
-        #expect(choices.suggestion(for: tribe) == .init(id: "acme", name: "Acme"))
-
         tribe.secondBrainURL = nil
-        #expect(JamieChoices(orgs: Self.hive(nil), boxes: [Self.lab], places: [Self.lab.url: BoxPlaces(jamie: nil, tribes: [])])
+        #expect(JamieChoices(boxes: [Self.lab], places: [Self.lab.url: BoxPlaces(jamie: nil, tribes: [])])
             .suggestion(for: tribe) == nil)
-        #expect(JamieChoices(orgs: Self.hive("acme"), boxes: [Self.lab], places: [Self.lab.url: ready]).suggestion(for: tribe) == nil)
+        let holding = BoxPlaces(jamie: Self.boxJamie, tribes: [Self.tribe])
+        #expect(JamieChoices(boxes: [Self.lab], places: [Self.lab.url: holding]).suggestion(for: tribe) == nil)
     }
 }

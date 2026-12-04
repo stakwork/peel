@@ -63,7 +63,7 @@ enum PaymentsRoute: Hashable {
 /// every app's home, so whichever way one is opened (its row, a worker's
 /// invite, a `peel://open` link) it is shown here.
 enum AppsRoute: Hashable {
-    /// A Stadeum workspace's app, with the person's token.
+    /// A linked Stadeum server's app, as its member.
     case org(OrgPageRequest)
     /// A public app, with no credential (strut's R7).
     case visit(PublicPage)

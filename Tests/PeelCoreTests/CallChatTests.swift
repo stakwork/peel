@@ -142,7 +142,7 @@ struct CallChatWireTests {
         let read = artifacts(reply(#"""
             {"id":"plan","kind":"markdown","title":"Plan","label":"Plan","url":"/jobs/j-41/files/plan.md"},
             {"id":"ui","kind":"app","title":"Bench","url":"/apps/bench/v3/files/dist/index.html","app":{"name":"bench","version":"v3"}},
-            {"id":"live","kind":"app","title":"Board","app":{"name":"hive/board"}},
+            {"id":"live","kind":"app","title":"Board","app":{"name":"club/board"}},
             {"id":"shot","kind":"image","title":"Shot","peer":"web","job":"peer/j-7","path":"shots/a b.png"},
             {"id":"far","title":"Far","peer":"web","via":"billing","job":"j-9","path":"/r.md"},
             {"id":"pr","kind":"pull_request","title":"Fix login","url":"https://github.com/acme/web/pull/12"}
@@ -150,7 +150,7 @@ struct CallChatWireTests {
         #expect(read.map(\.handle) == [
             .file("/peers/acme/jobs/j-41/files/plan.md"),
             .app("@acme/bench@v3"),
-            .app("@acme/hive/board"),
+            .app("@acme/club/board"),
             .file("/peers/acme/peers/web/jobs/peer%2Fj-7/files/shots/a%20b.png"),
             .file("/peers/acme/peers/web/peers/billing/jobs/j-9/files/r.md"),
             nil,
@@ -180,8 +180,8 @@ struct CallChatWireTests {
             {"id":"b","kind":"app","title":"Active","url":"/apps/tools%2Fboard/files/dist/index.html"},
             {"id":"c","kind":"app","title":"Other file","url":"/apps/infinite-canvas/v21/files/data.json"},
             {"id":"d","kind":"app","title":"Bad name","url":"/apps/bad%20name/v1/files/dist/index.html"}
-            """#, workspace: "hive"))
-        #expect(read.map(\.handle) == [.app("@hive/infinite-canvas@v21"), .app("@hive/tools/board"), nil, nil])
+            """#, workspace: "club"))
+        #expect(read.map(\.handle) == [.app("@club/infinite-canvas@v21"), .app("@club/tools/board"), nil, nil])
     }
 
     @Test func readsStrutOnlyFromJamieAndNeverLosesTheMessage() {
@@ -252,7 +252,7 @@ struct CallChatWireTests {
         #expect(read.compactMap(\.url) == ["https://github.com/acme/web/pull/12", "https://strut.acme.example/jobs/j/files/x"].compactMap(URL.init))
     }
 
-    /// A post names a Hive org or a box: the org wins; with neither, or a
+    /// A post names a Club org or a box: the org wins; with neither, or a
     /// box Peel would never link to, no entry is read. The box is read as a
     /// box's link is (`Seller.base`). A call's chat reads no box.
     @Test func aPostIsReadOnItsOrgOrItsBox() {
@@ -270,12 +270,12 @@ struct CallChatWireTests {
     }
 
     @Test func showsTheLinkListOnlyWhenNoArtifactLinesStandForIt() {
-        let text = "Here's the plan.\n\n- [Plan](https://hive.example/p)\n* [Fix](https://github.com/a/b/pull/1)\n- not a link\n- [Inline](https://x.example) and more"
+        let text = "Here's the plan.\n\n- [Plan](https://club.example/p)\n* [Fix](https://github.com/a/b/pull/1)\n- not a link\n- [Inline](https://x.example) and more"
         let plan = AgentArtifact(id: "plan", title: "Plan")
         let with = CallChatMessage(id: "r", timestamp: .now, text: text, sender: nil, artifacts: [plan])
         #expect(with.shownText == "Here's the plan.\n\n- not a link\n- [Inline](https://x.example) and more")
         #expect(CallChatMessage(id: "r", timestamp: .now, text: text, sender: nil).shownText == text)
-        #expect(CallChatMessage(id: "r", timestamp: .now, text: "- [Plan](https://hive.example/p)", sender: nil, artifacts: [plan]).shownText.isEmpty)
+        #expect(CallChatMessage(id: "r", timestamp: .now, text: "- [Plan](https://club.example/p)", sender: nil, artifacts: [plan]).shownText.isEmpty)
     }
 }
 

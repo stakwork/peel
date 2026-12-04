@@ -903,17 +903,15 @@ struct AgentToolLines: View {
 }
 
 /// What an agent's reply points to, one quiet line each as on the Mac: its
-/// label and title, and where it opens. An org's file or app opens on that
-/// org's own strut in a sheet (`Stadeum.opening`, `OrgPageSheet`), one on a
-/// box linked here on that box's (`Boxes.page(showing:title:)`), one in the
+/// label and title, and where it opens. A file or app on a
+/// box linked here opens on that box's strut in a sheet (`OrgPageSheet`,
+/// `Boxes.page(showing:title:)`), one in the
 /// agent's DM from a linked server's Jamie on that server's
 /// (`Boxes.page(onServer:)`, docs/box-agent-peer.md), else its
 /// https link in the system's browser; with neither, the line says why (one
 /// on the Mac's own strut, which only the Mac reaches). In a tribe
-/// (`inTribe`, Jamie's deliverables, docs/hive-tribes.md) the same, but
-/// anyone could have sent it: `Stadeum.opening` already opens only your
-/// own workspaces', a box only at a linked box's own address, and an app
-/// asks first.
+/// (`inTribe`, Jamie's deliverables) the same, but anyone could have sent
+/// it: a box only at a linked box's own address, and an app asks first.
 struct AgentArtifactLines: View {
     let artifacts: [AgentArtifact]
     var inTribe = false
@@ -959,12 +957,10 @@ struct AgentArtifactLine: View {
         }
     }
 
-    /// Whether it opens on its org's strut or its box as an app sent in a tribe: asked first.
+    /// Whether it opens on its box as an app sent in a tribe: asked first.
     private var asksFirst: Bool {
         guard artifact.asksBeforeOpening(inTribe: inTribe), let handle = artifact.handle else { return false }
-        if handle.box != nil { return linkedBox != nil }
-        guard case .page = model.stadeum.opening(handle) else { return false }
-        return true
+        return handle.box != nil && linkedBox != nil
     }
 
     /// The box linked here that its post named, for one on a box; nil for
@@ -976,11 +972,9 @@ struct AgentArtifactLine: View {
 
     /// The linked server a deliverable from the agent's DM is on, its first
     /// hop naming it (docs/box-agent-peer.md); nil in a tribe, where anyone
-    /// could have named it, and for one a workspace here opens (which never
-    /// reads the servers, so never redraws with them).
+    /// could have named it.
     private var server: BoxLink? {
         guard !inTribe, let handle = artifact.handle else { return nil }
-        if case .page = model.stadeum.opening(handle) { return nil }
         return model.server(of: handle)
     }
 
@@ -1012,8 +1006,8 @@ struct AgentArtifactLine: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// How it opens here, if it does: on its org's strut, its linked box or
-    /// its linked `server`, else its link. Made again on the tap: the tokens
+    /// How it opens here, if it does: on its linked box or its linked
+    /// `server`, else its link. Made again on the tap: the tokens
     /// may have been renewed since.
     private func open(_ server: BoxLink?) -> (() -> Void)? {
         if let handle = artifact.handle, linkedBox != nil {
@@ -1024,27 +1018,15 @@ struct AgentArtifactLine: View {
             // As the server's member, the token checked on the tap as Open checks it.
             return { Task { if let page = await model.boxes.page(on: server, showing: handle, title: artifact.title) { show(page) } } }
         }
-        if let handle = artifact.handle, case .page = model.stadeum.opening(handle, title: artifact.title) {
-            return {
-                guard case .page(let page) = model.stadeum.opening(handle, title: artifact.title) else { return }
-                show(page)
-            }
-        }
         return artifact.url.map { url in { if let talkOpener { talkOpener.opened = .link(url) } else { openURL(url) } } }
     }
 
-    /// Where it is: the workspace, box or `server`, the link's host, or why it does not open here.
+    /// Where it is: the box or `server`, the link's host, or why it does not open here.
     private func whereTo(_ server: BoxLink?) -> String? {
         guard let handle = artifact.handle else { return artifact.url?.host() }
         if handle.box != nil { return linkedBox?.title ?? artifact.url?.host() ?? handle.notLinked }
         if let server { return server.title }
-        switch model.stadeum.opening(handle) {
-        case .page(let page): return page.workspace
-        case _ where artifact.url != nil: return artifact.url?.host()
-        case .connectFirst: return String(localized: "Connect Hive in You to open")
-        case .notPaired(let peer): return String(localized: "@\(peer) isn't connected here")
-        case .onMac: return String(localized: "On your Mac")
-        }
+        return artifact.url?.host() ?? String(localized: "On your Mac")
     }
 }
 

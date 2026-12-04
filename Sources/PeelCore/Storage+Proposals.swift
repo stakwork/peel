@@ -58,7 +58,7 @@ public struct KeptProposal: Sendable, Equatable {
     public var answeredAt: Date?
     /// How it ended for Peel; nil while it is open.
     public var ending: Ending?
-    /// In a tribe (docs/hive-tribes.md, "Proposals in a tribe"): the post
+    /// In a tribe (docs/box-proposals.md, "Proposals in a tribe"): the post
     /// whose card it is. Its state then comes from the tribe's posts, and
     /// from the workspace's strut only when the post sent a stub
     /// (`cardFromStrut`), never on a timer; its card is under that post alone.
@@ -348,7 +348,7 @@ extension Storage {
     }
 }
 
-/// Who answers a card on Jamie's post in a tribe (docs/hive-tribes.md, "Who
+/// Who answers a card on Jamie's post in a tribe (docs/box-proposals.md, "Who
 /// is asking"): the person its turn ran as, by the actor strut's record
 /// names (`ProposalRecord.By.actor`, read with the person's own token),
 /// since Hive decides a reply only from them; with no record of strut's

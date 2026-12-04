@@ -1,6 +1,6 @@
 import Foundation
 
-// Jamie from a box in a group call (docs/hive-calls.md, "From a box";
+// Jamie from a box in a group call (docs/box-talk.md, "From a box";
 // stadeum plans/group-calls.md §5 and §7, call-canvas.md §4): the box's own
 // voice service joins Peel's room itself with the call's key, hearing and
 // speaking with the box's own models. Peel asks the box's strut as the

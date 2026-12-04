@@ -186,7 +186,7 @@ extension Journeys {
         }
 
         /// A proposal on Jamie's post in a tribe, as Hive posts it
-        /// (docs/hive-tribes.md, "Proposals in a tribe"), through the real
+        /// (docs/box-proposals.md, "Proposals in a tribe"), through the real
         /// core: Bob stands in for Jamie and posts it with the proposal in
         /// `metadata.strut`; Alice, the owner, keeps the card from the post
         /// and answers it, and her reply reaches Bob as a reply to his post

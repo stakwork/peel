@@ -46,7 +46,7 @@ public enum FreshInstall {
     public static let services = [
         "dev.peel", "dev.peel.pin", "dev.peel.biometric", "dev.peel.biometric-check",
         "dev.peel.agent", "dev.peel.strut", "dev.peel.brain", "dev.peel.home-peer",
-        "dev.peel.boxes", "dev.peel.hive", "dev.peel.memory", "dev.peel.automations",
+        "dev.peel.boxes", LegacyHive.service, "dev.peel.memory", "dev.peel.automations",
         pushKeyService,
     ]
 

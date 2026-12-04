@@ -131,12 +131,12 @@ struct ChatSectionsTests {
     @Test func searchFindsEveryMatchUntrimmedInClosedSections() {
         var layout = ChatSections.Layout()
         layout.tribesOpen = false
-        let many = (1...9).map { tribe("hive \($0)") }
-        let sections = ChatSections(many + chats, states: Dictionary(uniqueKeysWithValues: [state("hive 2", unread: 1)]),
-                                    layout: layout, query: " HIVE ")
+        let many = (1...9).map { tribe("club \($0)") }
+        let sections = ChatSections(many + chats, states: Dictionary(uniqueKeysWithValues: [state("club 2", unread: 1)]),
+                                    layout: layout, query: " CLUB ")
         #expect(sections.searching)
         #expect(sections.tribesOpen)
-        #expect(names(sections.unread) == ["hive 2"])
+        #expect(names(sections.unread) == ["club 2"])
         #expect(sections.tribes.count == 8)
         #expect(sections.allTribes == nil)
         #expect(sections.direct.isEmpty)
@@ -240,10 +240,10 @@ struct ChatSectionsTests {
     /// An app opened goes first, once; the list keeps the newest few.
     @Test func openedAppsAreRecentNewestFirst() {
         var layout = ChatSections.Layout()
-        layout.noteOpened("@hive/one")
+        layout.noteOpened("@club/one")
         layout.noteOpened("two")
-        layout.noteOpened("@hive/one")
-        #expect(layout.recentApps == ["@hive/one", "two"])
+        layout.noteOpened("@club/one")
+        #expect(layout.recentApps == ["@club/one", "two"])
         for index in 0..<20 { layout.noteOpened("app-\(index)") }
         #expect(layout.recentApps.count == ChatSections.Layout.recentAppsKept)
         #expect(layout.recentApps.first == "app-19")

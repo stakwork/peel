@@ -181,7 +181,7 @@ public struct TribeMember: Sendable, Identifiable, Equatable {
     /// Waiting for the owner's approval in a private tribe.
     public var pending: Bool
     /// The owner marked them to be told who sent each message (Jamie,
-    /// docs/hive-tribes.md, "Who is asking"): known only on the owner's list.
+    /// docs/box-proposals.md, "Who is asking"): known only on the owner's list.
     public var seesSenders = false
 
     public var id: String { pubkey ?? alias }

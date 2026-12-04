@@ -13,22 +13,19 @@ extension Engine {
 
     /// Starts a call in a contact's chat or a tribe: a new room with a random
     /// name on the call server, posted as a call message in the `call::`
-    /// form (`postCall`). With `hiveLink`, the call Hive made with Jamie in
-    /// it is posted in place of a new room, once it passes the same checks
-    /// (`CallLink.hive`). Joining is the caller's.
+    /// form (`postCall`). Joining is the caller's.
     public func startCall(
-        in pubkey: String, audioOnly: Bool, hiveLink: String? = nil
+        in pubkey: String, audioOnly: Bool
     ) async throws -> (link: CallLink, tag: String?) {
         try checkCallChat(pubkey)
-        let link = try hiveLink.map { try CallLink.hive($0, server: callServer(), audioOnly: audioOnly) }
-            ?? CallLink.new(server: callServer(), audioOnly: audioOnly)
+        let link = try CallLink.new(server: callServer(), audioOnly: audioOnly)
         return (link, try await postCall(link, in: pubkey))
     }
 
     /// A new call in a contact's chat or a tribe, not posted yet: a room on
     /// the call server, with a fresh end-to-end key when `encrypted`. Throws
     /// as `postCall` would, so a box's Jamie is never asked into a call that
-    /// could not be posted (docs/hive-calls.md, "From a box").
+    /// could not be posted (docs/box-talk.md).
     public func newCall(in pubkey: String, audioOnly: Bool, encrypted: Bool) throws -> CallLink {
         try checkCallChat(pubkey)
         let link = try CallLink.new(server: callServer(), audioOnly: audioOnly, encrypted: encrypted)
@@ -63,13 +60,6 @@ extension Engine {
         return CallLink(in: message, server: server)
     }
 
-    /// Where a paired device asks Hive for its ticket to a call Hive made
-    /// (`HiveClient.callTicket`, through Stadeum): the room, the name and
-    /// the metadata the call server would get.
-    public typealias HiveTicketSource = @Sendable (
-        _ room: String, _ participantName: String, _ metadata: String?
-    ) async throws -> HiveCallTicket
-
     /// Where a device linked to boxes asks for its ticket into an encrypted
     /// call (`Boxes.callTicket`): the call and the name. Nil when none of
     /// the boxes has its Jamie in that room.
@@ -77,21 +67,15 @@ extension Engine {
 
     /// A ticket to join a call: the LiveKit server and a token, asked of
     /// this account's call server under the name `chat` knows this account
-    /// by (the tribe alias in a tribe), with its photo and a Hive link's
-    /// key. Memory only; never store or log it.
-    ///
-    /// With `hive`, a room Hive made (`CallLink.isHive`) is asked of Hive
-    /// first, with the same name and photo: its ticket names this device's
-    /// person, so what they ask Jamie runs as them (docs/hive-calls.md, "Who
-    /// is speaking"). It is checked as the call server's would be, and any
-    /// failure joins through the call server as before, as the call's starter.
+    /// by (the tribe alias in a tribe), with its photo.
+    /// Memory only; never store or log it.
     ///
     /// With `box`, an encrypted call is asked of the boxes this device is
-    /// linked to in the same way (docs/hive-calls.md, "From a box"): the one
+    /// linked to (docs/box-talk.md): the one
     /// whose Jamie is in the room gives a ticket under an identity it runs
     /// as this person. Its name only: a box's ticket carries no photo.
     public func callTicket(
-        for link: CallLink, in chat: String?, hive: HiveTicketSource? = nil, box: BoxTicketSource? = nil
+        for link: CallLink, in chat: String?, box: BoxTicketSource? = nil
     ) async throws -> CallTicket {
         let tribe = chat.flatMap { tribes[$0] }
         // A blank account name joins as "Peel user", not the tribes' "Unknown",
@@ -101,17 +85,6 @@ extension Engine {
         let photo = (tribe?.sentPhoto(account: photoURL) ?? photoURL).httpsOnly
         let server = try await callConnection(for: link)
         var ticket: CallTicket?
-        if let hive, link.isHive {
-            do {
-                let answer = try await hive(link.room, name, photo.flatMap(CallServer.metadata(photoURL:)))
-                ticket = try await server.ticket(fromHive: answer, room: link.room, participantName: name)
-            } catch {
-                // A join given up while Hive answered stays given up; URLSession
-                // reports that as its own error, not a CancellationError.
-                try Task.checkCancellation()
-                Diagnostics.note(error: error)
-            }
-        }
         if ticket == nil, let box, link.encryptionKey != nil {
             do {
                 let answer = try await box(link, name)

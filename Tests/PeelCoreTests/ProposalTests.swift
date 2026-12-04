@@ -210,38 +210,39 @@ struct ProposalTests {
             }
         }
         defer { strut.stop() }
-        let peer = StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "person-token", label: "Acme")
-        let (listed, others) = try await peer.proposals.pending(actor: "tom")
+        let member = BoxLink(url: try #require(URL(string: "http://127.0.0.1:\(strut.port)/lab")), actor: "tom", name: nil, token: "person-token",
+                             exp: .distantFuture, linkedAt: .now, renewedAt: .now)
+        let client = try BoxClient(box: member.url).proposals(member)
+        let (listed, others) = try await client.pending(actor: "tom")
         #expect(listed.map(\.id) == ["p3f9aKq2xy"] && others == 1)
-        #expect(try await peer.proposals.proposal("p3f9aKq2xy") == .record(listed[0]))
-        #expect(try await peer.proposals.proposal("kates-record") == .gone)
-        #expect(try await peer.proposals.proposal("secret-one") == .forbidden)
-        await #expect(throws: PeelError.self) { try await peer.proposals.proposal("../etc") }
+        #expect(try await client.proposal("p3f9aKq2xy") == .record(listed[0]))
+        #expect(try await client.proposal("kates-record") == .gone)
+        #expect(try await client.proposal("secret-one") == .forbidden)
+        await #expect(throws: PeelError.self) { try await client.proposal("../etc") }
         // A strut answering for another proposal is not read; one failing refuses by status.
-        await #expect(throws: PeelError.self) { try await peer.proposals.proposal("another-one") }
-        await #expect(throws: StrutRefusal(status: 500, name: "Acme")) { try await peer.proposals.proposal("broken-one") }
-        guard case .decided(let after) = try await peer.proposals.decide("p3f9aKq2xy", accept: true) else {
+        await #expect(throws: PeelError.self) { try await client.proposal("another-one") }
+        await #expect(throws: StrutRefusal(status: 500, name: "127.0.0.1")) { try await client.proposal("broken-one") }
+        guard case .decided(let after) = try await client.decide("p3f9aKq2xy", accept: true) else {
             Issue.record("not decided")
             return
         }
         #expect(after.status == .applied && after.decision?.by == "tom")
-        #expect(try await peer.proposals.decide("kates-record", accept: false) == .notYours("forbidden: proposal \"kates-record\" is not yours to decide"))
+        #expect(try await client.decide("kates-record", accept: false) == .notYours("forbidden: proposal \"kates-record\" is not yours to decide"))
         var doneBefore = after
         doneBefore.id = "done-before"
-        #expect(try await peer.proposals.decide("done-before", accept: true) == .alreadyDecided(doneBefore, "Proposal is applied"))
+        #expect(try await client.decide("done-before", accept: true) == .alreadyDecided(doneBefore, "Proposal is applied"))
         // A 409 whose record is another proposal's: the words alone.
-        #expect(try await peer.proposals.decide("odd-answer", accept: true) == .alreadyDecided(nil, "decided"))
-        #expect(try await peer.proposals.decide("vanished", accept: true) == .gone)
-        #expect(try await peer.proposals.decide("admin-one", accept: true) == .adminOnly, "only an admin accepts it: its own answer, not \"not yours\"")
+        #expect(try await client.decide("odd-answer", accept: true) == .alreadyDecided(nil, "decided"))
+        #expect(try await client.decide("vanished", accept: true) == .gone)
+        #expect(try await client.decide("admin-one", accept: true) == .adminOnly, "only an admin accepts it: its own answer, not \"not yours\"")
         // Decided with the token, the action alone, never an edit to the input.
         let decide = try #require(strut.requests.first { $0.hasPrefix("POST /lab/proposals/p3f9aKq2xy/decide") })
         #expect(decide.hasSuffix(#"{"action":"accept"}"#) && decide.contains("Authorization: Bearer person-token"))
-        // A workspace whose address Peel would not send a token to; one that no longer takes the token.
-        let plain = StadeumPeer(id: "acme", baseUrl: "http://acme.example/lab", token: "person-token")
-        await #expect(throws: PeelError.self) { try await plain.proposals.pending(actor: "tom") }
-        let stale = StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "old-token", label: "Acme")
-        await #expect(throws: StrutRefusal(status: 401, name: "Acme")) { try await stale.proposals.pending(actor: "tom") }
-        #expect(StrutRefusal(status: 401, name: "Acme").isAuth && !StrutRefusal(status: 500, name: "Acme").isAuth)
+        // A server whose address Peel would not send a token to.
+        let plain = BoxLink(url: try #require(URL(string: "http://acme.example/lab")), actor: "tom", name: nil, token: "person-token",
+                            exp: .distantFuture, linkedAt: .now, renewedAt: .now)
+        await #expect(throws: PeelError.self) { _ = try await BoxClient(box: plain.url).proposals(plain).pending(actor: "tom") }
+        #expect(StrutRefusal(status: 401, name: "127.0.0.1").isAuth && !StrutRefusal(status: 500, name: "127.0.0.1").isAuth)
         // A box's member token no longer taken is a 401 for each of the three calls, which `Boxes` renews once.
         let link = BoxLink(url: try #require(URL(string: "http://127.0.0.1:\(strut.port)/lab")), actor: "tom", name: nil, token: "old-token",
                            exp: .distantFuture, linkedAt: .now, renewedAt: .now)
@@ -258,7 +259,7 @@ struct ProposalTests {
 
 extension ProposalTests {
     /// Jamie's post in a tribe, with the proposals it made (`metadata.strut`,
-    /// docs/hive-tribes.md, "Proposals in a tribe").
+    /// docs/box-proposals.md, "Proposals in a tribe").
     static func post(workspace: String = "acme", proposals: String, type: Int = MessageType.text, deleted: Bool = false,
                      uuid: String = "post-1", replyTo: String? = nil, alias: String = "Jamie", at timestamp: Int64 = 1_800_000_000_000) throws -> Message {
         let metadata = #"{"strut":{"workspace":"\#(workspace)","artifacts":[],"proposals":\#(proposals)}}"#

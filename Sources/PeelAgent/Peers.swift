@@ -2,10 +2,10 @@ import AgentKit
 import Foundation
 import PeelCore
 
-// The Mac's side of a Hive pairing (PeelCore's `HiveClient`, `HiveLink`):
-// one peer record per org put on Peel's strut (docs/connectors-and-authoring.md,
-// "Peers"; strut's specs/DESKTOP.md §2). The org's own assistant is then
-// one `strut/run-workflow` away, behind a card on the Mac (`PeerRequest`).
+// The Mac's side of the servers Peel is linked to (PeelCore's `BoxLink`): one
+// peer record per linked Stadeum server put on Peel's strut
+// (docs/connectors-and-authoring.md, "Peers"). The server's own assistant is
+// then one `strut/run-workflow` away, behind a card on the Mac (`PeerRequest`).
 
 /// A call to an org's assistant waiting on the person: a `strut/run-workflow`
 /// proposal, read from strut's own record.
@@ -21,16 +21,15 @@ public struct PeerRequest: Sendable, Equatable {
     public var more = false
     /// The thread it names there (`input.session`).
     public var session: String?
-    /// The linked Stadeum server it goes to (docs/box-agent-peer.md); nil
-    /// for a workspace.
+    /// The linked Stadeum server it goes to (docs/box-agent-peer.md).
     public var server: BoxLink?
 }
 
 extension AutomationsClient {
     /// Makes strut's peers exactly `kept`: each put (`PUT /peers/:id`
     /// replaces the record), any other taken off (an org left; one already
-    /// gone is fine). Peel puts no peers but Hive's workspaces and the
-    /// linked Stadeum servers (`BoxLink.strutRecord`).
+    /// gone is fine). Peel puts no peers but the linked Stadeum servers
+    /// (`BoxLink.strutRecord`).
     public func syncPeers(_ kept: [StadeumPeer]) async throws {
         let there = try await call("GET", "peers", what: "the workspaces")["peers"]?.array?.compactMap { $0["id"]?.string } ?? []
         for peer in kept {
@@ -65,13 +64,13 @@ extension AutomationsClient {
     }
 
     /// The call a hand-off `proposal` (`ProposalRecord.isHandOff`) makes,
-    /// worded for its card: the org by its record's label on this strut
-    /// (`GET /peers`), or the linked server it goes to (docs/box-agent-peer.md).
-    /// Carded only as what Peel put there: one of `servers` where strut's
-    /// record points at that server, else one of `workspaces` where it
-    /// points at that workspace. Throws for anything else (a peer strut has
-    /// not got, a record left from before, one pointing elsewhere).
-    public func peerRequest(from proposal: ProposalRecord, servers: [BoxLink], workspaces: [StadeumPeer]) async throws -> PeerRequest {
+    /// worded for its card: the linked server it goes to
+    /// (docs/box-agent-peer.md), by its record's label on this strut
+    /// (`GET /peers`). Carded only as what Peel put there: one of `servers`
+    /// where strut's record points at that server. Throws for anything else
+    /// (a peer strut has not got, a record left from before, one pointing
+    /// elsewhere).
+    public func peerRequest(from proposal: ProposalRecord, servers: [BoxLink]) async throws -> PeerRequest {
         guard case .object(let call)? = proposal.input, let peer = call["peer"]?.string else {
             throw PeelError("strut's proposal names no workspace.")
         }
@@ -80,17 +79,11 @@ extension AutomationsClient {
             throw PeelError("strut has no workspace \u{201C}\(TextLine.clean(peer, max: 40))\u{201D}.")
         }
         let base = record["baseUrl"]?.string
-        let server = servers.first { $0.peerID == peer }
-        if let server {
-            guard base.flatMap(Seller.base) == server.url else {
-                throw PeelError("strut's record for \(server.title) is not the Stadeum server Peel linked.")
-            }
-        } else {
-            // strut keeps a base URL without the slashes at its end.
-            let trimmed = { (address: String) in address.replacingOccurrences(of: "/+$", with: "", options: .regularExpression) }
-            guard let workspace = workspaces.first(where: { $0.id == peer }), base.map(trimmed) == trimmed(workspace.baseUrl) else {
-                throw PeelError("strut's record for \u{201C}\(TextLine.clean(peer, max: 40))\u{201D} is not one Peel put there.")
-            }
+        guard let server = servers.first(where: { $0.peerID == peer }) else {
+            throw PeelError("strut's record for \u{201C}\(TextLine.clean(peer, max: 40))\u{201D} is not one Peel put there.")
+        }
+        guard base.flatMap(Seller.base) == server.url else {
+            throw PeelError("strut's record for \(server.title) is not the Stadeum server Peel linked.")
         }
         var inputKeys: Set<String> = []
         var prompt: String?

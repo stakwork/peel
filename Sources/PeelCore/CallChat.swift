@@ -105,7 +105,7 @@ public enum CallChatWire {
 
     /// strut's entries in `strut`, each resolved against its workspace (a
     /// Hive org's); with `box`, where there is none, on the box whose own
-    /// strut ran it (a tribe's post, docs/hive-tribes.md, "From a box"; never
+    /// strut ran it (a tribe's post, docs/box-proposals.md, "From a box"; never
     /// a call's chat). None with neither.
     static func artifacts(_ strut: JSONValue?, box readsBox: Bool = false) -> [AgentArtifact] {
         guard case .object(let fields)? = strut, case .array(let entries)? = fields["artifacts"] else { return [] }

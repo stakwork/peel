@@ -3,7 +3,7 @@ import Testing
 @testable import PeelCore
 @testable import PeelTestSupport
 
-/// Jamie from a box in a group call (docs/hive-calls.md, "From a box";
+/// Jamie from a box in a group call (docs/box-talk.md;
 /// stadeum plans/group-calls.md §5, §7): strut's three voice routes as the
 /// person, on a stand-in under the box's mount path, as strut#881 forwards
 /// them to the box's voice service.

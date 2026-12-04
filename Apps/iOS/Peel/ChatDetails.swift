@@ -307,50 +307,28 @@ private struct TribeDetailsView: View {
     }
 }
 
-/// "Jamie", for the tribe's owner (docs/hive-tribes.md), as on the Mac
-/// (`TribeJamiePicker`): which of your Stadeum orgs or linked boxes
-/// answers `@jamie` here, or No Jamie, as Hive and each box have it; with
-/// no Jamie yet, the org or box the tribe's app or second brain is on, in
-/// one tap; once Jamie is in, whether it knows who is speaking, with your
-/// switch. Unpaired, Connect Stadeum pairs this iPhone from here, unless a
-/// box already offers Jamie.
+/// "Jamie", for the tribe's owner, as on the Mac (`TribeJamiePicker`):
+/// which of your linked Stadeum servers answers `@jamie` here, or No Jamie,
+/// as each box has it; with no Jamie yet, the box the tribe's app or second
+/// brain is on, in one tap; once Jamie is in, whether it knows who is
+/// speaking, with your switch. With no server linked, a note says to link one.
 private struct TribeJamie: View {
     @Environment(AppModel.self) private var model
     let tribe: Tribe
 
     @State private var picker = TribeJamiePicker()
-    @State private var refreshing = false
 
     var body: some View {
-        let stadeum = model.stadeum
-        let connected = stadeum.status == .connected
         let choices = model.jamieChoices
         VStack(alignment: .leading, spacing: Theme.Space.md) {
             PhoneSectionHeader("Jamie")
             if choices.offers(in: tribe.pubkey) {
                 answersFrom(choices)
-            }
-            switch stadeum.status {
-            case .connected, .off where choices.offersBoxes(in: tribe.pubkey):
-                EmptyView()
-            case .off, .needsPairing:
-                note(String(localized: "Connect Hive to let one of your workspaces answer @jamie here."))
-                Button { stadeum.connect(as: UIDevice.current.name) } label: {
-                    Text(stadeum.status == .off ? String(localized: "Connect Hive") : String(localized: "Connect again")).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.peel(.outline, size: .touch))
-                if let problem = stadeum.problem { ProblemText(problem) }
-            case .pairing(let pairing):
-                StadeumPairingCode(pairing: pairing)
+            } else {
+                note(String(localized: "Link a Stadeum server (under You) to let its Jamie answer @jamie here."))
             }
         }
-        // Read again each time the details open (the other device may have changed it), once paired, and for each box linked.
-        .task(id: connected) {
-            if connected {
-                await stadeum.refreshIfOlder()
-                await stadeum.readJamieLinks()
-            }
-        }
+        // Read again each time the details open (the other device may have changed it), and for each box linked.
         .task(id: model.boxes.links.map(\.url)) { await model.boxes.readPlaces() }
     }
 
@@ -376,13 +354,6 @@ private struct TribeJamie: View {
                 .padding(.horizontal, Theme.Space.md)
                 .frame(minHeight: Theme.touchTarget)
             }
-            if model.stadeum.status == .connected {
-                Button { Task { refreshing = true; await model.stadeum.refreshNow(); refreshing = false } } label: {
-                    Text("Refresh workspaces").frame(maxWidth: .infinity).buttonProgress(refreshing)
-                }
-                .buttonStyle(.peel(.ghost, size: .touch))
-                .disabled(refreshing)
-            }
             if let suggested = choices.suggestion(for: tribe) {
                 Button { Task { await picker.pick(suggested.id, for: tribe, with: model) } } label: {
                     Text("Add Jamie from \(suggested.name)").frame(maxWidth: .infinity).buttonProgress(picker.working)
@@ -390,7 +361,7 @@ private struct TribeJamie: View {
                 .buttonStyle(.peel(.outline, size: .touch))
                 .disabled(picker.working)
             }
-            if let problem = picker.problem ?? model.jamieTwice(in: tribe.pubkey) ?? model.othersJamie(in: tribe.pubkey) ?? model.jamieProblem {
+            if let problem = picker.problem ?? model.jamieTwice(in: tribe.pubkey) ?? model.jamieProblem {
                 ProblemText(problem)
             } else {
                 note(TribeJamiePicker.helper(pick: pick, in: tribe, choices: choices, seesSenders: model.jamieSeesSenders(in: tribe.pubkey),
@@ -401,7 +372,7 @@ private struct TribeJamie: View {
             Button { Task { await model.readJamies() } } label: { Text("Try again").frame(maxWidth: .infinity) }
                 .buttonStyle(.peel(.outline, size: .touch))
         } else {
-            note(model.jamieAskingBox.map { String(localized: "Asking \($0)…") } ?? String(localized: "Asking Hive…"))
+            note(model.jamieAskingBox.map { String(localized: "Asking \($0)…") } ?? String(localized: "Asking…"))
         }
     }
 

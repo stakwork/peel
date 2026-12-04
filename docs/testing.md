@@ -323,7 +323,7 @@ on the staged strut and bridge.
 
 ## Proposal cards in a tribe
 
-The cards under Jamie's posts in a tribe (docs/hive-tribes.md,
+The cards under Jamie's posts in a tribe (docs/box-proposals.md,
 "Proposals in a tribe") are checked on a local stack with three
 development profiles: the tribe's owner, a stand-in for Jamie, and a
 member. The stand-in posts as Hive will, with the proposals in the body's

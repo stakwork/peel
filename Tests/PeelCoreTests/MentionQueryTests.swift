@@ -63,9 +63,9 @@ struct MentionQueryTests {
 
     /// A workspace matches by its id or its label.
     @Test func matchesAnyOfAnItemsNames() {
-        let workspaces = [("hive", "Stakwork"), ("senza-backend", "Senza")]
+        let workspaces = [("club", "Stakwork"), ("senza-backend", "Senza")]
         let names: ((String, String)) -> [String] = { [$0.0, $0.1] }
-        #expect(MentionQuery.suggestions(workspaces, names: names, typed: "stak").map(\.0) == ["hive"])
+        #expect(MentionQuery.suggestions(workspaces, names: names, typed: "stak").map(\.0) == ["club"])
         #expect(MentionQuery.suggestions(workspaces, names: names, typed: "se").map(\.0) == ["senza-backend"])
         #expect(MentionQuery.suggestions(workspaces, names: names, typed: "").count == 2)
     }

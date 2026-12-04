@@ -40,7 +40,8 @@ struct OrchestratorTests {
         let section = Orchestrator.section
         for words in ["sphinx/unseen with no chat", "on their Mac, by asking it", "waiting for their Mac", "sphinx/send sends",
                       "graph/assert", "from the time the message starts with",
-                      "automation/list before changing it", ChatData.begin, AgentMessageLink.instruction] {
+                      "automation/list before changing it", ChatData.begin, AgentMessageLink.instruction,
+                      "never refer to links, cards, or deliverables as \"below\""] {
             #expect(section.contains(words), "\(words)")
         }
         for swift in ["read_unseen_messages", "current_time", "read_memory", "list_automations", "send_sphinx_message", "this device"] {

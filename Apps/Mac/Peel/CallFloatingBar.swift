@@ -221,19 +221,25 @@ private struct CallFloatingBarView: View {
         .fixedSize()
     }
 
-    /// The chat's picture and name, and the time and who is on, or what a
-    /// share shows: a click goes back to the call window. As wide as its
-    /// words, up to 220 pt; at least wide enough for "9 on the call · 1:04:21",
-    /// so the clock or someone joining doesn't move the controls.
+    /// The chat's picture, its name and the time, and who is on or what a
+    /// share needs you to see: a click goes back to the call window. As wide
+    /// as its words, up to 220 pt; at least wide enough for "Rec ·" and three
+    /// faces with "+N", or a short name and "1:04:21", so the clock, someone
+    /// joining or a recording starting doesn't move the controls.
     private var chat: some View {
         Button(action: returnToCall) {
             HStack(spacing: 10) {
                 picture
                 VStack(alignment: .leading, spacing: 1) {
-                    title.font(Theme.font(13, .semibold)).lineLimit(1)
+                    // The name, cut short before the time is.
+                    HStack(spacing: 8) {
+                        title.font(Theme.font(13, .semibold)).lineLimit(1)
+                        Spacer(minLength: 0)
+                        CallStatusText(call: call, size: 12).layoutPriority(1)
+                    }
                     detail.lineLimit(1)
                 }
-                .frame(minWidth: 130, alignment: .leading)
+                .frame(minWidth: 116, alignment: .leading)
             }
             .padding(.leading, 4)
             .padding(.trailing, 10)
@@ -282,9 +288,10 @@ private struct CallFloatingBarView: View {
         }
     }
 
-    /// The time and how many are on, after "Recording" while it records. A
-    /// share says so only when it needs you to look: paused, or showing
-    /// Peel's own windows. Hidden is the default, so it says nothing.
+    /// Who is on: their faces, up to three then "+N", as the sidebar card
+    /// stacks them, or "Only you", after "Rec" while it records. A share says
+    /// so only when it needs you to look: paused, or showing Peel's own
+    /// windows. Hidden is the default, so it says nothing.
     @ViewBuilder private var detail: some View {
         HStack(spacing: 5) {
             if call.sharing != nil, call.sharePaused {
@@ -292,12 +299,17 @@ private struct CallFloatingBarView: View {
             } else if call.sharing == .display, call.sharingPeel {
                 Label("Peel windows are showing", systemImage: "eye").foregroundStyle(Theme.attention)
             } else {
-                if call.isRecording { RecordingIndicator() }
-                let count = call.people.count
-                Text(count == 1 ? String(localized: "Only you") : String(localized: "\(count) on the call"))
-                    .foregroundStyle(Theme.secondaryText)
-                Text("·").foregroundStyle(Theme.secondaryText)
-                CallStatusText(call: call, size: 12)
+                if call.isRecording {
+                    RecordingIndicator(short: true)
+                    Text("·").foregroundStyle(Theme.secondaryText)
+                }
+                if call.people.count <= 1 {
+                    Text("Only you").foregroundStyle(Theme.secondaryText)
+                } else {
+                    // Held to the line's height, so two lines still fit the bar.
+                    CallPeopleStack(people: call.people, size: 14, border: Theme.callBackground)
+                        .frame(height: 15)
+                }
             }
         }
         .font(Theme.font(12))

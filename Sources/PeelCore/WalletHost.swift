@@ -723,11 +723,14 @@ public actor WalletHost {
     static let visitorOps = ["buy_credit", "buy_credit_status", "buy_credit_cancel", "sign_in"]
 
     /// What `host_capability` answers: the host's own ops this page may send.
+    /// `account: false` tells strut not to render its visitor account overlay
+    /// (the pill/dot) inside Peel, where users do not sign out of individual apps.
     private func hostCapability(_ caller: WalletCaller) -> JSONValue {
         .object(["result": .object([
             "version": .int(Int64(WalletProtocol.version)),
             "ops": .array(caller.scope.visitorHost == nil ? [] : Self.visitorOps.map(JSONValue.string)),
             "wallet": .string("Peel"),
+            "account": .bool(false),
         ])])
     }
 

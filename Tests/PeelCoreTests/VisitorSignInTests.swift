@@ -108,7 +108,7 @@ struct VisitorSignInTests {
         let open = await host.handle(.object(["v": .int(1), "op": .string("host_capability")]), from: caller(ScriptedPerson()))
         let ops = ["buy_credit", "buy_credit_status", "buy_credit_cancel", "sign_in"]
         #expect(open == .object(["result": .object([
-            "version": .int(1), "ops": .array(ops.map(JSONValue.string)), "wallet": .string("Peel"),
+            "version": .int(1), "ops": .array(ops.map(JSONValue.string)), "wallet": .string("Peel"), "account": .bool(false),
         ])]))
         // A page of the person's own strut, or an org's, knows who is looking: no sign-in there.
         let own = await host.handle(

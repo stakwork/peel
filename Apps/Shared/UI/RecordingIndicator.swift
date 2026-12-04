@@ -1,14 +1,16 @@
 import SwiftUI
 import PeelUI
 
-/// "This call is being recorded": a pulsing red dot and "Recording". Only
-/// shown while the call server records; Peel has no way to start or stop it.
-/// The dot holds still when Reduce Motion is on.
+/// "This call is being recorded": a pulsing red dot and "Recording", or "Rec"
+/// where room is tight (the floating call bar). Only shown while the call
+/// server records; Peel has no way to start or stop it. The dot holds still
+/// when Reduce Motion is on.
 ///
 /// ```swift
 /// if call.isRecording { RecordingIndicator() }
 /// ```
 struct RecordingIndicator: View {
+    var short = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var faded = false
 
@@ -18,7 +20,7 @@ struct RecordingIndicator: View {
                 .fill(Theme.destructive)
                 .frame(width: 8, height: 8)
                 .opacity(faded && !reduceMotion ? 0.3 : 1)
-            Text("Recording", tableName: "Shared")
+            (short ? Text("Rec", tableName: "Shared") : Text("Recording", tableName: "Shared"))
                 .font(Theme.font(12, .medium))
                 .foregroundStyle(Theme.destructive)
                 .lineLimit(1)

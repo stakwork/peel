@@ -112,8 +112,9 @@ public actor Engine {
     struct TribeWork {
         /// Member lists the tribes server sent for tribes this account owns.
         var memberLists: [String: TribeMembers.List] = [:]
-        /// Join requests answered this session; see `answerJoinRequest`.
-        var sentAnswers: Set<String> = []
+        /// Join requests answered this session, each with the answer sent
+        /// (true to approve); see `answerJoinRequest`.
+        var sentAnswers: [String: Bool] = [:]
         /// Tribes whose update the tribes server has confirmed, until `updateRegistry` takes it.
         var updated: Set<String> = []
         /// Tribes with an update or delete on its way; see `changeOwnedTribe`.

@@ -8923,6 +8923,24 @@
         }
       }
     },
+    "Rec" : {
+      "comment" : "Short for Recording, beside a red dot, where room is tight (the floating call bar).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rec"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grab."
+          }
+        }
+      }
+    },
     "Recording" : {
       "extractionState" : "manual",
       "localizations" : {

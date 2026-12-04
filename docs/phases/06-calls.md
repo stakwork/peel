@@ -1556,27 +1556,44 @@ Designed on a board with Tom from what the bar is for once you leave the
 call window: mute, stop or pause a share, start one, get back, leave.
 
 - The bar is now: grip, the chat's picture (`ConversationIcon`, with a
-  green dot while connected) with its name and "N on the call · time"
-  (after `RecordingIndicator` while recorded) as the way back to the call,
-  then Mute, Camera, Share with its chevron, and Leave. The separate
-  Return button is gone: the chat is the way back.
+  green dot while connected) with its name and the time on its first line
+  and who is on below, as the way back to the call, then Mute, Camera,
+  Share with its chevron, and Leave. The separate Return button is gone:
+  the chat is the way back.
+- The chat reads as the sidebar card does: the name, the time at the
+  right; below, "Rec ·" while recorded (`RecordingIndicator(short:)`, a
+  red dot and "Rec"; still "This call is being recorded" to VoiceOver),
+  then the faces, up to three and "+N" (`CallPeopleStack`, hover lists
+  everyone), or "Only you" in words. "Recording" first pushed the count
+  and time out ("Only y… · 00:24"); the words "5 on the call" beside the
+  faces said the number twice. A red dot beside the time, top right, and
+  the faces under the time were drawn and passed over: a dot by the call's
+  time reads as the recording's length.
 - Share's chevron opens the call window's own share menu, item for item
   (`ScreenShare.Content.menuTitle`, `systemImage`, one list for both),
   Include Peel windows with it; the bar's own Peel-windows toggle is gone.
   It is a native `NSMenu`: the bar never activates Peel, and
   `MenuPresenter`'s menus need Peel active to take the keyboard and to
   close on a click elsewhere.
-- While you share, the chat's line says what the call sees: "Peel windows
-  are hidden", or in amber "Peel windows are showing" when the share
-  began with Peel's windows (`CallSession.sharingPeel`), "Only what you
-  picked" for a window or app, "Paused. No one sees it". Stop sharing and
-  Pause are one quiet purple capsule, no outline.
+- While you share, the chat's line speaks only when you need to look: in
+  amber "Peel windows are showing" when the share began with Peel's
+  windows (`CallSession.sharingPeel`), or "Paused. No one sees it".
+  Otherwise it keeps who is on, and the time stays at the top. Hidden is the
+  default, so "Peel windows are hidden" and "Only what you picked" were
+  noise in nearly every share and are gone; a grey eye with a tooltip was
+  drawn and passed over, as an icon alone is easy to miss. Stop sharing
+  and Pause are one quiet purple capsule, no outline.
 - Order: the grip, the chat, a thin line, then Mute, Camera, Share and Leave
   together (who the call is with, then what you can do). The chat was
-  between Mute and Share, which split the controls. The chat is a fixed
-  220 pt with the name cut short, so the controls never move as its
-  words change (tribe name to "Sharing your screen"). No ↗ after it: a
-  click anywhere on it goes back, and the words need the room.
+  between Mute and Share, which split the controls. The chat is as wide
+  as its words, up to 220 pt with the name cut short before the time; its
+  two lines get at least 116 pt ("Rec ·" and three faces with "+N", or a
+  short name and "1:04:21"), so the clock, someone joining or a recording
+  starting doesn't move the controls. It was a fixed 220 pt, which left a
+  gap after a short tribe name. No ↗ after it: a click anywhere on it
+  goes back. Review, not applied: "Reconnecting…" takes the time's place
+  and cuts a long name shorter for a moment, and the panel grows from its
+  left edge, so a centred bar drifts a little; to check on a live call.
 - Camera is back on the bar, beside Mute, drawn as in the call window:
   off is a grey crossed-out camera in a plain box, on lights the icon.
   Only Mute is pushed in, so one glance still answers "am I muted".
@@ -1790,6 +1807,49 @@ sphinx-rs v0.8.41. Details in `../hive-tribes.md`, "Who is asking".
   and with it "the sweep undoes the owner's off" above. Details in
   `../hive-tribes.md`, "Never a setting".
 - Open: Peel Android has no mark at all; the live check on a box.
+
+### A tribe moved to a box; a request being answered (2026-12-03)
+
+- Found live (cabal.stadeum.ai, 12-02): an owner who picked a box for a
+  tribe was told "Jamie is in this tribe for an org you didn't pick:
+  someone else linked it", and Approve on Jamie's request to join seemed
+  to do nothing, so they clicked it again and again. Jamie was in and
+  answering within the minute.
+- Why: (1) the pick was a move. It unlinks the org, and Hive's Jamie is
+  on the tribe's list for a moment after, with no link of the person's,
+  which is all `othersJamie` looked at. (2) Peel approves a box's Jamie
+  itself, but the request's row kept its buttons until the tribe's copy
+  of the answer came; a click then was refused as already answered, said
+  above the composer, and the buttons came back.
+- Done: a Jamie the person took out here is leaving for a minute, and one
+  in the tribe within it is not warned about; on the person's other
+  device, Jamie in a tribe with no link is looked at again ten seconds
+  later before it is said; a request's row says "Approving…" for any
+  answer on its way, Peel's own included, on the Mac and the iPhone.
+  Details in `../hive-tribes.md`, "Approving Jamie".
+- Not done: Peel removing Jamie from the tribe itself (`kickMember`) when
+  a link is taken out, which was the first plan. A kick makes Jamie's
+  service drop the tribe's link when it lands, whichever link is there
+  then, and the tribes server lowers the member count again for a member
+  already gone.
+- The independent review's findings, all applied: the first cut kept a
+  Jamie as leaving until a list showed it gone, which could hide a real
+  someone-else's Jamie for the rest of a session (a list was rarely read
+  again, and one asking to join kept it), so it is a minute and never one
+  asking to join; kept only after the unlink answered, so a Hive read
+  landing first reopened the bug; nothing for the other device; a failed
+  approval of Peel's own left on the row as "Approving…"; not reset with
+  the account.
+- Open: a Jamie that never leaves (its leave failed, or a tribes server
+  from before sphinx 4587a994) is warned about after the minute, in
+  words that blame someone else; Members removes it. On the other
+  device the Jamie row itself (not the notice) can say it for those ten
+  seconds if the tribe's details are open. With a tribe that has both
+  Jamies for a moment, approving the new one waits out the three tries
+  spent on the one already in (up to ten seconds). A click in Members
+  while Peel approves the same request is still refused in words. Peel
+  Android was not looked at. Not clicked in the running app; the iPhone
+  app not compiled here.
 
 ## Shared screen at full size (2026-10-30)
 
@@ -2093,3 +2153,56 @@ with the box's `record`; tests in PeelCore for the link and the match.
   opens a visible window and asks for the microphone (Tom's to run). To
   try it there: a participant named Jamie with attributes `tts=off` and
   `screen=<a linked box's app link>`, publishing a screen share.
+
+## The microphone comes on with the room (2026-12-04)
+
+Tom saw a Mac join take a few seconds with the mic shown muted. Timed from
+the unified log (four joins, AirPods): the ticket ~0.1 s, the other-device
+presence snapshot ~0.45 s, then the window; LiveKit's connect ~1.9 s; only
+then `setMicrophone(true)`, whose audio engine (voice processing) took
+~2.1 s to start, ~0.7 s of it CoreAudio waiting on the AirPods' aggregate
+device; then the publish. About 4.3 s from the window to unmuted, the two
+~2 s steps one after the other. The mute was true: nothing was captured
+until the connect returned.
+
+Done when: the microphone starts while the room connects, and the bar and
+your tile show it on from the window's first frame (as chosen), with a
+mute while connecting kept.
+
+- `CallSession.connect`: with the microphone already allowed, the room
+  connects with `ConnectOptions(enableMicrophone: true)`, LiveKit's
+  concurrent mode: it starts the track during the connect and publishes it
+  before the room reports connected. Not yet asked, the prompt still comes
+  after connecting (a prompt nobody answers must not hold the connect, or
+  `leave`, up). A microphone that will not start fails LiveKit's whole
+  connect, so the connect is tried once more without it and "Could not
+  turn the microphone on" is said, as before. The retry passes empty
+  `ConnectOptions`: the room keeps the last ones it was given.
+- `joining` (until the room connects): `micOn` and your tile show
+  `wantsMic`, which starts on unless macOS refused (or on once it is
+  allowed in System Settings meanwhile); a tap changes `wantsMic` only. A
+  mute while connecting is applied first thing once connected, within
+  moments of LiveKit's publish (closing that gap would mean muting the
+  engine's input meanwhile, `AudioManager.isMicrophoneMuted`; left for the
+  reconcile follow-up below). A microphone still to ask for shows as the room has
+  it from the connect on, as before, so a tap while macOS asks is not
+  undone by the answer. A device change while joining restarts the
+  microphone once joined (the track started with the room may be bound to
+  the old device).
+- `call-join` log: connected after N ms (and how the mic came), joined
+  after N ms with the mic on or off.
+- Encrypted calls: the mic is now published inside `room.connect`, before
+  the "would not encrypt" check. The SDK makes its `e2eeManager` before it
+  connects whenever `encryptionOptions` are set, so the check still holds.
+- Not done: reusing the card's live presence for the other-device check
+  (~0.45 s before the window opens), and the iPhone's `IOSCallSession`,
+  which joins the same way.
+- Review, not applied: one `reconcileMicrophone()` that brings the room
+  to `wantsMic` from every entry point (taps, device changes, the end of
+  the join), as the iPhone's `micQueue` does, would replace the joining
+  cases here; it reaches into the AirPods-tuned restart code, so it is a
+  follow-up of its own. A microphone that fails while connecting costs a
+  second connect (LiveKit waits out the first before failing it); starting
+  the track ourselves beside a plain connect would avoid that, for a rare
+  path. Sharing the connect with the iPhone waits for the iPhone to take it
+  up (its microphone waits on CallKit's audio session).

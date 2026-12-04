@@ -174,19 +174,26 @@ extension Engine {
         // answer is stored only when the server echoes it, so until then the
         // request is held in `tribeWork.sentAnswers` and the member taken off the list.
         let replyUuid = fields["replyUuid"]
-        if let replyUuid, try tribeWork.sentAnswers.contains(replyUuid) || storage.isAnswered(request: replyUuid, in: pubkey) {
+        if let replyUuid, try tribeWork.sentAnswers[replyUuid] != nil || storage.isAnswered(request: replyUuid, in: pubkey) {
             throw Failure.alreadyAnswered
         }
-        if let replyUuid { tribeWork.sentAnswers.insert(replyUuid) }
+        if let replyUuid { tribeWork.sentAnswers[replyUuid] = approve }
         if let member = fields["member"] { tribeWork.memberLists[pubkey]?.pending.removeAll { $0.pubkey == member } }
         do {
             try await sendToTribe(tribe, type: approve ? MessageType.memberApprove : MessageType.memberReject, fields: fields)
         } catch {
-            if let replyUuid { tribeWork.sentAnswers.remove(replyUuid) }
+            if let replyUuid { tribeWork.sentAnswers[replyUuid] = nil }
             if fields["member"] != nil { tribeWork.memberLists[pubkey] = nil }
             throw error
         }
     }
+
+    /// The join requests answered this session, by the request's uuid, each
+    /// with the answer sent (true to approve), whoever sent it: the owner,
+    /// or Peel approving Jamie (`approveWaitingMember`). An answer is here
+    /// from the moment it goes, before the tribe's copy of it is stored, so
+    /// a request's row says it is being answered and offers no second one.
+    public var joinAnswersSent: [String: Bool] { tribeWork.sentAnswers }
 
     /// The owner approves `member` (a key), if the tribes server lists them
     /// waiting to join private tribe `pubkey`: Jamie, in a tribe the owner

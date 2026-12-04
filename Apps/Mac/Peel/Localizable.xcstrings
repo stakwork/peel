@@ -22860,40 +22860,6 @@
         }
       }
     },
-    "Peel windows are hidden" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel windows are hidden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las ventanas de Peel están ocultas"
-          }
-        }
-      }
-    },
-    "Only what you picked" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only what you picked"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solo lo que elegiste"
-          }
-        }
-      }
-    },
     "Share your entire screen, Peel windows included" : {
       "extractionState" : "manual",
       "localizations" : {

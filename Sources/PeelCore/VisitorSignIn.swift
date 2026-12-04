@@ -15,7 +15,7 @@ public enum SignInKey: String, Codable, Sendable, CaseIterable {
 
 /// A strut visitor challenge (strut's specs/API.md §13.2):
 /// `strut-visitor.<base64url JSON claims>.<base64url HMAC>`, claims
-/// `{ host, visitorKey, nonce, exp }`. Read, never verified: the HMAC is
+/// `{ host, visitorKey, nonce, exp, signAddress? }`. Read, never verified: the HMAC is
 /// the seller's to check. It is the ONLY thing Peel signs for a page
 /// (no general `sign_message`), and only for the host it names. A port of
 /// strut's `visitorChallengeClaims` (kit/src/wallet/protocol.ts).
@@ -33,6 +33,10 @@ public struct VisitorChallenge: Sendable, Equatable {
     public let nonce: String
     /// When it ends, unix MILLISECONDS.
     public let expiresAtMs: Int64
+    /// The seller checks an address signed with the challenge
+    /// (`${challenge}\n${address}`): the claim is the JSON `true`. False
+    /// for an older strut, which checks the challenge alone.
+    public let signAddress: Bool
 
     /// Nil for anything that is not a strut visitor challenge.
     public init?(_ text: String) {
@@ -45,6 +49,7 @@ public struct VisitorChallenge: Sendable, Equatable {
         self.visitorKey = key
         self.nonce = nonce
         self.expiresAtMs = exp
+        self.signAddress = c["signAddress"] == .bool(true)
     }
 }
 
@@ -203,7 +208,8 @@ public struct SignInRequest: Sendable, Equatable {
 /// challenge's UTF-8 bytes, `[31 + recovery id] ‖ r ‖ s`, both hex. What
 /// sphinx-rs's `sign_bytes` answers, checked by strut's `ln-message`. With
 /// the account's own key, the account's Sphinx address beside it, which the
-/// seller keeps to pay the person (strut's plans/human-steps.md §8.2).
+/// seller keeps to pay the person (strut's plans/human-steps.md §8.2), and
+/// which is signed with the challenge when it claims `signAddress`.
 public struct VisitorSignature: Sendable, Equatable {
     public var key: String
     public var sig: String

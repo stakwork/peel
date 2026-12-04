@@ -18,14 +18,14 @@ extension AppModel {
     /// picked there for calls (a box while Peel is linked to it), else, in
     /// a tribe, where its Jamie answers from (tribe details, "Answers
     /// from"), else the tribe's own org (its `app_url`'s swarm), else none
-    /// (`HivePeer.jamie`, docs/hive-calls.md).
+    /// (`StadeumPeer.jamie`, docs/hive-calls.md).
     public func callJamie(in chat: String) -> CallJamie? {
         let tribe = tribes[chat]
         let picked = Self.callSource(pick: calls.jamiePicks[chat], answersFrom: tribe.flatMap { jamieChoices.pick(of: $0.pubkey) })
         if let picked, case .box(let url) = JamieSource(id: picked) {
             return boxes.links.first { $0.url.absoluteString == url }.map(CallJamie.box)
         }
-        return HivePeer.jamie(
+        return StadeumPeer.jamie(
             picked: picked, pages: [tribe?.appURL, tribe?.secondBrainURL], in: stadeum.live
         ).map(CallJamie.org)
     }

@@ -79,7 +79,7 @@ public final class CallStore {
     @ObservationIgnored var chatTitle: (_ chat: String) -> String = { _ in String(localized: "Call", table: "Shared") }
     /// A call with Jamie in it for a Stadeum workspace: the link Hive made
     /// (`Stadeum.callLink`). Throws when there is none to be had.
-    @ObservationIgnored var hiveCall: (_ peer: HivePeer) async throws -> String = { _ in
+    @ObservationIgnored var hiveCall: (_ peer: StadeumPeer) async throws -> String = { _ in
         throw PeelError(String(localized: "Connect Hive to call with Jamie.", table: "Shared"))
     }
     /// Where a join asks Hive for its ticket to a call Hive made, so this
@@ -102,7 +102,7 @@ public final class CallStore {
     @ObservationIgnored var busy: () -> String? = { nil }
     /// The Jamie picked for calls in each chat, by `JamieSource.id` (an
     /// org's peer id, `box:<address>`), "" for none (`Engine.callJamie`):
-    /// this device's. A chat with no pick takes its tribe's (`HivePeer.jamie`).
+    /// this device's. A chat with no pick takes its tribe's (`StadeumPeer.jamie`).
     public private(set) var jamiePicks: [String: String] = [:]
     /// The chats whose calls with a box's Jamie record on the canvas from
     /// the start (call-canvas.md §4): this device's, for this run of Peel.
@@ -555,7 +555,7 @@ public final class CallStore {
 /// to (its own Jamie, asked into Peel's encrypted room; docs/hive-calls.md,
 /// "From a box").
 public enum CallJamie: Equatable, Identifiable, Sendable {
-    case org(HivePeer)
+    case org(StadeumPeer)
     case box(BoxLink)
 
     /// What `CallStore.jamiePicks` keeps for it.

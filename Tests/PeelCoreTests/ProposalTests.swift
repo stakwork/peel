@@ -210,7 +210,7 @@ struct ProposalTests {
             }
         }
         defer { strut.stop() }
-        let peer = HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "person-token", label: "Acme")
+        let peer = StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "person-token", label: "Acme")
         let (listed, others) = try await peer.proposals.pending(actor: "tom")
         #expect(listed.map(\.id) == ["p3f9aKq2xy"] && others == 1)
         #expect(try await peer.proposals.proposal("p3f9aKq2xy") == .record(listed[0]))
@@ -237,9 +237,9 @@ struct ProposalTests {
         let decide = try #require(strut.requests.first { $0.hasPrefix("POST /lab/proposals/p3f9aKq2xy/decide") })
         #expect(decide.hasSuffix(#"{"action":"accept"}"#) && decide.contains("Authorization: Bearer person-token"))
         // A workspace whose address Peel would not send a token to; one that no longer takes the token.
-        let plain = HivePeer(id: "acme", baseUrl: "http://acme.example/lab", token: "person-token")
+        let plain = StadeumPeer(id: "acme", baseUrl: "http://acme.example/lab", token: "person-token")
         await #expect(throws: PeelError.self) { try await plain.proposals.pending(actor: "tom") }
-        let stale = HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "old-token", label: "Acme")
+        let stale = StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "old-token", label: "Acme")
         await #expect(throws: StrutRefusal(status: 401, name: "Acme")) { try await stale.proposals.pending(actor: "tom") }
         #expect(StrutRefusal(status: 401, name: "Acme").isAuth && !StrutRefusal(status: 500, name: "Acme").isAuth)
         // A box's member token no longer taken is a 401 for each of the three calls, which `Boxes` renews once.

@@ -152,10 +152,10 @@ struct TalkCallTests {
     }
 
     @Test func aPairedOrgsHomeIsItsStrutAndToken() throws {
-        let peer = HivePeer(id: "acme", baseUrl: "https://acme.sphinx.chat:3355/lab", token: "strut-person.x.y", label: "Acme")
+        let peer = StadeumPeer(id: "acme", baseUrl: "https://acme.sphinx.chat:3355/lab", token: "strut-person.x.y", label: "Acme")
         let home = try #require(TalkHome(peer: peer))
         #expect(home.id == "acme" && home.name == "Acme" && home.access == .token("strut-person.x.y") && !home.isBox)
-        #expect(TalkHome(peer: HivePeer(id: "evil", baseUrl: "http://evil.example.com", token: "t")) == nil)
+        #expect(TalkHome(peer: StadeumPeer(id: "evil", baseUrl: "http://evil.example.com", token: "t")) == nil)
     }
 
     /// A linked box's home (docs/box-talk.md): its address, named as its

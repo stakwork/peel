@@ -54,7 +54,7 @@ public final class ProposalWatch {
     @ObservationIgnored public var readLocal: (@Sendable (String) async throws -> ProposalRead)?
     /// The workspaces and the person's actor on them, from the account's
     /// Stadeum pairing (`AppModel`); a test's or the offscreen driver's stand-in.
-    @ObservationIgnored public var orgs: @MainActor () -> (peers: [HivePeer], actor: String?) = { ([], nil) }
+    @ObservationIgnored public var orgs: @MainActor () -> (peers: [StadeumPeer], actor: String?) = { ([], nil) }
     /// The boxes linked here (`AppModel.boxes`), whose proposals are read and
     /// decided as their member, only at a kept link's own address.
     @ObservationIgnored public var boxes: Boxes?
@@ -219,7 +219,7 @@ public final class ProposalWatch {
     public func orgName(_ source: ProposalSource) -> String? {
         switch source {
         case .local: nil
-        case .org(let id): peer(id)?.name ?? "@" + HivePeer.name(label: nil, id: id)
+        case .org(let id): peer(id)?.name ?? "@" + StadeumPeer.name(label: nil, id: id)
         case .box(let url): boxes?.link(at: url)?.title ?? BoxLink.title(of: url)
         }
     }
@@ -459,7 +459,7 @@ public final class ProposalWatch {
         return generation == self.generation
     }
 
-    private func peer(_ id: String) -> HivePeer? {
+    private func peer(_ id: String) -> StadeumPeer? {
         orgs().peers.first { $0.id == id }
     }
 
@@ -915,7 +915,7 @@ public struct OrgCard: Equatable, Sendable {
 /// a paired workspace, with its token from the pairing, or a box linked here,
 /// as its member through `Boxes` (a refused token renewed once).
 private enum Remote: Sendable {
-    case org(HivePeer)
+    case org(StadeumPeer)
     case box(URL, Boxes)
 
     func call<T: Sendable>(_ body: @Sendable (StrutProposalClient) async throws -> T) async throws -> T {

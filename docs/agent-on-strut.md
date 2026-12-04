@@ -1836,7 +1836,7 @@ that sees and decides only its actor's proposals).
   shows: refused, never shown in the bridge's words (as before). The
   Mac's answer goes back as the request's result, and the bridge decides
   once in strut, as before; Peel calls no decide for its own strut's.
-- **A workspace's** (`HivePeer.pendingProposals`, `proposal`, `decide`):
+- **A workspace's** (`StadeumPeer.pendingProposals`, `proposal`, `decide`):
   `GET {org}/proposals?status=pending` with the person token lists their
   own; Peel filters by `by.actor` too, since a strut from before #404
   lists everyone's, and another person's is never shown (nor kept). A

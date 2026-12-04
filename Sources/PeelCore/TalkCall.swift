@@ -18,7 +18,7 @@ import Foundation
 /// Stadeum box Peel is linked to, whose token `Boxes` keeps. Never described
 /// with its token.
 public struct TalkHome: Sendable, Equatable, Identifiable, CustomStringConvertible, CustomReflectable {
-    /// The org's peer id (`HivePeer.id`), `development` for the dev setting,
+    /// The org's peer id (`StadeumPeer.id`), `development` for the dev setting,
     /// or a box's `box:<BoxLink.url>`.
     public let id: String
     /// What the person reads.
@@ -50,7 +50,7 @@ public struct TalkHome: Sendable, Equatable, Identifiable, CustomStringConvertib
 
     /// A paired org's home: its strut and the person's token from Stadeum.
     /// Nil when its address is not one Peel may send the token to.
-    public init?(peer: HivePeer) {
+    public init?(peer: StadeumPeer) {
         guard let url = try? peer.strut, !peer.token.isEmpty else { return nil }
         self.init(id: peer.id, name: peer.name, url: url, access: .token(peer.token))
     }

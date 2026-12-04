@@ -9,54 +9,6 @@ import Sphinxrs
 // org's pages on that org's own strut with them (strut's specs/DESKTOP.md,
 // "A device with no strut of its own"; `OrgPage`).
 
-/// One org's strut as Hive hands it over: strut's `PUT /peers/:id` body
-/// and its id, which the person types as `@<id>`.
-public struct HivePeer: Codable, Sendable, Equatable {
-    public var id: String
-    public var baseUrl: String
-    public var token: String
-    public var label: String?
-    public var description: String?
-    public var repos: [String]?
-
-    public init(id: String, baseUrl: String, token: String, label: String? = nil, description: String? = nil, repos: [String]? = nil) {
-        self.id = id
-        self.baseUrl = baseUrl
-        self.token = token
-        self.label = label
-        self.description = description
-        self.repos = repos
-    }
-
-    /// What the person reads: its label, or its id.
-    public var name: String { Self.name(label: label, id: id) }
-
-    /// A workspace's label cleaned for showing, or its id when it has none.
-    public static func name(label: String?, id: String) -> String {
-        let label = label.map { TextLine.clean($0, max: TextLine.maxName) } ?? ""
-        return label.isEmpty ? TextLine.clean(id, max: TextLine.maxName) : label
-    }
-
-    /// The org a call in a chat brings Jamie from (docs/hive-calls.md):
-    /// `picked`, the peer id chosen there ("" for No Jamie), while it is
-    /// among `peers`; with nothing picked, the org whose swarm a tribe's
-    /// `app_url` or `second_brain_url` is on, as the official apps choose;
-    /// else none.
-    public static func jamie(picked: String?, pages: [String?], in peers: [HivePeer]) -> HivePeer? {
-        if let picked { return peers.first { $0.id == picked } }
-        let swarms = pages.compactMap { $0.flatMap { Self.swarm(of: $0) } }
-        return swarms.lazy.compactMap { name in peers.first { Self.swarm(of: $0.baseUrl) == name } }.first
-    }
-
-    /// A swarm's name: the first label of an address's host
-    /// (`swarm38.sphinx.chat` → `swarm38`); nil for a host of one label.
-    static func swarm(of address: String) -> String? {
-        guard let host = URL(string: address)?.host?.lowercased() else { return nil }
-        let labels = host.split(separator: ".")
-        return labels.count > 1 ? String(labels[0]) : nil
-    }
-}
-
 /// Jamie in Sphinx tribes (docs/hive-tribes.md): the one Sphinx account
 /// Hive runs in every tribe linked to an org (stakwork/sphinx `wasm/daemon`).
 public struct JamieAccount: Codable, Sendable, Equatable {
@@ -85,7 +37,7 @@ public struct JamieLink: Codable, Sendable, Equatable {
     /// Its tribes server, `host[:port]`.
     public var host: String
     public var name: String?
-    /// The workspace whose org answers: a `HivePeer.id`.
+    /// The workspace whose org answers: a `StadeumPeer.id`.
     public var workspace: String
     /// The org's GitHub login.
     public var org: String?
@@ -139,7 +91,7 @@ public struct HiveLink: Codable, Sendable, Equatable {
     public var deviceName: String
     /// The `sub` of every token: the person in `<person>/<org>`.
     public var actor: String
-    public var peers: [HivePeer]
+    public var peers: [StadeumPeer]
     public var errors: [HiveOrgError]
     public var expiresAt: Date?
     public var renewedAt: Date
@@ -167,11 +119,11 @@ public struct HiveLink: Codable, Sendable, Equatable {
 
     public static func read(from item: any SecretItem) throws -> HiveLink? {
         guard let data = try item.read() else { return nil }
-        return try JSONDecoder.hive.decode(HiveLink.self, from: data)
+        return try JSONDecoder.peel.decode(HiveLink.self, from: data)
     }
 
     public func write(to item: any SecretItem) throws {
-        try item.write(try JSONEncoder.hive.encode(self))
+        try item.write(try JSONEncoder.peel.encode(self))
     }
 
     /// Due for renewal: `renewEvery` since the last, or its tokens within a day of expiring.
@@ -279,7 +231,7 @@ public struct HiveClient: Sendable {
     public func start(name: String) async throws -> Pairing {
         let (status, data) = try await request("POST", "api/strut-devices/pair", ["name": name])
         guard status == 200 else { throw Self.failure(status, data, couldNot: String(localized: "start pairing", table: "Shared")) }
-        let pairing = try JSONDecoder.hive.decode(Pairing.self, from: data)
+        let pairing = try JSONDecoder.peel.decode(Pairing.self, from: data)
         // Only Hive's own page is ever shown or opened.
         for page in [pairing.verificationUri, pairing.verificationUriComplete] where !isHive(page) {
             throw PeelError(String(localized: "Hive gave a pairing page on another site (\(page.host ?? "none")); nothing was opened.", table: "Shared"))
@@ -295,7 +247,7 @@ public struct HiveClient: Sendable {
     public func poll(_ pairing: Pairing, name: String, now: Date = Date()) async throws -> Poll {
         let (status, data) = try await request("POST", "api/strut-devices/pair/token", ["deviceCode": pairing.deviceCode])
         if status == 400 {
-            switch (try? JSONDecoder.hive.decode([String: String].self, from: data))?["error"] {
+            switch (try? JSONDecoder.peel.decode([String: String].self, from: data))?["error"] {
             case "authorization_pending": return .pending
             case "access_denied": return .denied
             case "expired_token": return .expired
@@ -307,7 +259,7 @@ public struct HiveClient: Sendable {
             let failure = Self.failure(status, data, couldNot: String(localized: "pair", table: "Shared"))
             throw status == 429 || status >= 500 ? Unanswered(failure: failure) : failure
         }
-        let paired = try JSONDecoder.hive.decode(Paired.self, from: data)
+        let paired = try JSONDecoder.peel.decode(Paired.self, from: data)
         guard paired.credential.hasPrefix("hivedev_") else { throw PeelError("Hive's device credential could not be read.") }
         let (peers, refused) = reachable(paired.peers)
         return .paired(HiveLink(hive: hive, credential: paired.credential, deviceID: paired.device.id,
@@ -358,7 +310,7 @@ public struct HiveClient: Sendable {
         let (status, data) = try await request("GET", "api/strut-devices/peers", nil, bearer: link.credential)
         if status == 401 { return nil }
         guard status == 200 else { throw Self.failure(status, data, couldNot: String(localized: "renew the Hive workspaces", table: "Shared")) }
-        let renewed = try JSONDecoder.hive.decode(Renewed.self, from: data)
+        let renewed = try JSONDecoder.peel.decode(Renewed.self, from: data)
         var link = link
         link.actor = try Self.actor(renewed.actor)
         let (peers, refused) = reachable(renewed.peers)
@@ -403,7 +355,7 @@ public struct HiveClient: Sendable {
     /// as Hive wrote it; the caller checks it against the call server.
     public func startCall(_ link: HiveLink, workspace: String) async throws -> String {
         let (status, data) = try await request("POST", "api/strut-devices/calls", ["workspace": workspace], bearer: link.credential)
-        let answer = try? JSONDecoder.hive.decode([String: String].self, from: data)
+        let answer = try? JSONDecoder.peel.decode([String: String].self, from: data)
         switch status {
         case 200:
             guard let url = answer?["url"] else { throw PeelError(String(localized: "Hive's call link could not be read.", table: "Shared")) }
@@ -447,7 +399,7 @@ public struct HiveClient: Sendable {
         // Short: every second spent here is a second before the join falls back to the call server.
         let (status, data) = try await request("POST", "api/strut-devices/calls/ticket", body, bearer: link.credential, timeout: 5)
         guard status == 200 else { throw Self.failure(status, data, couldNot: String(localized: "give a call ticket", table: "Shared")) }
-        guard let ticket = try? JSONDecoder.hive.decode(HiveCallTicket.self, from: data) else {
+        guard let ticket = try? JSONDecoder.peel.decode(HiveCallTicket.self, from: data) else {
             throw PeelError(String(localized: "Hive's call ticket could not be read.", table: "Shared"))
         }
         return ticket
@@ -460,7 +412,7 @@ public struct HiveClient: Sendable {
     public func jamieLinks(_ link: HiveLink) async throws -> JamieLinks {
         let (status, data) = try await request("GET", "api/strut-devices/tribes", nil, bearer: link.credential)
         guard status == 200 else { throw Self.tribeFailure(status, data, couldNot: String(localized: "read which tribes have Jamie", table: "Shared")) }
-        guard let answer = try? JSONDecoder.hive.decode(JamieAnswer.self, from: data), let jamie = answer.jamie.checked,
+        guard let answer = try? JSONDecoder.peel.decode(JamieAnswer.self, from: data), let jamie = answer.jamie.checked,
               let tribes = answer.tribes else {
             throw PeelError(String(localized: "Hive's answer about Jamie could not be read.", table: "Shared"))
         }
@@ -486,10 +438,10 @@ public struct HiveClient: Sendable {
             let tribe: Tribe
         }
         let body = Body(workspace: workspace, tribe: Body.Tribe(pubkey: tribe, host: host, name: name))
-        let (status, data) = try await request("POST", "api/strut-devices/tribes", json: try JSONEncoder.hive.encode(body),
+        let (status, data) = try await request("POST", "api/strut-devices/tribes", json: try JSONEncoder.peel.encode(body),
                                                bearer: link.credential)
         guard status == 200 else { throw Self.tribeFailure(status, data, couldNot: String(localized: "add Jamie", table: "Shared")) }
-        guard let answer = try? JSONDecoder.hive.decode(JamieAnswer.self, from: data),
+        guard let answer = try? JSONDecoder.peel.decode(JamieAnswer.self, from: data),
               let jamie = answer.jamie.checked, let linked = answer.tribe?.checked, linked.pubkey == tribe.lowercased() else {
             throw PeelError(String(localized: "Hive's answer about Jamie could not be read.", table: "Shared"))
         }
@@ -505,7 +457,7 @@ public struct HiveClient: Sendable {
         let (status, data) = try await request("DELETE", "api/strut-devices/tribes/\(tribe.lowercased())", nil,
                                                bearer: link.credential)
         if status == 200 { return }
-        if status == 404, (try? JSONDecoder.hive.decode([String: String].self, from: data))?["error"] == Self.notLinked { return }
+        if status == 404, (try? JSONDecoder.peel.decode([String: String].self, from: data))?["error"] == Self.notLinked { return }
         throw Self.tribeFailure(status, data, couldNot: String(localized: "remove Jamie", table: "Shared"))
     }
 
@@ -536,14 +488,14 @@ public struct HiveClient: Sendable {
         let credential: String
         let device: Device
         let actor: String
-        let peers: [HivePeer]
+        let peers: [StadeumPeer]
         let expiresAt: Date?
         let errors: [HiveOrgError]?
     }
 
     private struct Renewed: Decodable {
         let actor: String
-        let peers: [HivePeer]
+        let peers: [StadeumPeer]
         let expiresAt: Date?
         let errors: [HiveOrgError]?
         /// Hive knows the person's Sphinx pubkey; nil from a Hive before it.
@@ -569,9 +521,9 @@ public struct HiveClient: Sendable {
     /// The peers whose token may go to their address: https off this
     /// machine (plain http on this machine only from a test Hive on it),
     /// each id once and in strut's form; the rest as errors, never used.
-    func reachable(_ peers: [HivePeer]) -> (peers: [HivePeer], refused: [HiveOrgError]) {
+    func reachable(_ peers: [StadeumPeer]) -> (peers: [StadeumPeer], refused: [HiveOrgError]) {
         let testHive = Web.isThisMac(hive)
-        var kept: [HivePeer] = [], refused: [HiveOrgError] = []
+        var kept: [StadeumPeer] = [], refused: [HiveOrgError] = []
         for peer in peers {
             guard AgentArtifact.Handle.isPeerID(peer.id), !kept.contains(where: { $0.id == peer.id }) else {
                 refused.append(HiveOrgError(org: peer.id, error: "its id is not one Peel can use"))
@@ -595,7 +547,7 @@ public struct HiveClient: Sendable {
     private func request(
         _ method: String, _ path: String, _ body: [String: String]?, bearer: String? = nil, timeout: TimeInterval = 30
     ) async throws -> (Int, Data) {
-        try await request(method, path, json: try body.map { try JSONEncoder.hive.encode($0) }, bearer: bearer, timeout: timeout)
+        try await request(method, path, json: try body.map { try JSONEncoder.peel.encode($0) }, bearer: bearer, timeout: timeout)
     }
 
     private func request(
@@ -611,7 +563,7 @@ public struct HiveClient: Sendable {
 
     /// Hive's own words in an answer (`{ "error": … }`), cleaned for showing.
     private static func said(_ data: Data) -> String? {
-        (try? JSONDecoder.hive.decode([String: String].self, from: data))?["error"].map { TextLine.clean($0, max: 200) }
+        (try? JSONDecoder.peel.decode([String: String].self, from: data))?["error"].map { TextLine.clean($0, max: 200) }
     }
 }
 
@@ -629,29 +581,4 @@ public struct HiveCallTicket: Decodable, Sendable, CustomStringConvertible, Cust
 
     public var description: String { "HiveCallTicket(\(serverUrl), token not shown)" }
     public var customMirror: Mirror { Mirror(self, children: ["serverUrl": serverUrl]) }
-}
-
-extension JSONDecoder {
-    /// Hive's JSON: ISO 8601 dates, with or without fractions.
-    static var hive: JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .custom { decoder in
-            let text = try decoder.singleValueContainer().decode(String.self)
-            guard let date = Date(iso8601: text) else {
-                throw DecodingError.dataCorruptedError(in: try decoder.singleValueContainer(), debugDescription: "not ISO 8601: \(text)")
-            }
-            return date
-        }
-        return decoder
-    }
-}
-
-extension JSONEncoder {
-    /// What is kept and sent to Hive: ISO 8601 dates, keys in order, a `/` as itself.
-    static var hive: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }
 }

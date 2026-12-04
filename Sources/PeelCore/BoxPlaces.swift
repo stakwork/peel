@@ -76,7 +76,7 @@ extension BoxClient {
         if let name = name.map({ TextLine.clean($0, max: 80).trimmingCharacters(in: .whitespaces) })?.nilIfEmpty {
             body["name"] = name
         }
-        let (status, data) = try await asPerson("POST", "people/places", person, try JSONEncoder.hive.encode(body))
+        let (status, data) = try await asPerson("POST", "people/places", person, try JSONEncoder.peel.encode(body))
         guard status == 200 else { throw placesFailure(status, data) }
         guard case .object(let answer)? = JSON.decode(JSONValue.self, from: String(decoding: data, as: UTF8.self)),
               let jamie = BoxPlaces.key(of: answer["account"]?.string),
@@ -129,7 +129,7 @@ extension BoxClient {
 /// peer id can be (`AgentArtifact.Handle.isPeerID` has no colon).
 public enum JamieSource: Hashable, Sendable {
     case noJamie
-    /// A `HivePeer.id`.
+    /// A `StadeumPeer.id`.
     case org(String)
     /// A `BoxLink.url`, as its `absoluteString`.
     case box(String)
@@ -172,10 +172,10 @@ public struct JamieChoices: Sendable {
     /// Stadeum's side: the person's orgs in use, and what Hive last said of
     /// their tribes (nil until it has).
     public struct Orgs: Sendable {
-        public var live: [HivePeer]
+        public var live: [StadeumPeer]
         public var links: JamieLinks?
 
-        public init(live: [HivePeer], links: JamieLinks?) {
+        public init(live: [StadeumPeer], links: JamieLinks?) {
             self.live = live
             self.links = links
         }
@@ -320,13 +320,13 @@ public struct JamieChoices: Sendable {
 
     /// What the row offers in one tap while `tribe` has no Jamie: the org
     /// its app or second brain is on, as a call there chooses
-    /// (`HivePeer.jamie`); else a box with a Jamie ready at the host one of
+    /// (`StadeumPeer.jamie`); else a box with a Jamie ready at the host one of
     /// them is on. Nil once it has one, before every source has said, or
     /// with no such org or box.
     public func suggestion(for tribe: Tribe) -> Option? {
         guard pick(of: tribe.pubkey) == .noJamie else { return nil }
         let pages = [tribe.appURL, tribe.secondBrainURL]
-        if let orgs, let org = HivePeer.jamie(picked: nil, pages: pages, in: orgs.live) {
+        if let orgs, let org = StadeumPeer.jamie(picked: nil, pages: pages, in: orgs.live) {
             return Option(id: org.id, name: org.name)
         }
         let hosts = pages.compactMap { $0.flatMap(URL.init(string:)).flatMap(Seller.host(of:)) }

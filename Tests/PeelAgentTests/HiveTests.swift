@@ -414,16 +414,16 @@ struct HiveTests {
     /// paired, else the tribe's own swarm, else none.
     @Test func aCallBringsJamieFromThePickElseTheTribesSwarm() throws {
         let peers = try ["acme-hive", "globex"].map {
-            try JSONDecoder.hive.decode(HivePeer.self, from: Data(Self.peer($0, $0.capitalized).utf8))
+            try JSONDecoder.peel.decode(StadeumPeer.self, from: Data(Self.peer($0, $0.capitalized).utf8))
         }
         let tribe = "https://globex.sphinx.chat/app"
-        #expect(HivePeer.jamie(picked: "acme-hive", pages: [tribe], in: peers)?.id == "acme-hive")
-        #expect(HivePeer.jamie(picked: "", pages: [tribe], in: peers) == nil)
-        #expect(HivePeer.jamie(picked: "initech", pages: [tribe], in: peers) == nil)
-        #expect(HivePeer.jamie(picked: nil, pages: [tribe, nil], in: peers)?.id == "globex")
-        #expect(HivePeer.jamie(picked: nil, pages: [nil, "https://ACME-HIVE.sphinx.chat"], in: peers)?.id == "acme-hive")
-        #expect(HivePeer.jamie(picked: nil, pages: ["https://initech.sphinx.chat", "https://localhost/x", "x"], in: peers) == nil)
-        #expect(HivePeer.jamie(picked: nil, pages: [], in: []) == nil)
+        #expect(StadeumPeer.jamie(picked: "acme-hive", pages: [tribe], in: peers)?.id == "acme-hive")
+        #expect(StadeumPeer.jamie(picked: "", pages: [tribe], in: peers) == nil)
+        #expect(StadeumPeer.jamie(picked: "initech", pages: [tribe], in: peers) == nil)
+        #expect(StadeumPeer.jamie(picked: nil, pages: [tribe, nil], in: peers)?.id == "globex")
+        #expect(StadeumPeer.jamie(picked: nil, pages: [nil, "https://ACME-HIVE.sphinx.chat"], in: peers)?.id == "acme-hive")
+        #expect(StadeumPeer.jamie(picked: nil, pages: ["https://initech.sphinx.chat", "https://localhost/x", "x"], in: peers) == nil)
+        #expect(StadeumPeer.jamie(picked: nil, pages: [], in: []) == nil)
     }
 
     /// The link is kept whole; its peers are renewed every `renewEvery`, read
@@ -546,14 +546,14 @@ struct HiveTests {
             return
         }
         let peel = link("https://peel.stakwork.ai")
-        let acme = HivePeer(id: "acme", baseUrl: "https://acme.sphinx.chat/lab", token: "t", label: "Acme")
+        let acme = StadeumPeer(id: "acme", baseUrl: "https://acme.sphinx.chat/lab", token: "t", label: "Acme")
         #expect(try await client.peerRequest(from: toPeel, servers: [peel], workspaces: [acme]).server == peel)
         #expect(try await client.peerRequest(from: toAcme, servers: [peel], workspaces: [acme]).server == nil)
         // A server's id whose record points elsewhere, one left after a Forget or a failed sync, a
         // workspace's record pointing elsewhere: never carded as anyone's.
         await #expect(throws: PeelError.self) { try await client.peerRequest(from: toPeel, servers: [link("https://peel.example.com")], workspaces: [acme]) }
         await #expect(throws: PeelError.self) { try await client.peerRequest(from: toPeel, servers: [], workspaces: [acme]) }
-        let moved = HivePeer(id: "acme", baseUrl: "https://swarm9.sphinx.chat/lab", token: "t")
+        let moved = StadeumPeer(id: "acme", baseUrl: "https://swarm9.sphinx.chat/lab", token: "t")
         await #expect(throws: PeelError.self) { try await client.peerRequest(from: toAcme, servers: [], workspaces: [moved]) }
     }
 
@@ -755,13 +755,13 @@ struct HiveTests {
     /// becomes that org's error, never a record on strut.
     @Test func aPeerAtAnAddressPeelWouldNotSendATokenToIsRefused() {
         let peers = ["https://acme.sphinx.chat/lab", "http://acme.sphinx.chat/lab", "https://127.0.0.1:3355/lab", "https://u:p@acme.example/lab"]
-            .enumerated().map { HivePeer(id: "p\($0.offset)", baseUrl: $0.element, token: "t") }
+            .enumerated().map { StadeumPeer(id: "p\($0.offset)", baseUrl: $0.element, token: "t") }
         let (kept, refused) = HiveClient(hive: HiveClient.production).reachable(peers)
         #expect(kept.map(\.id) == ["p0"] && refused.map(\.org) == ["p1", "p2", "p3"])
         // A test Hive on this Mac may name a test strut on this Mac.
-        #expect(HiveClient(hive: URL(string: "http://127.0.0.1:9")!).reachable([HivePeer(id: "l", baseUrl: "http://127.0.0.1:4000", token: "t")]).peers.count == 1)
+        #expect(HiveClient(hive: URL(string: "http://127.0.0.1:9")!).reachable([StadeumPeer(id: "l", baseUrl: "http://127.0.0.1:4000", token: "t")]).peers.count == 1)
         // An id that is not one path segment, or one given twice, is refused too, so the rest still sync.
-        let odd = ["acme", "../x", "acme"].map { HivePeer(id: $0, baseUrl: "https://acme.sphinx.chat/lab", token: "t") }
+        let odd = ["acme", "../x", "acme"].map { StadeumPeer(id: $0, baseUrl: "https://acme.sphinx.chat/lab", token: "t") }
         let (once, twice) = HiveClient(hive: HiveClient.production).reachable(odd)
         #expect(once.map(\.id) == ["acme"] && twice.map(\.org) == ["../x", "acme"])
     }
@@ -790,7 +790,7 @@ struct HiveTests {
             Issue.record("not read")
             return
         }
-        let acme = HivePeer(id: "acme", baseUrl: "https://acme.example/", token: "t", label: "Acme")
+        let acme = StadeumPeer(id: "acme", baseUrl: "https://acme.example/", token: "t", label: "Acme")
         let asked = try await client.peerRequest(from: record, servers: [], workspaces: [acme])
         #expect(asked.name == "Acme" && asked.prompt == "Hi" && asked.more == more)
         // The thread it names: what a server's card checks.
@@ -922,7 +922,7 @@ struct HiveTests {
     }
 
     static func link(hive: URL) throws -> HiveLink {
-        let peers = try JSONDecoder().decode([HivePeer].self, from: Data("[\(peer("acme-hive", "Acme"))]".utf8))
+        let peers = try JSONDecoder().decode([StadeumPeer].self, from: Data("[\(peer("acme-hive", "Acme"))]".utf8))
         return HiveLink(hive: hive, credential: "hivedev_abc", deviceID: "dev-1", deviceName: "Mac", actor: "tom-cm1",
                         peers: peers, errors: [], expiresAt: Date(timeIntervalSince1970: 4_100_000_000),
                         renewedAt: Date(timeIntervalSince1970: 4_099_800_000))

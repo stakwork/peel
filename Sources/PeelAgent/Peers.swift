@@ -31,7 +31,7 @@ extension AutomationsClient {
     /// replaces the record), any other taken off (an org left; one already
     /// gone is fine). Peel puts no peers but Hive's workspaces and the
     /// linked Stadeum servers (`BoxLink.strutRecord`).
-    public func syncPeers(_ kept: [HivePeer]) async throws {
+    public func syncPeers(_ kept: [StadeumPeer]) async throws {
         let there = try await call("GET", "peers", what: "the workspaces")["peers"]?.array?.compactMap { $0["id"]?.string } ?? []
         for peer in kept {
             var body: [String: AgentKit.JSONValue] = ["baseUrl": .string(peer.baseUrl), "token": .string(peer.token)]
@@ -71,7 +71,7 @@ extension AutomationsClient {
     /// record points at that server, else one of `workspaces` where it
     /// points at that workspace. Throws for anything else (a peer strut has
     /// not got, a record left from before, one pointing elsewhere).
-    public func peerRequest(from proposal: ProposalRecord, servers: [BoxLink], workspaces: [HivePeer]) async throws -> PeerRequest {
+    public func peerRequest(from proposal: ProposalRecord, servers: [BoxLink], workspaces: [StadeumPeer]) async throws -> PeerRequest {
         guard case .object(let call)? = proposal.input, let peer = call["peer"]?.string else {
             throw PeelError("strut's proposal names no workspace.")
         }
@@ -100,7 +100,7 @@ extension AutomationsClient {
             prompt = input["prompt"]?.string
             session = input["session"]?.string
         }
-        return PeerRequest(peer: peer, name: HivePeer.name(label: record["label"]?.string, id: peer),
+        return PeerRequest(peer: peer, name: StadeumPeer.name(label: record["label"]?.string, id: peer),
                            workflow: call["workflow"]?.string ?? "orchestrator",
                            prompt: prompt,
                            more: !inputKeys.subtracting(["prompt", "session"]).isEmpty

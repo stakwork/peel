@@ -321,7 +321,7 @@ is a short plan. Update the status and the journal when you finish something.
     never stored or logged) and the `/ws` presence feed (`CallPresence`), one
     per engine
   - `TalkCall.swift` — Talk to Jamie (docs/talk.md): `TalkHome` (an org's
-    strut and the person's token, from a `HivePeer` or a development
+    strut and the person's token, from a `StadeumPeer` or a development
     profile's `-talkHome`; or a linked box, `TalkHome(box:name:)`, id
     `BoxLink.peer`, no token (`Access`), docs/box-talk.md; `handle`, what
     its row shows under its name), `startCall` (`POST
@@ -429,8 +429,8 @@ is a short plan. Update the status and the journal when you finish something.
     "Who is speaking"; `jamieLinks`,
     `linkTribe`, `unlinkTribe`: a tribe's Jamie, docs/hive-tribes.md, with
     `JamieAccount` and `JamieLink`), what is kept of a pairing
-    (`HiveLink`, its peers and credential, never in a database; `HivePeer`,
-    one org's strut and the person's token for it, and `HivePeer.jamie`,
+    (`HiveLink`, its peers and credential, never in a database; `StadeumPeer`,
+    one org's strut and the person's token for it, and `StadeumPeer.jamie`,
     who a call in a chat brings Jamie from), and the Hive a profile
     pairs with (`HiveClient(for:)`: a development profile's `-hiveURL`)
   - `WorkspaceApps.swift` — `WorkspaceApp`, an app a Stadeum workspace
@@ -493,7 +493,7 @@ is a short plan. Update the status and the journal when you finish something.
     (`pending(actor:)`, filtered by actor so another person's is never
     shown; `proposal(_:)`, `ProposalRead`; `decide`, `ProposalDecided`:
     200, 409, 403 (`admin_required:` its own), 400, 404 each their own),
-    which a workspace (`HivePeer.proposals`) and a box
+    which a workspace (`StadeumPeer.proposals`) and a box
     (`BoxClient.proposals`, whose 401 `Boxes.asMember` renews) share, and
     `StrutProposals`, what Jamie's post in a tribe says of them
     (`metadata.strut.proposals`, read by `Message.strutProposals`: those

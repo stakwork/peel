@@ -364,7 +364,7 @@ struct ComposerSuggestion: Identifiable, Equatable {
     }
 
     /// By its label, with its `@id` beside it; matched by either.
-    init(workspace: HivePeer) {
+    init(workspace: StadeumPeer) {
         self.init(id: "@" + workspace.id, insert: "@" + workspace.id, title: workspace.name, detail: "@" + workspace.id,
                   names: [workspace.id] + (workspace.label.map { [$0] } ?? []), kind: .workspace)
     }

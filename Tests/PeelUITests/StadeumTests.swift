@@ -26,7 +26,7 @@ struct StadeumTests {
     }
 
     private func link(hive: URL, peers: [String], renewedAt: Date = Date()) throws -> HiveLink {
-        let peers = try JSONDecoder().decode([HivePeer].self, from: Data("[\(peers.joined(separator: ","))]".utf8))
+        let peers = try JSONDecoder().decode([StadeumPeer].self, from: Data("[\(peers.joined(separator: ","))]".utf8))
         return HiveLink(hive: hive, credential: "hivedev_abc", deviceID: "dev-1", deviceName: "iPhone", actor: "tom-cm1",
                         peers: peers, errors: [], expiresAt: nil, renewedAt: renewedAt)
     }
@@ -607,7 +607,7 @@ struct StadeumTests {
         stadeum.open(profile)
         let release = Mutex(false)
         let fetches = Mutex(0)
-        let pinned: @Sendable (HivePeer) async throws -> [WorkspaceApp] = { peer in
+        let pinned: @Sendable (StadeumPeer) async throws -> [WorkspaceApp] = { peer in
             fetches.withLock { $0 += 1 }
             while !release.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
             return [WorkspaceApp(peer: peer.id, name: "app", title: "App", about: nil)]

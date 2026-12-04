@@ -27,7 +27,7 @@ only:
   "Proposals in a tribe").
 - **At the end of the agent chat** (Mac), Peel lists the person's own
   pending proposals on each workspace and decides them there with the
-  person's token (`ProposalWatch.orgCards`, `HivePeer.decide`).
+  person's token (`ProposalWatch.orgCards`, `StadeumPeer.decide`).
 
 None of it knows a box. A box's Jamie (its Sphinx daemon, a host of the
 box's strut) posts "Waiting for <linker> to approve in the Jamie app:
@@ -182,9 +182,9 @@ get none for a box (D6).
   Rejecting… while the call runs (`ProposalWatch.deciding`). An accept
   runs the step before strut answers, so this can take a while (Peel waits
   up to 120 s, as for a workspace).
-- **PeelCore:** the three calls `HivePeer` makes today (`pendingProposals`,
+- **PeelCore:** the three calls `StadeumPeer` makes today (`pendingProposals`,
   `proposal`, `decide`) move onto one strut proposals client over (address,
-  token, name). `HivePeer` and `BoxClient` both use it, and a 401 from a
+  token, name). `StadeumPeer` and `BoxClient` both use it, and a 401 from a
   box is `BoxClient.TokenRefused`, so `asMember` renews.
 
 ## 3. The outcome in the tribe (the daemon, with strut)

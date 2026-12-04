@@ -938,7 +938,7 @@ final class OffscreenDriver {
         case "stub":
             let strut = try OffscreenStrut.start()
             self.strut = strut
-            let acme = HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "offscreen-token", label: "Acme")
+            let acme = StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "offscreen-token", label: "Acme")
             model.proposals.orgs = { ([acme], OffscreenStrut.actor) }
             model.proposals.cameToFront()
             Offscreen.log("drive: a stand-in workspace's strut on port \(strut.port)")

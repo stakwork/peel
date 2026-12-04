@@ -443,7 +443,7 @@ struct BoxesTests {
 
         // Both are 127.0.0.1 by their short name: the first linked goes on strut; a workspace's id goes before both.
         #expect(boxes.peers(besides: []).map(\.url.absoluteString) == [base])
-        let workspace = HivePeer(id: "127.0.0.1", baseUrl: "https://acme.sphinx.chat/lab", token: "t")
+        let workspace = StadeumPeer(id: "127.0.0.1", baseUrl: "https://acme.sphinx.chat/lab", token: "t")
         #expect(boxes.peers(besides: [workspace]).isEmpty)
 
         let kept = try #require(boxes.links.first)

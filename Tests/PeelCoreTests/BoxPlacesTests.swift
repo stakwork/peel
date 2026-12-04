@@ -104,7 +104,7 @@ struct BoxPlacesTests {
 
     // MARK: The row's choices
 
-    private static let acme = HivePeer(id: "acme", baseUrl: "https://swarm38.sphinx.chat:3355/lab", token: "t", label: "Acme")
+    private static let acme = StadeumPeer(id: "acme", baseUrl: "https://swarm38.sphinx.chat:3355/lab", token: "t", label: "Acme")
     private static let lab = BoxFixture.box("https://lab.example.com")
     private static let shop = BoxFixture.box("https://shop.example.com/jamie")
 

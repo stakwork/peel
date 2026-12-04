@@ -161,7 +161,7 @@ public struct StrutAppLink: Sendable, Equatable {
 /// A deliverable from the agent's DM as a device with no strut of its own
 /// opens it (the iPhone; strut's specs/DESKTOP.md, "A device with no strut
 /// of its own"): on its org's own strut, through that strut's UI showing it
-/// alone, with the person's token for the org (`HivePeer`).
+/// alone, with the person's token for the org (`StadeumPeer`).
 public struct OrgPage: Sendable, Equatable {
     /// The org: its peer id, which the person reads as `@<id>`.
     public let peer: String

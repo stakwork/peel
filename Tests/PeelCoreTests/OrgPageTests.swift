@@ -166,7 +166,7 @@ struct WorkspaceAppTests {
             return (200, #"{"apps":[{"name":"hive/board","title":"Board","pinned":true,"activeVersion":"v3"},{"name":"scratch","title":"Scratch"}]}"#)
         }
         defer { strut.stop() }
-        let peer = HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "jwt-acme", label: "Acme")
+        let peer = StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "jwt-acme", label: "Acme")
         let apps = try await WorkspaceApp.pinned(on: peer)
         #expect(apps == [WorkspaceApp(peer: "acme", name: "hive/board", title: "Board", about: nil, version: "v3")])
         #expect(apps.first?.id == "@acme/hive/board")
@@ -175,7 +175,7 @@ struct WorkspaceAppTests {
     @Test func aWorkspaceThatRefusesSaysSo() async throws {
         let strut = try await HTTPStub { _, _ in (401, #"{"error":"Unauthorized"}"#) }
         defer { strut.stop() }
-        let peer = HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "old", label: "Acme")
+        let peer = StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "old", label: "Acme")
         await #expect(throws: AppsReadFailure(status: 401)) { try await WorkspaceApp.pinned(on: peer) }
     }
 }

@@ -27,7 +27,7 @@ neither. And when step 3 fails, the apps silently post a plain call.
 
 Peel already has what that lookup works out. The pairing (`HiveLink`,
 `Sources/PeelCore/Hive.swift`, in the Keychain on Mac and iPhone) holds the
-`hivedev_` device credential and one `HivePeer` per org. Each `HivePeer.id`
+`hivedev_` device credential and one `StadeumPeer` per org. Each `StadeumPeer.id`
 is that org's central workspace slug: the org's default workspace if the
 person can reach it, else the first one with a swarm they can reach (Hive's
 `resolveOrgSwarmWorkspaceForUser`). That is the workspace `generate-link`
@@ -43,7 +43,7 @@ session only, and the device credential opens only the pairing routes.
    Jamie from one of their orgs, or with no Jamie.
 2. No Jamie: as today. Peel makes a random room and posts it.
 3. With Jamie, Peel calls Hive's new route with the device credential and
-   that org's `HivePeer.id`. Hive does what `generate-link` does:
+   that org's `StadeumPeer.id`. Hive does what `generate-link` does:
    - checks the person and the workspace;
    - mints the call's token and record (`lib/calls/callRecord.ts`);
    - dispatches Jamie into the room with the `callKey`;
@@ -65,7 +65,7 @@ call in place of the Jamie call that was asked for.
 - Header: `Authorization: Bearer hivedev_…`, checked by
   `validateDeviceCredential` (`lib/strut-devices.ts`), which gives the
   user.
-- Body: `{ "workspace": "<HivePeer.id>" }`.
+- Body: `{ "workspace": "<StadeumPeer.id>" }`.
 - `200 { "url": "https://chat.sphinx.chat/rooms/sphinx.call.-…" }`.
 - Errors, as `generate-link` answers them:
 
@@ -120,7 +120,7 @@ link has no query.
 posts that call instead of a new room, with the same rules (connected
 only, 3 sats in a tribe).
 
-**`CallStore.start(in:audioOnly:jamie:)`**, where `jamie` is a `HivePeer?`.
+**`CallStore.start(in:audioOnly:jamie:)`**, where `jamie` is a `StadeumPeer?`.
 With a peer, it asks for the link first, through `hiveCall`, which
 `AppModel` points at `Stadeum.callLink(on:)` (the `HiveLink` is
 Stadeum's). Then it posts and joins as before. Nothing is posted until Hive
@@ -129,7 +129,7 @@ has answered, and nothing at all if Hive fails.
 **The pick.** `CallStore.jamiePicks` maps a chat to a peer id, "" for No
 Jamie. `pickJamie` stores it in `Setting.callJamie`: the account's, on this
 device, not synced. `AppModel.callJamie(in:)` works out which workspace a
-call in a chat uses (`HivePeer.jamie`):
+call in a chat uses (`StadeumPeer.jamie`):
 1. the chat's pick, while that org is still live;
 2. with no pick, the org whose swarm matches the tribe's `app_url` or
    `second_brain_url` (the first label of the host on both sides: the
@@ -154,7 +154,7 @@ Jamie
   No Jamie
 ```
 
-- One row per live `HivePeer`, by `name`. An org in `HiveLink.errors` is
+- One row per live `StadeumPeer`, by `name`. An org in `HiveLink.errors` is
   not listed. With no pairing, or a revoked one, the section is not shown.
 - Picking a row closes the menu, as every Peel menu does. The next Audio or
   Video call, or ⌥⌘A or ⌥⌘V, uses it.
@@ -445,7 +445,7 @@ leave is not built).
 **`POST /api/strut-devices/calls/jamie/remove`**
 
 - Header: `Authorization: Bearer hivedev_…`, as `/calls`.
-- Body: `{ "workspace"?: "<HivePeer.id>", "room": "<room name>" }`.
+- Body: `{ "workspace"?: "<StadeumPeer.id>", "room": "<room name>" }`.
 - `200`: Jamie's agent participant is removed from the LiveKit room
   (`RemoveParticipant`), and transcription and transcript saving stop for
   that call's record. Other statuses are shown as Hive's error; 401 reads as

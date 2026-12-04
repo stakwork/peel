@@ -86,8 +86,7 @@ extension PublicPage: PhonePage {
 /// (`leave` set, `AppsRoute`), where ‹ steps back through the page's own
 /// history and then to the list, and the tab bar steps aside; or full screen
 /// over everything (a link or a deliverable from a chat), with ✕ to close.
-/// Either way the page's title is the app's, and Reload waits in ⋯, out of
-/// a thumb's way: one slip there loses what the page has not sent.
+/// Either way the page's title is the app's, with Refresh in the trailing bar.
 struct OrgPageSheet<Page: PhonePage>: View {
     let page: Page
     /// Its title pushed in Apps, when Peel knows the app's own (`openedAppTitle`).
@@ -158,9 +157,7 @@ struct OrgPageSheet<Page: PhonePage>: View {
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Menu("More", systemImage: "ellipsis") {
-                            Button("Reload", systemImage: "arrow.clockwise") { controller.reload(page) }
-                        }
+                        Button("Refresh", systemImage: "arrow.clockwise") { controller.reload(page) }
                     }
                 }
     }

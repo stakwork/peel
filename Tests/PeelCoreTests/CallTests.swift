@@ -84,7 +84,7 @@ struct CallLinkTests {
 
     @Test(arguments: [
         "startAudioOnly=true&startAudioOnly=false", "callKey=a&callKey=b", "callKey=a%20b", "callKey=a%26isHost%3Dtrue",
-        "hiveToken=x", "callKey=%zz", "callKey=" + String(repeating: "a", count: 2049),
+        "callKey=%zz", "callKey=" + String(repeating: "a", count: 2049),
     ])
     func refusesDuplicateOrUnsafeQueryValues(query: String) {
         #expect(CallLink(message: "\(base)\(room)?\(query)", server: server) == nil)

@@ -15264,19 +15264,19 @@
         }
       }
     },
-    "Vision" : {
+    "Send image" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vision"
+            "value" : "Send image"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Visión"
+            "value" : "Enviar imagen"
           }
         }
       }
@@ -15298,19 +15298,70 @@
         }
       }
     },
-    "On: sends the image to the model. Off: sends only extracted text." : {
+    "Image privacy" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On: sends the image to the model. Off: sends only extracted text."
+            "value" : "Image privacy"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activado: envía la imagen al modelo. Desactivado: solo envía el texto extraído."
+            "value" : "Privacidad de imagen"
+          }
+        }
+      }
+    },
+    "Sends the photo to your model provider so it can see it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends the photo to your model provider so it can see it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envía la imagen a tu proveedor de modelos para que pueda verla."
+          }
+        }
+      }
+    },
+    "Keeps the photo on your device and sends only text read locally." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps the photo on your device and sends only text read locally."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantiene la imagen en tu dispositivo y solo envía el texto leído localmente."
+          }
+        }
+      }
+    },
+    "Send image: sends the photo to your model provider. Text only: keeps it on your device and sends only text read locally." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send image: sends the photo to your model provider. Text only: keeps it on your device and sends only text read locally."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar imagen: envía la imagen a tu proveedor de modelos. Solo texto: la mantiene en tu dispositivo y solo envía el texto leído localmente."
           }
         }
       }

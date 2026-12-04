@@ -8,10 +8,13 @@ import UniformTypeIdentifiers
 /// (removed, or sent) and put back for a file the engine refused. The Mac's
 /// tray and the phone's share it through `AppModel`.
 public struct ModelSight: Equatable, Sendable {
-    /// The toggle's labels and tooltip: short on the chip, fuller on hover / VoiceOver.
-    public static let title = String(localized: "Vision", table: "Shared")
+    /// The toggle's labels and privacy copy: plain on the chip, explained in the tooltip & info popover.
+    public static let title = String(localized: "Send image", table: "Shared")
     public static let offTitle = String(localized: "Text only", table: "Shared")
-    public static let help = String(localized: "On: sends the image to the model. Off: sends only extracted text.", table: "Shared")
+    public static let onHelp = String(localized: "Sends the photo to your model provider so it can see it.", table: "Shared")
+    public static let offHelp = String(localized: "Keeps the photo on your device and sends only text read locally.", table: "Shared")
+    public static let help = String(localized: "Send image: sends the photo to your model provider. Text only: keeps it on your device and sends only text read locally.", table: "Shared")
+    public static let infoLabel = String(localized: "Image privacy", table: "Shared")
 
     /// The pictures turned off; every other picture is on.
     private var off: [ComposerID: Set<URL>] = [:]

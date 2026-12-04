@@ -2153,3 +2153,56 @@ with the box's `record`; tests in PeelCore for the link and the match.
   opens a visible window and asks for the microphone (Tom's to run). To
   try it there: a participant named Jamie with attributes `tts=off` and
   `screen=<a linked box's app link>`, publishing a screen share.
+
+## The microphone comes on with the room (2026-12-04)
+
+Tom saw a Mac join take a few seconds with the mic shown muted. Timed from
+the unified log (four joins, AirPods): the ticket ~0.1 s, the other-device
+presence snapshot ~0.45 s, then the window; LiveKit's connect ~1.9 s; only
+then `setMicrophone(true)`, whose audio engine (voice processing) took
+~2.1 s to start, ~0.7 s of it CoreAudio waiting on the AirPods' aggregate
+device; then the publish. About 4.3 s from the window to unmuted, the two
+~2 s steps one after the other. The mute was true: nothing was captured
+until the connect returned.
+
+Done when: the microphone starts while the room connects, and the bar and
+your tile show it on from the window's first frame (as chosen), with a
+mute while connecting kept.
+
+- `CallSession.connect`: with the microphone already allowed, the room
+  connects with `ConnectOptions(enableMicrophone: true)`, LiveKit's
+  concurrent mode: it starts the track during the connect and publishes it
+  before the room reports connected. Not yet asked, the prompt still comes
+  after connecting (a prompt nobody answers must not hold the connect, or
+  `leave`, up). A microphone that will not start fails LiveKit's whole
+  connect, so the connect is tried once more without it and "Could not
+  turn the microphone on" is said, as before. The retry passes empty
+  `ConnectOptions`: the room keeps the last ones it was given.
+- `joining` (until the room connects): `micOn` and your tile show
+  `wantsMic`, which starts on unless macOS refused (or on once it is
+  allowed in System Settings meanwhile); a tap changes `wantsMic` only. A
+  mute while connecting is applied first thing once connected, within
+  moments of LiveKit's publish (closing that gap would mean muting the
+  engine's input meanwhile, `AudioManager.isMicrophoneMuted`; left for the
+  reconcile follow-up below). A microphone still to ask for shows as the room has
+  it from the connect on, as before, so a tap while macOS asks is not
+  undone by the answer. A device change while joining restarts the
+  microphone once joined (the track started with the room may be bound to
+  the old device).
+- `call-join` log: connected after N ms (and how the mic came), joined
+  after N ms with the mic on or off.
+- Encrypted calls: the mic is now published inside `room.connect`, before
+  the "would not encrypt" check. The SDK makes its `e2eeManager` before it
+  connects whenever `encryptionOptions` are set, so the check still holds.
+- Not done: reusing the card's live presence for the other-device check
+  (~0.45 s before the window opens), and the iPhone's `IOSCallSession`,
+  which joins the same way.
+- Review, not applied: one `reconcileMicrophone()` that brings the room
+  to `wantsMic` from every entry point (taps, device changes, the end of
+  the join), as the iPhone's `micQueue` does, would replace the joining
+  cases here; it reaches into the AirPods-tuned restart code, so it is a
+  follow-up of its own. A microphone that fails while connecting costs a
+  second connect (LiveKit waits out the first before failing it); starting
+  the track ourselves beside a plain connect would avoid that, for a rare
+  path. Sharing the connect with the iPhone waits for the iPhone to take it
+  up (its microphone waits on CallKit's audio session).

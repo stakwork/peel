@@ -647,8 +647,8 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
         /// alone, with no second prompt from WebKit; never for a frame, nor
         /// in a call.
         func webView(
-            _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-            initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType
+            _ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+            initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType
         ) async -> WKPermissionDecision {
             media && StrutWallet.mayAnswer(frame, origin: page.url) ? .grant : .deny
         }

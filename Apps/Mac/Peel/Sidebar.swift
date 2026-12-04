@@ -711,10 +711,8 @@ struct ConversationLink: View {
 }
 
 /// A sidebar row's menu: Mark as read (or unread), the notification level, and for a
-/// tribe its link and leaving it (confirmed in place). Direct messages have
-/// no Leave: a contact is removed from their details (`ChatInfoPanel`),
-/// where the confirm can stand beside its trigger.
-/// The chat header's More menu (`HeaderMoreButton`) shares its pieces.
+/// tribe its link and leaving it, for a contact deleting them (each confirmed
+/// in place). The chat header's More menu (`HeaderMoreButton`) shares its pieces.
 @MainActor
 enum ConversationMenu {
     static func entries(for conversation: Conversation, model: AppModel) -> [MenuEntry] {
@@ -729,7 +727,7 @@ enum ConversationMenu {
             break
         }
         guard conversation.isTribe, let tribe = model.tribes[chat] else {
-            return .sections(read, levels(for: conversation, model: model))
+            return .sections(read, levels(for: conversation, model: model), delete(conversation, model: model))
         }
         return .sections(read, levels(for: conversation, model: model), link(tribe), leave(conversation, tribe, model: model))
     }
@@ -753,6 +751,17 @@ enum ConversationMenu {
 
     static func link(_ tribe: Tribe) -> [MenuEntry] {
         tribe.link.map { [.copy("Copy tribe link", text: $0, systemImage: "link")] } ?? []
+    }
+
+    /// Delete contact, confirmed by a second click: the server's copy of the
+    /// chat, the contact and the chat here go (`Engine.deleteContact`).
+    static func delete(_ conversation: Conversation, model: AppModel) -> [MenuEntry] {
+        guard !conversation.isTribe else { return [] }
+        let chat = conversation.chat
+        return [.destructive("Delete contact", systemImage: "person.crop.circle.badge.minus",
+                             confirm: String(localized: "Delete \(conversation.name)")) {
+            Task { await model.deleteContactFromMenu(chat) }
+        }]
     }
 
     /// Leave, or Remove from Peel for a tribe this account can no longer

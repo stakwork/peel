@@ -79,8 +79,8 @@ struct YouTab: View {
                     NavigationLink(value: YouRoute.connectedApps) {
                         LabeledContent("Connected apps", value: model.walletConnections.isEmpty ? String(localized: "None") : "\(model.walletConnections.count)")
                     }
-                    NavigationLink(value: YouRoute.siteLocation) {
-                        LabeledContent("Site location", value: model.siteLocations.isEmpty ? String(localized: "None") : "\(model.siteLocations.count)")
+                    NavigationLink(value: YouRoute.sitePermissions) {
+                        LabeledContent("Site permissions", value: model.sitePermissionOrigins.isEmpty ? String(localized: "None") : "\(model.sitePermissionOrigins.count)")
                     }
                 } header: {
                     PhoneSectionHeader(String(localized: "Apps"))
@@ -165,7 +165,7 @@ struct YouTab: View {
                 case .changePIN: ChangePIN()
                 case .boostAmount: BoostAmountScreen()
                 case .connectedApps: ConnectedAppsScreen()
-                case .siteLocation: SiteLocationScreen()
+                case .sitePermissions: SitePermissionsScreen()
                 case .diagnostics: DiagnosticsScreen()
                 case .agent, .server: EmptyView()
                 }

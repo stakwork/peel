@@ -731,6 +731,19 @@ extension Storage {
             // for it to be the card (docs/box-proposals.md). NULL: a workspace's.
             try db.execute(sql: "ALTER TABLE proposal ADD COLUMN conversation TEXT")
         }
+        migrator.registerMigration("v42") { db in
+            // What the person decided about a site asking for a capability
+            // (camera, microphone, …) by the origin Peel loaded. Kept in the
+            // account's database so it goes with the profile on sign-out.
+            try db.execute(sql: """
+                CREATE TABLE sitePermissionGrant (
+                    origin TEXT NOT NULL,
+                    permission TEXT NOT NULL,
+                    allowed INTEGER NOT NULL,
+                    decidedAt INTEGER NOT NULL,
+                    PRIMARY KEY (origin, permission));
+                """)
+        }
         return migrator
     }
 }

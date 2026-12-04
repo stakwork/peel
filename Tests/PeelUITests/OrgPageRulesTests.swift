@@ -1,5 +1,8 @@
 import Foundation
 import Testing
+#if canImport(WebKit)
+import WebKit
+#endif
 @testable import PeelCore
 @testable import PeelUI
 
@@ -121,4 +124,68 @@ struct OrgPageRulesTests {
         #expect(WorkspaceApp.filter(apps, query: "board", source: "@acme").isEmpty)
         #expect(WorkspaceApp.filter(apps, query: "zzz", source: nil).isEmpty)
     }
+
+    #if canImport(WebKit)
+    /// WebKit's Swift async witness for media capture permissions is
+    /// `decideMediaCapturePermissionsFor:initiatedBy:type:`, not
+    /// `requestMediaCapturePermissionFor:initiatedByFrame:type:`. Because
+    /// `WKUIDelegate` is an optional `@objc` protocol, the wrong name compiles
+    /// silently without exporting the Objective-C selector WebKit calls.
+    @MainActor
+    @Test func mediaCaptureDelegateUsesAsyncWitnessSelector() {
+        let selector = Selector(("webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:"))
+        #expect(MediaPermissionWitness().responds(to: selector))
+        #expect(!MisnamedMediaPermissionDelegate().responds(to: selector))
+    }
+    #endif
+
+    /// Every `WKUIDelegate` in `Apps/` that handles media capture permissions
+    /// uses the async witness (`decideMediaCapturePermissionsFor` / `initiatedBy`)
+    /// rather than the silently non-conforming `requestMediaCapturePermissionFor`.
+    @Test func appWebDelegatesUseMediaCaptureAsyncWitness() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let apps = root.appendingPathComponent("Apps")
+        let files = FileManager.default.enumerator(at: apps, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        var checked: [String] = []
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            guard text.contains("WKUIDelegate"), text.contains("WKMediaCaptureType") else { continue }
+            #expect(text.contains("decideMediaCapturePermissionsFor"), "\(file.lastPathComponent) must use decideMediaCapturePermissionsFor")
+            #expect(!text.contains("requestMediaCapturePermissionFor"), "\(file.lastPathComponent) must not use misnamed requestMediaCapturePermissionFor")
+            if let start = text.range(of: "decideMediaCapturePermissionsFor "),
+               let end = text.range(of: "WKMediaCaptureType", range: start.upperBound..<text.endIndex) {
+                let signature = text[start.lowerBound..<end.upperBound]
+                #expect(signature.contains("initiatedBy "), "\(file.lastPathComponent) must use `initiatedBy` label (not `initiatedByFrame`)")
+                #expect(!signature.contains("initiatedByFrame"), "\(file.lastPathComponent) must not use `initiatedByFrame` in media capture delegate")
+            } else {
+                Issue.record("\(file.lastPathComponent) is missing a decideMediaCapturePermissionsFor(_:origin:initiatedBy:type:) signature")
+            }
+            checked.append(file.lastPathComponent)
+        }
+        #expect(checked.contains("OrgPageSheet.swift"))
+        #expect(checked.count >= 4)
+    }
 }
+
+#if canImport(WebKit)
+@MainActor
+private final class MediaPermissionWitness: NSObject, WKUIDelegate {
+    func webView(
+        _ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+        initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType
+    ) async -> WKPermissionDecision {
+        .grant
+    }
+}
+
+@MainActor
+private final class MisnamedMediaPermissionDelegate: NSObject, WKUIDelegate {
+    func webView(
+        _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType
+    ) async -> WKPermissionDecision {
+        .grant
+    }
+}
+#endif

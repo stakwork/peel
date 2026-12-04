@@ -100,13 +100,15 @@ struct OrgPageSheet<Page: PhonePage>: View {
     @State private var wallet = PhoneWalletSheets()
     /// Peel's own location question for this page, and its notices.
     @State private var location = PageLocationPrompts()
+    /// Peel's own camera/microphone question for this page.
+    @State private var mediaPrompts = PageMediaPrompts()
     @State private var visible = false
 
     var body: some View {
         frame
             .onAppear { visible = true }
             .onDisappear { visible = false }
-            .modifier(OrgPagePrompts(controller: controller, wallet: wallet, location: location))
+            .modifier(OrgPagePrompts(controller: controller, wallet: wallet, location: location, mediaPrompts: mediaPrompts))
     }
 
     /// Its own navigation stack full screen; the tab's, pushed in Apps.
@@ -130,7 +132,7 @@ struct OrgPageSheet<Page: PhonePage>: View {
     }
 
     private var content: some View {
-            OrgPageBody(page: page, controller: controller, wallet: wallet, location: location, visible: visible)
+            OrgPageBody(page: page, controller: controller, wallet: wallet, location: location, mediaPrompts: mediaPrompts, visible: visible)
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 // The bar reads on the page's own background: a dark page (strut's, with no theme) gets a light title.
@@ -172,13 +174,17 @@ private struct OrgPageBody<Page: PhonePage>: View {
     let controller: OrgPageController<Page>
     let wallet: PhoneWalletSheets
     let location: PageLocationPrompts
+    let mediaPrompts: PageMediaPrompts
     let visible: Bool
     /// The camera, the microphone and sound before a tap (`OrgWebView.media`).
     var media = true
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        OrgWebView(page: page, controller: controller, model: model, wallet: wallet, location: location, visible: visible, media: media)
+        OrgWebView(
+            page: page, controller: controller, model: model, wallet: wallet,
+            location: location, mediaPrompts: mediaPrompts, visible: visible, media: media
+        )
             .overlay(alignment: .top) {
                 if controller.isLoading {
                     ProgressView(value: controller.progress)
@@ -225,14 +231,15 @@ struct OrgPageInPlace<Page: PhonePage>: View {
     @State private var controller = OrgPageController<Page>()
     @State private var wallet = PhoneWalletSheets()
     @State private var location = PageLocationPrompts()
+    @State private var mediaPrompts = PageMediaPrompts()
     @State private var visible = false
 
     var body: some View {
-        OrgPageBody(page: page, controller: controller, wallet: wallet, location: location, visible: visible, media: false)
+        OrgPageBody(page: page, controller: controller, wallet: wallet, location: location, mediaPrompts: mediaPrompts, visible: visible, media: false)
             .onAppear { visible = true }
             .onDisappear { visible = false }
             .onChange(of: controller.problem != nil) { _, failing in if failing { failed() } }
-            .modifier(OrgPagePrompts(controller: controller, wallet: wallet, location: location))
+            .modifier(OrgPagePrompts(controller: controller, wallet: wallet, location: location, mediaPrompts: mediaPrompts))
     }
 }
 
@@ -242,11 +249,15 @@ private struct OrgPagePrompts<Page: PhonePage>: ViewModifier {
     @Bindable var controller: OrgPageController<Page>
     @Bindable var wallet: PhoneWalletSheets
     @Bindable var location: PageLocationPrompts
+    @Bindable var mediaPrompts: PageMediaPrompts
 
     func body(content: Content) -> some View {
         content
         .sheet(item: $location.asking) { ask in
             PageLocationPromptSheet(host: ask.host) { location.answer($0) }
+        }
+        .sheet(item: $mediaPrompts.asking) { ask in
+            PageMediaPromptSheet(host: ask.host, permissions: ask.permissions) { mediaPrompts.answer($0) }
         }
         .alert("Location is off for Peel", isPresented: Binding(
             get: { location.deniedBySystem != nil }, set: { if !$0 { location.deniedBySystem = nil } }
@@ -426,6 +437,7 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
     let model: AppModel
     let wallet: PhoneWalletSheets
     let location: PageLocationPrompts
+    let mediaPrompts: PageMediaPrompts
     /// Whether the sheet is on screen (a page asks only then).
     let visible: Bool
     /// The camera and microphone for strut's own page, and sound without a
@@ -433,7 +445,7 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
     let media: Bool
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(page: page, controller: controller, model: model, location: location, media: media)
+        Coordinator(page: page, controller: controller, model: model, location: location, mediaPrompts: mediaPrompts, media: media)
     }
 
     func makeUIView(context: Context) -> TouchWebView {
@@ -496,21 +508,29 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
 
         private let model: AppModel
         private let location: PageLocationPrompts
+        private let mediaPrompts: PageMediaPrompts
         private let authorizer = PageLocationAuthorizer()
         /// The sheet is on screen.
         var visible = false
         private let media: Bool
 
-        init(page: Page, controller: OrgPageController<Page>, model: AppModel, location: PageLocationPrompts, media: Bool) {
+        init(
+            page: Page, controller: OrgPageController<Page>, model: AppModel,
+            location: PageLocationPrompts, mediaPrompts: PageMediaPrompts, media: Bool
+        ) {
             self.page = page
             self.controller = controller
             self.model = model
             self.location = location
+            self.mediaPrompts = mediaPrompts
             self.media = media
         }
 
         /// The sheet is going: downloads stop and their folders go.
         func finish() {
+            // Gone: a question on screen, and any request waiting its turn, end in no.
+            visible = false
+            mediaPrompts.answer(.init())
             for entry in downloads.values { entry.download.cancel(nil) }
             downloads = [:]
             controller.cleanUp()
@@ -642,15 +662,75 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
             return nil
         }
 
-        /// The camera or microphone (strut's camera sheet): for the main
-        /// frame at the origin Peel loaded, the system's own permission
-        /// alone, with no second prompt from WebKit; never for a frame, nor
-        /// in a call.
+        /// The camera or microphone (strut's camera sheet, voice tasks, …):
+        /// decided per origin (`PageMedia`), with camera and microphone tracked
+        /// separately. Prompts once per origin (Allow / Allow once / Don't
+        /// allow), requires the sheet to be visible and Peel active, and keeps
+        /// sandboxed iframes and subframes denied.
         func webView(
-            _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-            initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType
+            _ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+            initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType
         ) async -> WKPermissionDecision {
-            media && StrutWallet.mayAnswer(frame, origin: page.url) ? .grant : .deny
+            let log = PageMediaPrompts.log
+            let requestOrigin = PageMedia.origin(scheme: origin.protocol, host: origin.host, port: origin.port)
+            let frameOrigin = PageMedia.origin(
+                scheme: frame.securityOrigin.protocol, host: frame.securityOrigin.host, port: frame.securityOrigin.port)
+            let active = UIApplication.shared.applicationState == .active
+            guard requestOrigin == frameOrigin,
+                  let siteOrigin = PageMedia.mayAsk(
+                      mediaEnabled: media, frameIsMain: frame.isMainFrame, frameOrigin: frameOrigin,
+                      pageURL: page.url, pageVisible: visible, appActive: active),
+                  let host = page.url.host() else {
+                log.info("media denied: not allowed to ask")
+                return .deny
+            }
+            let requested = Self.permissions(for: type)
+            // One question at a time: another request waits for the one on screen, then is decided with its answer.
+            await mediaPrompts.waitForTurn()
+            guard visible, UIApplication.shared.applicationState == .active else {
+                log.info("media \(siteOrigin, privacy: .public) denied: sheet no longer active")
+                return .deny
+            }
+            let stored = Dictionary(uniqueKeysWithValues: model.sitePermissions(for: siteOrigin).map { ($0.permission, $0) })
+            let once = mediaPrompts.allowedOnce[siteOrigin] ?? []
+            switch PageMedia.decide(requested: requested, stored: stored, allowOnce: once) {
+            case .deny:
+                log.info("media \(siteOrigin, privacy: .public) denied: kept no")
+                return .deny
+            case .allow:
+                log.info("media \(siteOrigin, privacy: .public) granted: kept yes")
+                return .grant
+            case .ask(let pending):
+                let answer = await mediaPrompts.ask(host: host, permissions: pending)
+                // The sheet may have gone, or Peel left the front, while it was asked.
+                guard visible, UIApplication.shared.applicationState == .active else {
+                    log.info("media \(siteOrigin, privacy: .public) denied: sheet no longer active")
+                    return .deny
+                }
+                if answer.remember {
+                    for permission in pending {
+                        model.decideSitePermission(origin: siteOrigin, permission: permission, allowed: answer.allowed)
+                    }
+                }
+                guard answer.allowed else {
+                    log.info("media \(siteOrigin, privacy: .public) denied: person said no")
+                    return .deny
+                }
+                if !answer.remember {
+                    mediaPrompts.allowedOnce[siteOrigin, default: []].formUnion(pending)
+                }
+                log.info("media \(siteOrigin, privacy: .public) granted")
+                return .grant
+            }
+        }
+
+        private static func permissions(for type: WKMediaCaptureType) -> [SitePermission] {
+            switch type {
+            case .camera: [.camera]
+            case .microphone: [.microphone]
+            case .cameraAndMicrophone: [.camera, .microphone]
+            @unknown default: []
+            }
         }
 
         /// The page asks for the person's location (public from iOS 27; on iOS 26

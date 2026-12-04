@@ -1556,10 +1556,19 @@ Designed on a board with Tom from what the bar is for once you leave the
 call window: mute, stop or pause a share, start one, get back, leave.
 
 - The bar is now: grip, the chat's picture (`ConversationIcon`, with a
-  green dot while connected) with its name and "N on the call · time"
-  (after `RecordingIndicator` while recorded) as the way back to the call,
-  then Mute, Camera, Share with its chevron, and Leave. The separate
-  Return button is gone: the chat is the way back.
+  green dot while connected) with its name and the time on its first line
+  and who is on below, as the way back to the call, then Mute, Camera,
+  Share with its chevron, and Leave. The separate Return button is gone:
+  the chat is the way back.
+- The chat reads as the sidebar card does: the name, the time at the
+  right; below, "Rec ·" while recorded (`RecordingIndicator(short:)`, a
+  red dot and "Rec"; still "This call is being recorded" to VoiceOver),
+  then the faces, up to three and "+N" (`CallPeopleStack`, hover lists
+  everyone), or "Only you" in words. "Recording" first pushed the count
+  and time out ("Only y… · 00:24"); the words "5 on the call" beside the
+  faces said the number twice. A red dot beside the time, top right, and
+  the faces under the time were drawn and passed over: a dot by the call's
+  time reads as the recording's length.
 - Share's chevron opens the call window's own share menu, item for item
   (`ScreenShare.Content.menuTitle`, `systemImage`, one list for both),
   Include Peel windows with it; the bar's own Peel-windows toggle is gone.
@@ -1569,7 +1578,7 @@ call window: mute, stop or pause a share, start one, get back, leave.
 - While you share, the chat's line speaks only when you need to look: in
   amber "Peel windows are showing" when the share began with Peel's
   windows (`CallSession.sharingPeel`), or "Paused. No one sees it".
-  Otherwise it keeps the call line (who is on, the time). Hidden is the
+  Otherwise it keeps who is on, and the time stays at the top. Hidden is the
   default, so "Peel windows are hidden" and "Only what you picked" were
   noise in nearly every share and are gone; a grey eye with a tooltip was
   drawn and passed over, as an icon alone is easy to miss. Stop sharing
@@ -1577,14 +1586,14 @@ call window: mute, stop or pause a share, start one, get back, leave.
 - Order: the grip, the chat, a thin line, then Mute, Camera, Share and Leave
   together (who the call is with, then what you can do). The chat was
   between Mute and Share, which split the controls. The chat is as wide
-  as its words, up to 220 pt with the name cut short; its two lines get
-  at least 130 pt ("9 on the call · 1:04:21"), so the clock or someone
-  joining doesn't move the controls. It was a fixed 220 pt, which left a
+  as its words, up to 220 pt with the name cut short before the time; its
+  two lines get at least 116 pt ("Rec ·" and three faces with "+N", or a
+  short name and "1:04:21"), so the clock, someone joining or a recording
+  starting doesn't move the controls. It was a fixed 220 pt, which left a
   gap after a short tribe name. No ↗ after it: a click anywhere on it
-  goes back. Review, not applied: "Reconnecting…" or "Recording" still
-  widen the chat and move the controls (rare, and worth the words), and
-  the panel grows from its left edge, so a centred bar drifts a little;
-  to check on a live call.
+  goes back. Review, not applied: "Reconnecting…" takes the time's place
+  and cuts a long name shorter for a moment, and the panel grows from its
+  left edge, so a centred bar drifts a little; to check on a live call.
 - Camera is back on the bar, beside Mute, drawn as in the call window:
   off is a grey crossed-out camera in a plain box, on lights the icon.
   Only Mute is pushed in, so one glance still answers "am I muted".
@@ -2144,3 +2153,56 @@ with the box's `record`; tests in PeelCore for the link and the match.
   opens a visible window and asks for the microphone (Tom's to run). To
   try it there: a participant named Jamie with attributes `tts=off` and
   `screen=<a linked box's app link>`, publishing a screen share.
+
+## The microphone comes on with the room (2026-12-04)
+
+Tom saw a Mac join take a few seconds with the mic shown muted. Timed from
+the unified log (four joins, AirPods): the ticket ~0.1 s, the other-device
+presence snapshot ~0.45 s, then the window; LiveKit's connect ~1.9 s; only
+then `setMicrophone(true)`, whose audio engine (voice processing) took
+~2.1 s to start, ~0.7 s of it CoreAudio waiting on the AirPods' aggregate
+device; then the publish. About 4.3 s from the window to unmuted, the two
+~2 s steps one after the other. The mute was true: nothing was captured
+until the connect returned.
+
+Done when: the microphone starts while the room connects, and the bar and
+your tile show it on from the window's first frame (as chosen), with a
+mute while connecting kept.
+
+- `CallSession.connect`: with the microphone already allowed, the room
+  connects with `ConnectOptions(enableMicrophone: true)`, LiveKit's
+  concurrent mode: it starts the track during the connect and publishes it
+  before the room reports connected. Not yet asked, the prompt still comes
+  after connecting (a prompt nobody answers must not hold the connect, or
+  `leave`, up). A microphone that will not start fails LiveKit's whole
+  connect, so the connect is tried once more without it and "Could not
+  turn the microphone on" is said, as before. The retry passes empty
+  `ConnectOptions`: the room keeps the last ones it was given.
+- `joining` (until the room connects): `micOn` and your tile show
+  `wantsMic`, which starts on unless macOS refused (or on once it is
+  allowed in System Settings meanwhile); a tap changes `wantsMic` only. A
+  mute while connecting is applied first thing once connected, within
+  moments of LiveKit's publish (closing that gap would mean muting the
+  engine's input meanwhile, `AudioManager.isMicrophoneMuted`; left for the
+  reconcile follow-up below). A microphone still to ask for shows as the room has
+  it from the connect on, as before, so a tap while macOS asks is not
+  undone by the answer. A device change while joining restarts the
+  microphone once joined (the track started with the room may be bound to
+  the old device).
+- `call-join` log: connected after N ms (and how the mic came), joined
+  after N ms with the mic on or off.
+- Encrypted calls: the mic is now published inside `room.connect`, before
+  the "would not encrypt" check. The SDK makes its `e2eeManager` before it
+  connects whenever `encryptionOptions` are set, so the check still holds.
+- Not done: reusing the card's live presence for the other-device check
+  (~0.45 s before the window opens), and the iPhone's `IOSCallSession`,
+  which joins the same way.
+- Review, not applied: one `reconcileMicrophone()` that brings the room
+  to `wantsMic` from every entry point (taps, device changes, the end of
+  the join), as the iPhone's `micQueue` does, would replace the joining
+  cases here; it reaches into the AirPods-tuned restart code, so it is a
+  follow-up of its own. A microphone that fails while connecting costs a
+  second connect (LiveKit waits out the first before failing it); starting
+  the track ourselves beside a plain connect would avoid that, for a rare
+  path. Sharing the connect with the iPhone waits for the iPhone to take it
+  up (its microphone waits on CallKit's audio session).

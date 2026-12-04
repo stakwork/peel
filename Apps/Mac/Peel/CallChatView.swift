@@ -99,6 +99,12 @@ struct CallChatView: View {
                     .lineLimit(1...4)
                     .focused($focused)
                     .onSubmit(send)
+                    // Shift+Return adds a line; plain Return still sends (onSubmit).
+                    .onKeyPress(keys: [.return], phases: .down) { press in
+                        guard press.modifiers.contains(.shift) else { return .ignored }
+                        draft += "\n"
+                        return .handled
+                    }
                     // Tab completes a started @mention of Jamie; with nothing to
                     // complete it is left alone and moves focus as usual.
                     .onKeyPress(.tab) {

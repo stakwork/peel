@@ -138,7 +138,8 @@ struct DirectHeader: View {
                             [.button("Search", systemImage: "magnifyingglass", shortcut: .command("f")) {
                                 model.openSearch(in: conversation.chat)
                             },
-                             details, ConversationMenu.notifications(for: conversation, model: model)]
+                             details, ConversationMenu.notifications(for: conversation, model: model)],
+                            ConversationMenu.delete(conversation, model: model)
                         )
                     }
                 }

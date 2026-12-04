@@ -57,6 +57,18 @@ extension AppModel {
         }
     }
 
+    /// Delete contact from a chat's menu (`deleteContact`), where nothing
+    /// stands beside the trigger to show a refusal: it goes above the chat's
+    /// composer instead, as leaving a tribe's does (`leave`).
+    public func deleteContactFromMenu(_ pubkey: String, movesSelection: Bool = true) async {
+        conversationNotices[pubkey] = nil
+        do {
+            try await deleteContact(pubkey, movesSelection: movesSelection)
+        } catch {
+            conversationNotices[pubkey] = PeelError.noted(error, couldNot: String(localized: "delete the contact", table: "Shared"))
+        }
+    }
+
     /// What a typed, pasted or scanned code is, or why it is none (the Mac's
     /// Add contact and the phone's read it the same way).
     public static func readContactCode(_ text: String) -> (code: ContactCode?, problem: String?) {

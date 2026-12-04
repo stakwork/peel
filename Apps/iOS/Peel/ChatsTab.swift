@@ -293,14 +293,15 @@ private struct NoChats: View {
 }
 
 /// One chat, pushed as a `ChatsRoute`. Swipe right to mark it read or
-/// unread, left to mute it; a long press has the same and its
-/// notification level. Pinning a chat is not in the model, so there is no
-/// Pin.
+/// unread, left to mute it; a long press has the same, its notification
+/// level and, for a contact, Delete contact (confirmed). Pinning a chat is
+/// not in the model, so there is no Pin.
 private struct ChatLink: View {
     @Environment(AppModel.self) private var model
     let conversation: Conversation
     let state: ChatReadState?
     var isAgent = false
+    @State private var confirmingDelete = false
 
     var body: some View {
         // Once per row build: the swipe and the menu share it.
@@ -330,6 +331,20 @@ private struct ChatLink: View {
                 ForEach(MuteLevel.choices(isTribe: conversation.isTribe), id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.menu)
+            if !conversation.isTribe {
+                Button("Delete contact", systemImage: "person.crop.circle.badge.minus", role: .destructive) {
+                    confirmingDelete = true
+                }
+            }
+        }
+        .confirmationDialog(
+            String(localized: "Delete \(conversation.name) and your chat?"), isPresented: $confirmingDelete,
+            titleVisibility: .visible
+        ) {
+            Button("Delete contact", role: .destructive) {
+                let chat = conversation.chat
+                Task { await model.deleteContactFromMenu(chat, movesSelection: false) }
+            }
         }
     }
 

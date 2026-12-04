@@ -3993,6 +3993,23 @@
         }
       }
     },
+    "Couldn't check your invite. Check your connection and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't check your invite. Check your connection and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo comprobar tu invitación. Revisa tu conexión e inténtalo de nuevo."
+          }
+        }
+      }
+    },
     "Couldn't download yet - tap to retry" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13003,6 +13020,23 @@
         }
       }
     },
+    "This invite has already been used or cancelled. Ask for a new one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invite has already been used or cancelled. Ask for a new one."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta invitación ya se usó o se canceló. Pide una nueva."
+          }
+        }
+      }
+    },
     "This invoice cannot be paid now" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13526,6 +13560,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Demasiado tarde, no se hizo nada"
+          }
+        }
+      }
+    },
+    "Too many tries. Wait a minute and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many tries. Wait a minute and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demasiados intentos. Espera un minuto e inténtalo de nuevo."
           }
         }
       }

@@ -1206,6 +1206,14 @@ public final class AppModel {
         if profile?.requiresPIN == true { notifier.removeAllDelivered() }
     }
 
+    /// The invite screen's Continue: the invite read, its server and inviter
+    /// checked, then the mixer asked whether the code is still good. Returns
+    /// when the user may go on; throws the words to show. The code is never
+    /// redeemed here, and an endpoint that cannot answer lets the user on.
+    public func checkInvite(_ text: String) async throws {
+        try await InviteCheck.run(text, log: { TimelineLog.log($0) })
+    }
+
     /// Creates an account from an invite and returns its twelve words, to show
     /// once. The app opens when the user confirms they wrote them down. An
     /// invite that cannot sign up throws `Engine.InviteProblem`, before

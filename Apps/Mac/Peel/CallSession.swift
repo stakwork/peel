@@ -703,6 +703,8 @@ final class CallSession {
         deviceNotice = nil
         micSwitchOffer = nil
         refreshAudioDevices()
+        let described = CallAudioDeviceInfo.describe(device, isInput: true)
+        Self.deviceLog.info("microphone picked: \(described, privacy: .public) (track kept)")
     }
 
     /// The offer under the bar: the Mac's own microphone, picked, and the
@@ -730,6 +732,8 @@ final class CallSession {
         Self.pickedSpeaker = id
         deviceNotice = nil
         refreshAudioDevices()
+        let described = CallAudioDeviceInfo.describe(device, isInput: false)
+        Self.deviceLog.info("speaker picked: \(described, privacy: .public)")
     }
 
     func chooseCamera(_ id: String) {
@@ -1259,13 +1263,15 @@ final class CallMicMeter: NSObject, AudioRenderer, Sendable {
 /// `name [uid, transport, rate]`. Read with CoreAudio, best-effort: what
 /// cannot be read shows as `?`, and nothing here throws.
 private enum CallAudioDeviceInfo {
-    /// For the default entry, the device it stands for, prefixed `default -> `.
+    /// For the default entry, the device the system default is now (read
+    /// with CoreAudio; LiveKit's own default entry has no real UID),
+    /// prefixed `default -> `.
     @MainActor
     static func describe(_ device: AudioDevice, isInput: Bool) -> String {
         guard device.isDefault else { return line(device) }
         let audio = AudioManager.shared
-        let target = isInput ? audio.defaultInputDevice : audio.defaultOutputDevice
-        return "default -> " + line(target)
+        let uid = defaultUID(isInput ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice)
+        return "default -> " + describe(uid: uid, among: isInput ? audio.inputDevices : audio.outputDevices)
     }
 
     /// A default's UID as last read, described from the listed device with

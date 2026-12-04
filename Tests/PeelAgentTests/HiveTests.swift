@@ -710,7 +710,8 @@ struct HiveTests {
 
     /// The look for calls a workflow run waits on: every one listed is
     /// asked once while it is, a rule accepting it with no card; nothing is
-    /// asked while the agent has no DM to show a card in.
+    /// asked while the agent has no DM to show a card in; a card whose call
+    /// is over elsewhere (its run cancelled) comes down with nothing told.
     @Test func waitingCallsAreLookedForUntilStopped() async throws {
         let profile = TempProfile()
         let storage = try registeredStorage(profile, contact: keyG, Storage.Commit())
@@ -721,7 +722,8 @@ struct HiveTests {
         let dm = OSAllocatedUnfairLock<String?>(initialState: nil)
         try await withTestEngine(storage, on: Transport(publishing: { _, _ in })) { engine in
             let reader = ProposalReader(read: { id in
-                .record(ProposalRecord(id: id, step: ProposalRecord.handOffStep, title: "T", status: .pending, by: .init(workflow: "morning-inbox", runId: "r1")))
+                .record(ProposalRecord(id: id, step: ProposalRecord.handOffStep, title: "T", status: .pending,
+                                       by: .init(workflow: id == "p4" ? "evening-digest" : "morning-inbox", runId: "r1")))
             }, peer: { _ in
                 PeerRequest(peer: "acme", name: "Acme", workflow: "triage", prompt: "Hi", input: ["prompt": "Hi"])
             }, keep: { _, _ in }, patience: 0, waiting: { pending.withLock { $0 } }, decide: { id, accept, _ in
@@ -744,6 +746,18 @@ struct HiveTests {
             pending.withLock { $0 = ["p3"] }
             for _ in 0..<100 where decided.withLock({ $0 }).count < 3 { try await Task.sleep(for: .milliseconds(20)) }
             #expect(decided.withLock { $0 } == ["p1", "p2", "p3"] && cards.asked.count == 2)
+            // Another pair, its card left up (`Cards` waits a minute), then over elsewhere: down, and strut told nothing.
+            cards.reply = nil
+            pending.withLock { $0 = ["p4"] }
+            for _ in 0..<100 where cards.asked.count < 3 { try await Task.sleep(for: .milliseconds(20)) }
+            pending.withLock { $0 = [] }
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(decided.withLock { $0 } == ["p1", "p2", "p3"])
+            // Its card came down, so waiting again it is asked again at once, not in a minute.
+            cards.reply = .some(.allowOnce)
+            pending.withLock { $0 = ["p4"] }
+            for _ in 0..<100 where decided.withLock({ $0 }).count < 4 { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(decided.withLock { $0 } == ["p1", "p2", "p3", "p4"] && cards.asked.count == 4, "\(decided.withLock { $0 }) \(cards.asked.map { $0.details.first ?? "" })")
         }
     }
 
@@ -755,7 +769,7 @@ struct HiveTests {
         let posted = OSAllocatedUnfairLock(initialState: [String]())
         let strut = try await HTTPStub { _, request in
             switch path(request) {
-            case "/proposals?status=pending":
+            case "/proposals?status=pending&limit=1000":
                 return (200, #"""
                     {"proposals":[{"id":"waits","step":"strut/run-workflow","status":"pending","by":{"workflow":"morning-inbox","runId":"r1"}},
                                   {"id":"chat","step":"strut/run-workflow","status":"pending","by":{"workflow":"orchestrator","runId":"r2","session":"alice/dm"}},

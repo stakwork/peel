@@ -330,37 +330,59 @@ public struct DeviceActions: Sendable {
     /// again at a later look. Until cancelled.
     public func answerWaitingCalls(agent: @escaping @Sendable () async -> String?, every: Duration = .seconds(30)) async {
         guard let proposals else { return }
-        let asking = OSAllocatedUnfairLock(initialState: Set<String>())
-        await withDiscardingTaskGroup { group in
+        // The calls asked now, by id: the task of each whose card is up; nil once strut is being told,
+        // kept until a look no longer lists it, so a list read just before the decision asks nothing again.
+        let asking = OSAllocatedUnfairLock(initialState: [String: Task<Void, Never>?]())
+        await withTaskCancellationHandler {
             while !Task.isCancelled {
                 if let agent = await agent(), let ids = try? await proposals.waiting() {
-                    for id in ids where ProposalRecord.isID(id) && asking.withLock({ $0.insert(id).inserted }) {
-                        group.addTask {
-                            await answerWaitingCall(id, agent: agent, with: proposals)
-                            asking.withLock { _ = $0.remove(id) }
+                    asking.withLock { calls in
+                        for (id, task) in calls where !ids.contains(id) {
+                            // Over elsewhere (decided on strut's page, its run cancelled): its card comes down.
+                            if let task { task.cancel() } else { calls.removeValue(forKey: id) }
+                        }
+                        for id in ids where ProposalRecord.isID(id) && calls[id] == nil {
+                            calls[id] = Task {
+                                if let decision = await waitingAnswer(id, agent: agent, with: proposals) {
+                                    // Never cut short once strut is being told: an accept runs the call there.
+                                    asking.withLock { $0[id] = .some(nil) }
+                                    if (try? await proposals.decide(id, decision.accept, decision.reason)) != nil { return }
+                                }
+                                // Strut told nothing: asked again at the next look that lists it.
+                                asking.withLock { _ = $0.removeValue(forKey: id) }
+                            }
                         }
                     }
                 }
                 try? await Task.sleep(for: every)
             }
+        } onCancel: {
+            asking.withLock { for task in $0.values { task?.cancel() } }
         }
     }
 
     /// Asks about one call a workflow run waits on and decides it on strut.
     func answerWaitingCall(_ id: String, agent: String, with proposals: ProposalReader) async {
-        let request = DeviceRequest(agent: agent, id: Self.proposalPrefix + id, kind: "approve", args: .object([:]),
-                                    deadline: Date().addingTimeInterval(Self.waitingCardTime))
-        // Stopped (the account closing takes its card down as a Deny): strut is told nothing, so it is asked again.
-        guard let answer = await proposal(request, with: proposals, runWaits: true), !Task.isCancelled else { return }
-        let decision: (accept: Bool, reason: String?)
-        switch answer.status {
-        case .done: decision = (true, nil)
-        case .denied: decision = (false, nil)
-        case .failed: decision = (false, answer.error ?? "Peel could not show the card.")
-        case .expired, .unknown: return
-        }
+        guard let decision = await waitingAnswer(id, agent: agent, with: proposals) else { return }
         // Not told (strut stopped meanwhile): still pending there, so asked again at the next look.
         try? await proposals.decide(id, decision.accept, decision.reason)
+    }
+
+    /// The answer to one call a workflow run waits on, as strut takes it:
+    /// accept, or reject with why when its card could not be shown. Nil
+    /// when strut is to be told nothing: not read, its card ran out, or
+    /// stopped (the account closing, or the call over elsewhere, takes its
+    /// card down as a Deny), so it is asked again if it still waits.
+    func waitingAnswer(_ id: String, agent: String, with proposals: ProposalReader) async -> (accept: Bool, reason: String?)? {
+        let request = DeviceRequest(agent: agent, id: Self.proposalPrefix + id, kind: "approve", args: .object([:]),
+                                    deadline: Date().addingTimeInterval(Self.waitingCardTime))
+        guard let answer = await proposal(request, with: proposals, runWaits: true), !Task.isCancelled else { return nil }
+        switch answer.status {
+        case .done: return (true, nil)
+        case .denied: return (false, nil)
+        case .failed: return (false, answer.error ?? "Peel could not show the card.")
+        case .expired, .unknown: return nil
+        }
     }
 
     /// A call a workflow run on Peel's own strut waits on, on a card naming

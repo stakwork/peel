@@ -124,7 +124,8 @@ extension AutomationsClient {
     /// them. A parked run sends no `run.end`, so the bridge, which brings a
     /// run's proposals as it ends, never brings these.
     public func waitingCalls() async throws -> [String] {
-        let pending = try await call("GET", "proposals?status=pending", what: "the proposals")["proposals"]?.array ?? []
+        // Past strut's default 200: the person's own unanswered cards must not hide a run's.
+        let pending = try await call("GET", "proposals?status=pending&limit=1000", what: "the proposals")["proposals"]?.array ?? []
         var waiting: [String] = []
         for proposal in pending where proposal["step"]?.string == ProposalRecord.handOffStep {
             guard let id = proposal["id"]?.string, ProposalRecord.isID(id),

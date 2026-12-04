@@ -103,11 +103,16 @@ public enum PageMedia {
         }
     }
 
-    /// Status line for a single capability grant.
-    public static func summary(_ grant: SitePermissionGrant) -> String {
-        grant.allowed
-            ? String(localized: "Allowed", table: "Shared")
-            : String(localized: "Blocked", table: "Shared")
+    /// A site row's line for its one capability: whole phrases, so each
+    /// language agrees "allowed" or "blocked" with the capability's own
+    /// gender (Spanish: la cámara, el micrófono).
+    static func summary(_ grant: SitePermissionGrant) -> String {
+        switch (grant.permission, grant.allowed) {
+        case (.camera, true): String(localized: "Camera · Allowed", table: "Shared")
+        case (.camera, false): String(localized: "Camera · Blocked", table: "Shared")
+        case (.microphone, true): String(localized: "Microphone · Allowed", table: "Shared")
+        case (.microphone, false): String(localized: "Microphone · Blocked", table: "Shared")
+        }
     }
 
     /// Concise summary for a site row in You › Site permissions.
@@ -121,7 +126,7 @@ public enum PageMedia {
                 : String(localized: "Location · Blocked", table: "Shared")
         }
         if location == nil, ordered.count == 1, let only = ordered.first {
-            return "\(label(for: only.permission)) · \(summary(only))"
+            return summary(only)
         }
         var names = ordered.map { label(for: $0.permission) }
         if location != nil {

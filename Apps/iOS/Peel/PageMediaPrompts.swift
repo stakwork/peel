@@ -25,6 +25,18 @@ final class PageMediaPrompts {
     /// Allowed once for this sheet, per origin and capability: not persisted.
     @ObservationIgnored var allowedOnce: [String: Set<SitePermission>] = [:]
     @ObservationIgnored private var waiting: CheckedContinuation<Answer, Never>?
+    /// Requests that came while another was being asked (`waitForTurn`).
+    @ObservationIgnored private var queued: [CheckedContinuation<Void, Never>] = []
+
+    /// Returns once no question is on screen: a page asking for the camera
+    /// and then the microphone before the first is answered gets the second
+    /// question after the first, decided again with the first answer known,
+    /// instead of a silent no.
+    func waitForTurn() async {
+        while waiting != nil {
+            await withCheckedContinuation { queued.append($0) }
+        }
+    }
 
     func ask(host: String, permissions: [SitePermission]) async -> Answer {
         guard waiting == nil, !Task.isCancelled else { return Answer() }
@@ -42,6 +54,10 @@ final class PageMediaPrompts {
         asking = nil
         waiting?.resume(returning: answer)
         waiting = nil
+        // Every queued request looks again; the first to ask takes the turn.
+        let next = queued
+        queued = []
+        for request in next { request.resume() }
     }
 }
 

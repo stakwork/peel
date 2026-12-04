@@ -386,7 +386,7 @@ public enum TribeDecider: Sendable, Equatable {
 
 extension KeptProposal {
     /// Who answers it in its tribe, for a viewer whose actor on its
-    /// workspace is `actor` (`HiveLink.actor`): a post's own `by` is never
+    /// workspace is `actor` (`ProposalWatch.tribeDecider`): a post's own `by` is never
     /// read, so only a record strut gave names anyone.
     public func tribeDecider(actor: String?) -> TribeDecider {
         guard record.isStrutsRecord, let by = record.by.actor, !by.isEmpty else { return .owner }

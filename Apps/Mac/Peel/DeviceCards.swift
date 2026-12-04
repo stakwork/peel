@@ -17,6 +17,9 @@ final class DeviceCards {
     /// The send grants, oldest first, as last read.
     private(set) var grants: [SendGrant] = []
     @ObservationIgnored private var store: SendGrants?
+    /// The calls a workflow run on Peel's strut waits on, asked here
+    /// (`DeviceActions.answerWaitingCalls`) while the account is open.
+    @ObservationIgnored private var waitingCalls: Task<Void, Never>?
     @ObservationIgnored weak var model: AppModel?
 
     /// The handler for `engine`'s device requests, its cards here, sharing
@@ -46,7 +49,9 @@ final class DeviceCards {
                 keep: { [weak self] request, record in
                     await self?.model?.proposals.keep(record, source: .local, request: request.id,
                                                       notAfter: Int64(request.deadline.timeIntervalSince1970))
-                }
+                },
+                waiting: { try await strut().waitingCalls() },
+                decide: { id, accept, reason in try await strut().decideProposal(id, accept: accept, reason: reason) }
             ),
             ask: { [weak self] request, approval in await self?.ask(request, approval) },
             changed: { [weak self, weak agent] in
@@ -56,6 +61,11 @@ final class DeviceCards {
                 }
             }
         )
+        // The bridge never brings these: their cards go after the DM's rows (`AgentDMRows.waiting`).
+        waitingCalls?.cancel()
+        waitingCalls = Task { [weak self] in
+            await actions.answerWaitingCalls(agent: { await MainActor.run { self?.model?.agentChat } })
+        }
         return actions.handler
     }
 
@@ -92,6 +102,8 @@ final class DeviceCards {
     /// The account closes: the cards come down unanswered, to be asked
     /// again when it opens.
     func close() {
+        waitingCalls?.cancel()
+        waitingCalls = nil
         for id in Array(answers.keys) { answer(id, nil) }
         store = nil
         grants = []
@@ -128,6 +140,23 @@ final class DeviceCards {
 
     func readGrants() {
         grants = (try? store?.all()) ?? []
+    }
+}
+
+/// A card waiting on you with no line of its own in the agent's DM (a call
+/// a workflow run waits on, `DeviceActions.answerWaitingCalls`), after the
+/// DM's rows.
+struct AgentWaitingCard: View {
+    @Environment(AppModel.self) private var model
+    let request: String
+    let intent: ToolIntent
+
+    var body: some View {
+        // Laid out as a workspace's card there (`OrgProposalRow`).
+        AgentApprovalCard(intent: intent) { model.macAgent.deviceCards.answer(request, $0) }
+            .padding(.horizontal, Theme.Space.xl)
+            .padding(.vertical, Theme.Space.sm)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

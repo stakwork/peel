@@ -82,7 +82,9 @@ struct AgentSettingsSection: View {
                 // Each "Always allow" given on a card, until revoked; a workspace's is under Connections.
                 ForEach(Array(agent.approvalRules.filter { $0.tool != DeviceActions.peerTool }.enumerated()), id: \.element.id) { index, rule in
                     Fact(index == 0 ? String(localized: "Always allowed") : "") {
-                        Text(AgentToolTitle.of(rule.tool) + (rule.target.map { " to \($0.name)" } ?? ""))
+                        // A workflow's call is named whole by its target: "morning-inbox → open-loops on peel".
+                        Text(rule.tool == DeviceActions.workflowCallTool ? rule.target?.name ?? ""
+                             : AgentToolTitle.of(rule.tool) + (rule.target.map { " to \($0.name)" } ?? ""))
                     } trailing: {
                         Button("Revoke") { attempt { try agent.revoke(rule) } }
                             .buttonStyle(.peel(.outline))

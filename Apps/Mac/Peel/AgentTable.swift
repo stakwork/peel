@@ -21,6 +21,10 @@ struct AgentListRow: TableRow {
         /// A workspace's proposal waiting on you, or just decided
         /// (`ProposalWatch.orgCards`): its card, after the DM's rows.
         case proposal(OrgCard)
+        /// A card waiting on you with no line of its own in the DM, by its
+        /// request: a call a workflow run waits on, which the Mac asks
+        /// itself (`DeviceActions.answerWaitingCalls`), after the DM's rows.
+        case waiting(String, ToolIntent)
         /// The agent answering your message in its DM: "writing…".
         case answering
     }
@@ -38,6 +42,8 @@ struct AgentListRow: TableRow {
         var row: ChatRow?
         /// A workspace's proposal as drawn (`proposal`).
         var card: OrgCard?
+        /// A waiting card as drawn (`waiting`).
+        var intent: ToolIntent?
     }
 
     let id: String
@@ -56,6 +62,7 @@ struct AgentListRow: TableRow {
         case .turn, .answering: .init("agent-turn")
         case .intro, .earlier: .init("agent-note")
         case .proposal: .init("agent-proposal")
+        case .waiting: .init("agent-waiting")
         case .dm(let row): .init("agent-" + row.reuse.rawValue)
         }
     }
@@ -67,6 +74,8 @@ struct AgentListRow: TableRow {
         case .answering: return 50
         case .proposal(let card):
             return card.kept.record.estimatedCardHeight + 2 * Theme.Space.sm
+        case .waiting(_, let intent):
+            return 110 + CGFloat(intent.lines.count) * 16 + (intent.content == nil ? 0 : 50)
         case .dm(let row):
             let lines = row.agentTools.count + row.agentArtifacts.count + (row.agentJob == nil ? 0 : 1)
             return row.estimatedHeight + CGFloat(lines) * 24
@@ -96,6 +105,8 @@ struct AgentListRow: TableRow {
                     AgentDMRow(row: row, composer: list, canAnswer: canAnswer)
                 case .proposal(let card):
                     OrgProposalRow(card: card, rowID: id)
+                case .waiting(let request, let intent):
+                    AgentWaitingCard(request: request, intent: intent)
                 case .answering:
                     AgentAnsweringRow(name: version.name)
                 }
@@ -120,7 +131,7 @@ struct AgentListRow: TableRow {
             case .dm(let chatRow):
                 if chatRow.startsNew, divider == nil { divider = row.id }
                 return chatRow.listRow(in: list)
-            case .intro, .earlier, .answering, .proposal:
+            case .intro, .earlier, .answering, .proposal, .waiting:
                 return ChatListRow(id: row.id, canAnchor: false)
             }
         }
@@ -211,6 +222,8 @@ struct AgentListRow: TableRow {
     let answering: Message?
     /// The workspaces' proposals to show after the rows (`ProposalWatch.orgCards`).
     var proposals: [OrgCard] = []
+    /// The cards waiting on you that have no line among the rows, by request id.
+    var waiting: [(request: String, intent: ToolIntent)] = []
     /// The rows start at the DM's first message: the intro and the local
     /// turns go above them. Otherwise nothing does, so the list's first row
     /// is the DM's and a jump to an older message waits for its page.
@@ -228,6 +241,10 @@ struct AgentListRow: TableRow {
             shown.append(AgentListRow(id: id, kind: .proposal(card),
                                       version: .init(name: name, open: open.open.filter { AgentDisclosures.key($0, isIn: id) }, card: card),
                                       agent: agent, openRows: open))
+        }
+        for card in waiting {
+            shown.append(AgentListRow(id: "waiting-" + card.request, kind: .waiting(card.request, card.intent),
+                                      version: .init(name: name, intent: card.intent), agent: agent, openRows: open))
         }
         if let answering {
             shown.append(AgentListRow(id: "answering-" + (answering.uuid ?? ""), kind: .answering,

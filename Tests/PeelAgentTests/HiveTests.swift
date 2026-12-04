@@ -616,6 +616,172 @@ struct HiveTests {
         }
     }
 
+    /// A call a workflow run on Peel's own strut waits on (strut#1054: a
+    /// scheduled `morning-inbox` asking a linked server's `jamie-open-loops`),
+    /// which the bridge never brings: its card names the workflow that asks,
+    /// the server or workspace and the workflow there, and shows the input.
+    /// "Always allow" is for that exact pair, whatever the input, and a later
+    /// call of the pair is accepted on strut with no card; another workflow
+    /// asking, or another workflow there, asks again. Each answer is decided
+    /// on strut as the bridge decides one: allowed accepts, denied rejects,
+    /// one the card could not show (another member's thread, a version there)
+    /// rejects with why, with no card.
+    @Test func aCallAWorkflowRunWaitsOnIsCardedAndAlwaysAllowedForThatPair() async throws {
+        let profile = TempProfile()
+        let storage = try registeredStorage(profile, contact: keyG, Storage.Commit())
+        let rules = ApprovalRules(store: try SQLiteAgentStore.inMemory(device: "mac"))
+        let cards = DeviceActionsTests.Cards()
+        let peel = BoxLink(url: URL(string: "https://peel.stakwork.ai")!, actor: "alice", name: "Evan", token: "strut-person.t",
+                           exp: .distantFuture, linkedAt: Date(), renewedAt: Date())
+        let decided = OSAllocatedUnfairLock(initialState: [String]())
+        // By id: the workflow that asks, the workflow there, its input, and whether it goes to the server.
+        let calls: [String: (caller: String, workflow: String, input: AgentKit.JSONValue, server: Bool)] = [
+            "first": ("morning-inbox", "jamie-open-loops", ["since": "yesterday"], true),
+            "again": ("morning-inbox", "jamie-open-loops", ["since": "today"], true),
+            "evening": ("evening-digest", "jamie-open-loops", ["since": "today"], true),
+            "triage": ("morning-inbox", "triage", ["prompt": "Look at bug 12"], true),
+            "others": ("morning-inbox", "orchestrator", ["prompt": "Hi", "session": "tom-1/x"], true),
+            "version": ("morning-inbox", "jamie-open-loops", [:], true),
+            "acme": ("morning-inbox", "triage", ["prompt": "Look at bug 12"], false),
+            "unsynced": ("morning-inbox", "jamie-open-loops", [:], true),
+        ]
+        try await withTestEngine(storage, on: Transport(publishing: { _, _ in })) { engine in
+            let reader = ProposalReader(read: { id in
+                .record(ProposalRecord(id: id, step: ProposalRecord.handOffStep, title: "T", status: .pending,
+                                       by: .init(workflow: calls[id]!.caller, runId: "r-\(id)")))
+            }, peer: { record in
+                // As Peel opens, before its servers are synced.
+                if record.id == "unsynced" { throw PeelError("strut's record for peel is not the Stadeum server Peel linked.") }
+                let call = calls[record.id]!
+                let input = call.input.object ?? [:]
+                return PeerRequest(peer: call.server ? "peel" : "acme", name: call.server ? "peel" : "Acme", workflow: call.workflow,
+                                   prompt: input["prompt"]?.string, more: Set(input.keys).subtracting(["prompt", "session"]).count > 0,
+                                   session: input["session"]?.string, server: call.server ? peel : nil, input: call.input,
+                                   callMore: record.id == "version")
+            }, keep: { _, _ in }, patience: 0, decide: { id, accept, reason in
+                decided.withLock { $0.append("\(id) \(accept ? "accept" : "reject")\(reason.map { ": \($0)" } ?? "")") }
+            })
+            let actions = DeviceActions(engine: engine, rules: rules, proposals: reader) { _, approval in await cards.ask(approval) }
+            func answer(_ id: String) async { await actions.answerWaitingCall(id, agent: "02a", with: reader) }
+
+            cards.reply = .some(.alwaysAllow)
+            await answer("first")
+            let card = try #require(cards.asked.first)
+            #expect(card.action == "Run \u{201C}jamie-open-loops\u{201D} on peel?" && card.content == #"{"since":"yesterday"}"#)
+            #expect(card.details == ["Asked by your workflow \u{201C}morning-inbox\u{201D}", "On peel.stakwork.ai, as Evan"])
+            #expect(card.alwaysLabel == "Always allow for morning-inbox \u{2192} jamie-open-loops on peel")
+            #expect(try rules.all().count == 1)
+            let rule = try #require(try rules.all().first)
+            #expect(rule.tool == DeviceActions.workflowCallTool)
+            #expect(rule.target?.id == DeviceActions.workflowRuleTarget(caller: "morning-inbox", peer: DeviceActions.serverRuleTarget(peel),
+                                                                        workflow: "jamie-open-loops"))
+            // The server's rules go with its link (`AppModel.revokeServerRules`), never a workspace's.
+            #expect(DeviceActions.peer(of: rule) == "box:https://peel.stakwork.ai#alice" && DeviceActions.isServer(DeviceActions.peer(of: rule)!))
+
+            // The same pair with other input: accepted, no card.
+            await answer("again")
+            #expect(cards.asked.count == 1)
+            // Another workflow asking, or another workflow there: asked, never Always'd by the rule.
+            cards.reply = .some(.deny)
+            await answer("evening")
+            #expect(cards.asked.count == 2 && cards.asked.last?.details.first == "Asked by your workflow \u{201C}evening-digest\u{201D}")
+            cards.reply = .some(.allowOnce)
+            await answer("triage")
+            #expect(cards.asked.count == 3 && cards.asked.last?.content == "Look at bug 12" && cards.asked.last?.mayBeAlwaysAllowed == true)
+            // Another member's thread there, or a version there: refused with why, no card.
+            await answer("others")
+            await answer("version")
+            #expect(cards.asked.count == 3)
+            // A workspace's: named by its id, its rule a workspace's.
+            cards.reply = .some(.alwaysAllow)
+            await answer("acme")
+            #expect(cards.asked.last?.details == ["Asked by your workflow \u{201C}morning-inbox\u{201D}", "In Acme's workspace (@acme), as you"])
+            #expect(try rules.all().compactMap { DeviceActions.peer(of: $0) }.last == "acme")
+            // Not read: strut is told nothing, so the next look asks again.
+            await answer("unsynced")
+
+            let said = decided.withLock { $0 }
+            #expect(Array(said.prefix(4)) == ["first accept", "again accept", "evening reject", "triage accept"], "\(said)")
+            #expect(said[4].hasPrefix("others reject: ") && said[4].contains("alice/<conversation>"), "\(said[4])")
+            #expect(said[5].hasPrefix("version reject: ") && said[5].contains("holds more than its card can show"), "\(said[5])")
+            #expect(said[6] == "acme accept" && said.count == 7)
+        }
+    }
+
+    /// The look for calls a workflow run waits on: every one listed is
+    /// asked once while it is, a rule accepting it with no card; nothing is
+    /// asked while the agent has no DM to show a card in.
+    @Test func waitingCallsAreLookedForUntilStopped() async throws {
+        let profile = TempProfile()
+        let storage = try registeredStorage(profile, contact: keyG, Storage.Commit())
+        let rules = ApprovalRules(store: try SQLiteAgentStore.inMemory(device: "mac"))
+        let cards = DeviceActionsTests.Cards()
+        let pending = OSAllocatedUnfairLock(initialState: ["p1"])
+        let decided = OSAllocatedUnfairLock(initialState: [String]())
+        let dm = OSAllocatedUnfairLock<String?>(initialState: nil)
+        try await withTestEngine(storage, on: Transport(publishing: { _, _ in })) { engine in
+            let reader = ProposalReader(read: { id in
+                .record(ProposalRecord(id: id, step: ProposalRecord.handOffStep, title: "T", status: .pending, by: .init(workflow: "morning-inbox", runId: "r1")))
+            }, peer: { _ in
+                PeerRequest(peer: "acme", name: "Acme", workflow: "triage", prompt: "Hi", input: ["prompt": "Hi"])
+            }, keep: { _, _ in }, patience: 0, waiting: { pending.withLock { $0 } }, decide: { id, accept, _ in
+                decided.withLock { $0.append(id) }
+                pending.withLock { $0.removeAll { $0 == id } }
+                #expect(accept)
+            })
+            let actions = DeviceActions(engine: engine, rules: rules, proposals: reader) { _, approval in await cards.ask(approval) }
+            let looking = Task { await actions.answerWaitingCalls(agent: { dm.withLock { $0 } }, every: .milliseconds(20)) }
+            defer { looking.cancel() }
+            try await Task.sleep(for: .milliseconds(150))
+            #expect(cards.asked.isEmpty && decided.withLock { $0 }.isEmpty, "no DM yet: nothing asked")
+            dm.withLock { $0 = "02a" }
+            for _ in 0..<100 where decided.withLock({ $0 }).isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(decided.withLock { $0 } == ["p1"] && cards.asked.count == 1)
+            // Allowed always for that pair: the next call is accepted with no card.
+            cards.reply = .some(.alwaysAllow)
+            pending.withLock { $0 = ["p2"] }
+            for _ in 0..<100 where decided.withLock({ $0 }).count < 2 { try await Task.sleep(for: .milliseconds(20)) }
+            pending.withLock { $0 = ["p3"] }
+            for _ in 0..<100 where decided.withLock({ $0 }).count < 3 { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(decided.withLock { $0 } == ["p1", "p2", "p3"] && cards.asked.count == 2)
+        }
+    }
+
+    /// strut's proposals a workflow run waits on: pending calls to a peer
+    /// whose run is parked on that very proposal, never a chat's (its run
+    /// went on) or another step's; a decision is posted with why when turned
+    /// down, and one decided already is left as it is.
+    @Test func strutListsTheCallsARunWaitsOnAndTakesADecision() async throws {
+        let posted = OSAllocatedUnfairLock(initialState: [String]())
+        let strut = try await HTTPStub { _, request in
+            switch path(request) {
+            case "/proposals?status=pending":
+                return (200, #"""
+                    {"proposals":[{"id":"waits","step":"strut/run-workflow","status":"pending","by":{"workflow":"morning-inbox","runId":"r1"}},
+                                  {"id":"chat","step":"strut/run-workflow","status":"pending","by":{"workflow":"orchestrator","runId":"r2","session":"alice/dm"}},
+                                  {"id":"other","step":"package/install","status":"pending","by":{"workflow":"morning-inbox","runId":"r1"}},
+                                  {"id":"elsewhere","step":"strut/run-workflow","status":"pending","by":{"workflow":"morning-inbox","runId":"r3"}}]}
+                    """#)
+            case "/workflows/morning-inbox/runs/r1": return (200, #"{"status":"waiting","waitingOn":["proposal:waits","proposal:other"]}"#)
+            case "/workflows/orchestrator/runs/r2": return (200, #"{"status":"running"}"#)
+            case "/workflows/morning-inbox/runs/r3": return (200, #"{"status":"waiting","waitingOn":["task:t1"]}"#)
+            case "/proposals/waits/decide", "/proposals/done/decide":
+                let body = String(request[(request.range(of: "\r\n\r\n")?.upperBound ?? request.endIndex)...])
+                posted.withLock { $0.append(body) }
+                return path(request).contains("done") ? (409, #"{"error":"decided"}"#) : (200, #"{"id":"waits","status":"rejected"}"#)
+            default: return (404, "{}")
+            }
+        }
+        defer { strut.stop() }
+        let client = AutomationsClient(server: try #require(MemoryServer(base: URL(string: "http://127.0.0.1:\(strut.port)")!, key: "k")))
+        #expect(try await client.waitingCalls() == ["waits"])
+        try await client.decideProposal("waits", accept: false, reason: "Not sent: holds more")
+        try await client.decideProposal("done", accept: true)
+        let bodies = posted.withLock { $0 }
+        #expect(bodies.count == 2 && bodies[0].contains(#""action":"reject""#) && bodies[0].contains(#""reason":"Not sent: holds more""#))
+        #expect(bodies[1].contains(#""action":"accept""#) && !bodies[1].contains("reason"))
+    }
+
     /// A linked Stadeum server's Jamie asked from Peel's own strut, the
     /// server a peer under its short name (docs/box-agent-peer.md), on two
     /// staged struts, the second standing in for the server with a person
@@ -723,6 +889,114 @@ struct HiveTests {
             answer.withLock { $0 = answered }
         }
         return (answer.withLock { $0 }, cards.asked)
+    }
+
+    /// A scheduled workflow on Peel's own strut calling a linked server's
+    /// workflow (strut#1054), on two staged struts, the second standing in
+    /// for the server: the run waits on its proposal with nothing sent; the
+    /// Mac finds it as strut records it, its card names the calling
+    /// workflow and the server's, and its yes runs the call there as the
+    /// member and wakes the run. Allowed always, the next run's call goes
+    /// with no card. Only with a staged strut that asks (strut#1054 on).
+    @Test(.enabled(if: (try? String(contentsOf: BundledStrut.staged.appending(path: "build/proposals.js"), encoding: .utf8))?
+        .contains("PROPOSAL_PARK_PREFIX") == true))
+    @MainActor
+    func aScheduledRunsCallToAServerWaitsForItsCardThenGoesByTheRule() async throws {
+        func call(_ method: String, _ path: String, _ body: AgentKit.JSONValue? = nil, on server: MemoryServer) async throws -> AgentKit.JSONValue {
+            try await AutomationsClient(server: server).call(method, path, body, what: path)
+        }
+        let root = FileManager.default.temporaryDirectory.appending(path: "peel-workflow-call-\(UUID().uuidString)")
+        let mine = try #require(BundledStrut(folder: BundledStrut.staged, data: root.appending(path: "mine"),
+                                             secretKey: FileItem(file: root.appending(path: "mine-key"))))
+        let box = try #require(BundledStrut(folder: BundledStrut.staged, data: root.appending(path: "box"),
+                                            secretKey: FileItem(file: root.appending(path: "box-key"))))
+        defer {
+            mine.stop(quietly: true)
+            box.stop(quietly: true)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let (local, server) = (try await mine.start(), try await box.start())
+        let token = try #require(try await call("POST", "peers/tokens", ["actor": "alice"], on: server)["token"]?.string)
+        let link = BoxLink(url: server.base, actor: "alice", name: "Evan", token: token, exp: .distantFuture, linkedAt: Date(), renewedAt: Date())
+        let client = AutomationsClient(server: local)
+        try await client.syncPeers([link.strutRecord])
+        try await AutomationsClient(server: server).publish("jamie-open-loops", yaml: """
+            peer: true
+            steps:
+              - id: open
+                type: log
+                config:
+                  message: "open since {{ input.since }}"
+            """, description: "Open loops")
+        try await client.publish("morning-inbox", yaml: """
+            steps:
+              - id: ask
+                type: strut/run-workflow
+                config:
+                  peer: "\(link.peerID)"
+                  workflow: jamie-open-loops
+                  input:
+                    since: "{{ input.since }}"
+            """, description: "Morning inbox")
+
+        /// A run of morning-inbox, waiting on its call as the Mac finds it.
+        func waitingRun(_ since: String) async throws -> (run: String, proposal: String) {
+            let started = try await call("POST", "workflows/morning-inbox/run", ["input": ["since": .string(since)]], on: local)
+            guard let run = started["runId"]?.string else { throw PeelError("strut started no run: \(started)") }
+            for _ in 0..<300 {
+                let waiting = try await client.waitingCalls()
+                if let id = waiting.first { return (run, id) }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            Issue.record("the call never waited as a proposal")
+            throw CancellationError()
+        }
+        func ended(_ run: String) async throws -> AgentKit.JSONValue {
+            for _ in 0..<300 {
+                let summary = try await call("GET", "workflows/morning-inbox/runs/\(run)", on: local)
+                if ["success", "error", "cancelled"].contains(summary["status"]?.string ?? "") { return summary }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            throw PeelError("the run never ended")
+        }
+
+        let rules = ApprovalRules(store: try SQLiteAgentStore.inMemory(device: "mac"))
+        let cards = DeviceActionsTests.Cards()
+        cards.reply = .some(.alwaysAllow)
+
+        let first = try await waitingRun("yesterday")
+        #expect(try await call("GET", "workflows/jamie-open-loops/runs", on: server).array?.isEmpty == true, "nothing reaches the server before the card")
+        try await Self.answerCall(first.proposal, on: client, server: link, rules: rules, cards: cards)
+        let card = try #require(cards.asked.first)
+        #expect(card.action == "Run \u{201C}jamie-open-loops\u{201D} on \(link.title)?" && card.content == #"{"since":"yesterday"}"#)
+        #expect(card.details == ["Asked by your workflow \u{201C}morning-inbox\u{201D}", "On \(link.host), as Evan"])
+        let done = try await ended(first.run)
+        #expect(done["status"]?.string == "success", "\(done)")
+        #expect(try await call("GET", "workflows/jamie-open-loops/runs", on: server).array?.count == 1)
+
+        // Allowed always: the next run's call goes with no card.
+        let second = try await waitingRun("today")
+        try await Self.answerCall(second.proposal, on: client, server: link, rules: rules, cards: cards)
+        #expect(cards.asked.count == 1)
+        #expect(try await ended(second.run)["status"]?.string == "success")
+        #expect(try await client.waitingCalls().isEmpty)
+    }
+
+    /// A call a workflow run waits on, answered as the Mac answers one
+    /// (`DeviceActions.answerWaitingCall`), its call read with `link` among
+    /// the servers and decided on `client`'s strut, under `rules`.
+    private static func answerCall(_ id: String, on client: AutomationsClient, server link: BoxLink, rules: ApprovalRules,
+                                   cards: DeviceActionsTests.Cards) async throws {
+        let profile = TempProfile()
+        let storage = try registeredStorage(profile, contact: keyG, Storage.Commit())
+        try await withTestEngine(storage, on: Transport(publishing: { _, _ in })) { engine in
+            let reader = ProposalReader(read: { try await client.readProposal($0) },
+                                        peer: { try await client.peerRequest(from: $0, servers: [link], workspaces: []) },
+                                        keep: { _, _ in },
+                                        decide: { id, accept, reason in try await client.decideProposal(id, accept: accept, reason: reason) })
+            let actions = DeviceActions(engine: engine, rules: rules, proposals: reader) { _, approval in await cards.ask(approval) }
+            await actions.answerWaitingCall(id, agent: "02a", with: reader)
+        }
     }
 
     /// A read strut does not answer is tried again for the reader's

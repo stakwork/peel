@@ -1566,17 +1566,25 @@ call window: mute, stop or pause a share, start one, get back, leave.
   It is a native `NSMenu`: the bar never activates Peel, and
   `MenuPresenter`'s menus need Peel active to take the keyboard and to
   close on a click elsewhere.
-- While you share, the chat's line says what the call sees: "Peel windows
-  are hidden", or in amber "Peel windows are showing" when the share
-  began with Peel's windows (`CallSession.sharingPeel`), "Only what you
-  picked" for a window or app, "Paused. No one sees it". Stop sharing and
-  Pause are one quiet purple capsule, no outline.
+- While you share, the chat's line speaks only when you need to look: in
+  amber "Peel windows are showing" when the share began with Peel's
+  windows (`CallSession.sharingPeel`), or "Paused. No one sees it".
+  Otherwise it keeps the call line (who is on, the time). Hidden is the
+  default, so "Peel windows are hidden" and "Only what you picked" were
+  noise in nearly every share and are gone; a grey eye with a tooltip was
+  drawn and passed over, as an icon alone is easy to miss. Stop sharing
+  and Pause are one quiet purple capsule, no outline.
 - Order: the grip, the chat, a thin line, then Mute, Camera, Share and Leave
   together (who the call is with, then what you can do). The chat was
-  between Mute and Share, which split the controls. The chat is a fixed
-  220 pt with the name cut short, so the controls never move as its
-  words change (tribe name to "Sharing your screen"). No ↗ after it: a
-  click anywhere on it goes back, and the words need the room.
+  between Mute and Share, which split the controls. The chat is as wide
+  as its words, up to 220 pt with the name cut short; its two lines get
+  at least 130 pt ("9 on the call · 1:04:21"), so the clock or someone
+  joining doesn't move the controls. It was a fixed 220 pt, which left a
+  gap after a short tribe name. No ↗ after it: a click anywhere on it
+  goes back. Review, not applied: "Reconnecting…" or "Recording" still
+  widen the chat and move the controls (rare, and worth the words), and
+  the panel grows from its left edge, so a centred bar drifts a little;
+  to check on a live call.
 - Camera is back on the bar, beside Mute, drawn as in the call window:
   off is a grey crossed-out camera in a plain box, on lights the icon.
   Only Mute is pushed in, so one glance still answers "am I muted".

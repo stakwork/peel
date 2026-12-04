@@ -222,8 +222,9 @@ private struct CallFloatingBarView: View {
     }
 
     /// The chat's picture and name, and the time and who is on, or what a
-    /// share shows: a click goes back to the call window. First, at a fixed
-    /// width, so the controls after it never move as its words change.
+    /// share shows: a click goes back to the call window. As wide as its
+    /// words, up to 220 pt; at least wide enough for "9 on the call · 1:04:21",
+    /// so the clock or someone joining doesn't move the controls.
     private var chat: some View {
         Button(action: returnToCall) {
             HStack(spacing: 10) {
@@ -232,11 +233,12 @@ private struct CallFloatingBarView: View {
                     title.font(Theme.font(13, .semibold)).lineLimit(1)
                     detail.lineLimit(1)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: 130, alignment: .leading)
             }
             .padding(.leading, 4)
             .padding(.trailing, 10)
-            .frame(width: 220, height: Self.height)
+            .frame(maxWidth: 220, alignment: .leading)
+            .frame(height: Self.height)
             .contentShape(Rectangle())
         }
         .buttonStyle(ChatStyle())
@@ -280,20 +282,15 @@ private struct CallFloatingBarView: View {
         }
     }
 
-    /// What the call sees while you share, in words; else the time and how
-    /// many are on, after "Recording" while it records.
+    /// The time and how many are on, after "Recording" while it records. A
+    /// share says so only when it needs you to look: paused, or showing
+    /// Peel's own windows. Hidden is the default, so it says nothing.
     @ViewBuilder private var detail: some View {
         HStack(spacing: 5) {
-            if let sharing = call.sharing {
-                if call.sharePaused {
-                    Text("Paused. No one sees it").foregroundStyle(Theme.secondaryText)
-                } else if sharing == .display, call.sharingPeel {
-                    Label("Peel windows are showing", systemImage: "eye").foregroundStyle(Theme.attention)
-                } else if sharing == .display {
-                    Label("Peel windows are hidden", systemImage: "eye.slash").foregroundStyle(Theme.secondaryText)
-                } else {
-                    Text("Only what you picked").foregroundStyle(Theme.secondaryText)
-                }
+            if call.sharing != nil, call.sharePaused {
+                Text("Paused. No one sees it").foregroundStyle(Theme.secondaryText)
+            } else if call.sharing == .display, call.sharingPeel {
+                Label("Peel windows are showing", systemImage: "eye").foregroundStyle(Theme.attention)
             } else {
                 if call.isRecording { RecordingIndicator() }
                 let count = call.people.count

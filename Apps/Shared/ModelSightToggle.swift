@@ -13,6 +13,15 @@ struct ModelSightToggle: View {
 
     @State private var showingInfo = false
 
+    #if os(iOS)
+    /// A finger's size on the phone: the symbol bigger, and room around it to tap.
+    private static let infoSize: CGFloat = 17
+    private static let infoTarget: CGFloat = 32
+    #else
+    private static let infoSize: CGFloat = 11
+    private static let infoTarget: CGFloat = 16
+    #endif
+
     var body: some View {
         if model.offersModelSight(file, in: composer) {
             let on = Binding(
@@ -37,9 +46,10 @@ struct ModelSightToggle: View {
                     showingInfo.toggle()
                 } label: {
                     Image(systemName: "info.circle")
-                        .font(.system(size: 11))
+                        .font(.system(size: Self.infoSize))
                         .foregroundStyle(Theme.tertiaryText)
-                        .contentShape(Circle())
+                        .frame(width: Self.infoTarget, height: Self.infoTarget)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(ModelSight.infoLabel)

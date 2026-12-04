@@ -1,11 +1,11 @@
 import PeelUI
 import SwiftUI
 
-/// Compact per-picture privacy toggle under a pending image in the agent
-/// chat's composer, on the Mac and the phone alike: on (`Send image`) until
-/// tapped off (`Text only`), with a tiny info button opening a popover that
-/// explains the privacy tradeoff (`ModelSight`). Nothing for any other file
-/// or chat; the state is dropped with the file.
+/// Compact per-picture privacy switch under a pending image in the agent
+/// chat's composer, on the Mac and the phone alike: `Send image` switch
+/// (on by default) beside a tiny info button opening a popover that explains
+/// the privacy tradeoff (`ModelSight`). Nothing for any other file or chat;
+/// the state is dropped with the file.
 struct ModelSightToggle: View {
     @Environment(AppModel.self) private var model
     let file: URL
@@ -15,28 +15,22 @@ struct ModelSightToggle: View {
 
     var body: some View {
         if model.offersModelSight(file, in: composer) {
-            let on = model.modelMaySee(file, in: composer)
-            HStack(spacing: 3) {
-                Button {
-                    model.setModelMaySee(!on, for: file, in: composer)
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: on ? "eye" : "eye.slash")
-                            .font(.system(size: 10, weight: .medium))
-                        Text(on ? ModelSight.title : ModelSight.offTitle)
-                            .font(Theme.font(11, .medium))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(on ? Theme.mentionText : Theme.secondaryText)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(on ? Theme.mentionFill : Theme.quote, in: Capsule())
+            let on = Binding(
+                get: { model.modelMaySee(file, in: composer) },
+                set: { model.setModelMaySee($0, for: file, in: composer) }
+            )
+            HStack(spacing: 4) {
+                Toggle(isOn: on) {
+                    Text(ModelSight.title)
+                        .font(Theme.font(11, .medium))
+                        .foregroundStyle(on.wrappedValue ? Theme.text : Theme.secondaryText)
+                        .lineLimit(1)
                 }
-                .buttonStyle(.plain)
+                .toggleStyle(.switch)
+                .controlSize(.mini)
                 .fixedSize()
                 .help(ModelSight.help)
-                .accessibilityLabel(ModelSight.infoLabel)
-                .accessibilityValue(on ? ModelSight.title : ModelSight.offTitle)
+                .accessibilityLabel(ModelSight.title)
                 .accessibilityHint(ModelSight.help)
 
                 Button {
@@ -51,7 +45,7 @@ struct ModelSightToggle: View {
                 .help(ModelSight.infoLabel)
                 .accessibilityLabel(ModelSight.infoLabel)
                 .popover(isPresented: $showingInfo) {
-                    ModelSightInfo(isOn: on)
+                    ModelSightInfo(isOn: on.wrappedValue)
                         .presentationCompactAdaptation(.popover)
                 }
             }

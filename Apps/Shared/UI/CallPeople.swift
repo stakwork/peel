@@ -14,30 +14,34 @@ struct OnlineDot: View {
     }
 }
 
-/// Up to three people on a call, overlapping, then "+N". Names and photos
-/// are what each joiner sent: shown as given, never matched to a contact.
-/// You are told apart by the ticket's identity.
+/// Up to three people on a call (or `limit`), overlapping, then "+N". Names
+/// and photos are what each joiner sent: shown as given, never matched to a
+/// contact. You are told apart by the ticket's identity. `faces`, when
+/// given, are the ones drawn; hovering still lists all `people`.
 struct CallPeopleStack: View {
     @Environment(AppModel.self) private var model
     let people: [CallParticipant]
     let size: CGFloat
     let border: Color
+    var faces: [CallParticipant]? = nil
+    var limit = 3
     @State private var showing = false
     #if os(macOS)
     @State private var hoverTask: Task<Void, Never>?
     #endif
 
     var body: some View {
+        let faces = faces ?? people
         HStack(spacing: -7) {
-            ForEach(people.prefix(3)) { person in
+            ForEach(faces.prefix(limit)) { person in
                 let shown = model.avatar(of: person)
                 Avatar(name: shown.avatarName, url: shown.photoURL, size: size, hue: shown.hue)
                 .padding(2)
                 .background(border, in: Circle())
                 .help(shown.name)
             }
-            if people.count > 3 {
-                Text("+\(people.count - 3)")
+            if faces.count > limit {
+                Text("+\(faces.count - limit)")
                     .font(Theme.font(12))
                     .monospacedDigit()
                     .foregroundStyle(Theme.secondaryText)

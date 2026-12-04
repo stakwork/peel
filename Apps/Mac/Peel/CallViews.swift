@@ -397,66 +397,31 @@ struct CallDeviceConfirm: View {
 
 // MARK: - On a call (C4)
 
-/// At the foot of the sidebar while you are on a call, like a huddle bar:
-/// the chat, the running time, who is on it, Mute, "Return to call" and Leave.
+/// At the foot of the sidebar while you are on a call: the floating bar,
+/// stacked. The chat block on top (a click goes back to the call), and the
+/// bar's controls under it: Mute, Camera, Share and Leave.
 struct OnCallBar: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     let call: CallSession
 
+    private static let height = PeelButton.Size.sm.height
+
     var body: some View {
-        let people = call.people
         Card(.inset) {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 7) {
-                    OnlineDot(color: call.state == .connected ? Theme.confirmed : Theme.secondaryText)
-                    ChatTitle(title: call.title)
-                        .font(Theme.font(13, .bold))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer(minLength: 4)
-                    CallStatusText(call: call, size: 12)
+            VStack(alignment: .leading, spacing: 8) {
+                CallChatBlock(call: call, ground: Theme.quote, fills: true) {
+                    openWindow(id: CallWindow.id)
                 }
-                HStack(spacing: 7) {
-                    if call.isRecording { RecordingIndicator() }
-                    CallPeopleStack(people: people, size: Theme.AvatarSize.sm, border: Theme.quote)
-                    Text(people.count == 1 ? String(localized: "Only you") : String(localized: "\(people.count) on the call"))
-                        .font(Theme.font(12))
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.secondaryText)
-                        .lineLimit(1)
-                }
-                .frame(minHeight: 20)
                 HStack(spacing: 6) {
-                    let label = call.micOn ? String(localized: "Mute") : String(localized: "Unmute")
-                    // Pushed in while muted, as in the call window and the floating bar.
-                    CallControlBox(height: PeelButton.Size.sm.height, kind: call.micOn ? .plain : .held) {
-                        Button(action: call.toggleMicrophone) {
-                            Image(systemName: call.micOn ? "mic" : "mic.slash").font(.system(size: 13))
-                        }
-                        .buttonStyle(CallControlPart(width: PeelButton.Size.sm.height))
-                        .disabled(call.micAccess == .refused)
-                        .keyboardShortcut("a", modifiers: [.command, .shift])
-                        .help(Text("\(label) (⌘⇧A)"))
-                        .accessibilityLabel(label)
-                    }
-                    Button { openWindow(id: CallWindow.id) } label: {
-                        Label("Return to call", systemImage: "arrow.up.forward.square")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.peel(.outline, size: .sm))
-                    .help("Bring the call window forward")
-                    Button { model.calls.leave() } label: {
-                        Image(systemName: "phone.down.fill").font(.system(size: 12))
-                    }
-                    .buttonStyle(.peel(.destructive, size: .sm))
-                    .help("Leave the call")
-                    .accessibilityLabel("Leave the call")
+                    CallMicControl(call: call, height: Self.height, shortcut: true)
+                    CallCameraControl(call: call, height: Self.height)
+                    CallShareControl(call: call, height: Self.height)
+                    Spacer(minLength: 0)
+                    CallLeaveControl(height: Self.height) { model.calls.leave() }
                 }
             }
-            .padding(.vertical, 10)
-            .padding(.leading, Theme.Space.md)
-            .padding(.trailing, 10)
+            .padding(8)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("On a call in \(call.title)")

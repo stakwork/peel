@@ -14,39 +14,22 @@ extension AppModel {
         )
     }
 
-    /// Where a call started in `chat` brings Jamie from: the org or box
-    /// picked there for calls (a box while Peel is linked to it), else, in
-    /// a tribe, where its Jamie answers from (tribe details, "Answers
-    /// from"), else the tribe's own org (its `app_url`'s swarm), else none
-    /// (`StadeumPeer.jamie`, docs/hive-calls.md).
+    /// Where a call started in `chat` brings Jamie from: the box picked
+    /// there for calls (while Peel is linked to it), else, in a tribe, where
+    /// its Jamie answers from (tribe details, "Answers from"), else none.
     public func callJamie(in chat: String) -> CallJamie? {
         let tribe = tribes[chat]
         let picked = Self.callSource(pick: calls.jamiePicks[chat], answersFrom: tribe.flatMap { jamieChoices.pick(of: $0.pubkey) })
-        if let picked, case .box(let url) = JamieSource(id: picked) {
-            return boxes.links.first { $0.url.absoluteString == url }.map(CallJamie.box)
-        }
-        return StadeumPeer.jamie(
-            picked: picked, pages: [tribe?.appURL, tribe?.secondBrainURL], in: stadeum.live
-        ).map(CallJamie.org)
+        guard let picked, case .box(let url) = JamieSource(id: picked) else { return nil }
+        return boxes.links.first { $0.url.absoluteString == url }.map(CallJamie.box)
     }
 
     /// The source a call's Jamie comes from, as a `JamieSource` id: the
     /// call pick (`calls.jamiePicks`, "" for no Jamie) whenever one was
     /// made, else the tribe Jamie's "Answers from" when it names a source
-    /// (not while its sources are still being asked, nor for no Jamie);
-    /// nil leaves it to the tribe's own org.
+    /// (not while its sources are still being asked, nor for no Jamie).
     static func callSource(pick: String?, answersFrom: JamieSource?) -> String? {
         pick ?? answersFrom.flatMap { $0 == .noJamie ? nil : $0.id }
-    }
-
-    /// Asks the server side to take Jamie out of the call in `room`, in
-    /// `chat`. Answers whether Hive did (an org's Jamie); a box's Jamie is
-    /// not Hive's to remove, so there is nothing to ask and the caller
-    /// asks Jamie itself (`CallChatWire.leave`). Throws when Hive refuses.
-    public func removeJamie(room: String, in chat: String) async throws -> Bool {
-        if case .box = callJamie(in: chat) { return false }
-        try await stadeum.removeJamie(room: room)
-        return true
     }
 
     /// Whether a call in `chat` may record on the canvas: its Jamie is a
@@ -56,24 +39,23 @@ extension AppModel {
         return boxes.records(on: box)
     }
 
-    /// What a chat's call menu offers to bring Jamie from: each Stadeum
-    /// org in use, then each box Peel is linked to whose Jamie can join a
-    /// call on this account's call server (`BoxCalls.joins`), and the one
-    /// picked in `chat` even while it cannot, so the menu says what is true.
+    /// What a chat's call menu offers to bring Jamie from: each box Peel is
+    /// linked to whose Jamie can join a call on this account's call server
+    /// (`BoxCalls.joins`), and the one picked in `chat` even while it cannot,
+    /// so the menu says what is true.
     public func callJamies(in chat: String) -> [CallJamie] {
         let picked = callJamie(in: chat)
         let boxes = boxes.links.filter { box in
             self.boxes.calls[box.url]?.joins(callServer: calls.server) == true || picked == .box(box)
         }
-        return stadeum.live.map(CallJamie.org) + boxes.map(CallJamie.box)
+        return boxes.map(CallJamie.box)
     }
 
-    /// A call's Jamie as the menu names it: an org's name, a box's host
-    /// (with its path beside another box on the same host).
+    /// A call's Jamie as the menu names it: a box's host (with its path
+    /// beside another box on the same host).
     public func name(of jamie: CallJamie) -> String {
         switch jamie {
-        case .org(let peer): peer.name
-        case .box(let box): JamieChoices(orgs: nil, boxes: boxes.links).name(of: box)
+        case .box(let box): JamieChoices(boxes: boxes.links).name(of: box)
         }
     }
 

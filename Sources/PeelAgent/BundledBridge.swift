@@ -50,8 +50,8 @@ public final class BundledBridge: CustomReflectable {
     private var stdin: Pipe?
     /// The running runner's admin token and the agent it holds.
     private var admin: (token: String, agent: String)?
-    /// The owner as their orgs' struts know them (a Hive pairing's actor):
-    /// runner names them to strut (`x-strut-actor`) from its next start.
+    /// The owner as their peers' struts know them: runner names them to
+    /// strut (`x-strut-actor`) from its next start.
     public var actor: String?
     private var starting: Task<Server, any Error>?
 
@@ -358,8 +358,8 @@ public final class BundledBridge: CustomReflectable {
     /// Hands runner the person's tokens for the peers on Peel's strut
     /// (`PUT /peers`, sphinx#390, #450), which strut never returns: it holds
     /// a room on each peer's strut with them, for the jobs that end there.
-    /// `actor` is who the person is on their Hive workspaces (none without a
-    /// pairing); `actors`, by the same id as `tokens`, who they are on a peer
+    /// `actor` is who the person is on their peers (none unless the same on
+    /// all); `actors`, by the same id as `tokens`, who they are on a peer
     /// where that differs: a linked Stadeum server's member
     /// (docs/box-agent-peer.md). Replaces what it held; no tokens clears them.
     public func usePeers(actor: String?, tokens: [String: String], actors: [String: String] = [:]) async throws {

@@ -384,8 +384,6 @@ final class OffscreenDriver {
     /// the agent's DM; `request-rows`, every device request's row opened; `agent-revoke`, Account's first Revoke;
     /// `agent-remove-key`, Account's Remove key once confirmed;
     /// `agent-set-up`, the agent chat's Set up or Try again (its own account);
-    /// `hive-connect` and `hive-disconnect`, Account › Connections' Connect
-    /// Stadeum and its Unpair once confirmed;
     /// `agent-rows`, every tool row's chevron; `agent-memory`, the first fact
     /// in the newest memory row (its panel beside the chat); `resume-history`,
     /// Resume on the chat list's paused restore; `brain-this-mac`, Account ›
@@ -463,12 +461,11 @@ final class OffscreenDriver {
             }
             model.setPagePinned(key, !model.isPagePinned(key))
         case "apps-refresh":
-            // Apps' header Refresh: the person's own and every workspace's.
+            // Apps' header Refresh: the person's own and every linked server's.
             model.refreshApps()
         case "apps-seed":
-            // Workspaces' apps in memory, read as a listing through strut is;
-            // strut and Stadeum untouched.
-            model.stadeum.apps = WorkspaceApp.byTitle(Self.sampleApps.compactMap { app in
+            // Apps in memory, read as a listing through strut is; strut untouched.
+            model.ownApps.apps = WorkspaceApp.byTitle(Self.sampleApps.compactMap { app in
                 WorkspaceApp(peer: app.peer, entry: Data(AgentKit.JSONValue.object(app.entry.merging(["pinned": .bool(true)]) { $1 }).jsonString.utf8))
             })
         case "app-versions", "app-make-live":
@@ -585,10 +582,6 @@ final class OffscreenDriver {
                     .first(where: { $0.handle?.link(in: model.boxes.links) != nil }), let handle = artifact.handle,
                   model.openOnBox(handle, title: artifact.title)
             else { throw Failure(description: "no deliverable on a linked box in the open chat") }
-        case "hive-connect":
-            model.connectHive()
-        case "hive-disconnect":
-            model.disconnectHive()
         case "agent-set-up":
             // The agent chat's Set up (or Try again): its own account.
             guard model.agentSetUp.action != nil else { throw Failure(description: "nothing to set up: \(model.agentSetUp.line)") }
@@ -938,10 +931,8 @@ final class OffscreenDriver {
         case "stub":
             let strut = try OffscreenStrut.start()
             self.strut = strut
-            let acme = StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "offscreen-token", label: "Acme")
-            model.proposals.orgs = { ([acme], OffscreenStrut.actor) }
             model.proposals.cameToFront()
-            Offscreen.log("drive: a stand-in workspace's strut on port \(strut.port)")
+            Offscreen.log("drive: a stand-in strut on port \(strut.port)")
         case "poll":
             model.proposals.cameToFront()
         case "input":

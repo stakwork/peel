@@ -318,7 +318,7 @@ struct TribeTests {
 }
 
 /// The owner marks Jamie to be told who sent each message in a tribe they
-/// linked (`Engine.showSenders`, docs/hive-tribes.md, "Who is asking"):
+/// linked (`Engine.showSenders`, docs/box-proposals.md, "Who is asking"):
 /// against a stand-in tribes server on the transport, which answers the
 /// owner's commands as the real one does, with its member list.
 struct TribeSendersTests {

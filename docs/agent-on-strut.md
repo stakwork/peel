@@ -1879,7 +1879,7 @@ that sees and decides only its actor's proposals).
   strut's card sits on its request's line (`DeviceRequestLine`); a
   workspace's at the end of the agent chat (`AgentListRow.proposal`,
   after the DM's rows), open or final for ten minutes.
-- **In a tribe** (docs/hive-tribes.md, "Proposals in a tribe"): what a
+- **In a tribe** (docs/box-proposals.md, "Proposals in a tribe"): what a
   `@jamie` turn proposes is the asker's to decide when the turn ran as
   them (the tribe told Jamie who is speaking, "Who is asking"), else the
   tribe owner's, on Jamie's post, which names the proposal in

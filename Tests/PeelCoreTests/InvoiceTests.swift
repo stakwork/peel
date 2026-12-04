@@ -105,7 +105,7 @@ struct InvoiceTests {
         let storage = try profile.storage()
         let tribe = "02tribe"
         var commit = Storage.Commit(contacts: [(dm, true)])
-        commit.tribes = [Tribe(pubkey: tribe, name: "hive")]
+        commit.tribes = [Tribe(pubkey: tribe, name: "club")]
         commit.messages = [
             // Posted here: the fee's hash is kept.
             (.fixture(uuid: uuid(1), chat: tribe, fromMe: true, content: "gm", msat: 3000, timestamp: 1000,
@@ -143,7 +143,7 @@ struct InvoiceTests {
         let otherDevice = items[3]
         #expect(otherDevice.kind == .boost && otherDevice.isTribe && otherDevice.amountMsat == 21000)
         let fee = items[4]
-        #expect(fee.kind == .messageFee && fee.isTribe && fee.chatName == "hive" && fee.note == nil)
+        #expect(fee.kind == .messageFee && fee.isTribe && fee.chatName == "club" && fee.note == nil)
         #expect(fee.message?.content == "gm" && fee.status == .complete)
     }
 

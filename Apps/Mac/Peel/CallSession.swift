@@ -1053,9 +1053,9 @@ extension CallSession {
     }
 
     /// Takes Jamie out of the call, so it stops transcribing: `remove` asks
-    /// the server side for this room and answers whether it did (Hive, for an
-    /// org's Jamie); Jamie is then asked to leave on the chat topic too. For
-    /// a box's Jamie that message is all there is, so it must get through.
+    /// the server side for this room and answers whether it did; Jamie is
+    /// then asked to leave on the chat topic too. For a box's Jamie that
+    /// message is all there is, so it must get through.
     /// The picker says No Jamie at once and a notice says so; on failure it
     /// keeps showing Jamie and says Jamie could not be removed.
     func removeJamie(via remove: (_ room: String) async throws -> Bool) async {

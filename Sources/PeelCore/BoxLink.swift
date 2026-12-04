@@ -7,7 +7,7 @@ import Foundation
 // the box links that key to the member and answers a person token for
 // seven days. The key is what lasts: Peel renews the token by signing
 // again, and removing the link in Connect ends it at once. No device flow,
-// no device record; beside Hive's pairing (`HiveLink`), never in its place.
+// no device record.
 
 /// The values of a `peel://<host><path>?…` link that names exactly `names`,
 /// each once, and nothing else: no user or fragment, and `path` as given
@@ -418,11 +418,10 @@ extension BoxLink {
 
     /// The servers of `links` that go on Peel's strut, in the order linked:
     /// each one Peel sends a token to (`reachable`), whose short name is a
-    /// peer id that no workspace and no server linked before it has (it
-    /// waits off strut until the other goes), and whose member's actor can
-    /// begin a thread there.
-    public static func peers(of links: [BoxLink], besides workspaces: [StadeumPeer], allowsLoopback: Bool) -> [BoxLink] {
-        var taken = Set(workspaces.map(\.id))
+    /// peer id that no server linked before it has (it waits off strut until
+    /// the other goes), and whose member's actor can begin a thread there.
+    public static func peers(of links: [BoxLink], allowsLoopback: Bool) -> [BoxLink] {
+        var taken: Set<String> = []
         return links.filter { link in
             reachable(link.url, allowsLoopback: allowsLoopback) && AgentArtifact.Handle.isPeerID(link.peerID)
                 && AgentArtifact.Handle.isID(link.actor) && !link.actor.contains("/") && taken.insert(link.peerID).inserted

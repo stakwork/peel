@@ -1,6 +1,6 @@
 import Foundation
 
-// Jamie from a box (docs/hive-tribes.md, "From a box"; strut's
+// Jamie from a box (docs/box-proposals.md, "From a box"; strut's
 // plans/jamie-in-tribes.md §4 and §5.4, specs/API.md §13.4 and §13.6,
 // "Places"): a box whose strut has a Sphinx host ready (the box's Sphinx
 // daemon) answers `@jamie` in each tribe its people add there as a PLACE.
@@ -122,27 +122,21 @@ extension BoxClient {
     }
 }
 
-/// Where a tribe's Jamie answers from, as its row names it: none, one of
-/// the person's Stadeum orgs (Hive's Jamie), or one of the boxes Peel is
-/// linked to (that box's own Jamie). Its `id` is what the row's dropdown
-/// holds: "", the org's peer id, or `box:<the box's address>`, which no
-/// peer id can be (`AgentArtifact.Handle.isPeerID` has no colon).
+/// Where a tribe's Jamie answers from, as its row names it: none, or one of
+/// the boxes Peel is linked to (that box's own Jamie). Its `id` is what the
+/// row's dropdown holds: "", or `box:<the box's address>`.
 public enum JamieSource: Hashable, Sendable {
     case noJamie
-    /// A `StadeumPeer.id`.
-    case org(String)
     /// A `BoxLink.url`, as its `absoluteString`.
     case box(String)
 
     static let boxPrefix = "box:"
 
     public init(id: String) {
-        if id.isEmpty {
-            self = .noJamie
-        } else if id.hasPrefix(Self.boxPrefix) {
+        if id.hasPrefix(Self.boxPrefix) {
             self = .box(String(id.dropFirst(Self.boxPrefix.count)))
         } else {
-            self = .org(id)
+            self = .noJamie
         }
     }
 
@@ -158,29 +152,15 @@ public enum JamieSource: Hashable, Sendable {
     public var id: String {
         switch self {
         case .noJamie: ""
-        case .org(let id): id
         case .box(let url): Self.boxPrefix + url
         }
     }
 }
 
-/// A tribe's Jamie row's choices (docs/hive-tribes.md): what each source
-/// last said, put together. Its sources are Stadeum while it is in use
-/// (`orgs`) and each box Peel is linked to. The pick is known once every
-/// source has said; a tribe added on more than one is said as such.
+/// A tribe's Jamie row's choices: what each box Peel is linked to last said,
+/// put together. The pick is known once every box has said; a tribe added on
+/// more than one is said as such.
 public struct JamieChoices: Sendable {
-    /// Stadeum's side: the person's orgs in use, and what Hive last said of
-    /// their tribes (nil until it has).
-    public struct Orgs: Sendable {
-        public var live: [StadeumPeer]
-        public var links: JamieLinks?
-
-        public init(live: [StadeumPeer], links: JamieLinks?) {
-            self.live = live
-            self.links = links
-        }
-    }
-
     /// One choice in the row: its `JamieSource.id` and its name.
     public struct Option: Sendable, Equatable, Identifiable {
         public let id: String
@@ -192,8 +172,6 @@ public struct JamieChoices: Sendable {
         }
     }
 
-    /// Nil while Stadeum is not a source (not paired, or not in use).
-    public var orgs: Orgs?
     /// The boxes Peel is linked to.
     public var boxes: [BoxLink]
     /// What each box last said, by its address; none until it has.
@@ -202,8 +180,7 @@ public struct JamieChoices: Sendable {
     /// one that is down does not hold up the rest (the row says why).
     public var failed: Set<URL>
 
-    public init(orgs: Orgs?, boxes: [BoxLink] = [], places: [URL: BoxPlaces] = [:], failed: Set<URL> = []) {
-        self.orgs = orgs
+    public init(boxes: [BoxLink] = [], places: [URL: BoxPlaces] = [:], failed: Set<URL> = []) {
         self.boxes = boxes
         self.places = places
         self.failed = failed
@@ -211,10 +188,10 @@ public struct JamieChoices: Sendable {
 
     public static let noJamie = String(localized: "No Jamie", table: "Shared")
 
-    /// Whether the row has anywhere to offer Jamie from in `tribe`: Stadeum,
-    /// or a box that has a Jamie ready, has Jamie there, or has not said yet.
+    /// Whether the row has anywhere to offer Jamie from in `tribe`: a box
+    /// that has a Jamie ready, has Jamie there, or has not said yet.
     public func offers(in tribe: String) -> Bool {
-        orgs != nil || offersBoxes(in: tribe)
+        offersBoxes(in: tribe)
     }
 
     /// Whether a box offers Jamie in `tribe`, or may once it has said.
@@ -226,15 +203,11 @@ public struct JamieChoices: Sendable {
         }
     }
 
-    /// Every source that has Jamie in `tribe` (its key), orgs first; nil
-    /// until each source has said (a box whose read failed is left out).
+    /// Every source that has Jamie in `tribe` (its key); nil until each
+    /// source has said (a box whose read failed is left out).
     public func linked(_ tribe: String) -> [JamieSource]? {
         let key = tribe.lowercased()
         var linked: [JamieSource] = []
-        if let orgs {
-            guard let links = orgs.links else { return nil }
-            if let link = links.tribes.first(where: { $0.pubkey == key }) { linked.append(.org(link.workspace)) }
-        }
         for box in boxes where !failed.contains(box.url) {
             guard let said = places[box.url] else { return nil }
             if said.tribes.contains(key) { linked.append(JamieSource(box)) }
@@ -251,31 +224,20 @@ public struct JamieChoices: Sendable {
     /// What putting Jamie in `tribe` from `source` takes (`.noJamie` to
     /// take it out): the source to add, when it has not got Jamie there
     /// yet, then every other one that has to remove. Added first, so a
-    /// refusal leaves the old one answering. Hive keeps one org per tribe,
-    /// so an org put in place of another replaces it, and is no removal.
-    /// Nil until each source has said; nothing to add or remove when
-    /// `source` is already all there is.
+    /// refusal leaves the old one answering. Nil until each source has
+    /// said; nothing to add or remove when `source` is already all there is.
     public func plan(_ source: JamieSource, in tribe: String) -> (add: JamieSource?, remove: [JamieSource])? {
         guard let linked = linked(tribe) else { return nil }
         let add = source == .noJamie || linked.contains(source) ? nil : source
-        let remove = linked.filter { old in
-            if case .org = old, case .org = source { return false }
-            return old != source
-        }
+        let remove = linked.filter { $0 != source }
         return (add, remove)
     }
 
-    /// What the row offers: each org in use by name, the one `tribe` is
-    /// linked to even when it is no longer in use (so the row says what is
-    /// true), each box with a Jamie ready (or that has it in `tribe`) by its
-    /// host, then No Jamie.
+    /// What the row offers: each box with a Jamie ready (or that has it in
+    /// `tribe`) by its host, then No Jamie.
     public func options(for tribe: String) -> [Option] {
         let key = tribe.lowercased()
-        var options = orgs?.live.map { Option(id: $0.id, name: $0.name) } ?? []
-        if let linked = orgs?.links?.tribes.first(where: { $0.pubkey == key })?.workspace,
-           !options.contains(where: { $0.id == linked }) {
-            options.append(Option(id: linked, name: "@" + linked))
-        }
+        var options: [Option] = []
         for box in boxes {
             guard let said = places[box.url], said.jamie != nil || said.tribes.contains(key) else { continue }
             options.append(Option(id: JamieSource(box).id, name: name(of: box)))
@@ -283,12 +245,10 @@ public struct JamieChoices: Sendable {
         return options + [Option(id: "", name: Self.noJamie)]
     }
 
-    /// A source as the person reads it: an org's name (`@id` when no longer
-    /// in use), a box's (`name(of:)`).
+    /// A source as the person reads it: a box's name (`name(of:)`).
     public func name(of source: JamieSource) -> String {
         switch source {
         case .noJamie: Self.noJamie
-        case .org(let id): orgs?.live.first { $0.id == id }?.name ?? "@" + id
         case .box(let url): box(url).map(name(of:)) ?? URL(string: url).map(BoxLink.title(of:)) ?? url
         }
     }
@@ -303,12 +263,10 @@ public struct JamieChoices: Sendable {
         return others.contains { $0.host == box.host } && !path.isEmpty && path != "/" ? box.host + path : box.host
     }
 
-    /// The Sphinx key of the Jamie `source` brings: Hive's one account for
-    /// every org, or the box's own. Nil when it has not said.
+    /// The Sphinx key of the Jamie `source` brings: the box's own. Nil when it has not said.
     public func jamie(of source: JamieSource) -> String? {
         switch source {
         case .noJamie: nil
-        case .org: orgs?.links?.jamie.pubkey
         case .box(let url): box(url).flatMap { places[$0.url]?.jamie }
         }
     }
@@ -318,17 +276,12 @@ public struct JamieChoices: Sendable {
         boxes.first { $0.url.absoluteString == url }
     }
 
-    /// What the row offers in one tap while `tribe` has no Jamie: the org
-    /// its app or second brain is on, as a call there chooses
-    /// (`StadeumPeer.jamie`); else a box with a Jamie ready at the host one of
-    /// them is on. Nil once it has one, before every source has said, or
-    /// with no such org or box.
+    /// What the row offers in one tap while `tribe` has no Jamie: a box with
+    /// a Jamie ready at the host its app or second brain is on. Nil once it
+    /// has one, before every source has said, or with no such box.
     public func suggestion(for tribe: Tribe) -> Option? {
         guard pick(of: tribe.pubkey) == .noJamie else { return nil }
         let pages = [tribe.appURL, tribe.secondBrainURL]
-        if let orgs, let org = StadeumPeer.jamie(picked: nil, pages: pages, in: orgs.live) {
-            return Option(id: org.id, name: org.name)
-        }
         let hosts = pages.compactMap { $0.flatMap(URL.init(string:)).flatMap(Seller.host(of:)) }
         guard let box = boxes.first(where: { hosts.contains($0.host) && places[$0.url]?.jamie != nil }) else { return nil }
         return Option(id: JamieSource(box).id, name: name(of: box))

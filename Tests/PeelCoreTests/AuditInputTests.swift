@@ -208,7 +208,7 @@ struct AuditLinkLabelTests {
     }
 
     @Test func aLongLinkShowsWholeAsWritten() throws {
-        let text = "https://hive.sphinx.chat/org/stakwork?chat=cmve5abcdefghijklmnopqrstuvwxyz001jp075fx5brk7"
+        let text = "https://app.sphinx.chat/org/stakwork?chat=cmve5abcdefghijklmnopqrstuvwxyz001jp075fx5brk7"
         #expect(try label(text) == text)
         let path = "https://github.com/stakwork/sphinx-broker/blob/main/docs/notes/0.9.3-reconnect-backoff.md"
         #expect(try label(path) == path)

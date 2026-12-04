@@ -404,51 +404,24 @@ public struct FileSecretStore: SecretStore {
     }
 }
 
-/// The Hive pairing's item: kept under a fixed account of its own, not the
-/// profile's. Removing the account (`Profile.delete`) removes it too, both
-/// this item and the legacy one, so a restore pairs again. A pairing an
-/// earlier build kept under the profile's name moves here when first read.
-public struct HiveItem: SecretItem {
-    /// Where the pairing is kept now.
-    let current: any SecretItem
-    /// Where earlier builds kept it, under the profile's name.
-    let legacy: any SecretItem
+/// What an earlier build kept for a pairing with Hive, which Peel no longer
+/// has: the Keychain item (`dev.peel.hive`, under the account `device` and,
+/// from builds before that, under the profile's name) or, for a development
+/// profile, the `hive` file beside its database. Never read: removed when an
+/// account opens (a no-op once gone) and when it is forgotten. The boxes'
+/// links (`Profile.boxes`) are not touched.
+public enum LegacyHive {
+    /// The Keychain service the pairing was kept under.
+    public static let service = "dev.peel.hive"
 
-    init(current: any SecretItem, legacy: any SecretItem) {
-        self.current = current
-        self.legacy = legacy
-    }
-
-    /// The Keychain's, for an app profile: this device only, not synced.
-    init(profileName: String) {
-        self.init(
-            current: KeychainItem(service: "dev.peel.hive", account: "device",
-                                  accessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly),
-            legacy: KeychainItem(service: "dev.peel.hive", account: profileName,
-                                 accessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly))
-    }
-
-    /// The pairing; one found at the old place is copied to the new and
-    /// removed from the old (best effort: it is read either way).
-    public func read() throws -> Data? {
-        if let data = try current.read() { return data }
-        guard let old = try legacy.read() else { return nil }
-        do {
-            try current.write(old)
-            try? legacy.delete()
-        } catch {
-            // Tried again at the next read; the old copy stays until then.
+    public static func forget(_ profile: Profile) {
+        switch profile.kind {
+        case .app:
+            for account in ["device", profile.name] {
+                try? KeychainItem(service: service, account: account).delete()
+            }
+        case .development:
+            try? FileItem(file: profile.directory.appendingPathComponent("hive")).delete()
         }
-        return old
-    }
-
-    public func write(_ data: Data) throws {
-        try current.write(data)
-        try? legacy.delete()
-    }
-
-    public func delete() throws {
-        try current.delete()
-        try legacy.delete()
     }
 }

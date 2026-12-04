@@ -161,7 +161,7 @@ struct CallCard: View {
 /// chevron. On another call, either asks in place to leave it first (C5).
 /// The menu also picks who a call here brings Jamie from: one of the
 /// person's Stadeum workspaces, a box Peel is linked to (whose call is
-/// encrypted, and may record on the canvas), or none (docs/hive-calls.md).
+/// encrypted, and may record on the canvas), or none (docs/box-talk.md).
 struct CallHeaderButton: View {
     @Environment(AppModel.self) private var model
     @Environment(\.menuPresenter) private var presenter
@@ -497,7 +497,7 @@ struct JamiePickCard: View {
                 // while Jamie is in the call, else No Jamie.
                 PeelDropdown(selection: selection, options: options) { id in
                     if id.isEmpty, call.jamieInCall {
-                        Task { await call.removeJamie { room in try await model.removeJamie(room: room, in: call.chat) } }
+                        Task { await call.removeJamie { _ in false } }
                     } else if !call.jamieInCall {
                         // Not in the call: only what the next call brings.
                         model.calls.pickJamie(JamieSource(id: id), in: call.chat)

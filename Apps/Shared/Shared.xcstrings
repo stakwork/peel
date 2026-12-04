@@ -664,23 +664,6 @@
         }
       }
     },
-    "%@ no longer takes this device's token; Hive renews it, or connect again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ no longer takes this device's token; Hive renews it, or connect again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ya no acepta el token de este dispositivo; Hive lo renueva, o conéctate de nuevo."
-          }
-        }
-      }
-    },
     "%@ of %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3534,91 +3517,6 @@
         }
       }
     },
-    "connect Hive" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "connect Hive"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "conectar Hive"
-          }
-        }
-      }
-    },
-    "Connect Hive to add Jamie from %@." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive to add Jamie from %@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conecta Hive para agregar a Jamie desde %@."
-          }
-        }
-      }
-    },
-    "Connect Hive to add Jamie." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive to add Jamie."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conecta Hive para agregar a Jamie."
-          }
-        }
-      }
-    },
-    "Connect Hive to call with Jamie from %@." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive to call with Jamie from %@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conecta Hive para llamar con Jamie desde %@."
-          }
-        }
-      }
-    },
-    "Connect Hive to call with Jamie." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive to call with Jamie."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conecta Hive para llamar con Jamie."
-          }
-        }
-      }
-    },
     "Connected" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4673,23 +4571,6 @@
         }
       }
     },
-    "forget the Hive connection" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "forget the Hive connection"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "olvidar la conexión con Hive"
-          }
-        }
-      }
-    },
     "forget the site" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4890,210 +4771,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Si se mantiene sola, dicta; con otra tecla sigue siendo un atajo. Si el atajo del Dictado de macOS la usa (Ajustes del Sistema › Teclado › Dictado), elige otra allí."
-          }
-        }
-      }
-    },
-    "Hive didn't accept this device for a call. If it was disconnected in Hive, connect it again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive didn't accept this device for a call. If it was disconnected in Hive, connect it again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive no aceptó este dispositivo para una llamada. Si se desconectó en Hive, conéctalo de nuevo."
-          }
-        }
-      }
-    },
-    "Hive didn't accept this device for Jamie. If it was disconnected in Hive, connect it again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive didn't accept this device for Jamie. If it was disconnected in Hive, connect it again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive no aceptó este dispositivo para Jamie. Si se desconectó en Hive, conéctalo de nuevo."
-          }
-        }
-      }
-    },
-    "Hive gave a pairing page on another site (%@); nothing was opened." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive gave a pairing page on another site (%@); nothing was opened."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive dio una página de emparejamiento en otro sitio (%@); no se abrió nada."
-          }
-        }
-      }
-    },
-    "Hive is not connected." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive is not connected."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive no está conectado."
-          }
-        }
-      }
-    },
-    "Hive knows your Sphinx account: in a tribe where Jamie knows who is speaking, your @jamie runs as you." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive knows your Sphinx account: in a tribe where Jamie knows who is speaking, your @jamie runs as you."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive conoce tu cuenta de Sphinx: en una tribu donde Jamie sabe quién habla, tu @jamie se ejecuta como tú."
-          }
-        }
-      }
-    },
-    "Hive named this account in a way Peel cannot use (%@)." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive named this account in a way Peel cannot use (%@)."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive nombró esta cuenta de una forma que Peel no puede usar (%@)."
-          }
-        }
-      }
-    },
-    "Hive no longer has this code, so pairing didn't finish. Connect again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive no longer has this code, so pairing didn't finish. Connect again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive ya no tiene este código, así que la vinculación no terminó. Conéctate de nuevo."
-          }
-        }
-      }
-    },
-    "Hive's answer about Jamie could not be read." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive's answer about Jamie could not be read."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo leer la respuesta de Hive sobre Jamie."
-          }
-        }
-      }
-    },
-    "Hive's call link could not be read." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive's call link could not be read."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo leer el enlace de llamada de Hive."
-          }
-        }
-      }
-    },
-    "Hive's call link is not one Peel can join." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive's call link is not one Peel can join."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El enlace de llamada de Hive no es uno al que Peel pueda unirse."
-          }
-        }
-      }
-    },
-    "Hive's call ticket could not be read." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive's call ticket could not be read."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo leer el ticket de llamada de Hive."
-          }
-        }
-      }
-    },
-    "Hive's pairing code could not be read." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive's pairing code could not be read."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo leer el código de emparejamiento de Hive."
           }
         }
       }
@@ -5336,23 +5013,6 @@
         }
       }
     },
-    "It was turned down in Hive." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "It was turned down in Hive."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se rechazó en Hive."
-          }
-        }
-      }
-    },
     "Its workspace holds it at release %@ while newer versions wait" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5451,23 +5111,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jamie está en esta tribu desde %@, y cada uno responde. Elige uno."
-          }
-        }
-      }
-    },
-    "Jamie isn't switched on in Hive yet." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jamie isn't switched on in Hive yet."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jamie aún no está activado en Hive."
           }
         }
       }
@@ -8192,40 +7835,6 @@
         }
       }
     },
-    "Pick one of your Hive workspaces or Stadeum servers: Jamie joins #%@ and answers @jamie there from it, using your access to it." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pick one of your Hive workspaces or Stadeum servers: Jamie joins #%@ and answers @jamie there from it, using your access to it."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elige uno de tus espacios de trabajo de Hive o servidores Stadeum: Jamie se une a #%@ y responde a @jamie allí desde él, usando tu acceso a él."
-          }
-        }
-      }
-    },
-    "Pick one of your Hive workspaces: Jamie joins #%@ and answers @jamie there from that workspace, using your access to it." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pick one of your Hive workspaces: Jamie joins #%@ and answers @jamie there from that workspace, using your access to it."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elige uno de tus espacios de trabajo de Hive: Jamie se une a #%@ y responde a @jamie allí desde ese espacio, usando tu acceso a él."
-          }
-        }
-      }
-    },
     "Pick one of your Stadeum servers: Jamie joins #%@ and answers @jamie there from that server, using your access to it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8736,23 +8345,6 @@
         }
       }
     },
-    "read your Hive connection" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "read your Hive connection"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "leer tu conexión con Hive"
-          }
-        }
-      }
-    },
     "read your linked Stadeum servers" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9208,40 +8800,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "renovar el vínculo de Peel con %@"
-          }
-        }
-      }
-    },
-    "renew the Hive workspaces" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "renew the Hive workspaces"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "renovar los espacios de Hive"
-          }
-        }
-      }
-    },
-    "renew your Hive workspaces" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "renew your Hive workspaces"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "renovar tus espacios de trabajo de Hive"
           }
         }
       }
@@ -11456,23 +11014,6 @@
         }
       }
     },
-    "The code ran out before pairing finished. Connect again, then approve it in Hive and come back to Peel within %@." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The code ran out before pairing finished. Connect again, then approve it in Hive and come back to Peel within %@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El código caducó antes de terminar la vinculación. Conéctate de nuevo, apruébalo en Hive y vuelve a Peel en %@."
-          }
-        }
-      }
-    },
     "the connection failed while sending (%@); it is in the chat, not confirmed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13203,23 +12744,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "la factura de esta solicitud ha vencido; pide de nuevo con una nueva"
-          }
-        }
-      }
-    },
-    "This Sphinx account is linked to another Hive user." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This Sphinx account is linked to another Hive user."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta cuenta de Sphinx está vinculada a otro usuario de Hive."
           }
         }
       }

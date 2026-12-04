@@ -62,8 +62,8 @@ final class MacAgent: AgentHost {
     let deviceCards = DeviceCards()
     /// Account › Connections (`AppModel+Connections`).
     let connections = ConnectionsState()
-    /// The Mac's side of the person's Stadeum workspaces, paired as peers (`AppModel+Hive`).
-    let stadeumHost = MacStadeumHost()
+    /// The Mac's side of the linked Stadeum servers, put on its strut as peers (`AppModel+Servers`).
+    let serverSync = MacServerSync()
 
     func open(_ profile: Profile, engine: Engine, in model: AppModel) {
         model.openAgent(profile, engine: engine)
@@ -256,7 +256,7 @@ extension AppModel {
             macAgent.hasOwnStrut = Self.strut(for: profile) != nil
             if brain == .thisMac { useOwnStrut(profile) }
             if brain?.moved != nil { useHomeClient(profile) }
-            openHive(profile)
+            openServers(profile)
             lookForMemory(reporting: true)
             lookForBridge()
             // A Peel Home link that came while the account was locked.
@@ -355,8 +355,6 @@ extension AppModel {
     /// again from here, only by the person's Set up or Try again: no crash loop.
     func useOwnStrut(_ profile: Profile) {
         if strut == nil { strut = Self.strut(for: profile) }
-        // Whose orgs it speaks for, kept across a switch of brain.
-        strut?.person = stadeum.link?.actor
         strut?.onChange = { [weak self] in
             self?.lookForMemory(restarting: false)
             self?.lookForBridge()
@@ -403,7 +401,7 @@ extension AppModel {
         automations = AutomationsState()
         agentBridge.stop()
         connections.reset()
-        closeHive()
+        closeServers()
         agent = nil
         closeMemory()
         memoryServer = nil

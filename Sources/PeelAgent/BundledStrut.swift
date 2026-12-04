@@ -44,8 +44,8 @@ public final class BundledStrut {
     /// scheduler off (`STRUT_SCHEDULER=0`) and its `home-sync` workflow seeded
     /// (`STRUT_HOME_SYNC=copy`). The box's CA is in its peer record.
     public var isHomeClient = false
-    /// The person's actor on their Hive orgs, once paired: the orchestrator
-    /// is then told its peers are those orgs (strut's
+    /// The person's actor on their peers, when they have one the same on all:
+    /// the orchestrator is then told its peers are those (strut's
     /// `personalOrchestratorSystem`), from the next start.
     public var person: String?
     /// The section last rendered, by person: Node runs once per person, not per start.

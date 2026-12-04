@@ -4,7 +4,7 @@ import PeelCore
 import PeelUI
 
 /// A call room's end-to-end encryption, the same for Talk and group calls
-/// on the phone and the Mac (docs/talk.md; docs/hive-calls.md, "From a box").
+/// on the phone and the Mac (docs/talk.md; docs/box-talk.md, "From a box").
 enum CallRoom {
     /// The key provider for a call's key: the key string as the link or the
     /// home has it, shared by everyone on the call. The SDK keys with its

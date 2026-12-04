@@ -100,7 +100,7 @@ its box goes.
 
 A box's own Jamie answers in the tribes its people add there as places:
 the tribe's Jamie row offers each linked box beside Stadeum's orgs
-(`docs/hive-tribes.md`, "From a box"), and the deliverables in its replies
+(`docs/box-proposals.md`, "From a box"), and the deliverables in its replies
 open on the box as the member, from the box linked at that address only.
 The proposals its Jamie posts there are filled from the box and decided on
 it as the member, by the person strut's record names

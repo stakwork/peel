@@ -74,7 +74,7 @@ struct YouTab: View {
                 }
                 .phoneRows(.grouped)
                 // Apps: what apps opened in Peel may do, then where they come
-                // from (Hive, Stadeum servers), each with its own states.
+                // from (Stadeum servers), with their own states.
                 Section {
                     NavigationLink(value: YouRoute.connectedApps) {
                         LabeledContent("Connected apps", value: model.walletConnections.isEmpty ? String(localized: "None") : "\(model.walletConnections.count)")
@@ -87,7 +87,6 @@ struct YouTab: View {
                 }
                 .phoneRows(.grouped)
                 .environment(\.surface, .raised)
-                StadeumSection()
                 BoxesSection()
                 Section {
                     NavigationLink(value: YouRoute.boostAmount) {

@@ -410,6 +410,6 @@ decided.
 - Peel Home on a home server: Peel puts no peers on its strut, for
   workspaces or servers; that is docs/always-on.md's.
 - A server's proposals, apps, Talk and calls: their own plans
-  (docs/box-apps.md, the proposals plan, docs/talk.md, docs/hive-calls.md).
+  (docs/box-apps.md, the proposals plan, docs/talk.md, docs/box-talk.md).
 - A server's Jamie reaching other servers: the server's own peers
   (strut#961, stadeum `plans/peering.md`). Peel only opens what comes back.

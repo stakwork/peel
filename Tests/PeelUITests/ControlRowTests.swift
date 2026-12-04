@@ -74,7 +74,7 @@ struct ControlRowTests {
         #expect(rows.map(\.kind) == [.message])
     }
 
-    /// A tribe's one rule beside that (docs/hive-tribes.md): a member's
+    /// A tribe's one rule beside that (docs/box-proposals.md): a member's
     /// message carrying strut's entries (Jamie's reply) shows its
     /// deliverables, each resolved against the workspace it names. Never
     /// yours, never a direct message's, never the tool rows beside them, and
@@ -95,7 +95,7 @@ struct ControlRowTests {
     }
 
     /// A member's post that made strut's proposals carries them as cards
-    /// (docs/hive-tribes.md, "Proposals in a tribe"): on its own row, and
+    /// (docs/box-proposals.md, "Proposals in a tribe"): on its own row, and
     /// still when a reply folds the post into its thread's row (the
     /// owner's answer is such a reply); never on yours, never in a direct
     /// message, and a post whose entries are only outcomes draws none.
@@ -281,9 +281,9 @@ struct ControlRowTests {
                 peel: #"{"v":1,"op":"result","re":"r_\#(n)","status":"\#(status)","result":{"text":"ok"}}"#))
             return [asked, answer]
         }
-        let look = read(1, "chats.unseen") + read(2, "chats.list") + read(3, "chats.read", #"{"chat":"hive"}"#)
-            + read(4, "chats.read", #"{"chat":"Team Electa"}"#) + read(5, "chats.read", #"{"chat":"hive","limit":5}"#)
-            + read(6, "chats.threads", #"{"chat":"hive"}"#) + read(7, "chats.search", #"{"q":"release"}"#)
+        let look = read(1, "chats.unseen") + read(2, "chats.list") + read(3, "chats.read", #"{"chat":"club"}"#)
+            + read(4, "chats.read", #"{"chat":"Team Electa"}"#) + read(5, "chats.read", #"{"chat":"club","limit":5}"#)
+            + read(6, "chats.threads", #"{"chat":"club"}"#) + read(7, "chats.search", #"{"q":"release"}"#)
         let rows = ChatRow.rows(look, parents: [:], inTribe: false, people: people, agentDM: true)
         let row = try #require(rows.first)
         #expect(rows.count == 1 && row.agentReads.count == 7)
@@ -294,7 +294,7 @@ struct ControlRowTests {
         #expect(AgentReads([row.agentReads[1]]).summary == "Checked your chats")
         #expect(reads.steps.map(\.title) == ["Read your unread messages", "Read your chats", "Read 2 chats",
                                              "Read threads in a chat", "Searched your messages"])
-        #expect(reads.steps[2].subjects == ["hive", "Team Electa"] && reads.steps[4].subjects == ["“release”"])
+        #expect(reads.steps[2].subjects == ["club", "Team Electa"] && reads.steps[4].subjects == ["“release”"])
         #expect(reads.span == 6)
 
         // Still on this Mac, it folds and the line says so; failed, a send, or minutes later: rows of their own.

@@ -3,7 +3,7 @@ import PeelUI
 import SwiftUI
 
 /// strut's proposals a member's (Jamie's) post in a tribe made, each a card
-/// under the post (`ChatRow.strutProposals`; docs/hive-tribes.md, "Proposals
+/// under the post (`ChatRow.strutProposals`; docs/box-proposals.md, "Proposals
 /// in a tribe", and docs/box-proposals.md), as the Mac's `TribeProposalCards`
 /// keeps them in `AppModel.proposals`: a card only for a proposal whose post
 /// this is. Each shows its title, where it is from and how it stands; a tap

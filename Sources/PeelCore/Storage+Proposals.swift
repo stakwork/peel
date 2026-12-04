@@ -58,7 +58,7 @@ public struct KeptProposal: Sendable, Equatable {
     public var answeredAt: Date?
     /// How it ended for Peel; nil while it is open.
     public var ending: Ending?
-    /// In a tribe (docs/hive-tribes.md, "Proposals in a tribe"): the post
+    /// In a tribe (docs/box-proposals.md, "Proposals in a tribe"): the post
     /// whose card it is. Its state then comes from the tribe's posts, and
     /// from the workspace's strut only when the post sent a stub
     /// (`cardFromStrut`), never on a timer; its card is under that post alone.
@@ -348,7 +348,7 @@ extension Storage {
     }
 }
 
-/// Who answers a card on Jamie's post in a tribe (docs/hive-tribes.md, "Who
+/// Who answers a card on Jamie's post in a tribe (docs/box-proposals.md, "Who
 /// is asking"): the person its turn ran as, by the actor strut's record
 /// names (`ProposalRecord.By.actor`, read with the person's own token),
 /// since Hive decides a reply only from them; with no record of strut's
@@ -386,7 +386,7 @@ public enum TribeDecider: Sendable, Equatable {
 
 extension KeptProposal {
     /// Who answers it in its tribe, for a viewer whose actor on its
-    /// workspace is `actor` (`HiveLink.actor`): a post's own `by` is never
+    /// workspace is `actor` (`ProposalWatch.tribeDecider`): a post's own `by` is never
     /// read, so only a record strut gave names anyone.
     public func tribeDecider(actor: String?) -> TribeDecider {
         guard record.isStrutsRecord, let by = record.by.actor, !by.isEmpty else { return .owner }

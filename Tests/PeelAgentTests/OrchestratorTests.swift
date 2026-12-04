@@ -160,7 +160,7 @@ struct OrchestratorTests {
         let job = try await call("GET", "workflows/job/flow", on: server)
         #expect(job["params"]?["approve"]?.array?.contains("strut/run-workflow") == true, "\(job)")
 
-        let answer = OSAllocatedUnfairLock(initialState: #"{"id":"x","status":"done","result":{"text":"3 unseen in Hive"}}"#)
+        let answer = OSAllocatedUnfairLock(initialState: #"{"id":"x","status":"done","result":{"text":"3 unseen in Club"}}"#)
         let bridge = try await HTTPStub { _ in answer.withLock { $0 } }
         defer { bridge.stop() }
         let client = AutomationsClient(server: server)
@@ -170,7 +170,7 @@ struct OrchestratorTests {
         #expect(run["params"]?["tools"]?.array?.contains("sphinx/unseen") == true && run["steps"]?.array?.count == 3, "\(run)")
 
         let read = try await runStep("sphinx/unseen", [:], on: server)
-        #expect(read["status"] == "success" && read["output"] == "3 unseen in Hive", "\(read)")
+        #expect(read["status"] == "success" && read["output"] == "3 unseen in Club", "\(read)")
         let asked = try #require(bridge.requests.last)
         #expect(asked.contains("authorization: Bearer bridge-token") || asked.contains("Authorization: Bearer bridge-token"))
         let body = try AgentKit.JSONValue(parsing: String(asked[asked.range(of: "\r\n\r\n")!.upperBound...]))
@@ -178,9 +178,9 @@ struct OrchestratorTests {
         #expect(body["id"]?.string?.hasPrefix((body["run"]?.string ?? "-") + "/") == true, "the id is the run and the step's place")
 
         // Another question is another id: a stored answer never stands for other args.
-        _ = try await runStep("sphinx/unseen", ["chat": "Hive"], on: server)
+        _ = try await runStep("sphinx/unseen", ["chat": "Club"], on: server)
         let other = try AgentKit.JSONValue(parsing: String(bridge.requests.last!.split(separator: "\r\n\r\n").last ?? ""))
-        #expect(other["id"] != body["id"] && other["args"] == ["chat": "Hive"])
+        #expect(other["id"] != body["id"] && other["args"] == ["chat": "Club"])
 
         answer.withLock { $0 = #"{"id":"x","status":"pending"}"# }
         #expect(try await runStep("sphinx/unseen", [:], on: server)["output"]?["status"] == "pending")
@@ -208,35 +208,35 @@ struct OrchestratorTests {
 
         // A grant goes on the same card under the id strut mints for the automation, which it
         // is made with; a post from a run that is no automation's fire is refused before the Mac is asked.
-        let posting: AgentKit.JSONValue = ["name": "Hive test", "prompt": "Post: testing automations", "trigger": trigger,
-                                           "grant": ["chats": ["Hive"]]]
+        let posting: AgentKit.JSONValue = ["name": "Club test", "prompt": "Post: testing automations", "trigger": trigger,
+                                           "grant": ["chats": ["Club"]]]
         _ = try await runStep("automation/create", posting, on: server)
         let grantCard = try AgentKit.JSONValue(parsing: String(bridge.requests.last!.split(separator: "\r\n\r\n").last ?? ""))
         let key = try #require(grantCard["args"]?["grant"]?["automation"]?.string)
-        #expect(key.hasPrefix("a-") && grantCard["args"]?["grant"]?["chats"] == ["Hive"] && grantCard["args"]?["grant"]?["name"] == "Hive test")
-        let hive = try #require(try await client.list(workflow: Orchestrator.automationWorkflow).first { $0.name == "Hive test" })
-        #expect(hive.id == key && hive.input["grant"] == nil, "nothing about the grant rides in the run's input")
+        #expect(key.hasPrefix("a-") && grantCard["args"]?["grant"]?["chats"] == ["Club"] && grantCard["args"]?["grant"]?["name"] == "Club test")
+        let club = try #require(try await client.list(workflow: Orchestrator.automationWorkflow).first { $0.name == "Club test" })
+        #expect(club.id == key && club.input["grant"] == nil, "nothing about the grant rides in the run's input")
         let asks = bridge.requests.count
-        let post = try await runStep("sphinx/post", ["chat": "Hive", "text": "hi"], on: server)
+        let post = try await runStep("sphinx/post", ["chat": "Club", "text": "hi"], on: server)
         #expect(post["output"]?["status"] == "denied" && bridge.requests.count == asks, "\(post)")
 
         // Left on peel-automation from before strut was the agent (put there as a move puts them):
         // each moves as it was (id, schedule, prompt, paused), a copy left by a move cut short made only once.
         try await client.publish(AutomationsClient.legacyWorkflow, yaml: Self.oldWorkflow, description: "Peel's before strut was the agent.")
-        _ = try await client.update(hive, enabled: false)
+        _ = try await client.update(club, enabled: false)
         #expect(try await AutomationsClient(server: server, yours: AutomationsClient.legacyWorkflow, callback: nil).moveYours().isEmpty)
         let off = try await client.list().filter(\.isYours)
         #expect(off.count == 2 && off.allSatisfy { $0.workflow == AutomationsClient.legacyWorkflow }, "\(off)")
-        let moved = try #require(off.first { $0.name == "Hive test" })
-        #expect(moved.id == key && !moved.enabled && moved.prompt == hive.prompt && moved.trigger == hive.trigger)
+        let moved = try #require(off.first { $0.name == "Club test" })
+        #expect(moved.id == key && !moved.enabled && moved.prompt == club.prompt && moved.trigger == club.trigger)
         let morning = try #require(off.first { $0.name == "Morning" })
         _ = try await call("POST", "workflows/\(Orchestrator.automationWorkflow)/automations",
                            ["id": .string(morning.id), "name": "Morning", "trigger": morning.trigger, "input": morning.input], on: server)
         let ends = try #require(URL(string: "http://127.0.0.1:\(bridge.port)/bridge/run-end?token=bridge-token"))
         #expect(try await AutomationsClient(server: server, yours: Orchestrator.automationWorkflow, callback: ends).moveYours().isEmpty)
         let on = try await client.list().filter(\.isYours)
-        #expect(on.map(\.name).sorted() == ["Hive test", "Morning"] && on.allSatisfy { $0.workflow == Orchestrator.automationWorkflow })
-        #expect(on.first { $0.name == "Hive test" }?.id == key && on.first { $0.name == "Morning" }?.id == morning.id)
+        #expect(on.map(\.name).sorted() == ["Club test", "Morning"] && on.allSatisfy { $0.workflow == Orchestrator.automationWorkflow })
+        #expect(on.first { $0.name == "Club test" }?.id == key && on.first { $0.name == "Morning" }?.id == morning.id)
         try await client.pointRunEnds(at: ends)
 
         // The bridge gone, its port and token are too: a step has nowhere to post.

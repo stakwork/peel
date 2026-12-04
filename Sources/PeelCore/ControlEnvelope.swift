@@ -206,7 +206,7 @@ extension Message {
     /// What a message points to from strut's own entries in its metadata,
     /// `metadata.strut` (`{ workspace, artifacts }`, or `{ box, artifacts }`
     /// from a box's Jamie): Jamie's replies in a tribe carry them
-    /// (docs/hive-tribes.md), and each is resolved against that workspace,
+    /// (docs/box-proposals.md), and each is resolved against that workspace,
     /// or on that box, as a call's chat resolves Jamie's
     /// (`CallChatWire.artifacts`). Whoever sent the message wrote them, and
     /// in a tribe that is anyone: an entry opens only against the reader's
@@ -214,7 +214,7 @@ extension Message {
     public var strutArtifacts: [AgentArtifact] { strutEntries?.artifacts ?? [] }
 
     /// strut's proposals on a post in a tribe (`metadata.strut.proposals`,
-    /// `StrutProposals`, docs/hive-tribes.md, "Proposals in a tribe"):
+    /// `StrutProposals`, docs/box-proposals.md, "Proposals in a tribe"):
     /// those Jamie's post made, each a card under it, and how Jamie's
     /// reply says each ended. Whoever sent the message wrote them, as with
     /// its deliverables. Nil for a message that names none.
@@ -358,7 +358,7 @@ extension AgentArtifact {
         case app(String)
         /// A file or app on a strut box, as the box's own UI shows it: the
         /// box's address as the post names it (`metadata.strut.box`, no `/`
-        /// at its end; docs/hive-tribes.md, "From a box"). It opens only on
+        /// at its end; docs/box-proposals.md, "From a box"). It opens only on
         /// the box linked at exactly that address (`link(in:)`).
         indirect case box(URL, Handle)
 

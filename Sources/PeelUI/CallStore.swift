@@ -77,16 +77,6 @@ public final class CallStore {
     /// A chat's title for the call window ("#tribe" or the contact's name),
     /// looked up when a call is joined, so a rejoin shows a rename.
     @ObservationIgnored var chatTitle: (_ chat: String) -> String = { _ in String(localized: "Call", table: "Shared") }
-    /// A call with Jamie in it for a Stadeum workspace: the link Hive made
-    /// (`Stadeum.callLink`). Throws when there is none to be had.
-    @ObservationIgnored var hiveCall: (_ peer: StadeumPeer) async throws -> String = { _ in
-        throw PeelError(String(localized: "Connect Hive to call with Jamie.", table: "Shared"))
-    }
-    /// Where a join asks Hive for its ticket to a call Hive made, so this
-    /// device's person speaks as themselves there (`Stadeum.callTicket`,
-    /// `Engine.callTicket(for:in:hive:box:)`). Nil: every call joins through
-    /// the call server.
-    @ObservationIgnored var hiveTicket: Engine.HiveTicketSource?
     /// Asks a box's Jamie into a call about to be posted, with the call's
     /// key, recording on the canvas or not (`Boxes.startCall`). Throws why
     /// it would not come.
@@ -100,9 +90,9 @@ public final class CallStore {
     /// Why no call can be joined or started now, in words: a Talk call is on
     /// (`TalkStore.isOn`). Nil when one can.
     @ObservationIgnored var busy: () -> String? = { nil }
-    /// The Jamie picked for calls in each chat, by `JamieSource.id` (an
-    /// org's peer id, `box:<address>`), "" for none (`Engine.callJamie`):
-    /// this device's. A chat with no pick takes its tribe's (`StadeumPeer.jamie`).
+    /// The Jamie picked for calls in each chat, by `JamieSource.id`
+    /// (`box:<address>`), "" for none (`Engine.callJamie`): this device's.
+    /// A chat with no pick takes its tribe's.
     public private(set) var jamiePicks: [String: String] = [:]
     /// The chats whose calls with a box's Jamie record on the canvas from
     /// the start (call-canvas.md §4): this device's, for this run of Peel.
@@ -318,7 +308,7 @@ public final class CallStore {
             chatNotice(chat) { $0?.hasPrefix("Could not join the call") == true ? nil : $0 }
         }
         do {
-            let ticket = try await engine.callTicket(for: link, in: chat, hive: hiveTicket, box: boxTicket)
+            let ticket = try await engine.callTicket(for: link, in: chat, box: boxTicket)
             guard self.engine === engine else { return false }
             return try await join(with: ticket, link: link, chat: chat, camera: camera, engine: engine)
         } catch {
@@ -438,13 +428,11 @@ public final class CallStore {
 
     /// Starts a call in `chat` (the call message, free in a DM and 3 sats
     /// in a tribe) and joins it, with your camera on for a video call.
-    /// With Jamie from an org, Hive makes the call with Jamie in it first
-    /// (docs/hive-calls.md). With Jamie from a box, the call is encrypted:
-    /// a new room and key, the box's Jamie asked in with them (recording on
-    /// the canvas if `chat` says so), and only then the link posted with
-    /// its key (docs/hive-calls.md, "From a box"). Either way nothing is
-    /// posted if Jamie cannot come, never a call without Jamie in its
-    /// place. Nothing is sent while a join or another start runs.
+    /// With Jamie from a box, the call is encrypted: a new room and key, the
+    /// box's Jamie asked in with them (recording on the canvas if `chat`
+    /// says so), and only then the link posted with its key (docs/box-talk.md).
+    /// Nothing is posted if Jamie cannot come, never a call without Jamie in
+    /// its place. Nothing is sent while a join or another start runs.
     public func start(in chat: String, audioOnly: Bool, jamie: CallJamie? = nil) async -> Bool {
         // Nothing posted (a call message costs 3 sats in a tribe) for a
         // call this device could not join.
@@ -459,8 +447,6 @@ public final class CallStore {
         do {
             let link: CallLink
             switch jamie {
-            case .org(let peer):
-                link = try await engine.startCall(in: chat, audioOnly: audioOnly, hiveLink: try await hiveCall(peer)).link
             case .box(let box):
                 let call = try await engine.newCall(in: chat, audioOnly: audioOnly, encrypted: true)
                 try await boxCall(box, call, recordsOnCanvas.contains(chat))
@@ -550,18 +536,15 @@ public final class CallStore {
     }
 }
 
-/// Where a call started in a chat brings Jamie from: one of the person's
-/// Stadeum orgs (Hive makes the call), or one of the boxes Peel is linked
-/// to (its own Jamie, asked into Peel's encrypted room; docs/hive-calls.md,
-/// "From a box").
+/// Where a call started in a chat brings Jamie from: one of the boxes Peel
+/// is linked to (its own Jamie, asked into Peel's encrypted room;
+/// docs/box-talk.md).
 public enum CallJamie: Equatable, Identifiable, Sendable {
-    case org(StadeumPeer)
     case box(BoxLink)
 
     /// What `CallStore.jamiePicks` keeps for it.
     public var source: JamieSource {
         switch self {
-        case .org(let peer): .org(peer.id)
         case .box(let box): JamieSource(box)
         }
     }

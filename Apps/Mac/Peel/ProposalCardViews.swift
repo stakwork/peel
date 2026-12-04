@@ -276,7 +276,7 @@ struct OrgProposalRow: View {
 }
 
 /// strut's proposals a member's (Jamie's) post in a tribe made, each as
-/// its card under the post (`ChatRow.strutProposals`, docs/hive-tribes.md,
+/// its card under the post (`ChatRow.strutProposals`, docs/box-proposals.md,
 /// "Proposals in a tribe"), as the watch keeps it from the tribe's posts
 /// (`AppModel.proposals`): a card only for a proposal whose post this is
 /// (a later post claiming one draws none). Each starts shut to its title

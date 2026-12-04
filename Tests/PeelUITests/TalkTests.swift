@@ -181,7 +181,7 @@ struct TalkEncryptionTests {
 }
 
 /// An encrypted group call's encryption as its screen says it
-/// (docs/hive-calls.md, "From a box"): who can't be heard, by the name they
+/// (docs/box-talk.md, "From a box"): who can't be heard, by the name they
 /// joined with and in the order they failed, before that no one hears you,
 /// before messages that won't read; a track that recovers clears its part.
 struct CallEncryptionTests {

@@ -3534,23 +3534,6 @@
         }
       }
     },
-    "Approve this Mac in Hive. Check the code matches:" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Approve this Mac in Hive. Check the code matches:"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aprueba esta Mac en Hive. Verifica que el código coincida:"
-          }
-        }
-      }
-    },
     "Approving…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3687,23 +3670,6 @@
         }
       }
     },
-    "Ask Peel to build you one. Apps your Hive workspaces pin show here too." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ask Peel to build you one. Apps your Hive workspaces pin show here too."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pídele a Peel que cree una. Las apps que fijen tus espacios de Hive también aparecen aquí."
-          }
-        }
-      }
-    },
     "Ask Peel to remind you, or to do something on a schedule." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3768,23 +3734,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Consultando a %@…"
-          }
-        }
-      }
-    },
-    "Asking Hive…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Asking Hive…"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Consultando a Hive…"
           }
         }
       }
@@ -5536,40 +5485,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conectar de nuevo"
-          }
-        }
-      }
-    },
-    "Connect Hive" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conectar Hive"
-          }
-        }
-      }
-    },
-    "Connect Hive to let one of your workspaces answer @jamie here." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive to let one of your workspaces answer @jamie here."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conecta Hive para que uno de tus espacios de trabajo responda a @jamie aquí."
           }
         }
       }
@@ -8817,40 +8732,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El historial está desactivado: los dictados nuevos no se guardan."
-          }
-        }
-      }
-    },
-    "Hive no longer knows this Mac, so your assistant has stopped asking these workspaces. Pair again to use them." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive no longer knows this Mac, so your assistant has stopped asking these workspaces. Pair again to use them."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive ya no reconoce esta Mac, así que tu asistente dejó de consultar estos espacios de trabajo. Vincula de nuevo para usarlos."
-          }
-        }
-      }
-    },
-    "Hive workspaces" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive workspaces"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Espacios de trabajo de Hive"
           }
         }
       }
@@ -12986,23 +12867,6 @@
         }
       }
     },
-    "Open in Hive" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open in Hive"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir en Hive"
-          }
-        }
-      }
-    },
     "Open in memory" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13645,23 +13509,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vinculada"
-          }
-        }
-      }
-    },
-    "Paired, but Hive gave no workspaces for this account." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paired, but Hive gave no workspaces for this account."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vinculada, pero Hive no dio espacios de trabajo para esta cuenta."
           }
         }
       }
@@ -14971,23 +14818,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "código QR"
-          }
-        }
-      }
-    },
-    "QR code of Hive's pairing page" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR code of Hive's pairing page"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código QR de la página de vinculación de Hive"
           }
         }
       }
@@ -22146,40 +21976,6 @@
         }
       }
     },
-    "Your account is back, but not its Hive connection. Connect Hive again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your account is back, but not its Hive connection. Connect Hive again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu cuenta volvió, pero no su conexión con Hive. Conecta Hive de nuevo."
-          }
-        }
-      }
-    },
-    "Your assistant can no longer ask your workspaces. Revoke this Mac in Hive's settings too." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your assistant can no longer ask your workspaces. Revoke this Mac in Hive's settings too."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu asistente ya no podrá consultar tus espacios de trabajo. Revoca también esta Mac en los ajustes de Hive."
-          }
-        }
-      }
-    },
     "Your assistant can't answer until you connect one." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22431,23 +22227,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tu asistente se ejecuta en tu servidor doméstico. Escríbele en Mensajes directos."
-          }
-        }
-      }
-    },
-    "Your assistant runs on your home server. Turn off Always on to connect Hive." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your assistant runs on your home server. Turn off Always on to connect Hive."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu asistente se ejecuta en tu servidor doméstico. Desactiva Siempre activo para conectar Hive."
           }
         }
       }
@@ -22890,6 +22669,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir el resumen de la llamada"
+          }
+        }
+      }
+    },
+    "Link a Stadeum server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link a Stadeum server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vincular un servidor de Stadeum"
+          }
+        }
+      }
+    },
+    "Link a Stadeum server to let its Jamie answer @jamie here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link a Stadeum server to let its Jamie answer @jamie here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vincula un servidor de Stadeum para que su Jamie responda a @jamie aquí."
+          }
+        }
+      }
+    },
+    "Stadeum server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stadeum server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servidor de Stadeum"
+          }
+        }
+      }
+    },
+    "Asking…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asking…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntando…"
+          }
+        }
+      }
+    },
+    "Ask Peel to build you one. Apps your Stadeum servers list show here too." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask Peel to build you one. Apps your Stadeum servers list show here too."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pide a Peel que te cree una. Las apps que listan tus servidores de Stadeum también aparecen aquí."
           }
         }
       }

@@ -150,10 +150,9 @@ public final class TalkStore {
 
 extension AppModel {
     /// Where Talk can call, in the order shown: the dev setting's home, then
-    /// each Stadeum workspace in use, then each linked box whose Jamie takes
-    /// calls (docs/box-talk.md), from `Boxes` and never `Stadeum.live`.
+    /// each linked box whose Jamie takes calls (docs/box-talk.md), from `Boxes`.
     public var talkHomes: [TalkHome] {
-        (talk.developmentHome.map { [$0] } ?? []) + stadeum.live.compactMap(TalkHome.init(peer:)) + boxes.talkHomes
+        (talk.developmentHome.map { [$0] } ?? []) + boxes.talkHomes
     }
 }
 

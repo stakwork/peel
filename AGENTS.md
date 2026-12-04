@@ -72,7 +72,7 @@ is a short plan. Update the status and the journal when you finish something.
       commit that stores its message, so it goes at most once; one cut
       short there, or whose publish failed, answers `unknown`
     - `Engine+Tribes.swift` — join, leave, create, edit, members, approvals
-      (`approveWaitingMember`: Jamie, by its key, docs/hive-tribes.md),
+      (`approveWaitingMember`: Jamie, by its key, docs/box-proposals.md),
       a tribe's details, how you appear in one, the tribes registry and its
       background refresh
     - Beside `registerPushToken`, `Engine+Push.swift` has `setDeviceActive`
@@ -230,7 +230,7 @@ is a short plan. Update the status and the journal when you finish something.
     `strutRecord` (its record), `ownsSession` (the member's own thread) and
     `BoxLink.peers(of:besides:allowsLoopback:)`, which go on (tested); the
     engine signs with `signBoxLink`, the visitor `.root` path (Engine+Wallet.swift)
-  - `BoxPlaces.swift` — a box's own Jamie in tribes (docs/hive-tribes.md,
+  - `BoxPlaces.swift` — a box's own Jamie in tribes (docs/box-proposals.md,
     "From a box"; strut's specs/API.md §13.6, "Places"): `BoxPlaces` (the
     box's Jamie key and the person's tribes), `BoxClient.places`,
     `addPlace`, `removePlace` as the person (a 401 is `TokenRefused`;
@@ -239,7 +239,7 @@ is a short plan. Update the status and the journal when you finish something.
     boxes: options, pick, what a pick adds and removes (`plan`), the one-tap
     suggestion (tested)
   - `BoxCalls.swift` — a box's own Jamie in a group call
-    (docs/hive-calls.md, "From a box"; stadeum plans/group-calls.md §5,
+    (docs/box-talk.md, "From a box"; stadeum plans/group-calls.md §5,
     §7): `BoxCalls` (`GET /voice/calls`: ready, its LiveKit, and `joins`,
     whether a call on this account's call server may bring it; `records`,
     unless it says `record: false`, call-canvas.md §8; `talk`, a Talk call
@@ -304,7 +304,7 @@ is a short plan. Update the status and the journal when you finish something.
     colour key and its hue, FNV-1a mod 8
   - `Call.swift` — `CallLink`: reads and validates call links against the
     account's call server, and makes new rooms (phase 6), or takes Hive's
-    for a call with Jamie in it (`CallLink.hive`, docs/hive-calls.md); an
+    for a call with Jamie in it (`CallLink.hive`, docs/box-talk.md); an
     encrypted call's key after `#`, as meet writes it (`encryptionKey`,
     `newKey`, `new(encrypted:)`; never described with it); `WatchedCall`,
     the recent calls across chats whose presence the app keeps, and their
@@ -393,7 +393,7 @@ is a short plan. Update the status and the journal when you finish something.
     only in those shapes, with strut's peer id and app name rules that
     `Hive` and `WorkspaceApp` use too), `Message.strutArtifacts` (strut's
     entries in `metadata.strut`: Jamie's deliverables in a tribe, on a
-    Hive org or a box, `Handle.box`; docs/hive-tribes.md) and `AgentDM` (your
+    Hive org or a box, `Handle.box`; docs/box-proposals.md) and `AgentDM` (your
     message the agent is still answering in its DM); `StrutEntries`,
     strut's own entries in a message's metadata read once
     (`Message.strutEntries`: the deliverables, `strutArtifacts`, and the
@@ -423,11 +423,11 @@ is a short plan. Update the status and the journal when you finish something.
     for the Mac and the iPhone alike (`HiveClient`: start, poll, `answer`
     (polled until the person answers; a poll that reaches no one or gets a
     5xx is tried again until the code runs out), renew, `startCall`: a call with
-    Jamie in it for one workspace, docs/hive-calls.md; `callTicket` (with
+    Jamie in it for one workspace, docs/box-talk.md; `callTicket` (with
     `HiveCallTicket`, never described with its token): the ticket to a call
-    Hive made, under an identity Hive records for the person, docs/hive-calls.md
+    Hive made, under an identity Hive records for the person, docs/box-talk.md
     "Who is speaking"; `jamieLinks`,
-    `linkTribe`, `unlinkTribe`: a tribe's Jamie, docs/hive-tribes.md, with
+    `linkTribe`, `unlinkTribe`: a tribe's Jamie, docs/box-proposals.md, with
     `JamieAccount` and `JamieLink`), what is kept of a pairing
     (`HiveLink`, its peers and credential, never in a database; `StadeumPeer`,
     one org's strut and the person's token for it, and `StadeumPeer.jamie`,
@@ -464,7 +464,7 @@ is a short plan. Update the status and the journal when you finish something.
     `/peers/<org>` hop taken off; none for the brain's own), a box's
     Jamie's deliverable in a tribe on that box (`Handle.link(in:)`: only
     the box linked at its post's address, `shown`, `notLinked`;
-    docs/hive-tribes.md, "From a box"), and
+    docs/box-proposals.md, "From a box"), and
     `StrutUI.page`, the one address of strut's UI showing one thing alone
     (`?artifact=` or `?app=`, an app's view as `&input=`, `&solo=1`, the
     UI's folder with its `/`), with strut's key in it only for Peel's own
@@ -499,7 +499,7 @@ is a short plan. Update the status and the journal when you finish something.
     (`metadata.strut.proposals`, read by `Message.strutProposals`: those
     the post made, each a card under it, and how a reply says each ended;
     a workspace's, or a box's by `box` and its host `conversation`, its
-    entries read as stubs alone, `TribePost.carries`; docs/hive-tribes.md, "Proposals in a tribe" and
+    entries read as stubs alone, `TribePost.carries`; docs/box-proposals.md, "Proposals in a tribe" and
     "From a box", docs/box-proposals.md)
   - `BiometricUnlock.swift` — Face ID in place of the PIN, opt-in: the
     PIN kept in a Keychain item behind `.biometryCurrentSet` (this device,
@@ -566,7 +566,7 @@ is a short plan. Update the status and the journal when you finish something.
   `AppModel+Biometrics` (Face ID: on, off, unlock and the words), `AppModel+Jamie`
   (Jamie in tribes: who sees the row, its choices from Stadeum and the
   boxes (`jamieChoices`), a pick (`setJamie`), and approving each of the
-  person's Jamies' request to join unasked, docs/hive-tribes.md),
+  person's Jamies' request to join unasked, docs/box-proposals.md),
   `AppModel+Wallet` (the app wallet's host, open with the account, its
   notifications handed to the pages that listen, Connected apps:
   `walletConnections`, the limit, over the limit, revoke; `WalletWords`, its
@@ -642,11 +642,11 @@ is a short plan. Update the status and the journal when you finish something.
   `readApps` (the Mac through its strut, the iPhone on each org's own;
   `readingApps`, `unreadApps`); `source`, `caption` and `matches`, an
   app's words for the person; `callLink(on:)`, a call with Jamie in it
-  for a live workspace (docs/hive-calls.md), and `callTicket`, the ticket
+  for a live workspace (docs/box-talk.md), and `callTicket`, the ticket
   to a call Hive made, as the person; a tribe's Jamie as Hive keeps
   it, `jamieLinks`, `jamiePick`, `jamieOptions`, `setJamie`, and
   `opensFromTribe`, which org a tribe's deliverable may open on
-  (docs/hive-tribes.md); `opening`, how a deliverable or a workspace's
+  (docs/box-proposals.md); `opening`, how a deliverable or a workspace's
   app opens on its org's own strut; `StadeumHost`, what a device does
   beyond it (the Mac's `MacStadeumHost`); and `OrgPageRequest`, such a page
   with its token: its origin and folder, the token's hand-over script, the
@@ -659,7 +659,7 @@ is a short plan. Update the status and the journal when you finish something.
   Hive for the ticket first, `hiveTicket`; or from a box, `CallJamie`: the
   call encrypted, the box asked in before it is posted, `boxCall`,
   `recordsOnCanvas`, and an encrypted call's join asking the boxes first,
-  `boxTicket`; docs/hive-calls.md, "From a box"), leave; the view passes the call
+  `boxTicket`; docs/box-talk.md, "From a box"), leave; the view passes the call
   window's opening in; `AppModel` attaches it with the account, says when
   it locks and hands it the open chat's rows and its chats' notices);
   `CallEncryption` (an encrypted group call's notice: who can't be heard,

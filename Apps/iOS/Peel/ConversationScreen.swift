@@ -169,7 +169,7 @@ struct ConversationScreen: View {
 
     /// Who a call here brings Jamie from: one of the person's Stadeum
     /// workspaces, a box Peel is linked to (whose call is encrypted, and may
-    /// record on the canvas), or none (docs/hive-calls.md).
+    /// record on the canvas), or none (docs/box-talk.md).
     @ViewBuilder private var jamiePicker: some View {
         let jamies = model.callJamies(in: chat)
         if !jamies.isEmpty {

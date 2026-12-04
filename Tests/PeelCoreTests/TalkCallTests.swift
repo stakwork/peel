@@ -151,13 +151,6 @@ struct TalkCallTests {
         #expect(home.map { $0.url.appending(path: "voice/calls").absoluteString } == (named ? url! + "/voice/calls" : nil))
     }
 
-    @Test func aPairedOrgsHomeIsItsStrutAndToken() throws {
-        let peer = StadeumPeer(id: "acme", baseUrl: "https://acme.sphinx.chat:3355/lab", token: "strut-person.x.y", label: "Acme")
-        let home = try #require(TalkHome(peer: peer))
-        #expect(home.id == "acme" && home.name == "Acme" && home.access == .token("strut-person.x.y") && !home.isBox)
-        #expect(TalkHome(peer: StadeumPeer(id: "evil", baseUrl: "http://evil.example.com", token: "t")) == nil)
-    }
-
     /// A linked box's home (docs/box-talk.md): its address, named as its
     /// pages name it (`box:<url>`, never an org's slug or the dev home's),
     /// its host under its name, and no token: `Boxes` reads the one kept at

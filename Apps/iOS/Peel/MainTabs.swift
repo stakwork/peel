@@ -60,29 +60,15 @@ struct MainTabs: View {
         )) {
             SheetStack { JoinTribeSheet(link: model.joiningTribeLink ?? "") }
         }
-        // A tapped Hive link to an app opens it when its workspace is paired
-        // here. Otherwise it says to connect that workspace first and still
-        // goes to the browser, so Hive shows its own sign-in or not-found;
-        // any other link is the system's, as before.
+        // A tribe or public app link opens in Peel; any other link is the system's.
         .environment(\.openURL, OpenURLAction { url in
             // A tribe link opens in Peel: its chat, or the Join sheet filled in; never the system's.
             if model.openTribeLink(url.absoluteString) { return .handled }
             // A public app's link opens in Peel (queued while locked), never in the system's browser.
             if PublicAppLink(peelLink: url) != nil, router.open(peelLink: url) { return .handled }
-            switch model.stadeum.tap(url) {
-            case .open(let page, _):
-                if case .page(let request) = model.stadeum.opening(page) { router.orgPage = request }
-                return .handled
-            case .connectFirst(let slug):
-                CopyFeedback.announce(String(localized: "Connect @\(slug) first"))
-                return .systemAction
-            case .notOurs:
-                return .systemAction
-            }
+            return .systemAction
         })
-        // Its workspace no longer in use (revoked, disconnected, renewed
-        // without it), or its box no longer linked: the page and its token go.
-        .onChange(of: model.stadeum.live) { closeGoneOrgPage() }
+        // Its box no longer linked: the page and its token go.
         .onChange(of: model.boxes.links) { closeGoneOrgPage() }
         // A box's link waiting for the person's yes (`Boxes.asking`): nothing
         // is signed without it. The alert's buttons answer it; no other way shuts it.

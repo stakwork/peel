@@ -3,8 +3,8 @@ import GRDB
 
 /// A LiveKit call link as the official apps post them:
 /// `https://<call server>/rooms/sphinx.call.<name>`, with `startAudioOnly=true`
-/// for an audio call, and `callKey` or `hiveToken` on a Hive call. A message
-/// carries it bare (the Mac app) or as `call::{"link":…}` (iOS and Android).
+/// for an audio call. A message carries it bare (the Mac app) or as
+/// `call::{"link":…}` (iOS and Android).
 /// A call with a box's Jamie in it is end-to-end encrypted, its key after
 /// `#` as meet reads one (stadeum plans/group-calls.md §2).
 ///
@@ -19,28 +19,18 @@ public struct CallLink: Sendable, Equatable, CustomStringConvertible, CustomRefl
     /// The call server the link was checked against, as `host[:port]`.
     public let server: String
     /// `sphinx.call.` and up to 128 letters, digits, `.`, `_` or `-`: the
-    /// Mac and iOS timestamps, Android's milliseconds, a Hive room
-    /// (`sphinx.call.-<host>-.<stamp>`) and Peel's random names.
+    /// Mac and iOS timestamps, Android's milliseconds and Peel's random names.
     public let room: String
     /// Only how the call starts (no camera); not a property of the room.
     public let audioOnly: Bool
-    /// What a Hive link passes on to the token request: the Mac app's
-    /// `callKey`, iOS's `hiveToken`.
+    /// What a link passes on to the token request: the Mac app's `callKey`.
     public let callKey: String?
-    public let hiveToken: String?
     /// The call's end-to-end key, from the link's fragment (`#<key>`), as
     /// meet writes it (`encodeURIComponent`): everyone holding it hears the
     /// call, and the LiveKit server forwards what it cannot read. Keyed with
     /// this string's UTF-8 bytes, as Talk is (`TalkHome.newKey`). Nil for a
-    /// call in the clear (the official apps' and Hive's). Not Hive's `callKey`.
+    /// call in the clear (the official apps').
     public let encryptionKey: String?
-    /// Whether Hive made the room (`sphinx.call.-<host>-.<stamp>`, from its
-    /// `LIVEKIT_CALL_BASE_URL`): only then is Hive asked for the ticket
-    /// (`Engine.callTicket(for:in:hive:)`). Peel's own rooms and the apps'
-    /// never start with `-`.
-    public var isHive: Bool {
-        room.hasPrefix(Self.roomPrefix + "-") && room.range(of: #"-\.[0-9]+(\.[0-9]+)?$"#, options: .regularExpression) != nil
-    }
     /// `server` as a URL: https, or http for this machine.
     private let base: URL
 
@@ -147,19 +137,18 @@ public struct CallLink: Sendable, Equatable, CustomStringConvertible, CustomRefl
         }
         self.init(
             server: server, base: base, room: room, audioOnly: query["startAudioOnly"] == "true",
-            callKey: query["callKey"], hiveToken: query["hiveToken"], encryptionKey: key
+            callKey: query["callKey"], encryptionKey: key
         )
     }
 
     private init(
-        server: String, base: URL, room: String, audioOnly: Bool, callKey: String?, hiveToken: String?, encryptionKey: String?
+        server: String, base: URL, room: String, audioOnly: Bool, callKey: String?, encryptionKey: String?
     ) {
         self.server = server
         self.base = base
         self.room = room
         self.audioOnly = audioOnly
         self.callKey = callKey
-        self.hiveToken = hiveToken
         self.encryptionKey = encryptionKey
     }
 
@@ -167,13 +156,12 @@ public struct CallLink: Sendable, Equatable, CustomStringConvertible, CustomRefl
     /// from the system's secure generator, as the words are, where the
     /// official apps' timestamps can be guessed from when a call started.
     /// `encrypted`, it has a fresh key (`newKey`): a call with a box's
-    /// Jamie in it. A call with Hive's Jamie is Hive's to make
-    /// (`hive(_:server:audioOnly:)`).
+    /// Jamie in it.
     public static func new(server: String, audioOnly: Bool, encrypted: Bool = false) throws -> CallLink {
         guard let base = TribeLink.baseURL(server) else { throw Engine.Failure.unreadableCallServer(server) }
         let name = (0..<16).map { _ in UInt8.random(in: .min ... .max) }.hex
         return CallLink(
-            server: server, base: base, room: roomPrefix + name, audioOnly: audioOnly, callKey: nil, hiveToken: nil,
+            server: server, base: base, room: roomPrefix + name, audioOnly: audioOnly, callKey: nil,
             encryptionKey: encrypted ? newKey() : nil
         )
     }
@@ -194,23 +182,6 @@ public struct CallLink: Sendable, Equatable, CustomStringConvertible, CustomRefl
         Mirror(self, children: ["server": server, "room": room, "audioOnly": audioOnly, "encrypted": encryptionKey != nil])
     }
 
-    /// The call Hive made with Jamie in it (`HiveClient.startCall`), checked
-    /// as any link against `server`, audio or video as the person chose:
-    /// Hive's link says neither.
-    public static func hive(_ link: String, server: String, audioOnly: Bool) throws -> CallLink {
-        guard let call = CallLink(link: link, server: server) else {
-            let host = URLComponents(string: link)?.host?.lowercased()
-            guard let host, host != TribeLink.baseURL(server)?.host?.lowercased() else {
-                throw PeelError(String(localized: "Hive's call link is not one Peel can join.", table: "Shared"))
-            }
-            throw PeelError("Hive's call is on \(TextLine.clean(host, max: 100)), not on this account's call server (\(server)).")
-        }
-        return CallLink(
-            server: call.server, base: call.base, room: call.room, audioOnly: audioOnly,
-            callKey: call.callKey, hiveToken: call.hiveToken, encryptionKey: call.encryptionKey
-        )
-    }
-
     /// The link, rebuilt from its parts with every query value and the key
     /// strictly percent-encoded (the key as meet's `encodePassphrase` writes it).
     public var url: URL {
@@ -222,7 +193,6 @@ public struct CallLink: Sendable, Equatable, CustomStringConvertible, CustomRefl
         let items = [
             audioOnly ? URLQueryItem(name: "startAudioOnly", value: "true") : nil,
             callKey.map { URLQueryItem(name: "callKey", value: Self.encoded($0)) },
-            hiveToken.map { URLQueryItem(name: "hiveToken", value: Self.encoded($0)) },
         ].compactMap { $0 }
         parts.percentEncodedQueryItems = items.isEmpty ? nil : items
         parts.percentEncodedFragment = encryptionKey.map(Self.encoded)
@@ -243,7 +213,7 @@ public struct CallLink: Sendable, Equatable, CustomStringConvertible, CustomRefl
     static let prefix = "call::"
     static let roomPrefix = "sphinx.call."
     private static let roomsPath = "/rooms/"
-    private static let queryKeys: Set = ["startAudioOnly", "callKey", "hiveToken"]
+    private static let queryKeys: Set = ["startAudioOnly", "callKey"]
 
     static func isRoom(_ room: String) -> Bool {
         guard room.hasPrefix(roomPrefix) else { return false }
@@ -251,7 +221,7 @@ public struct CallLink: Sendable, Equatable, CustomStringConvertible, CustomRefl
         return (1...128).contains(name.count) && name.allSatisfy { isAlphanumeric($0) || "._-".utf8.contains($0) }
     }
 
-    /// A Hive key or token: base64, base64url or JWT characters, at most 2 KB.
+    /// A key or token: base64, base64url or JWT characters, at most 2 KB.
     static func isToken(_ value: String) -> Bool {
         (1...2048).contains(value.utf8.count) && value.utf8.allSatisfy { isAlphanumeric($0) || "-._~+/=".utf8.contains($0) }
     }

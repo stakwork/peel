@@ -362,14 +362,12 @@ struct BoxesTests {
         defer { boxes.close() }
         let screen = try #require(URL(string: "http://127.0.0.1:\(stub.port)/?app=stadeum%2Fcanvas%2Fcanvas&input=present%3Dcall-1"))
         let link = try CallLink.new(server: "127.0.0.1:7880", audioOnly: true, encrypted: true)
-        let summary = try #require(CallChatWire.jamieSummary(["screen": screen.absoluteString]))
         #expect(await boxes.screen(screen, in: link, from: "jamie-1") == nil)
-        #expect(boxes.jamiesApp(summary, in: link, from: "jamie-1") == nil)
+        #expect(boxes.jamiesApp(screen, in: link, from: "jamie-1") == nil)
 
         try await boxes.startCall(on: boxes.links[0], link: link, record: false, callServer: "127.0.0.1:7880")
-        // The call window's summary link is held to the same rule.
-        #expect(boxes.jamiesApp(summary, in: link, from: "jamie-1")?.box == boxes.links[0].url)
-        #expect(boxes.jamiesApp(summary, in: link, from: "Jamie__a1b2") == nil)
+        #expect(boxes.jamiesApp(screen, in: link, from: "jamie-1")?.box == boxes.links[0].url)
+        #expect(boxes.jamiesApp(screen, in: link, from: "Jamie__a1b2") == nil)
         #expect(boxes.jamiesApp(try #require(URL(string: "https://evil.example/?app=canvas&input=call%3Dx")), in: link, from: "jamie-1") == nil)
         let page = try #require(await boxes.screen(screen, in: link, from: "jamie-1"))
         #expect(page.url.absoluteString == "http://127.0.0.1:\(stub.port)/?app=stadeum%2Fcanvas%2Fcanvas&input=present%3Dcall-1&solo=1")

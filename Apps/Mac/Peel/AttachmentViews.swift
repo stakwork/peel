@@ -504,7 +504,7 @@ struct PendingFilesTray: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: Theme.Space.sm) {
+            HStack(alignment: .top, spacing: Theme.Space.sm) {
                 ForEach(files, id: \.self) { file in
                     VStack(alignment: .leading, spacing: 4) {
                         PendingFile(file: file)
@@ -524,6 +524,8 @@ struct PendingFilesTray: View {
                         // The agent's DM only: a picture's switch for the model.
                         ModelSightToggle(file: file, composer: composer)
                     }
+                    // As wide as its widest part: a picture alone stays square, one with the switch under it widens to it.
+                    .fixedSize(horizontal: true, vertical: false)
                 }
                 Button {
                     model.chooseFiles(for: composer)
@@ -561,16 +563,16 @@ private struct PendingFile: View {
     var body: some View {
         Group {
             if isImage {
-                Group {
-                    if let image {
-                        Image(decorative: image, scale: 1).resizable().scaledToFill()
-                    } else {
-                        Theme.quote
+                // At least square; wider when the tray item is (`PendingFilesTray`). The picture fills
+                // whatever the frame is and asks for no width of its own.
+                Theme.quote
+                    .overlay {
+                        if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() }
                     }
-                }
-                .frame(width: 64, height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                .task(id: file) { image = await ImageCache.shared.image(file, maxPixels: 128) }
+                    .frame(minWidth: 64, maxWidth: .infinity, minHeight: 64, maxHeight: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                    // Sharp at the wider size too.
+                    .task(id: file) { image = await ImageCache.shared.image(file, maxPixels: 512) }
             } else {
                 HStack(spacing: Theme.Space.sm) {
                     Theme.selection

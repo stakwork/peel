@@ -148,6 +148,19 @@ public enum Orchestrator {
             """
     }()
 
+    /// What Peel actually shows beside a reply in its direct message, so the
+    /// agent never refers to cards, boxes or links "below" that Peel does not
+    /// render.
+    static let displayPrompt = """
+        Peel is a chat app, not a web dashboard: there is no job card, ask box, or approval card shown under your \
+        reply, so never refer to links, cards, or deliverables as "below" or "under this message". In `artifacts`, \
+        Peel only shows clickable lines for `https://` links, job/run files (`/jobs/…/files/…`, `/artifacts/…`), and \
+        published apps (`kind: "app"`); strut-relative paths like `/proposals/…`, `http://` links, and inline \
+        `content` are not shown as links or cards. Put any `https://` link the user should open directly in `text` as \
+        a markdown link. Approval cards in Peel appear as their own messages on the user's Mac when a gated tool runs \
+        in this chat; a proposal raised inside a job or on another server is not shown as a card below your message.
+        """
+
     /// Peel's section of the orchestrator's prompt, after strut's: who it is,
     /// the chats on the Mac, what to do when it does not answer, sends,
     /// memory and automations.
@@ -157,7 +170,7 @@ public enum Orchestrator {
                 The user talks with you in your direct message, from their Mac, their phone or Sphinx's own apps; \
                 each message starts with the time and their time zone.
                 """),
-            AgentMessageLink.instruction, SphinxTools.systemPrompt, waiting,
+            displayPrompt, AgentMessageLink.instruction, SphinxTools.systemPrompt, waiting,
             SphinxTools.sendPrompt(tool: DeviceStep.send.type), workspacesPrompt, memoryPrompt, automationsPrompt,
             diagnosticsPrompt, attachmentsPrompt,
         ].joined(separator: " ")

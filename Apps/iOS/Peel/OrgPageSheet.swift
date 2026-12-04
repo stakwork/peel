@@ -528,6 +528,8 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
 
         /// The sheet is going: downloads stop and their folders go.
         func finish() {
+            // Gone: a question on screen, and any request waiting its turn, end in no.
+            visible = false
             mediaPrompts.answer(.init())
             for entry in downloads.values { entry.download.cancel(nil) }
             downloads = [:]
@@ -683,6 +685,12 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
                 return .deny
             }
             let requested = Self.permissions(for: type)
+            // One question at a time: another request waits for the one on screen, then is decided with its answer.
+            await mediaPrompts.waitForTurn()
+            guard visible, UIApplication.shared.applicationState == .active else {
+                log.info("media \(siteOrigin, privacy: .public) denied: sheet no longer active")
+                return .deny
+            }
             let stored = Dictionary(uniqueKeysWithValues: model.sitePermissions(for: siteOrigin).map { ($0.permission, $0) })
             let once = mediaPrompts.allowedOnce[siteOrigin] ?? []
             switch PageMedia.decide(requested: requested, stored: stored, allowOnce: once) {

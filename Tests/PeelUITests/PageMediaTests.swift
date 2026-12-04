@@ -121,10 +121,11 @@ struct PageMediaTests {
         let locPrecise = SiteLocationGrant(origin: "o", allowed: true, precise: true, decidedAt: 0)
         let locBlocked = SiteLocationGrant(origin: "o", allowed: false, decidedAt: 0)
 
-        #expect(PageMedia.summary(camAllowed) == "Allowed")
-        #expect(PageMedia.summary(micBlocked) == "Blocked")
         #expect(PageMedia.siteSummary(location: nil, permissions: [camAllowed]) == "Camera · Allowed")
         #expect(PageMedia.siteSummary(location: nil, permissions: [micBlocked]) == "Microphone · Blocked")
+        // Whole phrases, so a language agrees the word with the capability (Spanish: cámara permitida, micrófono bloqueado).
+        #expect(PageMedia.siteSummary(location: nil, permissions: [.init(origin: "o", permission: .camera, allowed: false, decidedAt: 0)]) == "Camera · Blocked")
+        #expect(PageMedia.siteSummary(location: nil, permissions: [.init(origin: "o", permission: .microphone, allowed: true, decidedAt: 0)]) == "Microphone · Allowed")
         #expect(PageMedia.siteSummary(location: locPrecise, permissions: []) == "Location · precise")
         #expect(PageMedia.siteSummary(location: locBlocked, permissions: []) == "Location · Blocked")
         #expect(PageMedia.siteSummary(location: nil, permissions: [micBlocked, camAllowed]) == "Camera, Microphone")

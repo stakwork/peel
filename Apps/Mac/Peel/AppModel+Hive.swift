@@ -197,7 +197,7 @@ extension AppModel {
     /// Why the workspaces and servers could not reach the agent, said with
     /// the workspaces, and with the servers when there are any.
     func sayPeersProblem(_ error: any Error, servers: [BoxLink]) {
-        let problem = PeelError.noted(error, couldNot: String(localized: "give the agent your Hive workspaces and Stadeum servers"))
+        let problem = PeelError.noted(error, couldNot: String(localized: "give the agent your Stadeum servers"))
         stadeum.problem = problem
         if !servers.isEmpty { boxes.problem = problem }
     }

@@ -454,14 +454,32 @@ struct StorageTests {
         try storage.upsertContact(pubkey: "02new", alias: "Nina")
 
         let conversations = try #require(try await first(storage.conversations()))
-        #expect(conversations.map(\.chat) == ["02new", "02old", "02quiet"])
-        #expect(conversations[0].name == "Nina")
-        #expect(conversations[0].lastContent == "newest")
-        #expect(conversations[0].lastFromMe == true)
-        #expect(conversations[0].lastDate == Date(millisecondsSince1970: 3_000))
-        #expect(conversations[1].lastContent == "old")
-        #expect(conversations[1].name == "02old")
-        #expect(conversations[2].lastContent == nil)
+        // A chat with no message sorts by when it was added (just now), not last.
+        #expect(conversations.map(\.chat) == ["02quiet", "02new", "02old"])
+        #expect(conversations[0].lastContent == nil)
+        #expect(conversations[1].name == "Nina")
+        #expect(conversations[1].lastContent == "newest")
+        #expect(conversations[1].lastFromMe == true)
+        #expect(conversations[1].lastDate == Date(millisecondsSince1970: 3_000))
+        #expect(conversations[2].lastContent == "old")
+        #expect(conversations[2].name == "02old")
+    }
+
+    /// A contact with no message keeps its place by when it was added, whether or not it is still NEW.
+    @Test func aContactWithNoMessageKeepsItsPlaceWhenNoLongerNew() async throws {
+        let storage = try profile.storage()
+        _ = try storage.apply(Storage.Commit(
+            contacts: [(pubkey: "02quiet", ready: true), (pubkey: "02old", ready: true)],
+            messages: [(.fixture(uuid: "u1", chat: "02old", content: "old", timestamp: 1_000), false, nil)]
+        ))
+        try storage.pool.write { db in
+            try db.execute(sql: "UPDATE contact SET isNew = 1 WHERE pubkey = '02quiet'")
+        }
+        let before = try #require(try await first(storage.conversations())).map(\.chat)
+        _ = try storage.clearNewContact("02quiet")
+        let after = try #require(try await first(storage.conversations())).map(\.chat)
+        #expect(before == ["02quiet", "02old"])
+        #expect(after == before)
     }
 
     /// A message deleted for everyone stays empty whatever copy of it comes

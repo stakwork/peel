@@ -5761,23 +5761,6 @@
         }
       }
     },
-    "Let the model see this picture" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Let the model see this picture"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permitir que el modelo vea esta imagen"
-          }
-        }
-      }
-    },
     "Lets %@ post as you to %@ without asking, each message starting with “%@”" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7151,23 +7134,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nada (silenciar)"
-          }
-        }
-      }
-    },
-    "Off: only the text read from it goes to the model. On: the picture is sent to your model provider." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Off: only the text read from it goes to the model. On: the picture is sent to your model provider."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactivado: al modelo solo llega el texto leído de ella. Activado: la imagen se envía a tu proveedor de modelos."
           }
         }
       }
@@ -15294,6 +15260,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ no aceptó tu inicio de sesión."
+          }
+        }
+      }
+    },
+    "Vision" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vision"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visión"
+          }
+        }
+      }
+    },
+    "Text only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text only"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo texto"
+          }
+        }
+      }
+    },
+    "On: sends the image to the model. Off: sends only extracted text." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On: sends the image to the model. Off: sends only extracted text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activado: envía la imagen al modelo. Desactivado: solo envía el texto extraído."
           }
         }
       }

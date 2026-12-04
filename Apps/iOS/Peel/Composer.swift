@@ -527,7 +527,7 @@ private struct FilesTray: View {
 
     private var tray: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: Theme.Space.sm) {
+            HStack(alignment: .top, spacing: Theme.Space.sm) {
                 ForEach(files, id: \.self) { file in
                     VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 4) {

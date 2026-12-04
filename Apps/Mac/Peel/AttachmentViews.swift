@@ -504,9 +504,9 @@ struct PendingFilesTray: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: Theme.Space.sm) {
+            HStack(alignment: .top, spacing: Theme.Space.sm) {
                 ForEach(files, id: \.self) { file in
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .center, spacing: 4) {
                         PendingFile(file: file)
                         .overlay(alignment: .topTrailing) {
                             Button {

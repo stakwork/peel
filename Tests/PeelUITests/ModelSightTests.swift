@@ -55,8 +55,9 @@ struct ModelSightTests {
     }
 
     @Test func wordsSayWhatEachSideMeans() {
-        #expect(ModelSight.title == "Let the model see this picture")
-        #expect(ModelSight.help == "Off: only the text read from it goes to the model. On: the picture is sent to your model provider.")
+        #expect(ModelSight.title == "Vision")
+        #expect(ModelSight.offTitle == "Text only")
+        #expect(ModelSight.help == "On: sends the image to the model. Off: sends only extracted text.")
     }
 }
 

@@ -468,8 +468,11 @@ public final class AppModel {
     /// opened" (`AppModel+OpenedApps`).
     public internal(set) var openedApps: [OpenedPublicApp] = []
     /// What the person decided about sites asking for their location:
-    /// You › Site location (`AppModel+SiteLocation`).
+    /// You › Site permissions (`AppModel+SiteLocation`).
     public internal(set) var siteLocations: [SiteLocationGrant] = []
+    /// What the person decided about sites asking for camera or microphone:
+    /// You › Site permissions (`AppModel+SitePermission`).
+    public internal(set) var sitePermissions: [SitePermissionGrant] = []
     /// The pages that hear the wallet's notifications (`listenToWallet`).
     @ObservationIgnored var walletListeners: [UUID: @MainActor (WalletPush) -> Void] = [:]
     /// The account's agent on this Mac (`AppModel+Agent`), open with the
@@ -1844,6 +1847,7 @@ public final class AppModel {
         boxes.close()
         boxes.sign = nil
         siteLocations = []
+        sitePermissions = []
         agentHost?.close(in: self)
         proposals.close()
         platform.pasteboard.clearSecret()
@@ -1987,6 +1991,7 @@ public final class AppModel {
         let walletTasks = await openWallet(engine)
         accountTasks = walletTasks + [
             Task { await self.observeSiteLocations(storage) },
+            Task { await self.observeSitePermissions(storage) },
             Task { await self.observeConversations(storage) },
             Task { await self.observeTribes(storage) },
             Task { await self.observeInvites(storage) },

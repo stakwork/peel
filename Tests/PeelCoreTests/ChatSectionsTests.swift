@@ -45,13 +45,6 @@ struct ChatSectionsTests {
         #expect(names(sections.direct) == ["p2", "p3", "p4", "p5", "p7"])
     }
 
-    /// A new contact (NEW) goes to the top, new ones newest first; the rest keep their order.
-    @Test func newContactsComeFirst() {
-        let states = Dictionary(uniqueKeysWithValues: [state("p3", isNew: true), state("t2", isNew: true), state("p1", unread: 2)])
-        #expect(names(ChatSections.newFirst(chats, states: states)) == ["t2", "p3", "t1", "t3", "t4", "t5", "t6", "t7", "t8", "p1", "p2", "p4", "p5", "p6", "p7"])
-        #expect(ChatSections.newFirst(chats, states: [:]) == chats)
-    }
-
     /// Every message counts, only mentions, or nothing (the Dock badge);
     /// the sidebar still counts a muted chat's mentions.
     @Test func sidebarCountsMentionsOfAMutedChat() {

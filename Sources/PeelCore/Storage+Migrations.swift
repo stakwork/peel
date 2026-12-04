@@ -744,6 +744,11 @@ extension Storage {
                     PRIMARY KEY (origin, permission));
                 """)
         }
+        migrator.registerMigration("v43") { db in
+            // When a contact was added: the placeholder time a chat with no message sorts by.
+            try db.alter(table: "contact") { t in t.add(column: "addedAt", .integer) }
+            try db.execute(sql: "UPDATE contact SET addedAt = (SELECT MIN(timestamp) FROM message WHERE chat = contact.pubkey)")
+        }
         return migrator
     }
 }

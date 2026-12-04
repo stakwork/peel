@@ -744,6 +744,11 @@ extension Storage {
                     PRIMARY KEY (origin, permission));
                 """)
         }
+        migrator.registerMigration("v43") { db in
+            // Times the app was opened while the contact was new, so the
+            // label also goes away by itself (`Storage.ageNewContacts`).
+            try db.execute(sql: "ALTER TABLE contact ADD COLUMN newOpens INTEGER NOT NULL DEFAULT 0")
+        }
         return migrator
     }
 }

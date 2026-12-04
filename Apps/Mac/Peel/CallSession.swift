@@ -181,9 +181,18 @@ final class CallSession {
     @ObservationIgnored private var failed = false
     @ObservationIgnored private var leaving = false
     @ObservationIgnored private var switchingMic = false
-    /// Whether the microphone is meant to be on, as last asked for; `micOn`
-    /// is what the room reports, which drops when a device goes away.
+    /// Whether the microphone is meant to be on, as last asked for: on from
+    /// the start (a call is joined with it on) unless macOS refused it. Once
+    /// joined, `micOn` is what the room reports, which drops when a device
+    /// goes away.
     @ObservationIgnored private var wantsMic = false
+    /// Until the room has connected and the microphone is as chosen: `micOn`
+    /// shows `wantsMic` meanwhile, and a tap changes what joining publishes.
+    @ObservationIgnored private var joining = true
+    /// A device changed while joining: the microphone is restarted once joined.
+    @ObservationIgnored private var micRestartPending = false
+    /// When this session began, for the join's timings (`joinLog`).
+    @ObservationIgnored private let began = ContinuousClock.now
     @ObservationIgnored private var switchingCamera = false
     @ObservationIgnored private var switchingShare = false
     private var share: ScreenShare?
@@ -220,6 +229,8 @@ final class CallSession {
     private static let micSilenceLevel = 0.00001
     private static let micRetryLimit = 5
     private static let deviceLog = Logger(subsystem: "dev.peel.mac", category: "call-audio")
+    /// How long joining took: connecting, and the microphone coming on.
+    private static let joinLog = Logger(subsystem: "dev.peel.mac", category: "call-join")
 
     init(ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool) {
         room = Room(roomOptions: CallRoom.options(for: link))
@@ -232,6 +243,7 @@ final class CallSession {
         self.stay = stay
         wantsCamera = camera
         refreshAccess()
+        wantsMic = micAccess != .refused
         refreshAudioDevices()
         // LiveKit tells SwiftUI on the main queue after each change to the
         // room, a participant or a track (audio levels included, several
@@ -254,7 +266,7 @@ final class CallSession {
             },
             // Back from System Settings with access granted, or taken away.
             center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refreshAccess() }
+                MainActor.assumeIsolated { self?.accessMayHaveChanged() }
             },
         ]
         room.add(delegate: self)
@@ -326,35 +338,102 @@ final class CallSession {
             AudioManager.shared.add(localAudioRenderer: micMeter)
         }
         await listenForHandoff()
+        // With the microphone allowed, LiveKit starts it while the room
+        // connects and publishes it as the room connects: its audio engine
+        // takes about 2 s to start (longer on AirPods), as long as the
+        // connect, and the two used to run one after the other. Not yet
+        // asked, it is asked after connecting as before, so a prompt nobody
+        // answers never holds the connect, or `leave`, up.
+        refreshAccess()
+        let micAlongside = wantsMic && micAccess == .allowed
+        var micFailed = false
         do {
-            try await room.connect(url: url, token: token)
+            do {
+                try await room.connect(url: url, token: token, connectOptions: ConnectOptions(enableMicrophone: micAlongside))
+            } catch let error as LiveKitError where micAlongside && Self.isMicrophoneFailure(error) {
+                // A microphone that will not start fails LiveKit's whole
+                // connect: join without it, as when it fails after joining.
+                // The room keeps the options it was last given, so they are
+                // given again.
+                Self.joinLog.error("microphone would not start while connecting: \(String(describing: error))")
+                micFailed = true
+                try Task.checkCancellation()
+                try await room.connect(url: url, token: token, connectOptions: ConnectOptions())
+            }
         } catch {
             failed = true
+            joining = false
             refresh()
             return
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else {
+            joining = false
+            return
+        }
+        // Muted while connecting: LiveKit published the microphone as the
+        // room connected, so it is muted before anything else, within moments
+        // of the publish.
+        if !wantsMic, room.localParticipant.isMicrophoneEnabled() {
+            await setMicrophone(false)
+        }
+        Self.joinLog.info("""
+            connected after \(self.elapsed) ms, microphone \
+            \(micAlongside && !micFailed ? "published while connecting" : "not yet on", privacy: .public)
+            """)
         // A call meant to be encrypted that the room would not encrypt is
-        // left before anything is published. The SDK makes its manager
-        // whenever `encryptionOptions` are set, so this holds it to that;
+        // left, and said. The SDK makes its manager whenever
+        // `encryptionOptions` are set, before it connects and so before the
+        // microphone published while connecting, so this holds it to that;
         // a track published in the clear all the same is said
         // (`refreshEncryption`).
         if link.encryptionKey != nil, room.e2eeManager == nil {
             encryptionNotice = CallEncryption.unavailable
             failed = true
+            joining = false
             await room.disconnect()
             refresh()
             return
         }
+        if micFailed {
+            wantsMic = false
+            deviceNotice = String(localized: "Could not turn the microphone on")
+        }
+        // Still to ask for (not yet allowed, or allowed while connecting):
+        // from here it shows as the room has it, and a tap while macOS asks
+        // goes where it always has.
+        let askMic = wantsMic && !room.localParticipant.isMicrophoneEnabled()
+        if askMic { wantsMic = false }
+        let restartMic = micRestartPending && wantsMic
+        micRestartPending = false
+        joining = false
         refresh()
         announce(stay: stay)
+        Self.joinLog.info("""
+            joined after \(self.elapsed) ms, \
+            microphone \(askMic ? "to ask for" : self.micOn ? "on" : "off", privacy: .public)
+            """)
         // Not awaited by `leave`: a microphone prompt nobody answers must not
         // hold the call open.
         Task {
-            await setMicrophone(true)
+            if askMic { await setMicrophone(true) }
             if camera { await setCamera(true) }
+            // A device that changed while joining: the track started with
+            // the room may be bound to the old one.
+            if restartMic {
+                await reacquireMicrophone()
+                startMicWatchdog()
+            }
         }
     }
+
+    /// Whether a connect failed because the microphone would not start,
+    /// not the connection.
+    private static func isMicrophoneFailure(_ error: LiveKitError) -> Bool {
+        [.audioEngine, .audioSession, .deviceAccessDenied].contains(error.type)
+    }
+
+    /// Milliseconds since this session began, for `joinLog`.
+    private var elapsed: Int { Int(began.duration(to: .now) / .milliseconds(1)) }
 
     /// Leaves once a join still in flight has finished, so it cannot outlive
     /// the call.
@@ -405,6 +484,13 @@ final class CallSession {
     // MARK: Microphone and camera
 
     func toggleMicrophone() {
+        // While joining there is no room to publish to yet: the tap changes
+        // what joining brings the microphone to (`connect`).
+        if joining {
+            wantsMic.toggle()
+            refresh()
+            return
+        }
         Task { await setMicrophone(!micOn) }
     }
 
@@ -417,12 +503,18 @@ final class CallSession {
         switchingMic = true
         defer { switchingMic = false }
         // Leaving may have happened while macOS asked.
-        if on, await !mayUse(.audio) || leaving { return }
+        if on, await !mayUse(.audio) || leaving {
+            wantsMic = false
+            return
+        }
         do {
             try await room.localParticipant.setMicrophone(enabled: on)
             wantsMic = on
         } catch {
-            if on { deviceNotice = String(localized: "Could not turn the microphone on") }
+            if on {
+                wantsMic = false
+                deviceNotice = String(localized: "Could not turn the microphone on")
+            }
         }
         refresh()
     }
@@ -433,7 +525,9 @@ final class CallSession {
     /// muting and unmuting would keep the same capture running. Asked while
     /// another switch is running, it tries again shortly.
     private func reacquireMicrophone(attempt: Int = 0) async {
-        guard wantsMic, !leaving else { return }
+        // While joining there is no track of this session's to replace yet:
+        // a device change then restarts it once joined (`micRestartPending`).
+        guard wantsMic, !joining, !leaving else { return }
         guard !switchingMic else {
             guard attempt < Self.micRetryLimit else {
                 Self.deviceLog.error("microphone restart skipped: still switching after \(attempt) retries")
@@ -518,6 +612,18 @@ final class CallSession {
         }
         refreshAccess()
         return (media == .audio ? micAccess : cameraAccess) == .allowed
+    }
+
+    /// Back from System Settings: a microphone allowed there while joining
+    /// (it was refused, so the bar could not be tapped) is turned on with
+    /// the call, as one allowed beforehand would have been.
+    private func accessMayHaveChanged() {
+        let refused = micAccess == .refused
+        refreshAccess()
+        if joining, refused, micAccess == .allowed {
+            wantsMic = true
+            refresh()
+        }
     }
 
     private func refreshAccess() {
@@ -762,6 +868,11 @@ final class CallSession {
         // may be bound to moved, or the mic is off. Not right after a restart:
         // that can itself flip a headset's profile and notify again.
         if wantsMic, moveMic || moveSpeaker || !micOn {
+            // No track of its own to replace yet: done once joined.
+            if joining {
+                micRestartPending = true
+                return
+            }
             if micOn, let last = lastMicRestart, last.duration(to: .now) < .seconds(5) {
                 Self.deviceLog.info("microphone restart skipped: restarted less than 5 seconds ago")
                 return
@@ -824,7 +935,7 @@ final class CallSession {
         // started speaking during the hold still takes the stage once it ends
         // although nothing about the tiles changed since.
         followSpeaker()
-        let mic = local.isMicrophoneEnabled(), cam = local.isCameraEnabled()
+        let mic = shownMicrophone, cam = local.isCameraEnabled()
         if mic != micOn { micOn = mic }
         if cam != cameraOn { cameraOn = cam }
         let jamie = others.first(where: Self.isJamie)
@@ -905,6 +1016,12 @@ final class CallSession {
     /// The least time the speaker layout stays on one person.
     private static let speakerHold: TimeInterval = 2
 
+    /// Your microphone as the bar and your tile show it: as chosen while
+    /// joining, then as the room has it.
+    private var shownMicrophone: Bool {
+        joining ? wantsMic : room.localParticipant.isMicrophoneEnabled()
+    }
+
     /// Their tile, or the tile of the screen they share (nil when they share none).
     private func tile(_ participant: Participant, isYou: Bool, screen: Bool) -> Tile? {
         let video = Self.video(of: participant, screen: screen)
@@ -914,7 +1031,8 @@ final class CallSession {
         // Jamie keeps its track published with its voice off: muted is what it says.
         let jamie = !isYou && Self.isJamie(participant)
         let quiet = jamie
-            ? !CallChatWire.jamieSpeaks(participant.attributes) : !participant.isMicrophoneEnabled()
+            ? !CallChatWire.jamieSpeaks(participant.attributes)
+            : !(isYou ? shownMicrophone : participant.isMicrophoneEnabled())
         return Tile(
             person: person, isYou: isYou, isScreen: screen, speaking: !screen && participant.isSpeaking,
             muted: !screen && quiet, video: video, isJamie: !screen && jamie,

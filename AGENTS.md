@@ -1180,7 +1180,12 @@ is a short plan. Update the status and the journal when you finish something.
     tried again while strut does not answer, and kept: a hand-off to a
     workspace gets its own card and its "Always allow" (`peerCall`), every
     other step the record's card by its title); a card past
-    the request's time is `expired`; every other kind goes to `DeviceReads`
+    the request's time is `expired`; every other kind goes to `DeviceReads`;
+    and the calls a workflow run on Peel's strut waits on, which the bridge
+    never brings (`answerWaitingCalls`: found every 30 s, carded by
+    `workflowCall` with "Always allow" for the exact calling workflow and
+    peer workflow, decided on strut; docs/agent-on-strut.md, "Built: a
+    workflow run's calls to a peer")
   - `AttachmentRead.swift`, `AttachmentText.swift`, `AudioTranscribing.swift`,
     `DocumentReader.swift` — `attachments.read` (`sphinx/attachment`,
     docs/agent-on-strut.md, "Built: attachments in the agent's DM"):
@@ -1215,7 +1220,9 @@ is a short plan. Update the status and the journal when you finish something.
     (`readProposal`, a `ProposalRead`: the record, gone, or not this Mac's),
     and the org call a hand-off proposal is, worded for its card
     (`peerRequest(from:servers:)`, its thread, and the linked box it goes
-    to only where strut's record points at it, docs/box-agent-peer.md)
+    to only where strut's record points at it, docs/box-agent-peer.md);
+    the calls a run waits on (`waitingCalls`) and a decision on one
+    (`decideProposal`)
   - `WorkspaceApps.swift` — the Mac's reads of PeelCore's `WorkspaceApp`:
     the apps a workspace pinned as tabs, read
     through Peel's strut (`pinnedApps(of:)`, `GET /peers/<id>/apps`), the

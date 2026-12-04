@@ -173,13 +173,23 @@ private struct AgentMessageList: View {
     @State private var link = ListLink()
     @State private var rows = AgentRows()
 
+    /// The DM's cards waiting on you that no row of it draws (a call a
+    /// workflow run waits on has none), in a steady order.
+    private var waitingCards: [(request: String, intent: ToolIntent)] {
+        guard let dm, let cards = model.waitingCards[dm], !cards.isEmpty else { return [] }
+        let lines = Set(model.chatRows.compactMap { row -> String? in
+            if case .envelope(let request)? = row.message.control { request.id } else { nil }
+        })
+        return cards.filter { !lines.contains($0.key) }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+    }
+
     var body: some View {
         // The local turns only above the DM's first message: not while older
         // pages are to come, nor over a jump's window. With no DM yet they are
         // shown the same way, read only.
         // The workspaces' cards come whether or not the DM is the chat yet.
         let shown = AgentDMRows(rows: dm == nil ? [] : model.chatRows, answering: dm == nil ? nil : model.agentAnswering,
-                                proposals: model.proposals.orgCards,
+                                proposals: model.proposals.orgCards, waiting: waitingCards,
                                 fromStart: dm == nil || !model.mayHaveOlder && !model.showsWindow)
         MessageTable(model: model, rows: rows.rows(of: agent, open: model.agentOpenRows, dm: shown), composer: composer,
                      focus: dm == nil ? nil : MessageList.focusTarget(of: model, in: composer, hasRows: !model.chatRows.isEmpty),

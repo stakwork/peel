@@ -24,6 +24,13 @@ public struct PeerRequest: Sendable, Equatable {
     /// The linked Stadeum server it goes to (docs/box-agent-peer.md); nil
     /// for a workspace.
     public var server: BoxLink?
+    /// The workflow's whole input, as the call gives it: what the card for
+    /// a call a workflow run waits on shows (`DeviceActions.workflowCall`).
+    public var input: AgentKit.JSONValue?
+    /// Whether the call holds anything beside its workflow and input that no
+    /// card shows: a `version`, `params` or `job` there, or a workflow or
+    /// thread that is not a name.
+    public var callMore = false
 }
 
 extension AutomationsClient {
@@ -100,15 +107,46 @@ extension AutomationsClient {
             prompt = input["prompt"]?.string
             session = input["session"]?.string
         }
+        let callMore = !Set(call.keys).subtracting(Self.peerCallKeys).isEmpty
+            // A thread, or a workflow, that is not a name the card could check.
+            || (inputKeys.contains("session") && session == nil)
+            || (call["workflow"] != nil && call["workflow"]?.string == nil)
         return PeerRequest(peer: peer, name: HivePeer.name(label: record["label"]?.string, id: peer),
                            workflow: call["workflow"]?.string ?? "orchestrator",
                            prompt: prompt,
-                           more: !inputKeys.subtracting(["prompt", "session"]).isEmpty
-                               || !Set(call.keys).subtracting(Self.peerCallKeys).isEmpty
-                               // A thread, or a workflow, that is not a name the card could check.
-                               || (inputKeys.contains("session") && session == nil)
-                               || (call["workflow"] != nil && call["workflow"]?.string == nil),
-                           session: session, server: server)
+                           more: callMore || !inputKeys.subtracting(["prompt", "session"]).isEmpty,
+                           session: session, server: server,
+                           input: try call["input"].map { try AgentKit.JSONValue(encoding: $0) }, callMore: callMore)
+    }
+
+    /// This strut's proposals a workflow run waits on (strut#1054): pending
+    /// calls to a peer (`ProposalRecord.handOffStep`) whose run is parked on
+    /// them. A parked run sends no `run.end`, so the bridge, which brings a
+    /// run's proposals as it ends, never brings these.
+    public func waitingCalls() async throws -> [String] {
+        // Past strut's default 200: the person's own unanswered cards must not hide a run's.
+        let pending = try await call("GET", "proposals?status=pending&limit=1000", what: "the proposals")["proposals"]?.array ?? []
+        var waiting: [String] = []
+        for proposal in pending where proposal["step"]?.string == ProposalRecord.handOffStep {
+            guard let id = proposal["id"]?.string, ProposalRecord.isID(id),
+                  let workflow = proposal["by"]?["workflow"]?.string, let run = proposal["by"]?["runId"]?.string else { continue }
+            let summary = try? await call("GET", "workflows/\(Self.escaped(path: workflow))/runs/\(Self.escaped(path: run))", what: "the run")
+            if summary?["status"]?.string == "waiting", summary?["waitingOn"]?.array?.contains(.string("proposal:\(id)")) == true {
+                waiting.append(id)
+            }
+        }
+        return waiting
+    }
+
+    /// Decides one of this strut's proposals, with why when it is turned
+    /// down: an accept runs its step there and then. One decided already
+    /// (strut's 409) is left as it is.
+    public func decideProposal(_ id: String, accept: Bool, reason: String? = nil) async throws {
+        guard ProposalRecord.isID(id) else { throw PeelError("That is not a proposal id strut gives.") }
+        var body: [String: AgentKit.JSONValue] = ["action": .string(accept ? "accept" : "reject")]
+        if !accept, let reason { body["reason"] = .string(String(reason.prefix(300))) }
+        let (status, data) = try await request("POST", "proposals/\(id)/decide", .object(body), what: "the proposal")
+        if status != 409 { _ = try Self.read(status, data) }
     }
 
     /// What a call to an org may hold beside its message for the card to

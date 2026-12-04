@@ -1906,6 +1906,63 @@ that sees and decides only its actor's proposals).
   only), as before. Hive's half of a tribe's proposals: the carrier and
   the outcome posts, and the decision from the owner's reply.
 
+### Built: a workflow run's calls to a peer (2026-12-04)
+
+A workflow on Peel's own strut may call a workspace's or a linked server's
+workflow (a scheduled `morning-inbox` asking peel's `jamie-open-loops`).
+`strut/run-workflow` is host-gated, so since strut#1054 such a step records
+a proposal and its run parks on it (`proposal:<id>`) until it is decided.
+Replaces strut#1041's allow-list in strut: the person's yes lives only
+here, on the card and in its "Always allow".
+
+- **Found by the Mac, not the bridge.** The bridge relays a run's
+  proposals when the run ends; a parked run sends no `run.end`, so before
+  this nothing showed the card at all. The Mac looks every 30 s while the
+  account is open and the agent has its DM
+  (`DeviceActions.answerWaitingCalls`, started by `DeviceCards`):
+  `AutomationsClient.waitingCalls` lists strut's pending
+  `strut/run-workflow` proposals and keeps those whose run is `waiting`
+  with `proposal:<id>` in its `waitingOn`, so a chat's call, which the
+  bridge brings as it ends, is never asked twice. Each is asked once at a
+  time as the agent's `proposal:<id>` request (24 h, as the bridge's) and
+  decided on strut with strut's key (`decideProposal`), as the bridge
+  decides: allowed accepts (strut runs the call and wakes the run), denied
+  rejects, a card that could not be shown rejects with why (the run fails
+  with it). One that could not be read (as Peel opens, its servers may
+  not be synced yet), or whose card ran out or came down unanswered, is
+  left pending and asked again at a later look.
+- **The card** (`workflowCall`): "Run “jamie-open-loops” on peel?", the
+  input (a message alone as its text, anything else as JSON), "Asked by
+  your workflow “morning-inbox”", and "On peel.stakwork.ai, as Evan" or
+  "In Acme's workspace (@acme), as you". Refused as a chat's hand-off is:
+  `version`, `params` or `job` there, a thread or workflow that is not a
+  name, input past the card's length or not showable, and for a server a
+  thread not the member's own. It has no line in the DM, so it is drawn
+  after the DM's rows (`AgentDMRows.waiting`, `AgentWaitingCard`).
+- **"Always allow"** (ruled with Evan: it exists, for any input) is for
+  that exact pair: the workflow that asks (the proposal's `by.workflow`,
+  the run's own, never a subflow's), the workspace's id or the server's
+  `serverRuleTarget`, and the workflow there
+  (`DeviceActions.workflowRuleTarget`, kept under `workflowCallTool`). A
+  later call of the pair is accepted with no card, whatever it sends;
+  another workflow asking, or another workflow there, asks. Listed under
+  Account › Peel agent, "Always allowed", with Revoke, and revoked with
+  the workspace's or server's own (`DeviceActions.peer(of:)`).
+- **Not here.** A notification for the card (it waits in the agent chat
+  until seen). The iPhone (it has no strut of its own). A rule tied to the
+  calling workflow's version: the agent can change `morning-inbox` with no
+  card, and the rule then still covers its calls.
+- **Checked.** `HiveTests`: the card and the pair's rule
+  (`aCallAWorkflowRunWaitsOnIsCardedAndAlwaysAllowedForThatPair`), the
+  look (`waitingCallsAreLookedForUntilStopped`), strut's list and decide
+  (`strutListsTheCallsARunWaitsOnAndTakesADecision`), and on two staged
+  struts, the second standing in for a linked server
+  (`aScheduledRunsCallToAServerWaitsForItsCardThenGoesByTheRule`, skipped
+  until the stage has strut#1054): the run waits with nothing sent, the
+  card's yes runs the call as the member and the run ends, and the next
+  run's call goes by the rule. Passed on 2026-12-04 against strut#1054's
+  head (229f7e5) staged as `PEEL_STRUT_STAGE=…/strut-229f7e5`.
+
 ### Built: attachments in the agent's DM
 
 The agent's DM takes files (written 2026-11-18, built on Linux and not yet

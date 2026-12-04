@@ -20,7 +20,11 @@ public struct ProposalRefused: Error, LocalizedError {
 /// keeps what it read: `read` the record (`AutomationsClient.readProposal`;
 /// the watch reads with the same), `peer` the org call a hand-off proposal
 /// is (`AutomationsClient.peerRequest(from:)`), `keep` what was read
-/// (`ProposalWatch`), from which the card is drawn now and after.
+/// (`ProposalWatch`), from which the card is drawn now and after. For the
+/// calls a workflow run waits on, which the bridge never brings
+/// (`DeviceActions.answerWaitingCalls`): `waiting` lists them
+/// (`AutomationsClient.waitingCalls`) and `decide` answers one on strut,
+/// with why when turned down (`AutomationsClient.decideProposal`).
 public struct ProposalReader: Sendable {
     public var read: @Sendable (String) async throws -> ProposalRead
     public var peer: @Sendable (ProposalRecord) async throws -> PeerRequest
@@ -28,16 +32,22 @@ public struct ProposalReader: Sendable {
     /// How long a read strut does not answer is tried again before the
     /// card is refused: strut may be starting again.
     public var patience: TimeInterval
+    public var waiting: @Sendable () async throws -> [String]
+    public var decide: @Sendable (_ id: String, _ accept: Bool, _ reason: String?) async throws -> Void
 
     public init(
         read: @escaping @Sendable (String) async throws -> ProposalRead,
         peer: @escaping @Sendable (ProposalRecord) async throws -> PeerRequest,
-        keep: @escaping @Sendable (DeviceRequest, ProposalRecord) async -> Void, patience: TimeInterval = 90
+        keep: @escaping @Sendable (DeviceRequest, ProposalRecord) async -> Void, patience: TimeInterval = 90,
+        waiting: @escaping @Sendable () async throws -> [String] = { [] },
+        decide: @escaping @Sendable (String, Bool, String?) async throws -> Void = { _, _, _ in }
     ) {
         self.read = read
         self.peer = peer
         self.keep = keep
         self.patience = patience
+        self.waiting = waiting
+        self.decide = decide
     }
 }
 
@@ -209,21 +219,7 @@ public struct DeviceActions: Sendable {
         // (`proposalCard`). One that cannot be read is refused, never shown
         // in the bridge's words; a proposal takes no send grant.
         let proposal = request.id.hasPrefix(Self.proposalPrefix)
-        if proposal, let proposals {
-            do {
-                let record = try await Self.readProposal(String(request.id.dropFirst(Self.proposalPrefix.count)), with: proposals,
-                                                         before: request.deadline)
-                await proposals.keep(request, record)
-                guard record.status == .pending else { return .failed("strut's proposal is no longer waiting.") }
-                return record.isHandOff
-                    ? await peerCall(request, try await proposals.peer(record), again: { try await proposals.peer(record) })
-                    : await proposalCard(request, record)
-            } catch {
-                // Cut short (the account closing): asked again once it is open, never turned down for it.
-                if Task.isCancelled || error is CancellationError { return nil }
-                return .failed("Peel could not read this request from strut, so it was not shown: \(error.localizedDescription)")
-            }
-        }
+        if proposal, let proposals { return await self.proposal(request, with: proposals, runWaits: false) }
         var intent: ToolIntent
         var grant: SendGrant?
         /// The grant on file for the automation a delete card is for: it goes once allowed.
@@ -287,6 +283,168 @@ public struct DeviceActions: Sendable {
     public static let proposalPrefix = "proposal:"
     /// The tool an org's "Always allow" is kept under: the step that hands a request to an org.
     public static let peerTool = ProposalRecord.handOffStep
+    /// The tool a workflow call's "Always allow" is kept under (`workflowCall`).
+    public static let workflowCallTool = "workflow-call"
+    /// How long a card for a call a workflow run waits on stays up before
+    /// it is asked again, as long as the bridge's last.
+    static let waitingCardTime: TimeInterval = 24 * 3600
+
+    /// One of strut's proposals on its card: read from strut's own record,
+    /// which is kept so the card is drawn from it, now and after. A call to
+    /// an org's assistant is worded here (`peerCall`), or, when a workflow
+    /// run waits on it, as that workflow's call (`workflowCall`); any other
+    /// step gets the record's card (`proposalCard`). One that cannot be read
+    /// is refused, never shown in the bridge's words; a proposal takes no
+    /// send grant.
+    private func proposal(_ request: DeviceRequest, with proposals: ProposalReader, runWaits: Bool) async -> DeviceAnswer? {
+        do {
+            let record = try await Self.readProposal(String(request.id.dropFirst(Self.proposalPrefix.count)), with: proposals,
+                                                     before: request.deadline)
+            await proposals.keep(request, record)
+            guard record.status == .pending else { return .failed("strut's proposal is no longer waiting.") }
+            guard record.isHandOff else { return await proposalCard(request, record) }
+            let asked = try await proposals.peer(record)
+            let again: @Sendable () async throws -> PeerRequest = { try await proposals.peer(record) }
+            return runWaits
+                ? await workflowCall(request, asked, from: record.by.workflow, again: again)
+                : await peerCall(request, asked, again: again)
+        } catch {
+            // Cut short (the account closing): asked again once it is open, never turned down for it. A
+            // workflow run's, at the next look: as the account opens, its servers may not be synced yet.
+            if runWaits || Task.isCancelled || error is CancellationError { return nil }
+            return .failed("Peel could not read this request from strut, so it was not shown: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: - Calls a workflow run waits on
+
+    /// The calls a workflow run on Peel's own strut waits on (a scheduled
+    /// run asking a linked server's workflow, strut#1054): strut parks the
+    /// run on its proposal and sends no `run.end`, so the bridge never brings
+    /// these. Every `every`, they are listed (`ProposalReader.waiting`) and
+    /// each new one is asked on its card here, as `agent`'s (the agent's DM,
+    /// nil while it has none: none is asked), and decided on strut with the
+    /// answer as the bridge decides one it brought: allowed accepts, denied
+    /// rejects, one its card could not show rejects with why. One that could
+    /// not be read, or whose card ran out or came down unanswered, is asked
+    /// again at a later look. Until cancelled.
+    public func answerWaitingCalls(agent: @escaping @Sendable () async -> String?, every: Duration = .seconds(30)) async {
+        guard let proposals else { return }
+        // The calls asked now, by id: the task of each whose card is up; nil once strut is being told,
+        // kept until a look no longer lists it, so a list read just before the decision asks nothing again.
+        let asking = OSAllocatedUnfairLock(initialState: [String: Task<Void, Never>?]())
+        await withTaskCancellationHandler {
+            while !Task.isCancelled {
+                if let agent = await agent(), let ids = try? await proposals.waiting() {
+                    asking.withLock { calls in
+                        for (id, task) in calls where !ids.contains(id) {
+                            // Over elsewhere (decided on strut's page, its run cancelled): its card comes down.
+                            if let task { task.cancel() } else { calls.removeValue(forKey: id) }
+                        }
+                        for id in ids where ProposalRecord.isID(id) && calls[id] == nil {
+                            calls[id] = Task {
+                                if let decision = await waitingAnswer(id, agent: agent, with: proposals) {
+                                    // Never cut short once strut is being told: an accept runs the call there.
+                                    asking.withLock { $0[id] = .some(nil) }
+                                    if (try? await proposals.decide(id, decision.accept, decision.reason)) != nil { return }
+                                }
+                                // Strut told nothing: asked again at the next look that lists it.
+                                asking.withLock { _ = $0.removeValue(forKey: id) }
+                            }
+                        }
+                    }
+                }
+                try? await Task.sleep(for: every)
+            }
+        } onCancel: {
+            asking.withLock { for task in $0.values { task?.cancel() } }
+        }
+    }
+
+    /// Asks about one call a workflow run waits on and decides it on strut.
+    func answerWaitingCall(_ id: String, agent: String, with proposals: ProposalReader) async {
+        guard let decision = await waitingAnswer(id, agent: agent, with: proposals) else { return }
+        // Not told (strut stopped meanwhile): still pending there, so asked again at the next look.
+        try? await proposals.decide(id, decision.accept, decision.reason)
+    }
+
+    /// The answer to one call a workflow run waits on, as strut takes it:
+    /// accept, or reject with why when its card could not be shown. Nil
+    /// when strut is to be told nothing: not read, its card ran out, or
+    /// stopped (the account closing, or the call over elsewhere, takes its
+    /// card down as a Deny), so it is asked again if it still waits.
+    func waitingAnswer(_ id: String, agent: String, with proposals: ProposalReader) async -> (accept: Bool, reason: String?)? {
+        let request = DeviceRequest(agent: agent, id: Self.proposalPrefix + id, kind: "approve", args: .object([:]),
+                                    deadline: Date().addingTimeInterval(Self.waitingCardTime))
+        guard let answer = await proposal(request, with: proposals, runWaits: true), !Task.isCancelled else { return nil }
+        switch answer.status {
+        case .done: return (true, nil)
+        case .denied: return (false, nil)
+        case .failed: return (false, answer.error ?? "Peel could not show the card.")
+        case .expired, .unknown: return nil
+        }
+    }
+
+    /// A call a workflow run on Peel's own strut waits on, on a card naming
+    /// the workflow that asks, the org or linked server and the workflow
+    /// there, and showing all it sends: refused if it holds more than the
+    /// card can show, or for a server a thread not the member's own. "Always
+    /// allow" is for that exact pair (`workflowRuleTarget`), whatever input
+    /// the call later sends.
+    /// `again` reads the call once more: a server's is sent only if it
+    /// still goes to the same member there once allowed.
+    private func workflowCall(_ request: DeviceRequest, _ asked: PeerRequest, from caller: String,
+                              again: @Sendable () async throws -> PeerRequest) async -> DeviceAnswer? {
+        // A message alone as its text, as a call from a chat shows it; else the whole input.
+        let shown: String? = asked.input.flatMap { input in
+            if input == .null || input == .object([:]) { return nil }
+            if let prompt = asked.prompt, !asked.more { return prompt }
+            return input.jsonString
+        }
+        guard !asked.callMore, !caller.isEmpty, ToolIntent.isShowable(caller),
+              shown.map({ $0.count <= SphinxTools.maxMessage && ToolIntent.isShowable($0) }) ?? true else {
+            return .failed("This request to \(asked.name) holds more than its card can show, so it was not sent.")
+        }
+        let workflow = TextLine.clean(asked.workflow, max: ChatData.maxName)
+        var details = ["Asked by your workflow \u{201C}\(caller)\u{201D}"]
+        let peer: String
+        if let server = asked.server {
+            // Its Jamie only in the member's own thread there, as from a chat.
+            guard asked.session.map(server.ownsSession) ?? (asked.workflow != "orchestrator") else {
+                return .failed("Not sent: a request to \(asked.name) must name the session \(server.actor)/<conversation>, the user's own thread there.")
+            }
+            details.append("On \(server.host), as \(server.person)")
+            peer = Self.serverRuleTarget(server)
+        } else {
+            details.append("In \(asked.name)'s workspace (@\(asked.peer)), as you")
+            peer = asked.peer
+        }
+        let card = ToolIntent(action: "Run \u{201C}\(workflow)\u{201D} on \(asked.name)?", content: shown, details: details,
+                              target: ToolIntent.Target(id: Self.workflowRuleTarget(caller: caller, peer: peer, workflow: asked.workflow),
+                                                        name: "\(caller) \u{2192} \(workflow) on \(asked.name)"))
+        if let refusal = await decide(request, tool: Self.workflowCallTool, intent: card) { return refusal.answer }
+        // Forgotten, or linked again as someone else, while the card waited: strut now holds another token.
+        if let server = asked.server {
+            guard let now = (try? await again())?.server, now.url == server.url, now.actor == server.actor else {
+                return .failed("Not sent: \(asked.name) changed while this waited. Ask again.")
+            }
+        }
+        return .done("Allowed.")
+    }
+
+    /// What a workflow call's "Always allow" names: the workflow that asks,
+    /// the org (its id) or linked server (`serverRuleTarget`), and the
+    /// workflow there, exactly.
+    public static func workflowRuleTarget(caller: String, peer: String, workflow: String) -> String {
+        AgentKit.JSONValue.array([.string(caller), .string(peer), .string(workflow)]).jsonString
+    }
+
+    /// The org or server (`serverRuleTarget`) a workflow call's "Always
+    /// allow" is for; nil for any other rule.
+    public static func peer(ofWorkflowRule target: ToolIntent.Target) -> String? {
+        guard let parts = (try? AgentKit.JSONValue(parsing: target.id))?.array, parts.count == 3 else { return nil }
+        return parts[1].string
+    }
 
     /// The card for any other proposal: drawn by the Mac from the record it
     /// kept (`ProposalReader.keep`), with the card's own buttons; here only
@@ -340,7 +498,24 @@ public struct DeviceActions: Sendable {
 
     /// Whether an "Always allow" under `peerTool` is a linked server's.
     public static func isServerRule(_ target: ToolIntent.Target) -> Bool {
-        target.id.hasPrefix("box:")
+        isServer(target.id)
+    }
+
+    /// Whether `peer` (of `peer(of:)`) is a linked server's (`serverRuleTarget`).
+    public static func isServer(_ peer: String) -> Bool {
+        peer.hasPrefix("box:")
+    }
+
+    /// The org (its id, "" when the rule names none) or linked server
+    /// (`serverRuleTarget`) an "Always allow" for a call to one is for: an
+    /// org's or server's own (`peerTool`), or a workflow's call there
+    /// (`workflowCallTool`); nil for any other rule.
+    public static func peer(of rule: ApprovalRule) -> String? {
+        switch rule.tool {
+        case peerTool: rule.target.map { isServerRule($0) ? $0.id : peer(ofRule: $0) ?? "" } ?? ""
+        case workflowCallTool: rule.target.flatMap(peer(ofWorkflowRule:)) ?? ""
+        default: nil
+        }
     }
 
     /// A call to an org's assistant, or a linked server's Jamie, on a card

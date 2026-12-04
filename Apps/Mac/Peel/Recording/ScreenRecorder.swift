@@ -12,20 +12,25 @@ import PeelUI
 /// anything else on the display is (a recording of Peel itself); only the
 /// recording's bar never is.
 ///
-/// The mic is the default input at Record, for the whole recording. A mic
-/// that drops mid-recording is only noticed (`micSilence`).
+/// The mic is the default input at Record. A mic that goes deaf
+/// mid-recording (`micSilence`) is opened again (`reopenMic`), on the
+/// default input as it is then: AirPods drop their voice link a few seconds
+/// after the mic opens, and only a new capture of the mic brings it back.
 @MainActor
 final class ScreenRecorder {
     private let stream: SCStream
     private let delegate: RecorderDelegate
+    private let configuration: SCStreamConfiguration
+    private let log = Logger(subsystem: "dev.peel.mac", category: "recording")
 
     /// The longest side recorded: sharp text, a file that fits an attachment.
     private static let maxSide: CGFloat = 1920
     private static let fps: Int32 = 30
 
-    private init(stream: SCStream, delegate: RecorderDelegate) {
+    private init(stream: SCStream, delegate: RecorderDelegate, configuration: SCStreamConfiguration) {
         self.stream = stream
         self.delegate = delegate
+        self.configuration = configuration
     }
 
     /// Starts recording `filter` into a temporary MP4. `ended` runs once,
@@ -63,7 +68,7 @@ final class ScreenRecorder {
             try? FileManager.default.removeItem(at: url)
             throw error
         }
-        return ScreenRecorder(stream: stream, delegate: delegate)
+        return ScreenRecorder(stream: stream, delegate: delegate, configuration: configuration)
     }
 
     var duration: TimeInterval { delegate.duration }
@@ -78,6 +83,19 @@ final class ScreenRecorder {
     /// How long the mic has sent nothing but zeros: a live mic always
     /// hears something, so this is a mic gone, not a quiet room.
     var micSilence: TimeInterval { delegate.micSilence }
+
+    /// The mic captured anew, on today's default input; the file carries on.
+    /// Not when the recording started with no mic (its sound track is closed).
+    func reopenMic() async {
+        guard configuration.captureMicrophone, let mic = AVCaptureDevice.default(for: .audio)?.uniqueID else { return }
+        configuration.microphoneCaptureDeviceID = mic
+        do {
+            try await stream.updateConfiguration(configuration)
+            log.info("recording mic reopened on \(mic, privacy: .public)")
+        } catch {
+            log.error("recording mic not reopened: \(String(describing: error), privacy: .public)")
+        }
+    }
 
     /// Ends the recording; `ended` follows once the file is finished.
     func stop() async {

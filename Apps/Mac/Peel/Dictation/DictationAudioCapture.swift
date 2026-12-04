@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreAudio
 import Foundation
+import os
 import PeelUI
 
 /// The microphone, as 16 kHz mono PCM16 into a temporary WAV file. It runs
@@ -12,7 +13,10 @@ import PeelUI
 /// (AirPods connect, another mic is chosen) a new one is made: on macOS's
 /// word that the default input changed and on the engine's that its
 /// configuration did. Each press starts a new engine, so none is left deaf
-/// on an input that went away while dictation was idle.
+/// on an input that went away while dictation was idle. An engine can also go
+/// deaf with no notice at all (AirPods dropping their voice link a few
+/// seconds after the mic opens: buffers of zeros, or none), so a watchdog
+/// makes a new one when nothing but silence has come for a while.
 final class DictationAudioCapture: @unchecked Sendable {
     enum Failure: Error { case permissionDenied, noInput, formatUnavailable }
 
@@ -28,14 +32,20 @@ final class DictationAudioCapture: @unchecked Sendable {
     private var observer: (any NSObjectProtocol)?
     private var inputListener: AudioObjectPropertyListenerBlock?
     private var pendingRebuild: DispatchWorkItem?
+    private var watchdog: Timer?
+    private let log = Logger(subsystem: "dev.peel.mac", category: "dictation")
     /// The input the engine was made on.
     private var device: AudioDeviceID?
-    /// When the input last delivered audio (`systemUptime`), under `lock`.
+    /// When the input last delivered sound, anything but zeros
+    /// (`systemUptime`), under `lock`.
     private var lastAudio: TimeInterval = 0
     private(set) var isRunning = false
 
-    /// Buffers come every 100–250 ms; this long without one, the engine is deaf.
-    private static let quietAfter: TimeInterval = 1
+    /// Buffers come every 100–250 ms, and a live mic always hears its own
+    /// hiss: this long with no buffer, or only zeros, the engine is deaf.
+    private static let quietAfter: TimeInterval = 1.5
+    /// How often the watchdog checks for a deaf engine.
+    private static let watchEvery: TimeInterval = 0.5
     /// Device changes come in bursts (a Bluetooth headset switches profile as
     /// its mic opens): one new engine for the burst.
     private static let settle: TimeInterval = 0.25
@@ -61,6 +71,13 @@ final class DictationAudioCapture: @unchecked Sendable {
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
         inputListener = listener
         isRunning = true
+        let watchdog = Timer(timeInterval: Self.watchEvery, repeats: true) { [weak self] _ in
+            guard let self, self.isRunning, self.isQuiet else { return }
+            self.log.info("dictation mic deaf for \(Self.quietAfter, privacy: .public)s: new engine")
+            self.rebuild()
+        }
+        RunLoop.main.add(watchdog, forMode: .common)
+        self.watchdog = watchdog
     }
 
     func stop() {
@@ -70,6 +87,8 @@ final class DictationAudioCapture: @unchecked Sendable {
             AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, inputListener)
         }
         inputListener = nil
+        watchdog?.invalidate()
+        watchdog = nil
         tearDown()
         isRunning = false
         lock.withLock {
@@ -144,6 +163,7 @@ final class DictationAudioCapture: @unchecked Sendable {
         }
         engine.prepare()
         try engine.start()
+        log.info("dictation engine on input \(id, privacy: .public), \(format.sampleRate, privacy: .public) Hz \(format.channelCount, privacy: .public) ch")
         observer = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
         ) { [weak self] _ in self?.rebuildSoon() }
@@ -219,8 +239,10 @@ final class DictationAudioCapture: @unchecked Sendable {
         }
         guard status != .error, error == nil, out.frameLength > 0, let channel = out.int16ChannelData else { return }
         let samples = Array(UnsafeBufferPointer(start: channel[0], count: Int(out.frameLength)))
+        // Zeros are a mic gone, not a quiet room: they keep the watchdog waiting.
+        let heard = samples.contains { $0 != 0 }
         let recording = lock.withLock {
-            lastAudio = ProcessInfo.processInfo.systemUptime
+            if heard { lastAudio = ProcessInfo.processInfo.systemUptime }
             guard let writer else { return false }
             do { try writer.append(samples) } catch { self.writer = nil; writer.discard() }
             return true

@@ -5,6 +5,8 @@ import os
 import Synchronization
 import PeelUI
 
+private let log = Logger(subsystem: "dev.peel.mac", category: "recording")
+
 /// A display, its cursor and the microphone, written to an MP4 by Peel's
 /// own writer (`RecordingMedia.recordingWriter`, docs/recording.md). The
 /// display comes from macOS's picker (`ScreenShare.pick`), so Peel holds no
@@ -21,11 +23,21 @@ final class ScreenRecorder {
     private let stream: SCStream
     private let delegate: RecorderDelegate
     private let configuration: SCStreamConfiguration
-    private let log = Logger(subsystem: "dev.peel.mac", category: "recording")
+    private var reopens = 0
+    private var reopening = false
+    private var lastReopen: ContinuousClock.Instant?
 
     /// The longest side recorded: sharp text, a file that fits an attachment.
     private static let maxSide: CGFloat = 1920
     private static let fps: Int32 = 30
+    /// Tries at reopening a deaf mic per recording, and the wait between
+    /// them: time for a Bluetooth headset to bring its voice link up.
+    private static let reopenTries = 5
+    private static let reopenEvery: Duration = .seconds(3)
+
+    /// The input itself, as dictation learned: one following the default
+    /// can be left deaf by a call's voice processing.
+    private static var defaultMic: String? { AVCaptureDevice.default(for: .audio)?.uniqueID }
 
     private init(stream: SCStream, delegate: RecorderDelegate, configuration: SCStreamConfiguration) {
         self.stream = stream
@@ -42,9 +54,7 @@ final class ScreenRecorder {
         _ filter: SCContentFilter, ended: @escaping @MainActor (URL, (any Error)?) -> Void
     ) async throws -> ScreenRecorder {
         let configuration = SCStreamConfiguration.fitting(filter, maxSide: maxSide, fps: fps)
-        // The input itself, as dictation learned: one following the default
-        // can be left deaf by a call's voice processing.
-        let mic = AVCaptureDevice.default(for: .audio)?.uniqueID
+        let mic = defaultMic
         configuration.captureMicrophone = mic != nil
         configuration.microphoneCaptureDeviceID = mic
 
@@ -84,16 +94,26 @@ final class ScreenRecorder {
     /// hears something, so this is a mic gone, not a quiet room.
     var micSilence: TimeInterval { delegate.micSilence }
 
-    /// The mic captured anew, on today's default input; the file carries on.
-    /// Not when the recording started with no mic (its sound track is closed).
-    func reopenMic() async {
-        guard configuration.captureMicrophone, let mic = AVCaptureDevice.default(for: .audio)?.uniqueID else { return }
+    /// The mic captured anew on the default input as it is now, the file
+    /// carrying on; called while it is deaf. One at a time, `reopenEvery`
+    /// apart, `reopenTries` a recording; never for a recording with no mic
+    /// (its sound track is closed).
+    func reopenMic() {
+        guard configuration.captureMicrophone, !reopening, reopens < Self.reopenTries,
+              lastReopen.map({ $0.duration(to: .now) >= Self.reopenEvery }) ?? true,
+              let mic = Self.defaultMic else { return }
+        reopening = true
+        reopens += 1
+        lastReopen = .now
         configuration.microphoneCaptureDeviceID = mic
-        do {
-            try await stream.updateConfiguration(configuration)
-            log.info("recording mic reopened on \(mic, privacy: .public)")
-        } catch {
-            log.error("recording mic not reopened: \(String(describing: error), privacy: .public)")
+        Task {
+            defer { reopening = false }
+            do {
+                try await stream.updateConfiguration(configuration)
+                log.info("recording mic reopened on \(mic, privacy: .public)")
+            } catch {
+                log.error("recording mic not reopened: \(String(describing: error), privacy: .public)")
+            }
         }
     }
 
@@ -118,7 +138,6 @@ private final class RecorderDelegate: NSObject, SCStreamDelegate, SCStreamOutput
     /// without this the file would show what was there before the pause.
     /// Only touched on `queue`.
     private var held: CMSampleBuffer?
-    private let log = Logger(subsystem: "dev.peel.mac", category: "recording")
 
     private struct State {
         var done = false

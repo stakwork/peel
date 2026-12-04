@@ -82,7 +82,8 @@ Record, "Recording…").
   voice link, Tom's recording of 2026-10-28: silence from 0:03 to the
   end); the bar says "No sound from your mic" until it is back, and the
   mic is opened again (`updateConfiguration`, on the default input as it
-  is then) at most every 3 s until it is (AirPods, Tom, 2026-12-04).
+  is then), one try at a time, 3 s apart, 5 a recording (AirPods, Tom,
+  2026-12-04).
 - **Peel's windows** are recorded as they are. The control bar is never
   captured (`sharingType = .none`). A call's screen share still hides
   Peel's windows (`WindowCloak`, a `Hold` per share) from every capture

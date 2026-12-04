@@ -36,9 +36,12 @@ on this Mac, turns it into text: nothing leaves it.
   the engine's that its configuration did (one new engine per burst, as a
   Bluetooth headset switches profile when its mic opens). A recording under
   way carries on into the new engine. A new engine is made too when one goes
-  deaf with no notice: 1.5 s with no buffer, or only zeros (a live mic
-  always hears its own hiss). AirPods do this, dropping their voice link a
-  few seconds after the mic opens (Tom, 2026-12-04). The engine's input is set to the
+  deaf with no notice: 2 s with no buffer, or only zeros from the input
+  (read before the converter; a live mic always hears its own hiss),
+  checked on the controller's tick, twice a press at most. AirPods do
+  this, dropping their voice link a few seconds after the mic opens (Tom,
+  2026-12-04). Voice mode (`VoiceListener`) has the same blind spot, not
+  fixed yet. The engine's input is set to the
   default input device itself, not left to follow the default: an engine
   that follows it opens the device macOS makes for the app's default
   input and output, and that device goes deaf for the rest of the run once

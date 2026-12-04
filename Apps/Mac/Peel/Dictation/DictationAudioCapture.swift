@@ -15,8 +15,7 @@ import PeelUI
 /// configuration did. Each press starts a new engine, so none is left deaf
 /// on an input that went away while dictation was idle. An engine can also go
 /// deaf with no notice at all (AirPods dropping their voice link a few
-/// seconds after the mic opens: buffers of zeros, or none), so a watchdog
-/// makes a new one when nothing but silence has come for a while.
+/// seconds after the mic opens: buffers of zeros, or none): `checkDeaf`.
 final class DictationAudioCapture: @unchecked Sendable {
     enum Failure: Error { case permissionDenied, noInput, formatUnavailable }
 
@@ -32,7 +31,8 @@ final class DictationAudioCapture: @unchecked Sendable {
     private var observer: (any NSObjectProtocol)?
     private var inputListener: AudioObjectPropertyListenerBlock?
     private var pendingRebuild: DispatchWorkItem?
-    private var watchdog: Timer?
+    /// New engines made by `checkDeaf` since `start`.
+    private var deafRebuilds = 0
     private let log = Logger(subsystem: "dev.peel.mac", category: "dictation")
     /// The input the engine was made on.
     private var device: AudioDeviceID?
@@ -43,9 +43,11 @@ final class DictationAudioCapture: @unchecked Sendable {
 
     /// Buffers come every 100–250 ms, and a live mic always hears its own
     /// hiss: this long with no buffer, or only zeros, the engine is deaf.
-    private static let quietAfter: TimeInterval = 1.5
-    /// How often the watchdog checks for a deaf engine.
-    private static let watchEvery: TimeInterval = 0.5
+    /// Long enough for a Bluetooth headset to finish switching profile.
+    private static let quietAfter: TimeInterval = 2
+    /// New engines for a deaf mic per press: a mic that only ever sends
+    /// zeros (a virtual input with nothing routed) is not remade forever.
+    private static let deafTries = 2
     /// Device changes come in bursts (a Bluetooth headset switches profile as
     /// its mic opens): one new engine for the burst.
     private static let settle: TimeInterval = 0.25
@@ -71,13 +73,27 @@ final class DictationAudioCapture: @unchecked Sendable {
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
         inputListener = listener
         isRunning = true
-        let watchdog = Timer(timeInterval: Self.watchEvery, repeats: true) { [weak self] _ in
-            guard let self, self.isRunning, self.isQuiet else { return }
-            self.log.info("dictation mic deaf for \(Self.quietAfter, privacy: .public)s: new engine")
-            self.rebuild()
+        deafRebuilds = 0
+    }
+
+    /// A new engine if this one has gone deaf without notice; on the main
+    /// thread, from the controller's tick while the mic is on. A try that
+    /// fails (the headset mid-switch) waits as long again for the next.
+    func checkDeaf() {
+        guard isRunning, deafRebuilds < Self.deafTries else { return }
+        let quiet = quietFor
+        guard quiet > Self.quietAfter else { return }
+        deafRebuilds += 1
+        log.info("dictation mic silent for \(quiet, format: .fixed(precision: 1), privacy: .public) s: new engine")
+        tearDown()
+        do {
+            try install()
+        } catch {
+            lock.withLock { lastAudio = ProcessInfo.processInfo.systemUptime }
+            guard deafRebuilds == Self.deafTries else { return }
+            stop()
+            onProblem?(String(localized: "The microphone is not available"))
         }
-        RunLoop.main.add(watchdog, forMode: .common)
-        self.watchdog = watchdog
     }
 
     func stop() {
@@ -87,8 +103,6 @@ final class DictationAudioCapture: @unchecked Sendable {
             AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, inputListener)
         }
         inputListener = nil
-        watchdog?.invalidate()
-        watchdog = nil
         tearDown()
         isRunning = false
         lock.withLock {
@@ -180,9 +194,12 @@ final class DictationAudioCapture: @unchecked Sendable {
         engine.stop()
     }
 
-    private var isQuiet: Bool {
-        lock.withLock { ProcessInfo.processInfo.systemUptime - lastAudio } > Self.quietAfter
+    /// How long since the input last sent sound.
+    private var quietFor: TimeInterval {
+        lock.withLock { ProcessInfo.processInfo.systemUptime - lastAudio }
     }
+
+    private var isQuiet: Bool { quietFor > Self.quietAfter }
 
     /// macOS's default input now.
     private static func currentInput() -> AudioDeviceID? {
@@ -219,6 +236,9 @@ final class DictationAudioCapture: @unchecked Sendable {
 
     /// On the audio thread.
     private func process(_ buffer: AVAudioPCMBuffer) {
+        // Read from what the input sent, before the converter, which turns a
+        // call's near-silent voice-processed channels into zeros.
+        let heard = Self.hasSound(buffer)
         guard let outputFormat else { return }
         let converter = lock.withLock { self.converter }
         guard let converter else { return }
@@ -239,8 +259,6 @@ final class DictationAudioCapture: @unchecked Sendable {
         }
         guard status != .error, error == nil, out.frameLength > 0, let channel = out.int16ChannelData else { return }
         let samples = Array(UnsafeBufferPointer(start: channel[0], count: Int(out.frameLength)))
-        // Zeros are a mic gone, not a quiet room: they keep the watchdog waiting.
-        let heard = samples.contains { $0 != 0 }
         let recording = lock.withLock {
             if heard { lastAudio = ProcessInfo.processInfo.systemUptime }
             guard let writer else { return false }
@@ -249,5 +267,13 @@ final class DictationAudioCapture: @unchecked Sendable {
         }
         // Only a recording shows a meter.
         if recording { onLevel?(PCM16.level(of: samples)) }
+    }
+
+    /// Anything but zeros: a mic gone sends zeros, a quiet room its hiss.
+    private static func hasSound(_ buffer: AVAudioPCMBuffer) -> Bool {
+        UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList).contains { channel in
+            guard let data = channel.mData else { return false }
+            return UnsafeRawBufferPointer(start: data, count: Int(channel.mDataByteSize)).contains { $0 != 0 }
+        }
     }
 }

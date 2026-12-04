@@ -76,8 +76,6 @@ final class RecordingController {
     /// The take being thrown away goes back to Ready, not away (`startOver`).
     @ObservationIgnored private var restarting = false
     @ObservationIgnored private var ticker: Timer?
-    /// When the deaf mic was last opened again (`systemUptime`).
-    @ObservationIgnored private var micReopened: TimeInterval = 0
     @ObservationIgnored private lazy var bubble = CameraBubblePanel()
     @ObservationIgnored private lazy var bar = RecordingBarPanel(controller: self)
     /// Why a recording stopped on its own, where the bar was: the dictation HUD's message.
@@ -93,9 +91,6 @@ final class RecordingController {
     private static let warning: TimeInterval = 60
     /// This long with nothing at all from the mic, not even its hiss, it is deaf.
     private static let deaf: TimeInterval = 2
-    /// Between tries at opening a deaf mic again: time for a Bluetooth
-    /// headset to bring its voice link up.
-    private static let reopenEvery: TimeInterval = 3
     /// The longest captions wait for strut's fixer to load, over a whole
     /// recording: past strut's own 30 s of leaving a slow one out.
     private static let fixerWait: Duration = .seconds(45)
@@ -251,11 +246,7 @@ final class RecordingController {
         // again, which brings AirPods back (`ScreenRecorder.reopenMic`).
         let deaf = recorder.micSilence >= Self.deaf
         micNote = deaf ? String(localized: "No sound from your mic") : nil
-        let now = ProcessInfo.processInfo.systemUptime
-        if deaf, now - micReopened >= Self.reopenEvery {
-            micReopened = now
-            Task { await recorder.reopenMic() }
-        }
+        if deaf { recorder.reopenMic() }
         if before != (timeLeft == nil, micNote) { bar.refit() }
     }
 

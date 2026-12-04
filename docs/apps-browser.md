@@ -1,5 +1,7 @@
 # Apps: a sidebar entry and a browser
 
+> **Hive is removed from Peel** (Peel no longer pairs with Hive, calls through it or links tribes through it; Stadeum servers are linked through their Jamie app, `docs/box-link.md`). Where this document describes Hive, it is history: what it says about Hive's pairing, workspaces, call tickets and tribe links no longer exists in the code.
+
 An app that asks for a wallet pays with your sats through Peel's
 `strutWallet` handler, whichever way it opened (the detail column, its own
 window, a deliverable in the web pane): see [app-wallet.md](app-wallet.md).

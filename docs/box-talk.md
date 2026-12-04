@@ -1,5 +1,7 @@
 # Talk to Jamie on a linked box
 
+> **Hive is removed from Peel** (Peel no longer pairs with Hive, calls through it or links tribes through it; Stadeum servers are linked through their Jamie app, `docs/box-link.md`). Where this document describes Hive, it is history: what it says about Hive's pairing, workspaces, call tickets and tribe links no longer exists in the code.
+
 Status (2026-11-30): **built** on the Mac, the iPhone and Android, all
 merged. Work item 1 (Mac and iPhone) is stakwork/peel#643, checked
 offscreen against strut `main` ("Built", below). Work item 2 (Android) is

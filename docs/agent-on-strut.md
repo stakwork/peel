@@ -1,5 +1,7 @@
 # Phase 1: the agent is a contact
 
+> **Hive is removed from Peel** (Peel no longer pairs with Hive, calls through it or links tribes through it; Stadeum servers are linked through their Jamie app, `docs/box-link.md`). Where this document describes Hive, it is history: what it says about Hive's pairing, workspaces, call tickets and tribe links no longer exists in the code.
+
 Last updated 2026-10-19. **Design, PR plan and what was built** (the
 "Built: PR n" notes in section 4). PRs 1 to 7 are merged (#311, #319,
 #321, #322, #323, #325, #324) with PR 6's follow-ups (#326, #333), and

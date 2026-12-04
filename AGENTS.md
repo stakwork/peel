@@ -220,22 +220,22 @@ is a short plan. Update the status and the journal when you finish something.
     `strut-link.` challenge, read through `StrutClaims`, never verified),
     `BoxLinkOffer` (`peel://strut/link?url=&challenge=` and what Peel won't
     sign: another host, run out, naming nobody, this machine outside a
-    development profile), `BoxLink` (what `Profile.boxes` keeps, beside
-    `Profile.hive` and never in it: the box, the member, their token; due
+    development profile), `BoxLink` (what `Profile.boxes` keeps:
+    the box, the member, their token; due
     daily; never described with its token) and `BoxClient` (`POST
     /people/link`, the renewal's challenge and `POST /people/token`, a
     token's check on use, `apps`, the box's app list as its member for
     Apps, docs/box-apps.md; refusals in words); a box on Peel's own strut
     as a peer (docs/box-agent-peer.md): `peerID` (its short name),
     `strutRecord` (its record), `ownsSession` (the member's own thread) and
-    `BoxLink.peers(of:besides:allowsLoopback:)`, which go on (tested); the
+    `BoxLink.peers(of:allowsLoopback:)`, which go on (tested); the
     engine signs with `signBoxLink`, the visitor `.root` path (Engine+Wallet.swift)
   - `BoxPlaces.swift` — a box's own Jamie in tribes (docs/box-proposals.md,
     "From a box"; strut's specs/API.md §13.6, "Places"): `BoxPlaces` (the
     box's Jamie key and the person's tribes), `BoxClient.places`,
     `addPlace`, `removePlace` as the person (a 401 is `TokenRefused`;
-    refusals in words), `JamieSource` (an org, a box or none, as the row's
-    id) and `JamieChoices`, a tribe's Jamie row from Stadeum's orgs and the
+    refusals in words), `JamieSource` (a box or none, as the row's
+    id) and `JamieChoices`, a tribe's Jamie row from the
     boxes: options, pick, what a pick adds and removes (`plan`), the one-tap
     suggestion (tested)
   - `BoxCalls.swift` — a box's own Jamie in a group call
@@ -303,8 +303,7 @@ is a short plan. Update the status and the journal when you finish something.
   - `PersonHue.swift` — a person's colour (direction D): the official apps'
     colour key and its hue, FNV-1a mod 8
   - `Call.swift` — `CallLink`: reads and validates call links against the
-    account's call server, and makes new rooms (phase 6), or takes Hive's
-    for a call with Jamie in it (`CallLink.hive`, docs/box-talk.md); an
+    account's call server, and makes new rooms (phase 6); an
     encrypted call's key after `#`, as meet writes it (`encryptionKey`,
     `newKey`, `new(encrypted:)`; never described with it); `WatchedCall`,
     the recent calls across chats whose presence the app keeps, and their
@@ -320,8 +319,7 @@ is a short plan. Update the status and the journal when you finish something.
     /api/connection-details`, the media server allowlist, the token's claims;
     never stored or logged) and the `/ws` presence feed (`CallPresence`), one
     per engine
-  - `TalkCall.swift` — Talk to Jamie (docs/talk.md): `TalkHome` (an org's
-    strut and the person's token, from a `StadeumPeer` or a development
+  - `TalkCall.swift` — Talk to Jamie (docs/talk.md): `TalkHome` (a development
     profile's `-talkHome`; or a linked box, `TalkHome(box:name:)`, id
     `BoxLink.peer`, no token (`Access`), docs/box-talk.md; `handle`, what
     its row shows under its name), `startCall` (`POST
@@ -391,9 +389,9 @@ is a short plan. Update the status and the journal when you finish something.
     and what it points to, `AgentArtifact`: an https link, or the handle
     the bridge adds, `AgentArtifact.Handle`, a file strut serves or an app,
     only in those shapes, with strut's peer id and app name rules that
-    `Hive` and `WorkspaceApp` use too), `Message.strutArtifacts` (strut's
+    `WorkspaceApp` uses too), `Message.strutArtifacts` (strut's
     entries in `metadata.strut`: Jamie's deliverables in a tribe, on a
-    Hive org or a box, `Handle.box`; docs/box-proposals.md) and `AgentDM` (your
+    box, `Handle.box`; docs/box-proposals.md) and `AgentDM` (your
     message the agent is still answering in its DM); `StrutEntries`,
     strut's own entries in a message's metadata read once
     (`Message.strutEntries`: the deliverables, `strutArtifacts`, and the
@@ -418,21 +416,14 @@ is a short plan. Update the status and the journal when you finish something.
   - `JSON.swift` — `JSON.decode`, the one way a JSON string (a body, a
     sender, a core reply) is read into a type; `JWT.payload` (a token's
     claims, unchecked), `.hex` for bytes and `Date(iso8601:)`, the one
-    reader of strut's and Hive's dates
-  - `Hive.swift` — Hive's device flow (the person knows it as Stadeum),
-    for the Mac and the iPhone alike (`HiveClient`: start, poll, `answer`
-    (polled until the person answers; a poll that reaches no one or gets a
-    5xx is tried again until the code runs out), renew, `startCall`: a call with
-    Jamie in it for one workspace, docs/box-talk.md; `callTicket` (with
-    `HiveCallTicket`, never described with its token): the ticket to a call
-    Hive made, under an identity Hive records for the person, docs/box-talk.md
-    "Who is speaking"; `jamieLinks`,
-    `linkTribe`, `unlinkTribe`: a tribe's Jamie, docs/box-proposals.md, with
-    `JamieAccount` and `JamieLink`), what is kept of a pairing
-    (`HiveLink`, its peers and credential, never in a database; `StadeumPeer`,
-    one org's strut and the person's token for it, and `StadeumPeer.jamie`,
-    who a call in a chat brings Jamie from), and the Hive a profile
-    pairs with (`HiveClient(for:)`: a development profile's `-hiveURL`)
+    reader of strut's dates
+  - `StadeumPeer.swift` — `StadeumPeer`, a strut Peel puts on its own
+    strut as a peer (`PUT /peers/:id`): a linked server's record
+    (`BoxLink.strutRecord`)
+  - `PeelJSON.swift` — `JSONDecoder.peel` and `JSONEncoder.peel`: ISO 8601
+    dates with or without fractions, what box links and calls keep and send
+  - `AppsReadFailure.swift` — why a server's apps could not be read, and
+    whether access was lost (401, 403, 404)
   - `WorkspaceApps.swift` — `WorkspaceApp`, an app a Stadeum workspace
     pinned as a tab, one of the person's own, or one a linked box lists
     (`box`, every app it lists to its member, keyed `box:<box>#<name>`;
@@ -493,7 +484,7 @@ is a short plan. Update the status and the journal when you finish something.
     (`pending(actor:)`, filtered by actor so another person's is never
     shown; `proposal(_:)`, `ProposalRead`; `decide`, `ProposalDecided`:
     200, 409, 403 (`admin_required:` its own), 400, 404 each their own),
-    which a workspace (`StadeumPeer.proposals`) and a box
+    which a box
     (`BoxClient.proposals`, whose 401 `Boxes.asMember` renews) share, and
     `StrutProposals`, what Jamie's post in a tribe says of them
     (`metadata.strut.proposals`, read by `Message.strutProposals`: those
@@ -522,8 +513,8 @@ is a short plan. Update the status and the journal when you finish something.
     `brain` (where Peel Home is, `Brain`: Keychain
     `dev.peel.brain`, or `brain` on a development profile) and
     `agentDatabase` (`agent.sqlite`). `Profile.delete` (Forget) removes
-    all of it: the words, the PIN, the Hive pairing (current and legacy
-    items) and the push key (`peel-push`)
+    all of it: the words, the PIN, `LegacyHive` (what an earlier build kept for Hive:
+    keychain `dev.peel.hive`, or a development profile's `hive` file) and the push key (`peel-push`)
   - `FreshInstall.swift` — the Keychain outlives a deleted app: on a launch
     with no `dev.peel.installed` marker in `UserDefaults` and no database,
     `AppModel.init` removes every Peel Keychain item (`KeychainWiping`) and
@@ -539,7 +530,7 @@ is a short plan. Update the status and the journal when you finish something.
     `postToStrut` and `requestStrut`, a request with an optional bearer
     key to a strut only (`isStrut`: http to this Mac, https anywhere),
     following no redirect, through the system's proxy only over https
-    (Peel's own strut, or a Stadeum workspace's)
+    (Peel's own strut, or a linked server's)
   - `WebPage.swift` — what the app's web pane may open
     (`WebPage.address`), what an address typed into it opens
     (`WebPage.typed`: http or https, or a search), which attachments it
@@ -564,7 +555,7 @@ is a short plan. Update the status and the journal when you finish something.
   avatars and its chat's title), `AppModel+Payments` (`PaymentOutcome`, boosts,
   sends, history, invoices and `invoiceBlocker`, buying an attachment),
   `AppModel+Biometrics` (Face ID: on, off, unlock and the words), `AppModel+Jamie`
-  (Jamie in tribes: who sees the row, its choices from Stadeum and the
+  (Jamie in tribes: who sees the row, its choices from the
   boxes (`jamieChoices`), a pick (`setJamie`), and approving each of the
   person's Jamies' request to join unasked, docs/box-proposals.md),
   `AppModel+Wallet` (the app wallet's host, open with the account, its
@@ -628,35 +619,19 @@ is a short plan. Update the status and the journal when you finish something.
   app, live, as its member, only from that box's own Jamie in a call it is
   known to be in (`screen`, `inCall` by room and key; an `OrgPageRequest`
   from `OrgPageRequest.showing`); a box's apps in Apps (`apps`,
-  `unreadApps`, `listedApps`, `readApps` as the member, never in
-  `Stadeum`; `page(of:app:title:)`, one alone; docs/box-apps.md, and
+  `unreadApps`, `listedApps`, `readApps` as the member, `readingApps`;
+  `page(of:app:title:)`, one alone; docs/box-apps.md, and
   `AppModel.apps`, every app listed, `Destination.boxApp` and `showing`,
   where an app opens); `BoxWords`, the question for both apps);
-  `Stadeum` (`AppModel.stadeum`, the Mac's and the iPhone's one Stadeum
-  pairing: open with the account (renewed at once on the Mac, when due on
-  the iPhone), Connect (Hive's device flow; `cameToFront`, from
-  `becameActive`, polls at once after the browser), renew hourly and when due,
-  the revoke rule (orgs kept and listed, none `live`, kept with the link
-  as `HiveLink.revokedAt` so an unlock or a restart does not use them
-  again, no renewal tried), close, Disconnect; the apps listed,
-  `readApps` (the Mac through its strut, the iPhone on each org's own;
-  `readingApps`, `unreadApps`); `source`, `caption` and `matches`, an
-  app's words for the person; `callLink(on:)`, a call with Jamie in it
-  for a live workspace (docs/box-talk.md), and `callTicket`, the ticket
-  to a call Hive made, as the person; a tribe's Jamie as Hive keeps
-  it, `jamieLinks`, `jamiePick`, `jamieOptions`, `setJamie`, and
-  `opensFromTribe`, which org a tribe's deliverable may open on
-  (docs/box-proposals.md); `opening`, how a deliverable or a workspace's
-  app opens on its org's own strut; `StadeumHost`, what a device does
-  beyond it (the Mac's `MacStadeumHost`); and `OrgPageRequest`, such a page
+  `OwnApps` (`AppModel.ownApps`, the Mac's own apps listed from Peel's own
+  strut: `readApps`, joined by key, `readingApps`; the iPhone has none) and
+  `OrgPageRequest`, a linked server's page
   with its token: its origin and folder, the token's hand-over script, the
   first request, the request for another app a link in it names and for
   loading it again where it moved to, never described with the token);
   `CallStore` (`AppModel.calls`: presence by room, the counts per chat,
   the recent calls across chats watched while unlocked and the open chat's,
-  the call you are on, join, start (with Jamie from a Stadeum workspace:
-  `jamiePicks`, `pickJamie`, `hiveCall`; a join of a call Hive made asks
-  Hive for the ticket first, `hiveTicket`; or from a box, `CallJamie`: the
+  the call you are on, join, start (with Jamie from a box: `jamiePicks`, `pickJamie`; `CallJamie`: the
   call encrypted, the box asked in before it is posted, `boxCall`,
   `recordsOnCanvas`, and an encrypted call's join asking the boxes first,
   `boxTicket`; docs/box-talk.md, "From a box"), leave; the view passes the call
@@ -724,10 +699,7 @@ is a short plan. Update the status and the journal when you finish something.
   `AppModel+Connections` and `ConnectionsSection` (Account › Connections:
   Add MCP server, Test, Remove, the Assistant and Jobs switches, which
   restart Peel's strut with the new grants; below them
-  `StadeumSection`, the Hive workspaces paired as peers, each with
-  Talk to Jamie (`TalkButton`), which opens `TalkWindow`, and whether the
-  agent asks first (`AskingLine`, `AskFirstButton`, which the box rows
-  share); then `BoxesSection`, the strut boxes linked, Talk to Jamie on one
+  `BoxesSection`, the strut boxes linked, Talk to Jamie on one
   that takes calls, whether the agent asks first, Open and Forget, and
   `BoxLinkConfirm`, a box's question
   over the main window; a box opens in the web pane, `WebPane.open(box:)`),
@@ -737,16 +709,14 @@ is a short plan. Update the status and the journal when you finish something.
   and `setUpAgent`, the person's Set up or Try again, the only start that
   pays to pair it, `BundledBridge.setUp`; and the agent chat as its DM:
   `agentAnswering`, `agentWaiting`, Stop's `cancel` in `stopAgentTurn`),
-  `AppModel+Hive` (`MacStadeumHost`, the Mac's side of PeelUI's
-  `Stadeum` (the user-facing name of Hive): the orgs and the linked boxes
-  put on strut as peers (`syncPeers`, one at a time; `serversChanged`, a
-  box's link changed, its Always rules following; `peerRule`,
-  docs/box-agent-peer.md) and their tokens handed to the bridge after
-  each sync (`handPeersToBridge`, the whole set), strut
-  started again for another person, the workspaces' "Always allow" rules,
-  Pair again after a revoke, Unpair; and the apps, the person's own on
-  Peel's strut and those the workspaces pinned read through it,
-  `refreshApps`, `appSources`; `makeLive`,
+  `AppModel+Servers` (`MacServerSync`, the Mac's side of the linked
+  boxes: they are put on strut as peers (`syncPeers`, one at a time;
+  `serversChanged`, a box's link changed, its Always rules following;
+  `peerRule`, docs/box-agent-peer.md) and their tokens handed to the bridge
+  after each sync (`handPeersToBridge`, the whole set); `openServers` revokes
+  the Always rules an earlier build kept for Hive's workspaces; and the
+  apps, the person's own on Peel's strut read through it, `refreshApps`,
+  `appSources`; `makeLive`,
   what everyone opens of one of the person's own apps), `AppsColumn` (on Apps and
   while an app is open, beside the page as the chat list is on Chats: All
   apps, Favorites, `AppModel.favoriteApps`, starred with `FavoriteButton`,
@@ -825,7 +795,7 @@ is a short plan. Update the status and the journal when you finish something.
   cards under a message, through the Join and Add forms), `ThreadViews`, `AttachmentViews`,
   `PaidAttachmentViews` (buying and pricing a paid attachment), `ComposerView`,
   `ComposerField` (the message field: Return sends, `@` mentions; in the
-  agent's DM `@` offers the Stadeum workspaces and `/` its commands),
+  agent's DM `@` offers the linked Stadeum servers and `/` its commands),
   `ImageViewer` (images, and videos full size), `MediaViews` (the video
   tile, the audio card, `PlayerSurface` over AVKit's player view and
   `MediaPlayback`, the one player at a time), `PasteboardFiles` (drop and paste into the tray), `PaymentViews` (paying: `PayButton`, send sats with `TemplatePicker`, and `TemplateImage`, a payment template's picture; the Account's boost and confirmation rows, `presets`), `PaymentChatRows` (boosts, payment rows and requests in a chat), the Payments screen (`PaymentsView`, with `PaymentRows` for the list and a payment's detail, `ReceivePane`, `PayInvoicePane`, and the shared `PaymentPanes`), `QRCode` (the tile, the code, copying it as an image), and `PeelMenu`, the one menu used instead of native ones (entries, the
@@ -1010,9 +980,7 @@ is a short plan. Update the status and the journal when you finish something.
   `ChatListRow`, `PhoneCard`), `PhonePlatform` (`Platform.phone()`:
   `UIApplication` presence and badge, `Clipboard`; files, playback and the
   web pane do nothing and are never offered; the web pane and calls throw
-  their words), `Stadeum` (`StadeumSection`, You › Hive over
-  `AppModel.stadeum`: connect, the workspaces, Connect again, Disconnect;
-  `readWorkspaceApps`, each org's pinned apps on its own strut; `BoxesSection`,
+  their words), `BoxesSection`,
   You › Stadeum servers: each box linked, opened in `OrgPageSheet`, forgotten; the
   question is `MainTabs`' alert), `AppsScreen`
   (the Apps tab: Talk to Jamie on each workspace and each linked box that
@@ -1209,11 +1177,9 @@ is a short plan. Update the status and the journal when you finish something.
     the tools and which ask first), remove (with its key); and `MCPGrants`,
     which agents (the assistant, its jobs) reach each server, written into
     the host delta as `mcp/<server>/*`
-  - `Hive.swift` — the Mac's side of a Hive pairing (PeelCore's
-    `HiveClient`, `HiveLink`): strut's peers made Hive's and the linked
-    boxes' (`syncPeers`), one of Peel's strut's proposals read as its record
+  - `Peers.swift` — the linked boxes as strut's peers (`syncPeers`), one of Peel's strut's proposals read as its record
     (`readProposal`, a `ProposalRead`: the record, gone, or not this Mac's),
-    and the org call a hand-off proposal is, worded for its card
+    and the call to a server a hand-off proposal is, worded for its card
     (`peerRequest(from:servers:)`, its thread, and the linked box it goes
     to only where strut's record points at it, docs/box-agent-peer.md)
   - `WorkspaceApps.swift` — the Mac's reads of PeelCore's `WorkspaceApp`:
@@ -1268,7 +1234,7 @@ is a short plan. Update the status and the journal when you finish something.
     once the agent registered; its store, excluded from backups,
     owner-only beside the account's, erased with it; gone by itself if
     Peel dies (`RUNNER_EXIT_ON_STDIN_EOF`); `usePeers`, the peers' tokens
-    with the Hive actor and each linked server's member actor (`PUT
+    with each linked server's member actor (`PUT
     /peers`, docs/box-agent-peer.md). Tested in `BundledBridgeTests`
     (the staged runner when there is one) and the journey `Journeys/Bridge`
   - `Orchestrator.swift` — Peel's half of strut's `orchestrator`
@@ -1360,10 +1326,10 @@ is a short plan. Update the status and the journal when you finish something.
   `NotificationPolicyTests`, `PersonHueTests`, `TimeZoneTests`, `PreferencesTests`, `PreferencesFileTests` (with a port of the official reader),
   `ServerAddressTests`, `BiometricUnlockTests`, `PeelErrorTests`, `WebTests`, `WebPageTests`, `GiphyTests`,
   `BoxLinkTests` (a box's link as strut writes it, what Peel won't take or
-  sign, the signature as strut's `ln-message` checks it, the list beside
-  Hive's pairing, the three routes on a stand-in), `BoxPlacesTests` (a
+  sign, the signature as strut's `ln-message` checks it, the list kept and
+  read as an earlier build stored it, the three routes on a stand-in), `BoxPlacesTests` (a
   box's places as the person on a stand-in, and a tribe's Jamie row from
-  orgs and boxes: pick, options, plan, suggestion), `BoxCallsTests` (a
+  the boxes: pick, options, plan, suggestion), `BoxCallsTests` (a
   box's group calls as the person on a stand-in: offered only when ready
   on the call server's LiveKit, Jamie asked in with the room and key, its
   refusals, the person's ticket, whether it records, Jamie's screen
@@ -1433,12 +1399,7 @@ is a short plan. Update the status and the journal when you finish something.
   steps and the move off `peel-automation`), `ConnectionsTests` (an MCP
   server added, tested, granted and removed on a staged strut against a
   stand-in server, `MCPStub`, its key held by name only), `StrutSpeechTests` (dictation's
-  WAV and key sent, refusals, the model list and download), `HiveTests` (Hive's device
-  flow against a stand-in answering as stakwork/hive#5602 documents:
-  approve and collect once, deny, expiry, a page on another site or an
-  account Peel cannot name refused, renewal and revoke; the org call's
-  card worded from strut's record; a linked box's card, only the member's
-  own thread, and its Jamie asked on two staged struts), `BundledBridgeTests`,
+  WAV and key sent, refusals, the model list and download), `BundledBridgeTests`,
   `SphinxToolsTests` (name resolution, each tool on a seeded profile, caps, unseen grouping, message
   text that tries to end the data block, the device reads through the same tools), `SendToolTests` (the send
   tool over a real engine: the card's words, the price cap through the
@@ -1763,8 +1724,7 @@ format and a stable hash) and the gold chip's mention of you or @all; mention ma
 this account in a tribe, and the mention re-scan; message markup (inline
 code, fences, links, mentions, plain-text previews); call links (both forms, hosts, room names,
 query keys) and the call server setting; which calls notify (someone
-else's, recent, valid) and the chat's notification level; call tickets (a Hive room's asked of Hive
-first, any failure, a cancel aside, joining through the call server, another room never told to Hive; strict query encoding,
+else's, recent, valid) and the chat's notification level; call tickets (a box's asked first, any failure, a cancel aside, joining through the call server; strict query encoding,
 the media server allowlist, token claims, the token never described, and a
 fetch from an in-process loopback stub that leaves no cookie or URL cache) and
 the presence feed (each message, names, photos, joins and leaves); the

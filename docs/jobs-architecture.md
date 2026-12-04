@@ -1,5 +1,7 @@
 # Jobs: architecture
 
+> **Hive is removed from Peel** (Peel no longer pairs with Hive, calls through it or links tribes through it; Stadeum servers are linked through their Jamie app, `docs/box-link.md`). Where this document describes Hive, it is history: what it says about Hive's pairing, workspaces, call tickets and tribe links no longer exists in the code.
+
 Last updated 2026-10-13. **A proposal for Tom's review; nothing is built.**
 How Peel's agent hands work to Strut. A **job** is any job to be done:
 research, a named workflow, a scheduled task, coding, bulk work, or work in

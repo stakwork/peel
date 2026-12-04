@@ -1,5 +1,7 @@
 # Peel linked to a strut box
 
+> **Hive is removed from Peel** (Peel no longer pairs with Hive, calls through it or links tribes through it; Stadeum servers are linked through their Jamie app, `docs/box-link.md`). Where this document describes Hive, it is history: what it says about Hive's pairing, workspaces, call tickets and tribe links no longer exists in the code.
+
 Status (2026-11-18): **built**, Mac and iPhone. Strut's side is
 stakwork/strut#737 (`plans/people-and-hosts.md` §2.1, ruling 9, decisions
 12–14; `specs/API.md` §13.6). Evan ruled on 2026-11-18 that Peel is the

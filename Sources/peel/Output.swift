@@ -74,6 +74,8 @@ struct Session {
             "core error: \(message)"
         case .serverCheckError(let message):
             "server check: \(message)"
+        case .serverCheckRecovered:
+            "server check works again"
         case .coreRecovered(let reason, let stage):
             "core state reloaded (\(reason.rawValue), \(stage.rawValue))"
         case .syncFailing(let failing):

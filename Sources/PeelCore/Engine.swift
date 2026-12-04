@@ -174,6 +174,8 @@ public actor Engine {
         /// See `reconcileInBackground`.
         var reconcile: Task<Void, Never>?
         var needsReconcile = false
+        /// A check failed and its notice is up: the next success takes it down.
+        var checkFailed = false
         /// Received payments stored up to this row id are judged by the
         /// next complete history refresh (`Storage.markNotArrived`): those
         /// stored before the last one began, so each has had a whole

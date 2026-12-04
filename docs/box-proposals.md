@@ -1,5 +1,7 @@
 # A linked box's proposals in Peel
 
+> **Hive is removed from Peel** (Peel no longer pairs with Hive, calls through it or links tribes through it; Stadeum servers are linked through their Jamie app, `docs/box-link.md`). Where this document describes Hive, it is history: what it says about Hive's pairing, workspaces, call tickets and tribe links no longer exists in the code.
+
 Status (2026-11-30): **decided; Peel's Mac and iPhone side built** (work
 item 3, stakwork/peel `feature/box-proposals`). Evan took every default at
 the end (D1–D8). Items 1 (strut), 2 (the daemon) and 4 (Android) are their

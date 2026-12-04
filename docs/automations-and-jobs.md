@@ -1,5 +1,7 @@
 # Automations and jobs: one plan
 
+> **Hive is removed from Peel** (Peel no longer pairs with Hive, calls through it or links tribes through it; Stadeum servers are linked through their Jamie app, `docs/box-link.md`). Where this document describes Hive, it is history: what it says about Hive's pairing, workspaces, call tickets and tribe links no longer exists in the code.
+
 Last updated 2026-10-15. **Agreed with Tom 2026-10-15 (Decisions below);
 nothing new is built.** It ties together [phases/12-automations.md](phases/12-automations.md)
 (built), [system-automations.md](system-automations.md) (built),

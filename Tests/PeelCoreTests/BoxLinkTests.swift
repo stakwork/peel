@@ -144,6 +144,26 @@ struct BoxLinkTests {
         #expect(hive.value == nil)
     }
 
+    /// What an earlier build kept still reads: the stored keys and the ISO 8601
+    /// dates (with and without fractions) are the contract, whatever the coders are called.
+    @Test func linksKeptByAnEarlierBuildStillRead() throws {
+        let stored = #"""
+        {"boxes":[{"actor":"ada-3f9a","exp":"2026-12-10T10:00:00Z","linkedAt":"2026-12-03T10:00:00.123Z","name":"Ada Lovelace","renewedAt":"2026-12-03T10:00:00Z","token":"strut-person.stored","url":"https://strut.one.example.com/lab"}]}
+        """#
+        let item = MemoryItem(Data(stored.utf8))
+        let links = try BoxLink.read(from: item)
+        #expect(links.count == 1)
+        #expect(links[0].url == URL(string: "https://strut.one.example.com/lab")!)
+        #expect(links[0].actor == "ada-3f9a")
+        #expect(links[0].name == "Ada Lovelace")
+        #expect(links[0].token == "strut-person.stored")
+        #expect(links[0].exp == Date(iso8601: "2026-12-10T10:00:00Z"))
+        #expect(links[0].linkedAt == Date(iso8601: "2026-12-03T10:00:00.123Z"))
+        // Written again, it is the same stored shape.
+        try BoxLink.write(links, to: item)
+        #expect(try BoxLink.read(from: item) == links)
+    }
+
     /// A box link is never described with its token.
     @Test func aBoxLinkIsNeverDescribedWithItsToken() {
         let box = BoxFixture.box("https://one.example.com")
@@ -289,7 +309,7 @@ struct BoxLinkTests {
                      link("https://acme.example.com"), link("https://odd.example.com", actor: "Evan F"),
                      link("https://deep.example.com", actor: "alice/x"), link("https://nl.example.com", actor: "alice\n"),
                      link("http://127.0.0.1:3410")]
-        let workspaces = [HivePeer(id: "acme", baseUrl: "https://acme.sphinx.chat/lab", token: "t")]
+        let workspaces = [StadeumPeer(id: "acme", baseUrl: "https://acme.sphinx.chat/lab", token: "t")]
         #expect(BoxLink.peers(of: links, besides: workspaces, allowsLoopback: false).map(\.peerID) == ["peel", "lab"])
         #expect(BoxLink.peers(of: links, besides: workspaces, allowsLoopback: true).map(\.peerID) == ["peel", "lab", "127.0.0.1"])
         // Its own server keeps its short name once the one before it goes.

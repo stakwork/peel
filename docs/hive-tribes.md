@@ -61,7 +61,7 @@ Every route takes `Authorization: Bearer hivedev_…`, the device credential
 | `POST /api/strut-devices/sphinx` with `{ pubkey, token }` | `{ linked: true }`; 400 a token that does not verify; 409 `{ error }` the key is another Hive user's, or the person has another |
 | `GET /api/strut-devices/peers` (the daily renewal) | carries `sphinx`: whether Hive knows the person's Sphinx key |
 
-`workspace` is a `HivePeer.id`, the org's central workspace.
+`workspace` is a `StadeumPeer.id`, the org's central workspace.
 
 What Peel says when Hive refuses:
 
@@ -106,7 +106,7 @@ and `TribeJamie` in the iPhone's `ChatDetails.swift`, over one model,
 - A pick applies at once.
 - Hive's refusal is shown in place.
 - The check is always on the real link. The org a call would bring Jamie
-  from (`HivePeer.jamie`, the tribe's `app_url` or `second_brain_url`) is
+  from (`StadeumPeer.jamie`, the tribe's `app_url` or `second_brain_url`) is
   offered as the one-tap button, `AppModel.jamieSuggestion`, and never shown
   as picked.
 
@@ -563,7 +563,7 @@ would answer their reply "<name>'s to decide." Not on the iPhone yet, as
 
 **Reading the card.** A stub's card (`ProposalRecord.isStub`: no card, no
 input) is the org's strut's record, read with the person's own token for
-that workspace, `GET /proposals/:id` through `HivePeer.proposal`:
+that workspace, `GET /proposals/:id` through `StadeumPeer.proposal`:
 strut#407 lets a person token read any proposal on its strut by id (the
 lists stay the person's own, and deciding stays the proposer's), so any
 member paired with the org reads it, the owner and everyone else alike.

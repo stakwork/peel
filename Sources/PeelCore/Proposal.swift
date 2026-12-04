@@ -6,7 +6,7 @@ import Foundation
 // card in the agent chat: Peel's own strut's, which the bridge relays as an
 // `approve` device request (`proposal:<id>`, `DeviceActions`), and the
 // person's own on each Stadeum workspace's strut, read and decided with the
-// person token Peel holds (`HivePeer`), and in a tribe on Jamie's post,
+// person token Peel holds (`StadeumPeer`), and in a tribe on Jamie's post,
 // which names the proposal in its metadata (`StrutProposals`,
 // docs/hive-tribes.md, "Proposals in a tribe"; its card read from the
 // workspace's strut when the post sends none), where the tribe's owner
@@ -470,7 +470,7 @@ public struct StrutProposals: Sendable, Equatable {
     /// The most read from one post.
     public static let most = 10
 
-    /// Where the proposals are: a workspace (`.org`, as `HivePeer.id`) or a
+    /// Where the proposals are: a workspace (`.org`, as `StadeumPeer.id`) or a
     /// box (`.box`); never Peel's own strut.
     public let source: ProposalSource
     /// On a box: the host conversation the post says the turn ran in
@@ -617,7 +617,7 @@ public enum ProposalDecided: Sendable, Equatable {
 
 /// strut's proposals routes as one person (strut's specs/API.md §12), their
 /// token the bearer: their own pending proposals, one by id, a decision. A
-/// Stadeum workspace's (`HivePeer.proposals`) and a linked box's
+/// Stadeum workspace's (`StadeumPeer.proposals`) and a linked box's
 /// (`BoxClient.proposals`) are the same three calls. A 401 is a
 /// `StrutRefusal`: a workspace's pairing renews its token, and `Boxes`
 /// renews a box's member token once (`asMember`). Never described with its token.
@@ -715,7 +715,7 @@ public struct StrutProposalClient: Sendable, CustomStringConvertible, CustomDebu
     }
 }
 
-extension HivePeer {
+extension StadeumPeer {
     /// strut's proposals on this workspace as the person, with their token.
     /// Throws for an address Peel would not send it to.
     public var proposals: StrutProposalClient {

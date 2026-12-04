@@ -392,7 +392,7 @@ extension Journeys {
             let client = AutomationsClient(server: local)
             for server in [local, central] { try await AutomationsClient(server: server).setModel(credential) }
             let token = try #require(try await Self.strutCall("POST", "peers/tokens", ["actor": .string(person)], on: central)["token"]?.string)
-            try await client.syncPeers([HivePeer(id: "acme", baseUrl: central.base.absoluteString, token: token, label: "Acme")])
+            try await client.syncPeers([StadeumPeer(id: "acme", baseUrl: central.base.absoluteString, token: token, label: "Acme")])
             #expect(try await Self.strutCall("GET", "peers", on: local)["peers"]?.array?.compactMap { $0["id"]?.string } == ["acme"])
             // strut's section for a person's orgs, behind Peel's.
             let system = try await Self.strutCall("GET", "workflows/orchestrator/flow", on: local)["params"]?["system"]?.string ?? ""
@@ -424,7 +424,7 @@ extension Journeys {
                 Issue.record("the proposal was not read")
                 return
             }
-            let workspace = HivePeer(id: "acme", baseUrl: central.base.absoluteString, token: token, label: "Acme")
+            let workspace = StadeumPeer(id: "acme", baseUrl: central.base.absoluteString, token: token, label: "Acme")
             #expect(try await client.peerRequest(from: firstRecord, servers: [], workspaces: [workspace])
                 == PeerRequest(peer: "acme", name: "Acme", workflow: "orchestrator", prompt: "What is Acme shipping?",
                                session: "\(person)/peel/agent-1/dm"))
@@ -845,7 +845,7 @@ extension Journeys {
             // A workspace's strut, as the org's central: a person token for the person, and another's.
             let token = try #require(try await Self.strutCall("POST", "peers/tokens", ["actor": .string(person)], on: central)["token"]?.string)
             let kates = try #require(try await Self.strutCall("POST", "peers/tokens", ["actor": .string("kate-x1")], on: central)["token"]?.string)
-            let peer = HivePeer(id: "acme", baseUrl: central.base.absoluteString, token: token, label: "Acme")
+            let peer = StadeumPeer(id: "acme", baseUrl: central.base.absoluteString, token: token, label: "Acme")
             // The org's assistant run with a person's token, as a hand-off runs it: its proposals are that person's,
             // in a thread of theirs (`<actor>/…`), which is where strut lists them to that token since strut#419.
             func propose(_ prompt: String, with token: String, actor: String) async throws -> String {
@@ -880,7 +880,7 @@ extension Journeys {
             guard case .record(let read) = try await peer.proposals.proposal(secret) else { Issue.record("another's proposal by id"); return }
             #expect(read.id == secret)
             #expect(try await peer.proposals.decide(secret, accept: true) == .notYours("forbidden: proposal \"\(secret)\" is not yours to decide"))
-            let katesPeer = HivePeer(id: "acme", baseUrl: central.base.absoluteString, token: kates, label: "Acme")
+            let katesPeer = StadeumPeer(id: "acme", baseUrl: central.base.absoluteString, token: kates, label: "Acme")
             #expect(try await katesPeer.proposals.pending(actor: "kate-x1").mine.map(\.id) == [secret])
             for person in [alice, other] { await person.close() }
         }

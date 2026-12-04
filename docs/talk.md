@@ -28,7 +28,7 @@ it.
 
 1. `TalkHome.startCall()` (`Sources/PeelCore/TalkCall.swift`) sends
    `POST {home}/voice/calls`:
-   - `{home}` is the org's strut, the workspace's `HivePeer.baseUrl`;
+   - `{home}` is the org's strut, the workspace's `StadeumPeer.baseUrl`;
    - the bearer is the person's token for it, from Stadeum's pairing;
    - the body is `{ "key": "<base64>", "voice": "af_heart", "artifacts": true }`:
      the call's key (below), Jamie's voice as kept on this device (below),

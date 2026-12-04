@@ -124,7 +124,7 @@ struct ProposalWatchTests {
         }
         defer { strut.stop() }
         let watch = await makeWatch(storage) { clock.now }
-        let acme = HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "t", label: "Acme")
+        let acme = StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "t", label: "Acme")
         watch.orgs = { ([acme], "tom") }
         await watch.tick()
         #expect(watch.orgCards.map(\.kept.record.id) == ["a1", "a2"], "\(watch.orgCards.map(\.kept.record.id))")
@@ -223,7 +223,7 @@ struct ProposalWatchTests {
         defer { strut.stop() }
         state.keep(record("p-install-1", step: "package/install"))
         let watch = await makeWatch(storage) { clock.now }
-        watch.orgs = { ([HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "t", label: "Acme")], "tom") }
+        watch.orgs = { ([StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "t", label: "Acme")], "tom") }
         let replies = Replies()
         watch.sendReply = { text, tribe, post in try await replies.send(text, tribe, post) }
         let tribe = "02tribe"
@@ -448,7 +448,7 @@ struct ProposalWatchTests {
         defer { strut.stop() }
         let watch = await makeWatch(storage) { clock.now }
         // No actor: no list to read, so the reads below are the cards' alone.
-        watch.orgs = { ([HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "t", label: "Acme")], nil) }
+        watch.orgs = { ([StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "t", label: "Acme")], nil) }
         let (tribe, post) = ("02tribe", uuid(41))
         let key = ProposalKey(source: .org("acme"), id: "p-stub-1")
         let t0 = Int64(1_800_000_000_000)
@@ -510,7 +510,7 @@ struct ProposalWatchTests {
         let strut = try await HTTPStub { _, request in state.answer(String(request.prefix { $0 != "\r" }), body: "", json: Self.strutsRecord) }
         defer { strut.stop() }
         let watch = await makeWatch(storage)
-        watch.orgs = { ([HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "t", label: "Acme")], nil) }
+        watch.orgs = { ([StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "t", label: "Acme")], nil) }
         let replies = Replies()
         watch.sendReply = { text, tribe, post in try await replies.send(text, tribe, post) }
         let (tribe, post) = ("02tribe", uuid(44))
@@ -551,7 +551,7 @@ struct ProposalWatchTests {
         let watch = await makeWatch(storage)
         let (tribe, t0) = ("02tribe", Int64(1_800_000_000_000))
         // Paired with another workspace only.
-        watch.orgs = { ([HivePeer(id: "beta", baseUrl: "http://127.0.0.1:\(strut.port)", token: "t", label: "Beta")], nil) }
+        watch.orgs = { ([StadeumPeer(id: "beta", baseUrl: "http://127.0.0.1:\(strut.port)", token: "t", label: "Beta")], nil) }
         let stub = ProposalKey(source: .org("acme"), id: "p-stub-3")
         watch.noticed(try Self.tribePost(uuid: uuid(45), in: tribe, proposals: Self.stub("p-stub-3"), at: t0))
         await watch.tick()
@@ -564,7 +564,7 @@ struct ProposalWatchTests {
         #expect(watch.kept[stub]?.record.status == .rejected && watch.kept[stub]?.isOver == true)
 
         // A post with strut's card, on the workspace this Peel is paired with.
-        watch.orgs = { ([HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "t", label: "Acme")], nil) }
+        watch.orgs = { ([StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "t", label: "Acme")], nil) }
         let carded = ProposalKey(source: .org("acme"), id: "p-install-1")
         watch.noticed(try Self.tribePost(uuid: uuid(47), in: tribe, proposals: Self.proposedEntries, at: t0 + 2_000))
         await watch.tick()
@@ -591,7 +591,7 @@ struct ProposalWatchTests {
         let strut = try await HTTPStub { _, request in state.answer(String(request.prefix { $0 != "\r" }), body: "", json: Self.strutsRecord) }
         defer { strut.stop() }
         let watch = await makeWatch(storage)
-        let acme = HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "t", label: "Acme")
+        let acme = StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "t", label: "Acme")
         // No actor while the cards are read: no list to read, so the reads are the cards' alone.
         watch.orgs = { ([acme], nil) }
         let t0 = Int64(1_800_000_000_000)
@@ -1013,7 +1013,7 @@ extension ProposalWatchTests {
         defer { workspace.stop() }
         var granted = record("w-admin")
         granted.approver = "admin"
-        watch.orgs = { ([HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(workspace.port)", token: "t", label: "Acme")], "tom") }
+        watch.orgs = { ([StadeumPeer(id: "acme", baseUrl: "http://127.0.0.1:\(workspace.port)", token: "t", label: "Acme")], "tom") }
         watch.keep(granted, source: .org("acme"))
         let wAdmin = ProposalKey(source: .org("acme"), id: "w-admin")
         #expect(watch.onlyAdminAccepts(wAdmin) == "Only an admin of Acme can accept this.")

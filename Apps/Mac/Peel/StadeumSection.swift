@@ -144,7 +144,7 @@ struct StadeumPairingCode: View {
 /// Ask first takes that back.
 private struct WorkspaceRow: View {
     @Environment(AppModel.self) private var model
-    let peer: HivePeer
+    let peer: StadeumPeer
     let renewing: Bool
 
     var body: some View {

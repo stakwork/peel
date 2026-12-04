@@ -45,7 +45,7 @@ so both lists always go together):
 | `description` | Who the person is there, for the model (below) | `Jamie on the Stadeum server peel.stakwork.ai. The user is alice there: its session is alice/<conversation>.` |
 
 `BoxLink` keeps nothing new: the short name comes from its address. The
-record is the strut shape `HivePeer` already writes, so `syncPeers` takes
+record is the strut shape `StadeumPeer` already writes, so `syncPeers` takes
 `stadeum.live + boxes.peers` and nothing about it changes but its comment.
 
 A linked server is put on strut when all of these hold, else it is left
@@ -311,7 +311,7 @@ agent's DM: in a tribe anyone could have named the server.
   and was not seen in the DM; the iPhone decides a deliverable's server
   with its own Stadeum pairing and links, not the Mac's (a workspace on the
   Mac only, named like a server here, opens on the person's own server);
-  `HivePeer`, which now also holds a server's token, prints it (its own
+  `StadeumPeer`, which now also holds a server's token, prints it (its own
   `description` field takes the name a redaction would need); the
   stand-in journey's local `call` and polls beside the integration tests'
   `strutCall` and `eventually`, in a target this one cannot import.

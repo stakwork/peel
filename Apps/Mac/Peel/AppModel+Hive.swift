@@ -24,7 +24,7 @@ final class MacStadeumHost: StadeumHost {
     var syncedServers: [BoxLink] = []
     /// The workspaces that sync put there: runner gets a workspace's token
     /// only while strut holds its record at that address.
-    var syncedWorkspaces: [HivePeer] = []
+    var syncedWorkspaces: [StadeumPeer] = []
 
     func stadeum(willKeep link: HiveLink, replacing kept: HiveLink?) throws {
         // An Always for a workspace holds only while it is the same account's same org:

@@ -275,7 +275,7 @@ public final class Boxes {
 
     /// The servers that go on the Mac's strut as peers beside `workspaces`
     /// (`BoxLink.peers`): what the agent's `＠` offers and asks.
-    public func peers(besides workspaces: [HivePeer]) -> [BoxLink] {
+    public func peers(besides workspaces: [StadeumPeer]) -> [BoxLink] {
         BoxLink.peers(of: links, besides: workspaces, allowsLoopback: profile?.kind == .development)
     }
 

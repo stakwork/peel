@@ -165,7 +165,7 @@ extension WorkspaceApp {
 
     /// The apps `peer` pinned as tabs, read on its own strut with the
     /// person's token: the iPhone's way, which has no strut to read through.
-    public static func pinned(on peer: HivePeer) async throws -> [WorkspaceApp] {
+    public static func pinned(on peer: StadeumPeer) async throws -> [WorkspaceApp] {
         // `pinned=1`: a strut that knows it lists only the pinned apps; an older one lists all and `listing` filters.
         guard var address = URLComponents(url: try peer.strut.appending(path: "apps"), resolvingAgainstBaseURL: false) else {
             throw PeelError("\(peer.name)'s address cannot be read.")

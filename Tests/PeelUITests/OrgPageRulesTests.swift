@@ -153,6 +153,14 @@ struct OrgPageRulesTests {
             guard text.contains("WKUIDelegate"), text.contains("WKMediaCaptureType") else { continue }
             #expect(text.contains("decideMediaCapturePermissionsFor"), "\(file.lastPathComponent) must use decideMediaCapturePermissionsFor")
             #expect(!text.contains("requestMediaCapturePermissionFor"), "\(file.lastPathComponent) must not use misnamed requestMediaCapturePermissionFor")
+            if let start = text.range(of: "decideMediaCapturePermissionsFor "),
+               let end = text.range(of: "WKMediaCaptureType", range: start.upperBound..<text.endIndex) {
+                let signature = text[start.lowerBound..<end.upperBound]
+                #expect(signature.contains("initiatedBy "), "\(file.lastPathComponent) must use `initiatedBy` label (not `initiatedByFrame`)")
+                #expect(!signature.contains("initiatedByFrame"), "\(file.lastPathComponent) must not use `initiatedByFrame` in media capture delegate")
+            } else {
+                Issue.record("\(file.lastPathComponent) is missing a decideMediaCapturePermissionsFor(_:origin:initiatedBy:type:) signature")
+            }
             checked.append(file.lastPathComponent)
         }
         #expect(checked.contains("OrgPageSheet.swift"))

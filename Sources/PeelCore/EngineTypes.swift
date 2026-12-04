@@ -38,6 +38,9 @@ extension Engine {
         /// A background check with the server failed: shown as `coreError`
         /// is, and gone once connected again.
         case serverCheckError(String)
+        /// The server answered a background check again: takes down the
+        /// `serverCheckError` notice, whether or not the connection changed.
+        case serverCheckRecovered
         /// The name or photo this account sends changed (by the user, or
         /// filled in by a restore).
         case profile(alias: String, photoURL: String?)

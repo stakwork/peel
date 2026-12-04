@@ -2013,6 +2013,7 @@ public final class AppModel {
                     caughtUpHere = false
                     connectionError = nil
                     if notice != nil, notice == serverCheckNotice { notice = nil }
+                    serverCheckNotice = nil
                     // What failed to download while offline is tried again.
                     retryPendingMedia()
                     // Jamie knowing who is speaking in each tribe: the lists need the connection.
@@ -2045,6 +2046,9 @@ public final class AppModel {
                 coreRecoveries += 1
             case .syncFailing(let failing):
                 syncFailing = failing
+            case .serverCheckRecovered:
+                if notice != nil, notice == serverCheckNotice { notice = nil }
+                serverCheckNotice = nil
             case .serverCheckError(let message):
                 Diagnostics.note(errorKind: .server, detail: message)
                 notice = PeelError.problem(message)

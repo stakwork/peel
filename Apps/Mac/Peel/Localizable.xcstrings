@@ -22690,19 +22690,19 @@
         }
       }
     },
-    "give the agent your Hive workspaces and Stadeum servers" : {
+    "give the agent your Stadeum servers" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "give the agent your Hive workspaces and Stadeum servers"
+            "value" : "give the agent your Stadeum servers"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "dar al agente tus espacios de Hive y servidores de Stadeum"
+            "value" : "dar al agente tus servidores de Stadeum"
           }
         }
       }

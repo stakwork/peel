@@ -366,7 +366,7 @@ public struct DeviceActions: Sendable {
             details = ["To Jamie on \(server.host), as \(server.person)"]
             rule = Self.serverRuleTarget(server)
         } else {
-            details = ["To \(asked.name)'s assistant (@\(asked.peer)) in Hive, as you"]
+            details = ["To \(asked.name)'s assistant (@\(asked.peer)) as you"]
             rule = Self.peerRuleTarget(asked.peer)
         }
         if !assistant { details.append("Runs its workflow \u{201C}\(TextLine.clean(asked.workflow, max: ChatData.maxName))\u{201D}") }

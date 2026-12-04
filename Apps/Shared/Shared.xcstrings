@@ -2786,19 +2786,19 @@
         }
       }
     },
-    "Asked a Hive workspace" : {
+    "Asked a Stadeum server" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Asked a Hive workspace"
+            "value" : "Asked a Stadeum server"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Preguntó a un espacio de trabajo de Hive"
+            "value" : "Preguntó a un servidor de Stadeum"
           }
         }
       }
@@ -6203,19 +6203,19 @@
         }
       }
     },
-    "Looked at the workspaces and servers you can ask" : {
+    "Looked at the servers you can ask" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Looked at the workspaces and servers you can ask"
+            "value" : "Looked at the servers you can ask"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Miró los espacios de trabajo y servidores a los que puedes preguntar"
+            "value" : "Miró los servidores a los que puedes preguntar"
           }
         }
       }

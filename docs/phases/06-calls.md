@@ -1556,10 +1556,19 @@ Designed on a board with Tom from what the bar is for once you leave the
 call window: mute, stop or pause a share, start one, get back, leave.
 
 - The bar is now: grip, the chat's picture (`ConversationIcon`, with a
-  green dot while connected) with its name and "N on the call · time"
-  (after `RecordingIndicator` while recorded) as the way back to the call,
-  then Mute, Camera, Share with its chevron, and Leave. The separate
-  Return button is gone: the chat is the way back.
+  green dot while connected) with its name and the time on its first line
+  and who is on below, as the way back to the call, then Mute, Camera,
+  Share with its chevron, and Leave. The separate Return button is gone:
+  the chat is the way back.
+- The chat reads as the sidebar card does: the name, the time at the
+  right; below, "Rec ·" while recorded (`RecordingIndicator(short:)`, a
+  red dot and "Rec"; still "This call is being recorded" to VoiceOver),
+  then the faces, up to three and "+N" (`CallPeopleStack`, hover lists
+  everyone), or "Only you" in words. "Recording" first pushed the count
+  and time out ("Only y… · 00:24"); the words "5 on the call" beside the
+  faces said the number twice. A red dot beside the time, top right, and
+  the faces under the time were drawn and passed over: a dot by the call's
+  time reads as the recording's length.
 - Share's chevron opens the call window's own share menu, item for item
   (`ScreenShare.Content.menuTitle`, `systemImage`, one list for both),
   Include Peel windows with it; the bar's own Peel-windows toggle is gone.
@@ -1569,7 +1578,7 @@ call window: mute, stop or pause a share, start one, get back, leave.
 - While you share, the chat's line speaks only when you need to look: in
   amber "Peel windows are showing" when the share began with Peel's
   windows (`CallSession.sharingPeel`), or "Paused. No one sees it".
-  Otherwise it keeps the call line (who is on, the time). Hidden is the
+  Otherwise it keeps who is on, and the time stays at the top. Hidden is the
   default, so "Peel windows are hidden" and "Only what you picked" were
   noise in nearly every share and are gone; a grey eye with a tooltip was
   drawn and passed over, as an icon alone is easy to miss. Stop sharing
@@ -1577,14 +1586,14 @@ call window: mute, stop or pause a share, start one, get back, leave.
 - Order: the grip, the chat, a thin line, then Mute, Camera, Share and Leave
   together (who the call is with, then what you can do). The chat was
   between Mute and Share, which split the controls. The chat is as wide
-  as its words, up to 220 pt with the name cut short; its two lines get
-  at least 130 pt ("9 on the call · 1:04:21"), so the clock or someone
-  joining doesn't move the controls. It was a fixed 220 pt, which left a
+  as its words, up to 220 pt with the name cut short before the time; its
+  two lines get at least 116 pt ("Rec ·" and three faces with "+N", or a
+  short name and "1:04:21"), so the clock, someone joining or a recording
+  starting doesn't move the controls. It was a fixed 220 pt, which left a
   gap after a short tribe name. No ↗ after it: a click anywhere on it
-  goes back. Review, not applied: "Reconnecting…" or "Recording" still
-  widen the chat and move the controls (rare, and worth the words), and
-  the panel grows from its left edge, so a centred bar drifts a little;
-  to check on a live call.
+  goes back. Review, not applied: "Reconnecting…" takes the time's place
+  and cuts a long name shorter for a moment, and the panel grows from its
+  left edge, so a centred bar drifts a little; to check on a live call.
 - Camera is back on the bar, beside Mute, drawn as in the call window:
   off is a grey crossed-out camera in a plain box, on lights the icon.
   Only Mute is pushed in, so one glance still answers "am I muted".

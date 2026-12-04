@@ -355,7 +355,7 @@ final class CallSession {
                 // connect: join without it, as when it fails after joining.
                 // The room keeps the options it was last given, so they are
                 // given again.
-                Self.joinLog.error("microphone would not start while connecting: \(String(describing: error))")
+                Self.joinLog.error("microphone would not start while connecting: \(String(describing: error), privacy: .public)")
                 micFailed = true
                 try Task.checkCancellation()
                 try await room.connect(url: url, token: token, connectOptions: ConnectOptions())
@@ -369,12 +369,6 @@ final class CallSession {
         guard !Task.isCancelled else {
             joining = false
             return
-        }
-        // Muted while connecting: LiveKit published the microphone as the
-        // room connected, so it is muted before anything else, within moments
-        // of the publish.
-        if !wantsMic, room.localParticipant.isMicrophoneEnabled() {
-            await setMicrophone(false)
         }
         Self.joinLog.info("""
             connected after \(self.elapsed) ms, microphone \
@@ -393,6 +387,17 @@ final class CallSession {
             await room.disconnect()
             refresh()
             return
+        }
+        // Muted while connecting: LiveKit published the microphone as the
+        // room connected, so it is muted before anything else, within moments
+        // of the publish. Done without overwriting `wantsMic`, so an unmute
+        // tap while this awaits is kept and applied by `askMic` below.
+        if !wantsMic, room.localParticipant.isMicrophoneEnabled() {
+            try? await room.localParticipant.setMicrophone(enabled: false)
+            guard !Task.isCancelled, !leaving else {
+                joining = false
+                return
+            }
         }
         if micFailed {
             wantsMic = false
@@ -416,20 +421,21 @@ final class CallSession {
         // hold the call open.
         Task {
             if askMic { await setMicrophone(true) }
-            if camera { await setCamera(true) }
             // A device that changed while joining: the track started with
-            // the room may be bound to the old one.
+            // the room may be bound to the old one. Done before the camera
+            // so a camera prompt cannot hold it up.
             if restartMic {
                 await reacquireMicrophone()
                 startMicWatchdog()
             }
+            if camera { await setCamera(true) }
         }
     }
 
     /// Whether a connect failed because the microphone would not start,
     /// not the connection.
     private static func isMicrophoneFailure(_ error: LiveKitError) -> Bool {
-        [.audioEngine, .audioSession, .deviceAccessDenied].contains(error.type)
+        [.audioEngine, .audioSession, .deviceAccessDenied, .deviceNotFound].contains(error.type)
     }
 
     /// Milliseconds since this session began, for `joinLog`.
@@ -563,6 +569,7 @@ final class CallSession {
     /// for a few seconds, it is restarted once; if it is still silent, the
     /// line under the bar says so. One watchdog at a time.
     private func startMicWatchdog() {
+        guard !joining, !leaving else { return }
         micWatchdog?.cancel()
         micWatchdog = Task { @MainActor [weak self] in
             for restart in [true, false] {
@@ -622,6 +629,9 @@ final class CallSession {
         refreshAccess()
         if joining, refused, micAccess == .allowed {
             wantsMic = true
+            refresh()
+        } else if joining, micAccess == .refused {
+            wantsMic = false
             refresh()
         }
     }
@@ -757,6 +767,10 @@ final class CallSession {
         let audio = AudioManager.shared
         let device = Self.builtInMicrophone(in: audio.inputDevices) ?? audio.defaultInputDevice
         chooseMicrophone(device.deviceId)
+        if joining {
+            micRestartPending = true
+            return
+        }
         Task {
             await reacquireMicrophone()
             startMicWatchdog()

@@ -113,7 +113,7 @@ struct StorageTests {
         _ = try storage.apply(Storage.Commit(messages: [(.fixture(uuid: "u1"), false, nil)]))
         // Each text column holds its own name and each number a value of its
         // own, so a property read from the wrong column shows.
-        try storage.pool.write { db in
+        try await storage.pool.write { db in
             try db.execute(sql: """
                 UPDATE message SET uuid = 'uuid', serverIndex = 10, fromMe = 1, sender = 'sender', body = ?,
                     content = 'content', msat = 11, timestamp = 12, tag = 'tag', paymentHash = 'paymentHash',
@@ -472,7 +472,7 @@ struct StorageTests {
             contacts: [(pubkey: "02quiet", ready: true), (pubkey: "02old", ready: true)],
             messages: [(.fixture(uuid: "u1", chat: "02old", content: "old", timestamp: 1_000), false, nil)]
         ))
-        try storage.pool.write { db in
+        try await storage.pool.write { db in
             try db.execute(sql: "UPDATE contact SET isNew = 1 WHERE pubkey = '02quiet'")
         }
         let before = try #require(try await first(storage.conversations())).map(\.chat)

@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreAudio
 import Foundation
+import os
 import PeelUI
 
 /// The microphone, as 16 kHz mono PCM16 into a temporary WAV file. It runs
@@ -12,7 +13,9 @@ import PeelUI
 /// (AirPods connect, another mic is chosen) a new one is made: on macOS's
 /// word that the default input changed and on the engine's that its
 /// configuration did. Each press starts a new engine, so none is left deaf
-/// on an input that went away while dictation was idle.
+/// on an input that went away while dictation was idle. An engine can also go
+/// deaf with no notice at all (AirPods dropping their voice link a few
+/// seconds after the mic opens: buffers of zeros, or none): `checkDeaf`.
 final class DictationAudioCapture: @unchecked Sendable {
     enum Failure: Error { case permissionDenied, noInput, formatUnavailable }
 
@@ -28,14 +31,23 @@ final class DictationAudioCapture: @unchecked Sendable {
     private var observer: (any NSObjectProtocol)?
     private var inputListener: AudioObjectPropertyListenerBlock?
     private var pendingRebuild: DispatchWorkItem?
+    /// New engines made by `checkDeaf` since `start`.
+    private var deafRebuilds = 0
+    private let log = Logger(subsystem: "dev.peel.mac", category: "dictation")
     /// The input the engine was made on.
     private var device: AudioDeviceID?
-    /// When the input last delivered audio (`systemUptime`), under `lock`.
+    /// When the input last delivered sound, anything but zeros
+    /// (`systemUptime`), under `lock`.
     private var lastAudio: TimeInterval = 0
     private(set) var isRunning = false
 
-    /// Buffers come every 100–250 ms; this long without one, the engine is deaf.
-    private static let quietAfter: TimeInterval = 1
+    /// Buffers come every 100–250 ms, and a live mic always hears its own
+    /// hiss: this long with no buffer, or only zeros, the engine is deaf.
+    /// Long enough for a Bluetooth headset to finish switching profile.
+    private static let quietAfter: TimeInterval = 2
+    /// New engines for a deaf mic per press: a mic that only ever sends
+    /// zeros (a virtual input with nothing routed) is not remade forever.
+    private static let deafTries = 2
     /// Device changes come in bursts (a Bluetooth headset switches profile as
     /// its mic opens): one new engine for the burst.
     private static let settle: TimeInterval = 0.25
@@ -61,6 +73,27 @@ final class DictationAudioCapture: @unchecked Sendable {
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
         inputListener = listener
         isRunning = true
+        deafRebuilds = 0
+    }
+
+    /// A new engine if this one has gone deaf without notice; on the main
+    /// thread, from the controller's tick while the mic is on. A try that
+    /// fails (the headset mid-switch) waits as long again for the next.
+    func checkDeaf() {
+        guard isRunning, deafRebuilds < Self.deafTries else { return }
+        let quiet = quietFor
+        guard quiet > Self.quietAfter else { return }
+        deafRebuilds += 1
+        log.info("dictation mic silent for \(quiet, format: .fixed(precision: 1), privacy: .public) s: new engine")
+        tearDown()
+        do {
+            try install()
+        } catch {
+            lock.withLock { lastAudio = ProcessInfo.processInfo.systemUptime }
+            guard deafRebuilds == Self.deafTries else { return }
+            stop()
+            onProblem?(String(localized: "The microphone is not available"))
+        }
     }
 
     func stop() {
@@ -144,6 +177,7 @@ final class DictationAudioCapture: @unchecked Sendable {
         }
         engine.prepare()
         try engine.start()
+        log.info("dictation engine on input \(id, privacy: .public), \(format.sampleRate, privacy: .public) Hz \(format.channelCount, privacy: .public) ch")
         observer = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
         ) { [weak self] _ in self?.rebuildSoon() }
@@ -160,9 +194,12 @@ final class DictationAudioCapture: @unchecked Sendable {
         engine.stop()
     }
 
-    private var isQuiet: Bool {
-        lock.withLock { ProcessInfo.processInfo.systemUptime - lastAudio } > Self.quietAfter
+    /// How long since the input last sent sound.
+    private var quietFor: TimeInterval {
+        lock.withLock { ProcessInfo.processInfo.systemUptime - lastAudio }
     }
+
+    private var isQuiet: Bool { quietFor > Self.quietAfter }
 
     /// macOS's default input now.
     private static func currentInput() -> AudioDeviceID? {
@@ -199,6 +236,9 @@ final class DictationAudioCapture: @unchecked Sendable {
 
     /// On the audio thread.
     private func process(_ buffer: AVAudioPCMBuffer) {
+        // Read from what the input sent, before the converter, which turns a
+        // call's near-silent voice-processed channels into zeros.
+        let heard = Self.hasSound(buffer)
         guard let outputFormat else { return }
         let converter = lock.withLock { self.converter }
         guard let converter else { return }
@@ -220,12 +260,20 @@ final class DictationAudioCapture: @unchecked Sendable {
         guard status != .error, error == nil, out.frameLength > 0, let channel = out.int16ChannelData else { return }
         let samples = Array(UnsafeBufferPointer(start: channel[0], count: Int(out.frameLength)))
         let recording = lock.withLock {
-            lastAudio = ProcessInfo.processInfo.systemUptime
+            if heard { lastAudio = ProcessInfo.processInfo.systemUptime }
             guard let writer else { return false }
             do { try writer.append(samples) } catch { self.writer = nil; writer.discard() }
             return true
         }
         // Only a recording shows a meter.
         if recording { onLevel?(PCM16.level(of: samples)) }
+    }
+
+    /// Anything but zeros: a mic gone sends zeros, a quiet room its hiss.
+    private static func hasSound(_ buffer: AVAudioPCMBuffer) -> Bool {
+        UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList).contains { channel in
+            guard let data = channel.mData else { return false }
+            return UnsafeRawBufferPointer(start: data, count: Int(channel.mDataByteSize)).contains { $0 != 0 }
+        }
     }
 }

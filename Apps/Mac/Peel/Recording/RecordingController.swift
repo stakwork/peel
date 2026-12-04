@@ -242,9 +242,11 @@ final class RecordingController {
         }
         let before = (timeLeft == nil, micNote)
         timeLeft = left <= Self.warning ? left : nil
-        // Gone deaf (a headset's mic dropped): said, as the mic picked at
-        // Record stays for the recording (`ScreenRecorder`).
-        micNote = recorder.micSilence >= Self.deaf ? String(localized: "No sound from your mic") : nil
+        // Gone deaf (a headset's mic dropped): said, and the mic opened
+        // again, which brings AirPods back (`ScreenRecorder.reopenMic`).
+        let deaf = recorder.micSilence >= Self.deaf
+        micNote = deaf ? String(localized: "No sound from your mic") : nil
+        if deaf { recorder.reopenMic() }
         if before != (timeLeft == nil, micNote) { bar.refit() }
     }
 

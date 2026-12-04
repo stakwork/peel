@@ -105,6 +105,8 @@ struct ProposalWatchTests {
         #expect(await reads.ids.count == before)
     }
 
+
+
     /// Posts that came while nothing watched (to the CLI on the profile,
     /// or before this build): taken up from the store as the watch opens,
     /// in a tribe only, so the owner's card has its buttons all the same;
@@ -175,6 +177,203 @@ struct ProposalWatchTests {
         await watch.open(storage)
         #expect(watch.kept[node]?.post == TribePost(tribe: tribe, uuid: post2, poster: "Jamie", thread: mention2))
         #expect(watch.kept[node]?.record.status == .applied && watch.kept[node]?.isOver == true)
+    }
+
+
+
+
+
+    /// Your own reply to a post, in its thread (`thread`, when the post is in another's).
+    nonisolated private static func ownReply(_ text: String, uuid: String, in tribe: String, replyTo: String, thread: String? = nil,
+                                             at timestamp: Int64) -> Message {
+        Message.fixture(uuid: uuid, chat: tribe, fromMe: true, content: text, timestamp: timestamp, replyUUID: replyTo, threadUUID: thread ?? replyTo)
+    }
+
+    /// Jamie's post in a tribe, or a reply of Jamie's (or `alias`'s) in a thread.
+    nonisolated private static func tribePost(uuid: String, in tribe: String, proposals: String, replyTo: String? = nil,
+                                              alias: String = "Jamie", at timestamp: Int64) throws -> Message {
+        let metadata = #"{"strut":{"workspace":"acme","artifacts":[],"proposals":\#(proposals)}}"#
+        return Message.fixture(uuid: uuid, chat: tribe, fromMe: false, sender: sender(alias: alias),
+                               body: try Engine.json(["content": "Waiting for Tom to approve", "metadata": metadata]),
+                               content: "Waiting for Tom to approve", timestamp: timestamp, replyUUID: replyTo, threadUUID: replyTo)
+    }
+
+    nonisolated private static let proposedEntries = #"""
+        [{"id":"p-install-1","step":"package/install","title":"Install the package acme/linear",
+          "card":{"v":1,"title":"Install the package acme/linear","fields":[{"label":"Runs code","value":"Yes","danger":true}],
+                  "actions":{"accept":"Install","reject":"Don't install"},"full":true},
+          "status":"pending","url":"/proposals/p-install-1","rationale":"You asked for Linear."}]
+        """#
+
+    nonisolated private static let nodeEntries = #"""
+        [{"id":"p-node-2","step":"graph/create-node","title":"Create a node","status":"pending","url":"/proposals/p-node-2"}]
+        """#
+
+    nonisolated private static let outcomeEntries = #"""
+        [{"id":"p-install-1","status":"failed","title":"Install the package acme/linear","step":"package/install","error":"npm said no"}]
+        """#
+
+    /// Hive's stub for proposal `id` (strut's plans/proposal-links.md): the reference alone.
+    nonisolated private static func stub(_ id: String) -> String {
+        #"[{"id":"\#(id)","step":"package/install","title":"Install the package acme/linear","status":"pending","url":"/proposals/\#(id)"}]"#
+    }
+
+    /// `record` as strut serves it by id since #404: its card, the model's
+    /// reason, who proposed it, and once applied the decision and the result.
+    nonisolated private static func strutsRecord(_ record: ProposalRecord) -> String {
+        let ended = record.status == .applied
+            ? #","decision":{"action":"accept","by":"tom","at":"2026-10-31T10:05:00Z"},"result":{"at":"2026-10-31T10:05:03Z"}"# : ""
+        return """
+        {"id":"\(record.id)","step":"\(record.step)","title":"Install the package acme/linear","status":"\(record.status.rawValue)",
+         "by":{"workflow":"orchestrator","runId":"r1"\(record.by.actor.map { #","actor":"\#($0)""# } ?? "")},"input":{"name":"\(record.id)"},"rationale":"You asked for Linear.",
+         "card":{"v":1,"title":"Install the package acme/linear","fields":[{"label":"Runs code","value":"Yes","danger":true}],
+                 "actions":{"accept":"Install","reject":"Don't install"},"full":true}\(ended)}
+        """
+    }
+
+    /// The owner's replies in the tribe, as the watch asks for them.
+    private actor Replies {
+        private(set) var sent: [[String]] = []
+        private var failing = false
+        func fail(_ failing: Bool) { self.failing = failing }
+        func send(_ text: String, _ tribe: String, _ post: String) throws {
+            if failing { throw PeelError("the tribe is not reachable") }
+            sent.append([text, tribe, post])
+        }
+    }
+
+    /// The clock a test moves.
+    @MainActor private final class Clock {
+        var now: Date
+        init(_ now: Date) { self.now = now }
+        func advance(_ seconds: TimeInterval) { now = now.addingTimeInterval(seconds) }
+    }
+
+    /// Peel's own strut as the watch reads it: each id's answer, and the reads made.
+    private actor Reads {
+        private(set) var ids: [String] = []
+        private var answers: [String: ProposalRead?] = [:]
+        func add(_ id: String) { ids.append(id) }
+        func set(_ id: String, _ read: ProposalRead?) { answers[id] = .some(read) }
+        func answer(_ id: String) throws -> ProposalRead {
+            guard let read = answers[id] ?? nil else { throw PeelError("strut is not running") }
+            return read
+        }
+    }
+
+    /// A workspace's strut: its records, who may not decide or read one, the
+    /// decisions taken, and the records read by id.
+    private final class StrutState: @unchecked Sendable {
+        private let lock = NSLock()
+        private var records: [String: ProposalRecord] = [:]
+        private var forbidden: Set<String> = []
+        private var hidden: [String: Int] = [:]
+        private var held: Set<String> = []
+        private var refusing = false
+        private var silent = false
+        private var decided: [String] = []
+        private var read: [String] = []
+        var decisions: [String] { lock.withLock { decided } }
+        /// The ids read by themselves (`GET /proposals/:id`), in order.
+        var reads: [String] { lock.withLock { read } }
+        func keep(_ record: ProposalRecord) { lock.withLock { records[record.id] = record } }
+        func remove(_ id: String) { lock.withLock { records[id] = nil } }
+        func forbid(_ id: String) { lock.withLock { forbidden.insert(id) } }
+        /// `id` read by itself answers `status` (404, 403) until `show`.
+        func hide(_ id: String, _ status: Int) { lock.withLock { hidden[id] = status } }
+        func show(_ id: String) { lock.withLock { hidden[id] = nil } }
+        /// `id` applies after another proposal, still pending.
+        func hold(_ id: String) { lock.withLock { held.insert(id) } }
+        func refuseToken() { lock.withLock { refusing = true } }
+        /// Every request answered 503 from now on, as a strut that is down
+        /// behind its gateway: no answer the watch can use.
+        func silence() { lock.withLock { silent = true } }
+        func takeToken() { lock.withLock { refusing = false } }
+
+        func answer(_ line: String, body: String, json: (ProposalRecord) -> String) -> (Int, String) {
+            lock.withLock {
+                if silent { return (503, #"{"error":"unavailable"}"#) }
+                if refusing { return (401, #"{"error":"unauthorized"}"#) }
+                if line.hasPrefix("GET /proposals?status=pending ") {
+                    // As a strut from before #404 answers: everyone's.
+                    let pending = records.values.filter { $0.status == .pending }.sorted { $0.id < $1.id }.map(json)
+                    return (200, #"{"proposals":[\#(pending.joined(separator: ","))]}"#)
+                }
+                let parts = line.split(separator: " ")
+                guard parts.count >= 2 else { return (400, "{}") }
+                let path = parts[1].split(separator: "/").map(String.init)
+                if parts[0] == "GET", path.count == 2, path[0] == "proposals" {
+                    read.append(path[1])
+                    if let status = hidden[path[1]] { return (status, #"{"error":"No proposal"}"#) }
+                }
+                guard path.count >= 2, path[0] == "proposals", let record = records[path[1]] else { return (404, #"{"error":"No proposal"}"#) }
+                if parts[0] == "GET" { return (200, json(record)) }
+                guard parts[0] == "POST", path.count == 3, path[2] == "decide" else { return (404, "{}") }
+                if forbidden.contains(record.id) { return (403, #"{"error":"forbidden: not yours"}"#) }
+                if held.contains(record.id) {
+                    return (409, #"{"error":"Proposal \"\#(record.id)\" applies after \"a0\": decide that one first.","proposal":\#(json(record))}"#)
+                }
+                guard record.status == .pending else { return (409, #"{"error":"decided","proposal":\#(json(record))}"#) }
+                let accept = body.contains(#""action":"accept""#)
+                decided.append("\(record.id) \(accept ? "accept" : "reject")")
+                var after = record
+                after.status = accept ? .applied : .rejected
+                records[record.id] = after
+                return (200, json(after))
+            }
+        }
+    }
+}
+
+// MARK: - From a box
+
+/// A box's Jamie's proposals (docs/box-proposals.md): its post's card
+/// filled from the box linked here at exactly the post's address, as its
+/// member (`Boxes`, a real one on a stand-in strut), only from the record
+/// made in the post's conversation; decided on the box by the person that
+/// record names, never by a reply; nothing sent to a box not linked here;
+/// and on the Mac, the person's own pending ones there at the end of the chat.
+extension ProposalWatchTests {
+    nonisolated static let boxConversation = "host/sphinx/3f9a0c21b7e4"
+
+    /// Boxes linked at `urls` as `actor`, in a profile folder of their own (`folder`).
+    private func linkedBoxes(_ urls: [String], actor: String = "ada-3f9a", folder: String = "boxes") throws -> Boxes {
+        let url = profile.url.appending(path: folder)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let account = Profile(developmentAt: url)
+        try BoxLink.write(urls.map {
+            var link = BoxFixture.box($0, renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+            link.actor = actor
+            return link
+        }, to: account.boxes)
+        let boxes = Boxes()
+        boxes.sign = { _ in VisitorSignature(key: "02ab", sig: "1f") }
+        boxes.open(account)
+        return boxes
+    }
+
+    /// A stand-in box at a port of its own, taking `BoxFixture.box`'s token for its address.
+    private func standInBox() async throws -> (BoxState, HTTPStub, String) {
+        let state = BoxState()
+        let stub = try await HTTPStub(respond: { _, request in state.answer(request) })
+        let url = "http://127.0.0.1:\(stub.port)"
+        state.take(token: BoxFixture.box(url).token)
+        return (state, stub, url)
+    }
+
+    /// A box's Jamie's post (`box`, `conversation`), or its reply in a thread.
+    nonisolated private static func boxPost(uuid: String, in tribe: String, box: String, proposals: String,
+                                            conversation: String = boxConversation, replyTo: String? = nil,
+                                            alias: String = "Jamie", at timestamp: Int64) throws -> Message {
+        let metadata = #"{"strut":{"box":"\#(box)","conversation":"\#(conversation)","proposals":\#(proposals)}}"#
+        return Message.fixture(uuid: uuid, chat: tribe, fromMe: false, sender: sender(alias: alias),
+                               body: try Engine.json(["content": "Waiting for Ada to approve in Peel or the Jamie app", "metadata": metadata]),
+                               content: "Waiting for Ada to approve in Peel or the Jamie app", timestamp: timestamp,
+                               replyUUID: replyTo, threadUUID: replyTo)
+    }
+
+    nonisolated private static func boxStub(_ id: String) -> String {
+        #"[{"id":"\#(id)","step":"app/grant","title":"Let Board read your calendar","status":"pending","url":"/proposals/\#(id)"}]"#
     }
 
     /// Filled from the box as its member when the post comes, its buttons

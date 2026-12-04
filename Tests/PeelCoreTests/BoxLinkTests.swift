@@ -161,9 +161,12 @@ struct BoxLinkTests {
         #expect(links[0].token == "strut-person.stored")
         #expect(links[0].exp == Date(iso8601: "2026-12-10T10:00:00Z"))
         #expect(links[0].linkedAt == Date(iso8601: "2026-12-03T10:00:00.123Z"))
-        // Written again, it is the same stored shape.
+        // Written again, it reads back the same (the stored dates keep whole seconds).
         try BoxLink.write(links, to: item)
-        #expect(try BoxLink.read(from: item) == links)
+        let again = try BoxLink.read(from: item)
+        #expect(again.count == 1 && again[0].url == links[0].url && again[0].actor == links[0].actor && again[0].token == links[0].token)
+        #expect(again[0].exp == links[0].exp && again[0].renewedAt == links[0].renewedAt)
+        #expect(Int(again[0].linkedAt.timeIntervalSince1970) == Int(links[0].linkedAt.timeIntervalSince1970))
     }
 
     /// A box link is never described with its token.

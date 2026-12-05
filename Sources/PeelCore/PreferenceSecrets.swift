@@ -94,7 +94,9 @@ public struct AgentConfig: Sendable, Equatable, CustomStringConvertible, CustomD
 /// from the Keychain item behind `Profile.agentCredential`, so the engine
 /// is tested with one in memory. The key crosses it only for one sync.
 public protocol SyncedAgentCredential: Sendable {
-    /// What is connected here, nil for none.
+    /// What is connected here, nil for none. Throws when it cannot be read
+    /// or is not something the file holds (a provider only this device
+    /// knows): the sync then leaves the agent's key alone.
     func read() throws -> AgentConfig?
     /// Connects `config` here, replacing what was: the provider's
     /// recommended model, the name kept beside the key. The running agent

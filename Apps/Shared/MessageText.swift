@@ -76,7 +76,6 @@ struct MessageText: View {
                         .font(Theme.code(size - 1))
                         .lineSpacing(2)
                         .foregroundStyle(Theme.text)
-                        .selectableOnMac()
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 10)
                         .padding(.vertical, Theme.Space.sm)
@@ -85,6 +84,8 @@ struct MessageText: View {
                 }
             }
         }
+        // On the container, so a selection runs across paragraphs and blocks.
+        .selectableOnMac()
     }
 
     /// A line of text, with what the chat's search `found` lit.
@@ -93,7 +94,6 @@ struct MessageText: View {
             .font(font ?? Theme.font(size))
             .lineSpacing(3)
             .foregroundStyle(Theme.text)
-            .selectableOnMac()
             .fixedSize(horizontal: false, vertical: true)
     }
 }

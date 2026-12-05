@@ -139,7 +139,9 @@ struct PhoneComposer<Accessory: View>: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { recorder.cancel() }
         }
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.touchTarget / 2, style: .continuous))
+        // `.circular`, not `.continuous`: a squircle at half the height reads
+        // tighter than the round `+` and the round buttons at the other end.
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.touchTarget / 2, style: .circular))
     }
 }
 

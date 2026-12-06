@@ -185,9 +185,9 @@ extension Storage {
     /// Every conversation: ready contacts and joined tribes. A tribe is a core
     /// contact with no contact key, so it is never a ready contact.
     static let chatsSQL = """
-        SELECT pubkey AS chat, alias, photoURL, 0 AS isTribe, isNew FROM contact WHERE ready = 1
+        SELECT pubkey AS chat, alias, photoURL, 0 AS isTribe, isNew, addedAt FROM contact WHERE ready = 1
         UNION ALL
-        SELECT pubkey, name, photoURL, 1, 0 FROM tribe WHERE left = 0
+        SELECT pubkey, name, photoURL, 1, 0, NULL FROM tribe WHERE left = 0
         """
 
     /// The newest text, attachment, direct payment, call or boost (all but
@@ -212,8 +212,11 @@ extension Storage {
                 OR (type IN (\(MessageType.directPayment), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
             ORDER BY timestamp DESC, id DESC LIMIT 1
         )
-        ORDER BY lastTimestamp IS NULL, lastTimestamp DESC, alias
+        ORDER BY COALESCE(lastTimestamp, c.addedAt) IS NULL, COALESCE(lastTimestamp, c.addedAt) DESC, alias
         """
+
+    // A chat with no message yet sorts by `contact.addedAt` in its place (never shown as a time), so clearing NEW
+    // leaves its position alone.
 
     /// How many of a chat's newest messages a timeline shows.
     public static let pageSize = 200

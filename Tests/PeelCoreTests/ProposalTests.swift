@@ -547,7 +547,7 @@ extension ProposalTests {
         #expect(forged[0].card == nil && forged[0].summary == nil && forged[0].rationale == nil)
         // Kept as `box:<address>`, which reads back as that box and is never a peer id.
         #expect(read.source.rawValue == "box:https://strut.peel.stakwork.ai" && ProposalSource(rawValue: read.source.rawValue) == read.source)
-        #expect(ProposalSource(rawValue: "box:not an address").box == nil)
+        #expect(ProposalSource(rawValue: "box:not an address") == nil)
 
         for strut in [
             #"{"box":"http://strut.evil.example","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.boxStub)}"#,

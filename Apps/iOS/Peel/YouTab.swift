@@ -87,7 +87,6 @@ struct YouTab: View {
                 }
                 .phoneRows(.grouped)
                 .environment(\.surface, .raised)
-                StadeumSection()
                 BoxesSection()
                 Section {
                     NavigationLink(value: YouRoute.boostAmount) {

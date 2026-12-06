@@ -367,7 +367,7 @@ public final class BundledBridge: CustomReflectable {
         var body: [String: Any] = ["tokens": tokens, "actors": actors]
         if let actor { body["actor"] = actor }
         try await Self.admin(server.base, "peers", body, token: admin.token, method: "PUT",
-                             refused: "your Hive workspaces and Stadeum servers")
+                             refused: "your Stadeum servers")
     }
 
     /// Gives the running agent's account a new nickname at once (`PUT /alias`,

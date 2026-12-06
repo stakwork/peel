@@ -35,22 +35,20 @@ struct AppsView: View {
                 // No icon: the title starts where every page's does.
                 EmptyView()
             } trailing: {
-                // The person's own and the workspaces' now, not at the rail's next read.
-                IconButton("arrow.clockwise", help: String(localized: "Refresh"), working: model.stadeum.readingApps) {
+                IconButton("arrow.clockwise", help: String(localized: "Refresh"), working: model.localApps.readingApps) {
                     model.refreshApps(force: true)
                 }
-                .disabled(model.stadeum.readingApps)
+                .disabled(model.localApps.readingApps)
             }
             if !apps.isEmpty {
                 list
             } else {
-                // Building one is the way in; a workspace's come with Stadeum.
-                EmptyState(String(localized: "Ask Peel to build you one. Apps your Hive workspaces pin show here too."),
+                EmptyState(String(localized: "Ask Peel to build you one. Apps on your linked Stadeum servers show here too."),
                            title: String(localized: "No apps yet")) {
                     HStack(spacing: Theme.Space.sm) {
                         Button("Ask Peel") { model.destination = .agent }.buttonStyle(.peel(.primary))
-                        if model.stadeum.live.isEmpty {
-                            Button("Connect Hive") { model.openAccount(.connections) }.buttonStyle(.peel(.outline))
+                        if model.boxes.links.isEmpty {
+                            Button("Stadeum servers") { model.openAccount(.connections) }.buttonStyle(.peel(.outline))
                         }
                     }
                 }
@@ -252,11 +250,10 @@ private struct AppCard: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            HStack(spacing: 0) {
-                if hovering { AppShareButton(app: app) }
-                if hovering || model.isPinned(app) { FavoriteButton(app: app) }
+            if hovering || model.isPinned(app) {
+                FavoriteButton(app: app)
+                    .padding(Theme.Space.sm)
             }
-            .padding(Theme.Space.sm)
         }
         .onHover { hovering = $0 }
         .help(app.about ?? app.title)

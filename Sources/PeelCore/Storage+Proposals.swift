@@ -273,12 +273,13 @@ struct ProposalRow: Codable, FetchableRecord, PersistableRecord {
 
     /// The proposal it keeps; nil for a record this build cannot read.
     var kept: KeptProposal? {
-        guard let record = JSON.decode(ProposalRecord.self, from: record) else { return nil }
+        guard let source = ProposalSource(rawValue: source),
+              let record = JSON.decode(ProposalRecord.self, from: record) else { return nil }
         var over: KeptProposal.Ending?
         if let ending, let endedAt { over = KeptProposal.Ending(word: ending, at: Date(millisecondsSince1970: endedAt)) }
         var on: TribePost?
         if let tribe, let post { on = TribePost(tribe: tribe, uuid: post, poster: poster, thread: thread, conversation: conversation) }
-        return KeptProposal(source: ProposalSource(rawValue: source), record: record, request: request, notAfter: notAfter,
+        return KeptProposal(source: source, record: record, request: request, notAfter: notAfter,
                             readAt: Date(millisecondsSince1970: readAt), answeredAt: answeredAt.map(Date.init(millisecondsSince1970:)),
                             ending: over, post: on, answer: answer)
     }
@@ -385,28 +386,11 @@ public enum TribeDecider: Sendable, Equatable {
 }
 
 extension KeptProposal {
-    /// Who answers it in its tribe, for a viewer whose actor on its
-    /// workspace is `actor` (`HiveLink.actor`): a post's own `by` is never
-    /// read, so only a record strut gave names anyone.
-    public func tribeDecider(actor: String?) -> TribeDecider {
-        guard record.isStrutsRecord, let by = record.by.actor, !by.isEmpty else { return .owner }
-        if let actor, by == actor { return .you }
-        return .someone(Self.person(ofActor: by))
-    }
-
-    /// The same on a box, for a viewer linked there as `actor`
+    /// Who answers it in its tribe on a box, for a viewer linked there as `actor`
     /// (`BoxLink.actor`; nil, not linked): only the person strut's record,
     /// read with their own token, names.
     public func boxDecider(actor: String?) -> TribeDecider {
         guard record.isStrutsRecord, let by = record.by.actor, !by.isEmpty, let actor, by == actor else { return .notHere }
         return .you
-    }
-
-    /// The person a Hive actor names: the GitHub login before its user id
-    /// (`<login>-<id>`, Hive's `buildBifrostName`); nil for an id alone.
-    static func person(ofActor actor: String) -> String? {
-        guard let dash = actor.lastIndex(of: "-") else { return nil }
-        let name = TextLine.clean(String(actor[..<dash]), max: TextLine.maxName)
-        return name.isEmpty ? nil : name
     }
 }

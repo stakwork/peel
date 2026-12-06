@@ -147,7 +147,7 @@ extension BoxClient {
             throw PeelError(String(localized: "Jamie from a Stadeum server joins only an encrypted call.", table: "Shared"))
         }
         struct Body: Encodable { let mode = "group"; let room: String; let key: String; let record: Bool? }
-        let body = try JSONEncoder.hive.encode(Body(room: link.room, key: key, record: record ? true : nil))
+        let body = try JSONEncoder.strut.encode(Body(room: link.room, key: key, record: record ? true : nil))
         // The box joins the room before it answers.
         let (status, data) = try await asPerson("POST", "voice/calls", person, body, timeout: 30)
         guard status == 200 else { throw groupCallFailure(status, data) }
@@ -172,7 +172,7 @@ extension BoxClient {
         // The box counts a name's UTF-16 units, at most 128.
         var name = name
         while name.utf16.count > 128 { name.removeLast() }
-        let body = try JSONEncoder.hive.encode(["room": room, "name": name])
+        let body = try JSONEncoder.strut.encode(["room": room, "name": name])
         let (status, data) = try await asPerson("POST", "voice/calls/ticket", person, body, timeout: 15)
         if status == 404 { return nil }
         guard status == 200 else { throw PeelError("\(title) gave no call ticket: \(Self.said(data) ?? "HTTP \(status)").") }

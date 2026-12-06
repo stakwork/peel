@@ -273,10 +273,10 @@ public final class Boxes {
 
     // MARK: - A server's Jamie from the agent
 
-    /// The servers that go on the Mac's strut as peers beside `workspaces`
-    /// (`BoxLink.peers`): what the agent's `＠` offers and asks.
-    public func peers(besides workspaces: [HivePeer]) -> [BoxLink] {
-        BoxLink.peers(of: links, besides: workspaces, allowsLoopback: profile?.kind == .development)
+    /// The servers that go on the Mac's strut as peers (`BoxLink.peers`):
+    /// what the agent's `＠` offers and asks.
+    public var peers: [BoxLink] {
+        BoxLink.peers(of: links, allowsLoopback: profile?.kind == .development)
     }
 
     /// A deliverable from `server`'s Jamie in the agent's DM, its handle
@@ -567,7 +567,7 @@ public final class Boxes {
     /// with one name stay apart (`JamieChoices.name(of:)`).
     public func talkHome(of box: BoxLink) -> TalkHome? {
         guard calls[box.url]?.talk == true else { return nil }
-        return TalkHome(box: box, name: JamieChoices(orgs: nil, boxes: links).name(of: box))
+        return TalkHome(box: box, name: JamieChoices(boxes: links).name(of: box))
     }
 
     /// The boxes whose Jamie takes Talk calls, in the order they were linked.
@@ -751,10 +751,10 @@ public final class Boxes {
 }
 
 extension AppModel {
-    /// Whether `page` is on a Stadeum workspace still in use or a box still
-    /// linked: a page open on anything else, and its token, go.
+    /// Whether `page` is on a box still linked: a page open on anything else,
+    /// and its token, go.
     public func stillShows(_ page: OrgPageRequest) -> Bool {
-        stadeum.live.contains { $0.id == page.peer } || boxes.shows(page)
+        boxes.shows(page)
     }
 }
 
@@ -825,10 +825,10 @@ private final class TicketRace {
 }
 
 extension AppModel {
-    /// The linked servers the Mac puts on its strut as peers beside the
-    /// workspaces (`BoxLink.peers`, docs/box-agent-peer.md): what the
-    /// agent's `＠` offers and asks.
-    public var serverPeers: [BoxLink] { boxes.peers(besides: stadeum.live) }
+    /// The linked servers the Mac puts on its strut as peers
+    /// (`BoxLink.peers`, docs/box-agent-peer.md): what the agent's `＠` offers
+    /// and asks.
+    public var serverPeers: [BoxLink] { boxes.peers }
 
     /// The linked server a deliverable from the agent's DM is on: the one
     /// its handle's first hop names; nil for a workspace's or none.

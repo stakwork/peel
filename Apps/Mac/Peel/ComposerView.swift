@@ -61,7 +61,7 @@ struct Composer: View {
         let agent = model.isAgentChat(composer)
         if trigger == "/" { return agent ? MentionQuery.suggestions(ComposerSuggestion.commands, names: \.names, typed: typed) : [] }
         if agent {
-            let askable = model.stadeum.live.map(ComposerSuggestion.init(workspace:)) + model.serverPeers.map(ComposerSuggestion.init(server:))
+            let askable = model.serverPeers.map(ComposerSuggestion.init(server:))
             return MentionQuery.suggestions(askable, names: \.names, typed: typed)
         }
         return MentionQuery.suggestions(mentionable, typed: typed).map(ComposerSuggestion.init(member:))
@@ -361,12 +361,6 @@ struct ComposerSuggestion: Identifiable, Equatable {
 
     init(member: TribeMember) {
         self.init(id: member.id, insert: "@" + member.alias, title: member.alias, names: [member.alias], kind: .member(member))
-    }
-
-    /// By its label, with its `@id` beside it; matched by either.
-    init(workspace: HivePeer) {
-        self.init(id: "@" + workspace.id, insert: "@" + workspace.id, title: workspace.name, detail: "@" + workspace.id,
-                  names: [workspace.id] + (workspace.label.map { [$0] } ?? []), kind: .workspace)
     }
 
     /// By its short name, its host beside it (docs/box-agent-peer.md).

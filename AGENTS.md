@@ -417,22 +417,14 @@ is a short plan. Update the status and the journal when you finish something.
     (`paymentAmounts`)
   - `JSON.swift` — `JSON.decode`, the one way a JSON string (a body, a
     sender, a core reply) is read into a type; `JWT.payload` (a token's
-    claims, unchecked), `.hex` for bytes and `Date(iso8601:)`, the one
-    reader of strut's and Hive's dates
-  - `Hive.swift` — Hive's device flow (the person knows it as Stadeum),
-    for the Mac and the iPhone alike (`HiveClient`: start, poll, `answer`
-    (polled until the person answers; a poll that reaches no one or gets a
-    5xx is tried again until the code runs out), renew, `startCall`: a call with
-    Jamie in it for one workspace, docs/hive-calls.md; `callTicket` (with
-    `HiveCallTicket`, never described with its token): the ticket to a call
-    Hive made, under an identity Hive records for the person, docs/hive-calls.md
-    "Who is speaking"; `jamieLinks`,
-    `linkTribe`, `unlinkTribe`: a tribe's Jamie, docs/hive-tribes.md, with
-    `JamieAccount` and `JamieLink`), what is kept of a pairing
-    (`HiveLink`, its peers and credential, never in a database; `HivePeer`,
-    one org's strut and the person's token for it, and `HivePeer.jamie`,
-    who a call in a chat brings Jamie from), and the Hive a profile
-    pairs with (`HiveClient(for:)`: a development profile's `-hiveURL`)
+    claims, unchecked), `.hex` for bytes, `Date(iso8601:)`, and
+    `JSONDecoder.strut` / `JSONEncoder.strut`
+  - `StrutPeer.swift` — minimal peer record DTO (`StrutPeer`) for syncing
+    linked Stadeum servers onto Peel's local Mac strut (`PUT /peers/:id`).
+    Hive device pairing (`HiveClient`, `HiveLink`, `HiveItem`, `Stadeum`)
+    has been removed; `Profile.deleteLegacyHive()` silently removes any
+    leftover `dev.peel.hive` Keychain item or `hive` dev file on launch
+    and account delete.
   - `WorkspaceApps.swift` — `WorkspaceApp`, an app a Stadeum workspace
     pinned as a tab, one of the person's own, or one a linked box lists
     (`box`, every app it lists to its member, keyed `box:<box>#<name>`;

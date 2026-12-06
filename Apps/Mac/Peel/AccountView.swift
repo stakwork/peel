@@ -174,7 +174,7 @@ extension AccountPage {
         case .assistant: ["agent", "provider", "API key", "model", "own account", "always allowed", "may post as you",
                           "revoke", "old assistant chats"]
         case .brain: ["Peel Home", "brain", "home server", "this Mac", "move", "turn off", "restore", "sync"]
-        case .connections: ["services", "MCP server", "Hive", "workspaces", "pair", "Stadeum", "servers"]
+        case .connections: ["services", "MCP server", "Stadeum", "servers"]
         case .dictation: ["key", "speech", "history", "microphone", "input monitoring", "accessibility", "voice"]
         case .notifications: ["message text", "alerts"]
         case .security: ["PIN", "lock", "twelve words", "recovery", "website data", "forget account", "sign out"]

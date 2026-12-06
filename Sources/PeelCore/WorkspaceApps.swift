@@ -59,23 +59,6 @@ public struct WorkspaceApp: Sendable, Hashable, Identifiable {
 
     /// One of the person's own, on Peel's strut: neither a workspace's nor a server's.
     public var isOwn: Bool { peer == nil && box == nil }
-
-    /// The link Share copies: Hive's page for the app, `/w/<peer>/apps/<name>`
-    /// (the peer id is the workspace's slug there), each `/`-separated
-    /// segment of the name percent-encoded. It holds no token and grants
-    /// nothing: whoever opens it in Peel gets the app only if that
-    /// workspace is already paired there (`OrgPage.hiveApp`). Nil for an
-    /// app of the person's own, on their own strut: it has no workspace.
-    public func shareLink(hive: URL = HiveClient.production) -> URL? {
-        guard let peer, !name.isEmpty else { return nil }
-        let segment = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
-        let path = name.split(separator: "/", omittingEmptySubsequences: false)
-            .map { $0.addingPercentEncoding(withAllowedCharacters: segment) ?? "" }
-            .joined(separator: "/")
-        var base = hive.absoluteString
-        while base.hasSuffix("/") { base.removeLast() }
-        return URL(string: "\(base)/w/\(peer.addingPercentEncoding(withAllowedCharacters: segment) ?? "")/apps/\(path)")
-    }
 }
 
 extension WorkspaceApp {
@@ -163,25 +146,8 @@ extension WorkspaceApp {
         return apps
     }
 
-    /// The apps `peer` pinned as tabs, read on its own strut with the
-    /// person's token: the iPhone's way, which has no strut to read through.
-    public static func pinned(on peer: HivePeer) async throws -> [WorkspaceApp] {
-        // `pinned=1`: a strut that knows it lists only the pinned apps; an older one lists all and `listing` filters.
-        guard var address = URLComponents(url: try peer.strut.appending(path: "apps"), resolvingAgainstBaseURL: false) else {
-            throw PeelError("\(peer.name)'s address cannot be read.")
-        }
-        address.queryItems = [URLQueryItem(name: "pinned", value: "1")]
-        guard let url = address.url else { throw PeelError("\(peer.name)'s address cannot be read.") }
-        let (status, data) = try await Web.requestStrut("GET", url, bearer: peer.token,
-                                                        limit: 2 * 1024 * 1024, what: "\(peer.name)'s apps", timeout: 30)
-        // The status travels with the failure: 401, 403 and 404 mean access is lost (`AppsReadFailure`).
-        guard status == 200 else { throw AppsReadFailure(status: status) }
-        return try listing(data, peer: peer.id)
-    }
-
-    /// `apps` with the person's own first (A–Z), then the workspaces' (A–Z),
-    /// then the linked servers' (A–Z): what the person's own strut answers
-    /// never waits behind a workspace.
+    /// `apps` with the person's own first (A–Z), then the linked servers' (A–Z):
+    /// what the person's own strut answers never waits behind another server.
     public static func ownFirst(_ apps: [WorkspaceApp]) -> [WorkspaceApp] {
         let sorted = byTitle(apps)
         return sorted.filter(\.isOwn) + sorted.filter { $0.peer != nil } + sorted.filter { $0.box != nil }

@@ -185,33 +185,29 @@ public enum Orchestrator {
         directly; its text is also available through \(DeviceStep.attachment.type).
         """
 
-    /// A workspace's handle can be a chat's name too (`@hive` and a tribe
-    /// called hive): asking it is never a send.
+    /// A linked server's handle can be a chat's name too: asking it is never a send.
     static let workspacesPrompt = """
-        Ask one of the workspaces you can ask with strut/run-workflow and its peer id, never with \
-        \(DeviceStep.send.type): a workspace is not a chat, even when a chat has the same name; when the user's words \
+        Ask one of the linked Stadeum servers you can ask with strut/run-workflow and its peer id, never with \
+        \(DeviceStep.send.type): a server is not a chat, even when a chat has the same name; when the user's words \
         could mean either, ask which.
 
-        Jamie is the assistant of Stakwork's workspaces (Hive and others). Once the user has connected Peel to a \
-        workspace (through Hive), you can reach Jamie: ask that workspace, by its handle (@hive), and your \
-        message goes to its assistant, who is Jamie there. So when the user asks you to ask Jamie something, never \
-        say you cannot: ask the workspace they mean with strut/run-workflow, putting their question in the \
-        message; when they have connected several and did not say which, ask which. You cannot tag @Jamie by \
-        itself from here: Jamie is in many workspaces, so the name alone is ambiguous, and the workspace's handle \
-        says which Jamie. Tagging @Jamie works directly only in a Sphinx tribe, which points at one workspace \
-        (that is a message to the tribe, not something you ask). What you can ask is whatever strut/list-peers \
-        returns: workspaces and linked Stadeum servers alike, so call it before saying there is none, and never \
-        answer from Hive alone. When it lists none, say Peel is not connected to any yet: a workspace through Hive, \
-        or a Stadeum server linked in Account › Connections (Peel retries putting a linked server there; \
-        restarting Peel does too).
+        Jamie is the assistant on a linked Stadeum server. Once the user has linked Peel to a Stadeum server, \
+        you can reach its Jamie: ask that server by its short name (@peel), and your message goes to its \
+        assistant, who is Jamie there. So when the user asks you to ask Jamie something, never say you cannot: \
+        ask the server they mean with strut/run-workflow, putting their question in the message; when they have \
+        linked several and did not say which, ask which. You cannot tag @Jamie by itself from here: Jamie is on \
+        each server, so the name alone is ambiguous, and the server's handle says which Jamie. Tagging @Jamie \
+        works directly only in a Sphinx tribe, which points at one server (that is a message to the tribe, not \
+        something you ask). What you can ask is whatever strut/list-peers returns, so call it before saying \
+        there is none. When it lists none, say Peel is not linked to any Stadeum server yet (Account › \
+        Connections; Peel retries putting a linked server there, and restarting Peel does too).
 
-        A Stadeum server the user has linked Peel to is a peer too, by its short name (@peel), and strut/list-peers \
-        says so in its description, with who the user is there. Ask its Jamie the same way: strut/run-workflow { peer: \
+        A Stadeum server the user has linked Peel to is a peer by its short name (@peel), and strut/list-peers \
+        says so in its description, with who the user is there. Ask its Jamie with: strut/run-workflow { peer: \
         <its id>, workflow: "orchestrator", input: { prompt, session: "<who the user is there>/<conversation>" }, \
         room: true }, where <conversation> is the conversation id named at the start of the turn's message. Its \
         session always starts with who the user is on THAT server, as its description says, never with anything \
-        else: a request naming another is not sent. Relay its answer as for a workspace: its text, ask and artifacts \
-        as they came.
+        else: a request naming another is not sent. Relay its answer as it came: its text, ask and artifacts.
         """
 
     /// How a Peel bug reaches a workspace: the redacted record, summed up,

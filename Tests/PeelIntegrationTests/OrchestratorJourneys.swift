@@ -346,131 +346,6 @@ extension Journeys {
             for person in [alice, other] { await person.close() }
         }
 
-        /// A Hive workspace as a peer (docs/connectors-and-authoring.md,
-        /// "Peers", P8), on two staged struts: Peel's, speaking for the person
-        /// (strut's own section, rendered by its Node), and one standing in
-        /// for the org's central strut, whose person token it mints. The
-        /// orchestrator's call to the org is a proposal; the Mac's card is worded
-        /// from strut's record ("Send this to Acme?", the message), and Always
-        /// keeps a rule for that org only; strut's `decide` (the bridge's, in
-        /// runner R1) then reaches the org's assistant as the person, on this
-        /// conversation's thread there (`<person>/<conversation id>`, strut#290),
-        /// and the next call to Acme needs no card. The builder launched with
-        /// `peer` gets no route around the card (strut#294).
-        @Test(.enabled(if: staged))
-        @MainActor
-        func aHiveWorkspaceIsAskedOnlyOnACard() async throws {
-            let person = "tom-cm1"
-            let model = try await HTTPStub(contentType: "text/event-stream") { _, request in
-                let body = String(request[(request.range(of: "\r\n\r\n")?.upperBound ?? request.endIndex)...])
-                guard body.contains("Its peers are the person's ORGS") else {
-                    // Acme's own assistant, on its strut (which speaks for no person).
-                    return Self.toolUse("final_answer", ["text": "Acme ships v2 on Friday.", "artifacts": []])
-                }
-                guard body.contains(#""type":"tool_result""#) else {
-                    return Self.toolUse("strut_run_workflow", ["peer": "acme", "workflow": "orchestrator",
-                                                               "input": ["prompt": "What is Acme shipping?", "session": "\(person)/peel/agent-1/dm"]])
-                }
-                return Self.toolUse("final_answer", ["text": "Asked Acme; waiting for your yes.", "artifacts": []])
-            }
-            let root = FileManager.default.temporaryDirectory.appending(path: "peel-hive-journey-\(UUID().uuidString)")
-            setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:\(model.port)", 1)
-            let mine = try #require(BundledStrut(folder: BundledStrut.staged, data: root.appending(path: "mine"),
-                                                 secretKey: FileItem(file: root.appending(path: "mine-key"))))
-            let acme = try #require(BundledStrut(folder: BundledStrut.staged, data: root.appending(path: "acme"),
-                                                 secretKey: FileItem(file: root.appending(path: "acme-key"))))
-            defer {
-                mine.stop(quietly: true)
-                acme.stop(quietly: true)
-                model.stop()
-                unsetenv("ANTHROPIC_BASE_URL")
-                try? FileManager.default.removeItem(at: root)
-            }
-            mine.person = person
-            let (local, central) = (try await mine.start(), try await acme.start())
-            let credential = AgentCredential(provider: .anthropic, model: "claude-sonnet-4-5", apiKey: "stand-in")
-            let client = AutomationsClient(server: local)
-            for server in [local, central] { try await AutomationsClient(server: server).setModel(credential) }
-            let token = try #require(try await Self.strutCall("POST", "peers/tokens", ["actor": .string(person)], on: central)["token"]?.string)
-            try await client.syncPeers([HivePeer(id: "acme", baseUrl: central.base.absoluteString, token: token, label: "Acme")])
-            #expect(try await Self.strutCall("GET", "peers", on: local)["peers"]?.array?.compactMap { $0["id"]?.string } == ["acme"])
-            // strut's section for a person's orgs, behind Peel's.
-            let system = try await Self.strutCall("GET", "workflows/orchestrator/flow", on: local)["params"]?["system"]?.string ?? ""
-            #expect(system.contains("You are Peel's agent") && system.contains("Its peers are the person's ORGS") && system.contains("\(person)/<conversation>"))
-
-            // No route around the card (strut#294): the builder launched with `peer`, as `job/start` and
-            // `meta/run-workflow` do, is refused on Peel's strut and nothing reaches Acme.
-            let build = try await Self.strutCall("POST", "workflows/builder/run", ["input": ["prompt": "Build hello on Acme", "peer": "acme"]], on: local)
-            let buildId = try #require(build["runId"]?.string)
-            let built = try await eventually("the builder's run to end", timeout: .seconds(60)) {
-                let record = try? await Self.strutCall("GET", "workflows/builder/runs/\(buildId)", on: local)
-                return ["success", "error"].contains(record?["status"]?.string ?? "") ? record : nil
-            }
-            #expect(built["status"] == "error" && built["error"]?["message"]?.string?.contains("needs the person's approval") == true, "\(built)")
-            for workflow in ["builder", "orchestrator"] {
-                #expect(try await Self.strutCall("GET", "workflows/\(workflow)/runs", on: central).array?.isEmpty == true)
-            }
-
-            func ask() async throws -> String {
-                let run = try await Self.strutCall("POST", "workflows/orchestrator/run", ["input": ["prompt": "@acme what are you shipping?"]], on: local)
-                let runId = try #require(run["runId"]?.string)
-                return try await eventually("the call to Acme to wait as a proposal", timeout: .seconds(60)) {
-                    let pending = try await Self.strutCall("GET", "proposals?status=pending&runId=\(runId)", on: local)["proposals"]?.array ?? []
-                    return pending.first?["id"]?.string
-                }
-            }
-            let first = try await ask()
-            guard case .record(let firstRecord) = try await client.readProposal(first) else {
-                Issue.record("the proposal was not read")
-                return
-            }
-            let workspace = HivePeer(id: "acme", baseUrl: central.base.absoluteString, token: token, label: "Acme")
-            #expect(try await client.peerRequest(from: firstRecord, servers: [], workspaces: [workspace])
-                == PeerRequest(peer: "acme", name: "Acme", workflow: "orchestrator", prompt: "What is Acme shipping?",
-                               session: "\(person)/peel/agent-1/dm"))
-
-            let (alice, other) = try await Journeys.Payments.pair()
-            let rules = ApprovalRules(store: try SQLiteAgentStore.inMemory(device: "mac"))
-            let cards = OSAllocatedUnfairLock(initialState: [ToolIntent]())
-            do {
-                let reader = ProposalReader(read: { id in try await client.readProposal(id) },
-                                            peer: { record in try await client.peerRequest(from: record, servers: [], workspaces: [workspace]) },
-                                            keep: { _, _ in })
-                let actions = DeviceActions(engine: alice.engine, rules: rules, proposals: reader) { _, approval in
-                    cards.withLock { $0.append(approval.intent) }
-                    return .alwaysAllow
-                }
-                // As the bridge relays a proposal (runner R1): its own words, which the Mac does not use.
-                func card(_ proposal: String) async -> DeviceAnswer? {
-                    await actions.answer(DeviceRequest(agent: "02a", id: "proposal:\(proposal)", kind: "approve",
-                                                       args: .object(["intent": .object(["action": .string("Run strut/run-workflow")])]),
-                                                       deadline: Date().addingTimeInterval(3600)))
-                }
-                #expect(await card(first)?.status == .done)
-                let shown = try #require(cards.withLock { $0 }.first)
-                #expect(shown.action == "Send this to Acme?" && shown.content == "What is Acme shipping?")
-                #expect(shown.details == ["To Acme's assistant (@acme) in Hive, as you"] && shown.target?.id == "acme/orchestrator")
-                #expect(try rules.all().map { "\($0.tool) \($0.target?.id ?? "-")" } == ["strut/run-workflow acme/orchestrator"])
-
-                // Allowed: strut runs the call (as the bridge's decide will), and Acme's assistant answers as the person.
-                let decided = try await Self.strutCall("POST", "proposals/\(first)/decide", ["action": "accept"], on: local)
-                let applied = try await eventually("the call to reach Acme", timeout: .seconds(60)) {
-                    let record = try await Self.strutCall("GET", "proposals/\(first)", on: local)
-                    return ["applied", "failed"].contains(record["status"]?.string ?? "") ? record : nil
-                }
-                #expect(applied["status"] == "applied", "\(decided) \(applied)")
-                #expect(applied["result"]?["output"]?["output"]?["text"] == "Acme ships v2 on Friday.", "\(applied)")
-
-                // Always for Acme: the next call to it is allowed with no card.
-                let second = try await ask()
-                #expect(await card(second)?.status == .done && cards.withLock { $0 }.count == 1)
-            }
-            // Disconnected (or Acme left): its record is gone from strut.
-            try await client.syncPeers([])
-            #expect(try await Self.strutCall("GET", "peers", on: local)["peers"]?.array?.isEmpty == true)
-            for person in [alice, other] { await person.close() }
-        }
-
         /// An automation whose task needs the web (connectors and authoring,
         /// "automations wake the agent"): its run starts a job, which has the
         /// web, and says nothing itself; the job's result reaches Alice's DM
@@ -601,7 +476,7 @@ extension Journeys {
             let cards = OSAllocatedUnfairLock(initialState: [ToolIntent]())
             let rules = ApprovalRules(store: try SQLiteAgentStore.inMemory(device: "mac"))
             let reader = ProposalReader(read: { id in try await client.readProposal(id) },
-                                        peer: { record in try await client.peerRequest(from: record, servers: [link], workspaces: []) },
+                                        peer: { record in try await client.peerRequest(from: record, servers: [link]) },
                                         keep: { _, _ in })
             let actions = DeviceActions(engine: alice.engine, rules: rules, proposals: reader) { _, approval in
                 cards.withLock { $0.append(approval.intent) }
@@ -754,22 +629,12 @@ extension Journeys {
         /// person's refused with 403.
         @Test(.enabled(if: staged))
         @MainActor
-        func aProposalsCardComesFromTheRecordHereAndOnAWorkspace() async throws {
+        func aProposalsCardComesFromTheRecordHere() async throws {
             let (alice, other) = try await Journeys.Payments.pair()
             let mcp = try await MCPStub()
-            let person = "tom-cm1"
             let model = try await HTTPStub(contentType: "text/event-stream") { _, request in
                 let body = String(request[(request.range(of: "\r\n\r\n")?.upperBound ?? request.endIndex)...])
                 let answered = body.contains(#""type":"tool_result""#)
-                if body.contains("Grant the todo app") {
-                    // Acme's own assistant, as the person: an app/grant proposal.
-                    return answered ? Self.toolUse("final_answer", ["text": "Proposed the grant.", "artifacts": []])
-                        : Self.toolUse("app_grant", ["name": "todo", "rationale": "The app needs to ask the assistant."])
-                }
-                if body.contains("Someone else's install") {
-                    return answered ? Self.toolUse("final_answer", ["text": "Proposed.", "artifacts": []])
-                        : Self.toolUse("package_install", ["package": "acme/secret"])
-                }
                 guard answered else { return Self.toolUse("linear_create_issue", ["title": "Try proposal cards", "team": "PEEL"]) }
                 return Self.toolUse("final_answer", ["text": "Asked you first.", "artifacts": []])
             }
@@ -777,13 +642,10 @@ extension Journeys {
             setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:\(model.port)", 1)
             let mine = try #require(BundledStrut(folder: BundledStrut.staged, data: root.appending(path: "mine"),
                                                  secretKey: FileItem(file: root.appending(path: "mine-key"))))
-            let acme = try #require(BundledStrut(folder: BundledStrut.staged, data: root.appending(path: "acme"),
-                                                 secretKey: FileItem(file: root.appending(path: "acme-key"))))
             let bridge = try #require(BundledBridge(executable: BundledBridge.staged, data: root.appending(path: "bridge")))
             defer {
                 bridge.stop(quietly: true)
                 mine.stop(quietly: true)
-                acme.stop(quietly: true)
                 model.stop()
                 mcp.stop()
                 unsetenv("ANTHROPIC_BASE_URL")
@@ -791,10 +653,10 @@ extension Journeys {
             }
             mine.allowsLocalMCP = true
             try mine.keep(MCPGrants(assistant: ["linear"]))
-            let (local, central) = (try await mine.start(), try await acme.start())
+            let local = try await mine.start()
             let credential = AgentCredential(provider: .anthropic, model: "claude-sonnet-4-5", apiKey: "stand-in")
             let client = AutomationsClient(server: local)
-            for server in [local, central] { try await AutomationsClient(server: server).setModel(credential) }
+            try await client.setModel(credential)
             try await client.installOrchestrator()
             try await client.addMCPServer(name: "linear", url: mcp.url, key: "lin_api_secret")
             let agent = try await bridge.setUp(on: alice.engine, beside: local, alias: "Agent", pair: true).pubkey
@@ -809,7 +671,7 @@ extension Journeys {
             let rules = ApprovalRules(store: try SQLiteAgentStore(path: alice.profile.directory.appendingPathComponent("agent.sqlite").path, device: "mac"))
             let reader = ProposalReader(
                 read: { id in try await client.readProposal(id) },
-                peer: { record in try await client.peerRequest(from: record, servers: [], workspaces: []) },
+                peer: { record in try await client.peerRequest(from: record, servers: []) },
                 keep: { request, record in
                     await watch.keep(record, source: .local, request: request.id, notAfter: Int64(request.deadline.timeIntervalSince1970))
                 }
@@ -842,46 +704,6 @@ extension Journeys {
             #expect(watch.kept.values.first { $0.source == .local }?.isOver == true)
             #expect(mcp.calls.count == 1 && mcp.calls.first?.bearer == "lin_api_secret")
 
-            // A workspace's strut, as the org's central: a person token for the person, and another's.
-            let token = try #require(try await Self.strutCall("POST", "peers/tokens", ["actor": .string(person)], on: central)["token"]?.string)
-            let kates = try #require(try await Self.strutCall("POST", "peers/tokens", ["actor": .string("kate-x1")], on: central)["token"]?.string)
-            let peer = HivePeer(id: "acme", baseUrl: central.base.absoluteString, token: token, label: "Acme")
-            // The org's assistant run with a person's token, as a hand-off runs it: its proposals are that person's,
-            // in a thread of theirs (`<actor>/…`), which is where strut lists them to that token since strut#419.
-            func propose(_ prompt: String, with token: String, actor: String) async throws -> String {
-                let body = Data(#"{"input":{"prompt":"\#(prompt)","session":"\#(actor)/c1"}}"#.utf8)
-                let (status, data) = try await Web.requestStrut("POST", central.base.appending(path: "workflows/orchestrator/run"), json: body,
-                                                                bearer: token, limit: 1_000_000, what: "the run")
-                // strut takes a run (202) and runs it on its own.
-                #expect(status == 200 || status == 202, "\(status) \(String(decoding: data, as: UTF8.self).prefix(300))")
-                return try await eventually("\(actor)'s proposal", timeout: .seconds(60)) {
-                    let pending = try await Self.strutCall("GET", "proposals?status=pending", on: central)["proposals"]?.array ?? []
-                    return pending.first { $0["by"]?["actor"]?.string == actor }?["id"]?.string
-                }
-            }
-            let grant = try await propose("Grant the todo app", with: token, actor: person)
-            let secret = try await propose("Someone else's install", with: kates, actor: "kate-x1")
-            let (listed, others) = try await peer.proposals.pending(actor: person)
-            #expect(listed.map(\.id) == [grant] && listed.first?.by.actor == person, "\(listed.map(\.id))")
-            #expect(others == 0, "a strut at the pin shows a person token only their own")
-            let grantCard = try #require(listed.first?.card)
-            #expect(grantCard.accept == "Grant" && grantCard.reject == "Don't grant" && grantCard.fields.allSatisfy(\.danger) && !grantCard.fields.isEmpty)
-            #expect(listed.first?.rationale == "The app needs to ask the assistant.")
-            // Watched as the Mac and the iPhone watch it: listed, decided as the person, final.
-            watch.orgs = { ([peer], person) }
-            await watch.tick()
-            let key = ProposalKey(source: .org("acme"), id: grant)
-            #expect(watch.orgCards.map(\.kept.record.id) == [grant] && watch.orgCards.first?.org == "Acme")
-            await watch.decide(key, accept: true)
-            let decided = try #require(watch.kept[key])
-            #expect(decided.record.status.isFinal && decided.isOver, "\(decided.record.status)")
-            #expect(try await Self.strutCall("GET", "proposals/\(grant)", on: central)["decision"]?["by"]?.string == person)
-            // Another person's: read by its id (strut#407: whoever was shown it), never listed (above) or decided.
-            guard case .record(let read) = try await peer.proposals.proposal(secret) else { Issue.record("another's proposal by id"); return }
-            #expect(read.id == secret)
-            #expect(try await peer.proposals.decide(secret, accept: true) == .notYours("forbidden: proposal \"\(secret)\" is not yours to decide"))
-            let katesPeer = HivePeer(id: "acme", baseUrl: central.base.absoluteString, token: kates, label: "Acme")
-            #expect(try await katesPeer.proposals.pending(actor: "kate-x1").mine.map(\.id) == [secret])
             for person in [alice, other] { await person.close() }
         }
 

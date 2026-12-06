@@ -398,38 +398,30 @@ public struct ProposalCard: Codable, Sendable, Equatable {
     public var hasDanger: Bool { fields.contains(where: \.danger) }
 }
 
-/// Where a proposal is: on Peel's own strut (through the bridge's card), on
-/// one of the person's Stadeum workspaces (by its peer id), or on a box
-/// linked here (by its address).
+/// Where a proposal is: on Peel's own strut (through the bridge's card), or on
+/// a box linked here (by its address).
 public enum ProposalSource: Hashable, Sendable {
     case local
-    case org(String)
     /// A box's address as `Seller.base` reads it, which is how its link is
-    /// kept (`BoxLink.url`): stored `box:<address>`, which no peer id can
-    /// be (`JamieSource`).
+    /// kept (`BoxLink.url`): stored `box:<address>`.
     case box(URL)
 
     /// As stored: "" for Peel's own strut.
     public var rawValue: String {
         switch self {
         case .local: ""
-        case .org(let peer): peer
         case .box(let url): JamieSource.boxPrefix + url.absoluteString
         }
     }
 
-    public init(rawValue: String) {
+    public init?(rawValue: String) {
         if rawValue.isEmpty {
             self = .local
         } else if rawValue.hasPrefix(JamieSource.boxPrefix), let box = Seller.base(String(rawValue.dropFirst(JamieSource.boxPrefix.count))) {
             self = .box(box)
         } else {
-            self = .org(rawValue)
+            return nil
         }
-    }
-
-    public var peer: String? {
-        if case .org(let peer) = self { peer } else { nil }
     }
 
     public var box: URL? {
@@ -491,21 +483,14 @@ public struct StrutProposals: Sendable, Equatable {
     /// `metadata.strut` of a post, or nil when it names no proposal Peel can read.
     init?(strut: JSONValue?) {
         guard case .object(let fields)? = strut, case .array(let entries)? = fields["proposals"] else { return nil }
-        let source: ProposalSource
-        var conversation: String?
-        switch (fields["workspace"], fields["box"]) {
-        case (.string(let workspace)?, _):
-            guard AgentArtifact.Handle.isPeerID(workspace) else { return nil }
-            source = .org(workspace)
-        case (nil, .string(let address)?):
-            // Read as a box's link is (`BoxLink.url`), so the two compare as one.
-            guard let box = Seller.base(address), case .string(let thread)? = fields["conversation"],
-                  ProposalRecord.isHostConversation(thread) else { return nil }
-            source = .box(box)
-            conversation = thread
-        default:
-            return nil
-        }
+        guard fields["workspace"] == nil,
+              case .string(let address)? = fields["box"],
+              // Read as a box's link is (`BoxLink.url`), so the two compare as one.
+              let box = Seller.base(address),
+              case .string(let thread)? = fields["conversation"],
+              ProposalRecord.isHostConversation(thread) else { return nil }
+        let source = ProposalSource.box(box)
+        let conversation: String? = thread
         var proposed: [ProposalRecord] = []
         var outcomes: [ProposalRecord] = []
         var ids: Set<String> = []
@@ -712,22 +697,6 @@ public struct StrutProposalClient: Sendable, CustomStringConvertible, CustomDebu
     /// One request with the person's token.
     private func send(_ method: String, _ url: URL, json: Data? = nil, what: String, timeout: TimeInterval) async throws -> (Int, Data) {
         try await Web.requestStrut(method, url, json: json, bearer: token, limit: Self.limit, what: what, timeout: timeout)
-    }
-}
-
-extension HivePeer {
-    /// strut's proposals on this workspace as the person, with their token.
-    /// Throws for an address Peel would not send it to.
-    public var proposals: StrutProposalClient {
-        get throws { try StrutProposalClient(strut: try strut, token: token, name: name) }
-    }
-
-    /// The workspace's strut, as a URL Peel may send its token to.
-    var strut: URL {
-        get throws {
-            guard let url = URL(string: baseUrl), Web.isStrut(url) else { throw PeelError("\(name)'s address could not be read.") }
-            return url
-        }
     }
 }
 

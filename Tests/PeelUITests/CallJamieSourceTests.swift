@@ -7,13 +7,12 @@ import Testing
 @MainActor
 struct CallJamieSourceTests {
     @Test func theCallPickWinsOverAnswersFrom() {
-        #expect(AppModel.callSource(pick: "acme", answersFrom: .box("https://lab.example/")) == "acme")
+        #expect(AppModel.callSource(pick: "box:https://shop.example/", answersFrom: .box("https://lab.example/")) == "box:https://shop.example/")
         // "No Jamie" picked for calls stays no Jamie, whatever the tribe's Jamie answers from.
-        #expect(AppModel.callSource(pick: "", answersFrom: .org("acme")) == "")
+        #expect(AppModel.callSource(pick: "", answersFrom: .box("https://lab.example/")) == "")
     }
 
     @Test func withNoCallPickATribeTakesAnswersFrom() {
-        #expect(AppModel.callSource(pick: nil, answersFrom: .org("acme")) == "acme")
         #expect(AppModel.callSource(pick: nil, answersFrom: .box("https://lab.example/")) == "box:https://lab.example/")
     }
 

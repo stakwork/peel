@@ -567,7 +567,7 @@ public final class Boxes {
     /// with one name stay apart (`JamieChoices.name(of:)`).
     public func talkHome(of box: BoxLink) -> TalkHome? {
         guard calls[box.url]?.talk == true else { return nil }
-        return TalkHome(box: box, name: JamieChoices(orgs: nil, boxes: links).name(of: box))
+        return TalkHome(box: box, name: JamieChoices(boxes: links).name(of: box))
     }
 
     /// The boxes whose Jamie takes Talk calls, in the order they were linked.

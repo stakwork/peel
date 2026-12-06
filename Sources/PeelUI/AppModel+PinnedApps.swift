@@ -22,8 +22,6 @@ extension AppModel {
         var layout = sidebarLayout
         layout.setPinned(app.id, pinned)
         if layout != sidebarLayout { sidebarLayout = layout }
-        // Its minimal record is kept (or let go) with the pin: it shows at launch before a workspace answers.
-        stadeum.pinsChanged()
     }
 
     /// The favorites still listed, A–Z by title, as the lists beside them
@@ -32,11 +30,10 @@ extension AppModel {
         WorkspaceApp.byTitle(sidebarLayout.pinned(apps))
     }
 
-    /// Every app listed: the person's own and the workspaces' (`stadeum.apps`),
-    /// then the linked Stadeum servers' (`boxes`, never in Stadeum:
-    /// docs/box-apps.md), each A–Z.
+    /// Every app listed: the person's own (`localApps.apps`),
+    /// then the linked Stadeum servers' (`boxes`, docs/box-apps.md), each A–Z.
     public var apps: [WorkspaceApp] {
-        WorkspaceApp.ownFirst(stadeum.apps + boxes.listedApps)
+        WorkspaceApp.ownFirst(localApps.apps + boxes.listedApps)
     }
 }
 

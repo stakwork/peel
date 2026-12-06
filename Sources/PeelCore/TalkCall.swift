@@ -48,16 +48,9 @@ public struct TalkHome: Sendable, Equatable, Identifiable, CustomStringConvertib
         self.access = access
     }
 
-    /// A paired org's home: its strut and the person's token from Stadeum.
-    /// Nil when its address is not one Peel may send the token to.
-    public init?(peer: HivePeer) {
-        guard let url = try? peer.strut, !peer.token.isEmpty else { return nil }
-        self.init(id: peer.id, name: peer.name, url: url, access: .token(peer.token))
-    }
-
     /// A linked box's home (docs/box-talk.md), as `name` (`JamieChoices`'
     /// name for it): its address and its id (`BoxLink.peer`), never its
-    /// token. Never in `Stadeum.live`: a box is not a Hive org.
+    /// token.
     public init(box: BoxLink, name: String) {
         self.init(id: box.peer, name: name, url: box.url, access: .box)
     }

@@ -1130,23 +1130,6 @@
         }
       }
     },
-    "Approve this iPhone in Hive. Check the code matches:" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Approve this iPhone in Hive. Check the code matches:"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aprueba este iPhone en Hive. Verifica que el código coincida:"
-          }
-        }
-      }
-    },
     "Apps" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1177,23 +1160,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apps que abriste"
-          }
-        }
-      }
-    },
-    "Apps your Hive workspaces pin show here." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apps your Hive workspaces pin show here."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las apps que fijen tus espacios de trabajo de Hive se muestran aquí."
           }
         }
       }
@@ -1296,23 +1262,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Consultando a %@…"
-          }
-        }
-      }
-    },
-    "Asking Hive…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Asking Hive…"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Consultando a Hive…"
           }
         }
       }
@@ -2316,74 +2265,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conecta primero @%@"
-          }
-        }
-      }
-    },
-    "Connect Hive" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conectar Hive"
-          }
-        }
-      }
-    },
-    "Connect Hive in You to open" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive in You to open"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conecta Hive en Tú para abrir"
-          }
-        }
-      }
-    },
-    "Connect Hive to let one of your workspaces answer @jamie here." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive to let one of your workspaces answer @jamie here."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conecta Hive para que uno de tus espacios de trabajo responda a @jamie aquí."
-          }
-        }
-      }
-    },
-    "Connect Hive under You to open the apps your workspaces pin." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive under You to open the apps your workspaces pin."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conecta Hive en Tú para abrir las apps que fijan tus espacios de trabajo."
           }
         }
       }
@@ -4071,40 +3952,6 @@
         }
       }
     },
-    "Hive" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive"
-          }
-        }
-      }
-    },
-    "Hive no longer knows this iPhone. Connect it again to open your workspaces' work here." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive no longer knows this iPhone. Connect it again to open your workspaces' work here."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive ya no reconoce este iPhone. Conéctalo de nuevo para abrir aquí el trabajo de tus espacios."
-          }
-        }
-      }
-    },
     "Hold to record, release to send" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5346,23 +5193,6 @@
         }
       }
     },
-    "No Hive workspaces yet" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No Hive workspaces yet"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aún no hay espacios de trabajo de Hive"
-          }
-        }
-      }
-    },
     "No Jamie" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6039,23 +5869,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir #%@"
-          }
-        }
-      }
-    },
-    "Open Hive" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Hive"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir Hive"
           }
         }
       }
@@ -10629,23 +10442,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Estás en esta llamada"
-          }
-        }
-      }
-    },
-    "Your account is back, but not its Hive connection. Connect Hive again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your account is back, but not its Hive connection. Connect Hive again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu cuenta volvió, pero no su conexión con Hive. Conecta Hive de nuevo."
           }
         }
       }

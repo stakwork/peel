@@ -1,5 +1,7 @@
 # Hive calls from Peel
 
+> **Note:** Hive workspace pairing and Hive-hosted Jamie calls have been removed from Peel (`deprecate-hive`). Group calls with Jamie now use linked **Stadeum servers** ("From a box" below).
+
 Status: proposed 2026-10-27. Peel's side is built (below) and waits for
 Hive's route. This reopens decision 5 of
 `docs/phases/06-calls.md` ("Hive: join only"), which is Tom's to change.

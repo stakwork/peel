@@ -212,13 +212,13 @@ public struct BoxLink: Codable, Sendable, Equatable, Identifiable, CustomStringC
     /// The links kept in `item`, none when nothing is.
     public static func read(from item: any SecretItem) throws -> [BoxLink] {
         guard let data = try item.read() else { return [] }
-        return try JSONDecoder.hive.decode(Kept.self, from: data).boxes
+        return try JSONDecoder.strut.decode(Kept.self, from: data).boxes
     }
 
     /// Keeps `links` in `item`; none deletes it.
     public static func write(_ links: [BoxLink], to item: any SecretItem) throws {
         if links.isEmpty { return try item.delete() }
-        try item.write(try JSONEncoder.hive.encode(Kept(boxes: links)))
+        try item.write(try JSONEncoder.strut.encode(Kept(boxes: links)))
     }
 
     /// What `Profile.boxes` holds.
@@ -337,7 +337,7 @@ public struct BoxClient: Sendable {
     }
 
     private func request(_ method: String, _ path: String, _ body: [String: String]?, naming what: String) async throws -> (Int, Data) {
-        try await Web.requestStrut(method, box.appending(path: path), json: try body.map { try JSONEncoder.hive.encode($0) },
+        try await Web.requestStrut(method, box.appending(path: path), json: try body.map { try JSONEncoder.strut.encode($0) },
                                    limit: Self.limit, what: what, timeout: 30)
     }
 
@@ -358,7 +358,7 @@ public struct BoxClient: Sendable {
 
     /// strut's own words for a refusal (its `error`), cleaned to a line.
     static func said(_ data: Data) -> String? {
-        (try? JSONDecoder.hive.decode([String: String].self, from: data))?["error"].map { TextLine.clean($0, max: 200) }
+        (try? JSONDecoder.strut.decode([String: String].self, from: data))?["error"].map { TextLine.clean($0, max: 200) }
     }
 
     /// strut's 429.
@@ -392,20 +392,19 @@ public struct BoxClient: Sendable {
 
 // MARK: - A server as a peer of Peel's own strut
 
-/// A linked server on Peel's own strut, beside Hive's workspaces
-/// (docs/box-agent-peer.md): the agent's `＠<short name>` hands a turn to
-/// its Jamie with `strut/run-workflow`, as the member, in the member's own
-/// thread there.
+/// A linked server on Peel's own strut (docs/box-agent-peer.md): the
+/// agent's `＠<short name>` hands a turn to its Jamie with
+/// `strut/run-workflow`, as the member, in the member's own thread there.
 extension BoxLink {
     /// Its id on Peel's strut, and what `＠` names it by: its short name.
     public var peerID: String { title }
 
-    /// Its record on Peel's strut (`PUT /peers/:id`), in the shape a
-    /// workspace's takes. The description tells the model who the person is
-    /// there, which a hand-off's thread is under (`ownsSession`).
-    public var strutRecord: HivePeer {
-        HivePeer(id: peerID, baseUrl: url.absoluteString, token: token, label: title,
-                 description: "Jamie on the Stadeum server \(host). The user is \(actor) there: its session is \(actor)/<conversation>.")
+    /// Its record on Peel's strut (`PUT /peers/:id`). The description tells
+    /// the model who the person is there, which a hand-off's thread is under
+    /// (`ownsSession`).
+    public var strutRecord: StrutPeer {
+        StrutPeer(id: peerID, baseUrl: url.absoluteString, token: token, label: title,
+                  description: "Jamie on the Stadeum server \(host). The user is \(actor) there: its session is \(actor)/<conversation>.")
     }
 
     /// Whether `session` is the member's own thread on the server: their
@@ -418,11 +417,10 @@ extension BoxLink {
 
     /// The servers of `links` that go on Peel's strut, in the order linked:
     /// each one Peel sends a token to (`reachable`), whose short name is a
-    /// peer id that no workspace and no server linked before it has (it
-    /// waits off strut until the other goes), and whose member's actor can
-    /// begin a thread there.
-    public static func peers(of links: [BoxLink], besides workspaces: [HivePeer], allowsLoopback: Bool) -> [BoxLink] {
-        var taken = Set(workspaces.map(\.id))
+    /// peer id that no server linked before it has (it waits off strut until
+    /// the other goes), and whose member's actor can begin a thread there.
+    public static func peers(of links: [BoxLink], allowsLoopback: Bool) -> [BoxLink] {
+        var taken = Set<String>()
         return links.filter { link in
             reachable(link.url, allowsLoopback: allowsLoopback) && AgentArtifact.Handle.isPeerID(link.peerID)
                 && AgentArtifact.Handle.isID(link.actor) && !link.actor.contains("/") && taken.insert(link.peerID).inserted

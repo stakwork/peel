@@ -39,11 +39,36 @@ extension Data {
 }
 
 extension Date {
-    /// An ISO 8601 date as strut and Hive write one, with or without a
+    /// An ISO 8601 date as strut writes one, with or without a
     /// fraction of a second; nil for anything else.
     public init?(iso8601 text: String) {
         guard let date = (try? Date(text, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)))
             ?? (try? Date(text, strategy: .iso8601)) else { return nil }
         self = date
+    }
+}
+
+extension JSONDecoder {
+    /// Strut JSON: ISO 8601 dates, with or without fractions.
+    static var strut: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let text = try decoder.singleValueContainer().decode(String.self)
+            guard let date = Date(iso8601: text) else {
+                throw DecodingError.dataCorruptedError(in: try decoder.singleValueContainer(), debugDescription: "not ISO 8601: \(text)")
+            }
+            return date
+        }
+        return decoder
+    }
+}
+
+extension JSONEncoder {
+    /// Strut JSON: ISO 8601 dates, keys in order, a `/` as itself.
+    static var strut: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return encoder
     }
 }

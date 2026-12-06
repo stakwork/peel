@@ -439,10 +439,8 @@ struct BoxesTests {
         boxes.open(profile)
         #expect(changed.withLock { $0 } == 0)
 
-        // Both are 127.0.0.1 by their short name: the first linked goes on strut; a workspace's id goes before both.
-        #expect(boxes.peers(besides: []).map(\.url.absoluteString) == [base])
-        let workspace = HivePeer(id: "127.0.0.1", baseUrl: "https://acme.sphinx.chat/lab", token: "t")
-        #expect(boxes.peers(besides: [workspace]).isEmpty)
+        // Both are 127.0.0.1 by their short name: the first linked goes on strut.
+        #expect(boxes.peers.map(\.url.absoluteString) == [base])
 
         let kept = try #require(boxes.links.first)
         let plan = try #require(await boxes.page(on: kept, showing: .file("/peers/127.0.0.1/jobs/j7/files/plan.md"), title: "Plan"))

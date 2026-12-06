@@ -628,9 +628,7 @@ public final class ProposalWatch {
         case .adminOnly:
             notes[key] = Self.adminOnly(name)
         case .notYours:
-            notes[key] = key.source.peer != nil && oldStruts.contains(key.source)
-                ? String(localized: "You can't decide this one here: \(name)'s workspace runs an older strut, which needs an update first.", table: "Shared")
-                : String(localized: "You can't decide this one here.", table: "Shared")
+            notes[key] = String(localized: "You can't decide this one here.", table: "Shared")
         case .invalid(let words):
             notes[key] = "\(name) refused: \(words)"
         case .gone:

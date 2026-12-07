@@ -1578,8 +1578,10 @@ call window: mute, stop or pause a share, start one, get back, leave.
   close on a click elsewhere.
 - While you share, the chat's line speaks only when you need to look: in
   amber "Peel windows are showing" when the share began with Peel's
-  windows (`CallSession.sharingPeel`), or "Paused. No one sees it".
-  Otherwise it keeps who is on, and the time stays at the top. Hidden is the
+  windows (`CallSession.sharingPeel`), or "Paused. Showing last frame"
+  (pausing freezes the share on the last frame). Otherwise it keeps who is
+  on. While sharing, the recording dot and call timer are hidden so
+  "Sharing your screen" fits without truncating. Hidden is the
   default, so "Peel windows are hidden" and "Only what you picked" were
   noise in nearly every share and are gone; a grey eye with a tooltip was
   drawn and passed over, as an icon alone is easy to miss. Stop sharing

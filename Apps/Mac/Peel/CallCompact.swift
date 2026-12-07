@@ -33,16 +33,20 @@ struct CallChatBlock: View {
             HStack(spacing: 10) {
                 picture
                 VStack(alignment: .leading, spacing: 3) {
-                    // The name, cut short before the time is.
+                    // The name, cut short before the time is. While sharing,
+                    // the recording dot and time step aside so "Sharing your
+                    // screen" fits without truncating.
                     HStack(spacing: 8) {
                         title.font(Theme.font(13, .semibold)).lineLimit(1)
-                        Spacer(minLength: 0)
-                        // Recording is a red dot by the time, as a recorder shows it.
-                        HStack(spacing: 5) {
-                            if call.isRecording { RecordingIndicator(dotOnly: true) }
-                            CallStatusText(call: call, size: 12)
+                        if call.sharing == nil {
+                            Spacer(minLength: 0)
+                            // Recording is a red dot by the time, as a recorder shows it.
+                            HStack(spacing: 5) {
+                                if call.isRecording { RecordingIndicator(dotOnly: true) }
+                                CallStatusText(call: call, size: 12)
+                            }
+                            .layoutPriority(1)
                         }
-                        .layoutPriority(1)
                     }
                     detail.lineLimit(1)
                 }
@@ -105,7 +109,7 @@ struct CallChatBlock: View {
     @ViewBuilder private var detail: some View {
         HStack(spacing: 5) {
             if call.sharing != nil, call.sharePaused {
-                Text("Paused. No one sees it").foregroundStyle(Theme.secondaryText)
+                Text("Paused. Showing last frame").foregroundStyle(Theme.secondaryText)
             } else if call.sharing == .display, call.sharingPeel {
                 Label("Peel windows are showing", systemImage: "eye").foregroundStyle(Theme.attention)
             } else {

@@ -22809,19 +22809,19 @@
         }
       }
     },
-    "Paused. No one sees it" : {
+    "Paused. Showing last frame" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paused. No one sees it"
+            "value" : "Paused. Showing last frame"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En pausa. Nadie lo ve"
+            "value" : "En pausa. Última imagen fija"
           }
         }
       }

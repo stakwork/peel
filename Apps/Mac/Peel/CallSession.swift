@@ -993,7 +993,8 @@ final class CallSession {
     private static func rebind(input: Bool, picked: String?, in audio: AudioManager) {
         let list = input ? audio.inputDevices : audio.outputDevices
         let fallback = input ? audio.defaultInputDevice : audio.defaultOutputDevice
-        let uid = picked ?? CallAudioDeviceInfo.snapshot()[keyPath: input ? \.defaultInput : \.defaultOutput]
+        let snapshot = CallAudioDeviceInfo.snapshot()
+        let uid = picked ?? (input ? snapshot.defaultInput : snapshot.defaultOutput)
         let target = list.first { !$0.isDefault && $0.deviceId == uid } ?? fallback
         if input { audio.inputDevice = target } else { audio.outputDevice = target }
     }

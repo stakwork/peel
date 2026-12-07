@@ -222,6 +222,10 @@ final class CallSession {
     /// back no device once one is set; for the app, as LiveKit's are. Nil
     /// follows the system's default.
     private static var pickedMicrophone: String?
+    /// Devices (physical keys) that disappeared since the last handled
+    /// change, and the last snapshot seen, to tell a bounce from no change.
+    private var lostInBurst: Set<String> = []
+    private var burstSeen = AudioRouteSnapshot()
     private static var pickedSpeaker: String?
     /// The session audio device changes go to: the newest.
     private static weak var audioDevicesOwner: CallSession?
@@ -335,6 +339,12 @@ final class CallSession {
     /// -[AVAudioEngine dealloc]). We cannot fix AVFAudio, so the burst is
     /// settled and handled once. Best-effort.
     private func scheduleAudioDevicesChanged() {
+        // A device that vanished and came back inside one burst looks
+        // unchanged once settled, yet the engine is bound to the instance
+        // that went away (AirPods out and back in): note what was lost.
+        let seen = CallAudioDeviceInfo.snapshot()
+        lostInBurst.formUnion(burstSeen.inputs.union(burstSeen.outputs).subtracting(seen.inputs.union(seen.outputs)).map(AudioRoute.physicalKey))
+        burstSeen = seen
         audioSettleTask?.cancel()
         audioSettleTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: Self.audioSettleDelay)
@@ -895,17 +905,24 @@ final class CallSession {
         if case .fallBack(let gone) = micAction { goneMic = microphones.first { $0.id == gone }?.name ?? gone } else { goneMic = nil }
         if case .fallBack(let gone) = speakerAction { goneSpeaker = speakers.first { $0.id == gone }?.name ?? gone } else { goneSpeaker = nil }
         route = AudioRoute.carried(from: before, to: after)
+        let lost = lostInBurst
+        lostInBurst = []
+        burstSeen = after
 
         var micMoved = false, speakerMoved = false
+        // The device in use went away and came back: its engine binding is
+        // stale, so it is bound again as if the default had moved to it.
+        let micBounced = AudioRoute.bounced(picked: pickedMic, current: after.defaultInput, lost: lost)
+        let speakerBounced = AudioRoute.bounced(picked: pickedSpeaker, current: after.defaultOutput, lost: lost)
         switch micAction {
-        case .keep: break
+        case .keep: micMoved = micBounced
         case .follow: micMoved = true
         case .fallBack:
             Self.pickedMicrophone = nil
             micMoved = true
         }
         switch speakerAction {
-        case .keep: break
+        case .keep: speakerMoved = speakerBounced
         case .follow: speakerMoved = true
         case .fallBack:
             Self.pickedSpeaker = nil
@@ -915,8 +932,8 @@ final class CallSession {
             micWatchdog?.cancel()
             micWatchdog = nil
         }
-        if micMoved { audio.inputDevice = audio.defaultInputDevice }
-        if speakerMoved { audio.outputDevice = audio.defaultOutputDevice }
+        if micMoved { Self.rebind(input: true, picked: pickedMic, in: audio) }
+        if speakerMoved { Self.rebind(input: false, picked: pickedSpeaker, in: audio) }
         if let goneMic {
             deviceNotice = String(localized: "\(goneMic) was disconnected; using the default microphone")
         } else if let goneSpeaker {
@@ -967,6 +984,18 @@ final class CallSession {
                 startMicWatchdog()
             }
         }
+    }
+
+    /// Points the engine at a device again. Setting the same "system
+    /// default" entry it already holds can be a no-op that leaves the engine
+    /// on a device that went away, so the real device behind the default (or
+    /// the pick, if it is listed) is named; the pick, if gone, falls to the default.
+    private static func rebind(input: Bool, picked: String?, in audio: AudioManager) {
+        let list = input ? audio.inputDevices : audio.outputDevices
+        let fallback = input ? audio.defaultInputDevice : audio.defaultOutputDevice
+        let uid = picked ?? CallAudioDeviceInfo.snapshot()[keyPath: input ? \.defaultInput : \.defaultOutput]
+        let target = list.first { !$0.isDefault && $0.deviceId == uid } ?? fallback
+        if input { audio.inputDevice = target } else { audio.outputDevice = target }
     }
 
     /// The UID of a pick, or nil if none or if it is the default entry.

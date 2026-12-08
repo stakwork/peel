@@ -1136,8 +1136,10 @@ is a short plan. Update the status and the journal when you finish something.
     rule or the person; `ApprovalRules`, the "always" rules as records,
     per tool and target, never for a cost; `SendGrants`, an automation's
     chats and sats cap, beside them
-  - `Session/` — `AgentProvider` (Anthropic, OpenAI, OpenRouter: names,
-    key pages, the picker's models), `AgentCredential` (prints without its
+  - `Session/` — `AgentProvider` (a model service as data: the four
+    built-ins, strut's own providers, whose key and models alone are the
+    person's, and any provider they add; key pages, the picker's models,
+    `ProviderModels`, a service's own model list), `AgentCredential` (prints without its
     key) and `AgentCredentialStore`; `AgentSession`, the agent on this Mac:
     the connected model (`connect`, `setModel`, `removeKey`, each handed on
     through `credentialChanged`), the agent's name, the rules

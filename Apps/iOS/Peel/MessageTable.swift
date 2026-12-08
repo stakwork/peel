@@ -1184,6 +1184,7 @@ private extension ChatRow {
             let lines = max(1, (message.shownText.count + 39) / 40)
             height += CGFloat(lines) * 21 + (startsRun ? 34 : 6)
             if message.attachmentKind != nil { height += 220 }
+            if case .tribe = card?.link { height += 130 }
             if summary != nil { height += 28 }
             height += CGFloat(agentArtifacts.count) * 24
         default:

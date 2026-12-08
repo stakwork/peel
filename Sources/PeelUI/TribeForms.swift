@@ -20,8 +20,6 @@ public struct TribeSettingsDraft: Equatable {
     public var escrowHours = ""
     public var isPrivate = false
     public var unlisted = false
-    /// Turned on, in the order they were.
-    public var tags: [String] = []
     /// What the tribe had, so a field left as it was shown sends exactly that.
     public private(set) var original: TribeSettings?
 
@@ -39,13 +37,7 @@ public struct TribeSettingsDraft: Equatable {
         escrowHours = Sats.text(settings.escrowMillis, unit: Sats.millisecondsPerHour)
         isPrivate = settings.isPrivate
         unlisted = settings.unlisted
-        tags = settings.tags
         original = settings
-    }
-
-    /// The official apps' tags, and any other the tribe already has.
-    public var tagChoices: [String] {
-        TribeSettings.tagChoices + (original?.tags ?? []).filter { !TribeSettings.tagChoices.contains($0) }
     }
 
     /// What the typed fields are, for watching any change to them.
@@ -114,7 +106,7 @@ public struct TribeSettingsDraft: Equatable {
             priceToJoinMsat: try value(priceToJoin, unit: Sats.msatPerSat, \.priceToJoinMsat, .priceToJoin),
             escrowMsat: try value(escrow, unit: Sats.msatPerSat, \.escrowMsat, .escrow),
             escrowMillis: try value(escrowHours, unit: Sats.millisecondsPerHour, \.escrowMillis, .escrowHours),
-            isPrivate: isPrivate, unlisted: unlisted, tags: tags
+            isPrivate: isPrivate, unlisted: unlisted
         )
     }
 

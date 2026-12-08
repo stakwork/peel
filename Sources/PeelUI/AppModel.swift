@@ -345,7 +345,7 @@ public final class AppModel {
     /// Holds `link` for onboarding, or says why not when this Peel already has an account.
     public func take(invite link: String) {
         if profile?.hasAccount == true {
-            notice = String(localized: "This Peel already has an account, so the invite wasn't used.")
+            notice = String(localized: "This Peel already has an account, so the invite wasn't used.", table: "Shared")
         } else {
             pendingInvite = link
         }
@@ -645,11 +645,11 @@ public final class AppModel {
     }
 
     /// The chat list, on the Mac and the iPhone: every chat but the agent's (Peel has its own
-    /// row, first), new contacts (NEW) first, then newest first, unread ones in place, matching its search.
+    /// row, first), newest first (a contact with no message by when it was added), unread ones in place, matching its search.
     public var latestChats: [Conversation] {
         let query = searchQuery.trimmingCharacters(in: .whitespaces)
         let shown = conversations.filter { $0.chat != agentChat && ChatSections.matches($0.name, query: query) }
-        return ChatSections.newFirst(shown, states: readStates)
+        return shown
     }
 
     /// Go › Next (⌥⇧↓) or Previous (⌥⇧↑) Unread Chat: the next unread
@@ -1997,6 +1997,7 @@ public final class AppModel {
                     caughtUpHere = false
                     connectionError = nil
                     if notice != nil, notice == serverCheckNotice { notice = nil }
+                    serverCheckNotice = nil
                     // What failed to download while offline is tried again.
                     retryPendingMedia()
                     // Jamie knowing who is speaking in each tribe: the lists need the connection.
@@ -2029,6 +2030,9 @@ public final class AppModel {
                 coreRecoveries += 1
             case .syncFailing(let failing):
                 syncFailing = failing
+            case .serverCheckRecovered:
+                if notice != nil, notice == serverCheckNotice { notice = nil }
+                serverCheckNotice = nil
             case .serverCheckError(let message):
                 Diagnostics.note(errorKind: .server, detail: message)
                 notice = PeelError.problem(message)

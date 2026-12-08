@@ -70,6 +70,13 @@ public enum AudioRoute {
         return carried
     }
 
+    /// Whether the device in use (the pick, else the default) vanished and
+    /// returned within one burst of changes, leaving the engine on a stale binding.
+    public static func bounced(picked: String?, current: String?, lost: Set<String>) -> Bool {
+        guard let uid = picked ?? current else { return false }
+        return lost.contains(physicalKey(uid))
+    }
+
     private static func decide(picked: String?, before: String?, after: String?, present: AudioRouteSnapshot) -> MicAction {
         if let picked {
             let keys = Set((present.inputs.union(present.outputs)).map(physicalKey))

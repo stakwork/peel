@@ -121,11 +121,13 @@ extension Storage {
             }
             if let contacts = commit.contacts {
                 let statement = try db.cachedStatement(sql: """
-                    INSERT INTO contact (pubkey, ready) VALUES (?, ?)
-                    ON CONFLICT(pubkey) DO UPDATE SET ready = excluded.ready
+                    INSERT INTO contact (pubkey, ready, addedAt) VALUES (?, ?, ?)
+                    ON CONFLICT(pubkey) DO UPDATE SET ready = excluded.ready,
+                        addedAt = COALESCE(addedAt, excluded.addedAt)
                     """)
+                let now = Date().millisecondsSince1970
                 for contact in contacts {
-                    try statement.execute(arguments: [contact.pubkey, contact.ready])
+                    try statement.execute(arguments: [contact.pubkey, contact.ready, now])
                 }
             }
             for tribe in commit.tribes {
@@ -150,8 +152,11 @@ extension Storage {
                 if isNew, addsUs {
                     applied.addedUs.append(row)
                     try db.execute(
-                        sql: "INSERT INTO contact (pubkey, isNew) VALUES (?, 1) ON CONFLICT(pubkey) DO UPDATE SET isNew = 1",
-                        arguments: [row.chat]
+                        sql: """
+                            INSERT INTO contact (pubkey, isNew, addedAt) VALUES (?, 1, ?)
+                            ON CONFLICT(pubkey) DO UPDATE SET isNew = 1, newOpens = 0, addedAt = COALESCE(addedAt, excluded.addedAt)
+                            """,
+                        arguments: [row.chat, row.timestamp ?? Date().millisecondsSince1970]
                     )
                 }
                 if trustSender, let info = message.senderInfo {
@@ -887,6 +892,15 @@ extension Storage {
                 arguments: StatementArguments([status.rawValue, code] + from.map(\.rawValue))
             )
             return db.changesCount > 0
+        }
+    }
+
+    /// The app was opened: contacts still new have now been seen one more
+    /// time, and after `limit` openings are no longer new.
+    func ageNewContacts(limit: Int) throws {
+        try pool.write { db in
+            try db.execute(sql: "UPDATE contact SET newOpens = newOpens + 1 WHERE isNew = 1")
+            try db.execute(sql: "UPDATE contact SET isNew = 0 WHERE isNew = 1 AND newOpens >= ?", arguments: [limit])
         }
     }
 

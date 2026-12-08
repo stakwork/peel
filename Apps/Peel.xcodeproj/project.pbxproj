@@ -288,6 +288,9 @@
 			knownRegions = (
 				en,
 				es,
+				de,
+				"zh-Hans",
+				"zh-Hant",
 				Base,
 			);
 			mainGroup = B20000000000000000000501;

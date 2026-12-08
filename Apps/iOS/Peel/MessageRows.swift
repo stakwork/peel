@@ -239,6 +239,12 @@ struct MessageBodyView: View {
 
     var body: some View {
         let message = row.message
+        let tribeCard: (link: TribeLink, text: String)? = if case .tribe(let link) = row.card?.link, let card = row.card {
+            (link, card.text)
+        } else {
+            nil
+        }
+        let text = tribeCard?.text ?? message.shownText
         if message.deleted {
             Label("This message has been deleted", systemImage: "trash")
                 .phoneFont(.secondary)
@@ -251,9 +257,11 @@ struct MessageBodyView: View {
                 if message.attachmentKind != nil { AttachmentBlock(row: row) }
                 if let call = row.call {
                     CallBlock(link: call, message: message)
-                } else if !message.shownText.isEmpty {
-                    // Link cards are the Mac's for now: the link stays in the text.
-                    MessageText(text: message.shownText, chat: message.chat, size: PhoneFont.message.size)
+                } else if !text.isEmpty {
+                    MessageText(text: text, chat: message.chat, size: PhoneFont.message.size)
+                }
+                if let link = tribeCard?.link {
+                    TribeLinkCard(link: link)
                 }
             }
         }

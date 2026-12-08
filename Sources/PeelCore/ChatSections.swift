@@ -154,14 +154,6 @@ public struct ChatSections: Equatable, Sendable {
                                               searching: searching, total: directCount, chat: open)
     }
 
-    /// `conversations` (newest first) with the new contacts, whose rows show NEW until their chat is
-    /// opened, moved to the front, so a new connection is found at the top of the list; the order
-    /// within each group is kept.
-    public static func newFirst(_ conversations: [Conversation], states: [String: ChatReadState]) -> [Conversation] {
-        let fresh = conversations.filter { states[$0.chat]?.isNew == true }
-        return fresh.isEmpty ? conversations : fresh + conversations.filter { states[$0.chat]?.isNew != true }
-    }
-
     /// Whether a chat named `name` shows for a search: every chat with no
     /// query, else one whose name holds it, whatever the case. The agent's
     /// row, which is not in the sections, goes by it too.

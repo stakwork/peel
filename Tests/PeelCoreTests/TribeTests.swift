@@ -147,9 +147,9 @@ struct TribeTests {
             "pubkey": "02ab", "name": "Old", "description": "Old about", "img": "https://x/old.png",
             "tags": ["Bitcoin"], "pin": "uuid1", "owner_alias": "ann", "feed_url": "https://x/feed",
         ]
-        let fields = try TribeSettings(name: "New", tags: ["Tech"]).fields(over: record)
+        let fields = try TribeSettings(name: "New").fields(over: record)
         #expect(fields["name"] as? String == "New")
-        #expect(fields["tags"] as? [String] == ["Tech"])
+        #expect(fields["tags"] as? [String] == ["Bitcoin"])
         #expect(fields["pin"] as? String == "uuid1")
         #expect(fields["owner_alias"] as? String == "ann")
         #expect(fields["feed_url"] as? String == "https://x/feed")
@@ -181,14 +181,12 @@ struct TribeTests {
         ))
     }
 
-    /// Tags go as the official apps send them (names in a `tags` list) and
-    /// come back from the registry into the form as they were, with the
-    /// details the registry alone knows.
-    @Test func tagsAndDetailsRoundTripThroughTheRegistry() throws {
-        let sent = try TribeSettings(name: "Club", tags: [" Bitcoin ", "Tech", "", "Bitcoin"]).validated()
-        #expect(sent.tags == ["Bitcoin", "Tech"])
+    /// Registry-only details (`owner_alias`, `member_count`, `created`)
+    /// survive an update and decode cleanly back into `TribeInfo`.
+    @Test func detailsRoundTripThroughTheRegistry() throws {
+        let sent = try TribeSettings(name: "Club").validated()
         let fields = try sent.fields(over: ["tags": ["Music"], "member_count": 7, "created": 1_700_000_000_000])
-        #expect(fields["tags"] as? [String] == ["Bitcoin", "Tech"])
+        #expect(fields["tags"] as? [String] == ["Music"])
         #expect(fields["member_count"] as? Int == 7)
         #expect(fields["created"] as? Int == 1_700_000_000_000)
 
@@ -196,12 +194,10 @@ struct TribeTests {
         record["pubkey"] = "02ab"
         record["owner_alias"] = "ann"
         let info = try JSONDecoder().decode(TribeInfo.self, from: JSONSerialization.data(withJSONObject: record))
-        #expect(info.settings.tags == ["Bitcoin", "Tech"])
         #expect(info.ownerAlias == "ann")
         #expect(info.memberCount == 7)
         #expect(info.created == Date(timeIntervalSince1970: 1_700_000_000))
         let bare = try JSONDecoder().decode(TribeInfo.self, from: Data(#"{"pubkey":"02ab","name":"Club","created":0}"#.utf8))
-        #expect(bare.settings.tags.isEmpty)
         #expect(bare.created == nil)
     }
 

@@ -123,7 +123,7 @@ private struct ContactDetailsView: View {
 
 // MARK: - A tribe
 
-/// A tribe: its image, name, kind and age, what it is about and its tags;
+/// A tribe: its image, name, kind and age, and what it is about;
 /// owner, members, prices and escrow; its link with a QR code; for its
 /// owner its Jamie; how you appear in it; the time zone switch; for its
 /// owner Edit tribe; and Leave
@@ -187,21 +187,6 @@ private struct TribeDetailsView: View {
                     .multilineTextAlignment(.center)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            if let tags = info?.settings.tags, !tags.isEmpty {
-                ChipFlow(spacing: 6) {
-                    ForEach(tags.prefix(16), id: \.self) { tag in
-                        Text(tag)
-                            .phoneFont(.secondary)
-                            .foregroundStyle(Theme.text)
-                            .lineLimit(1)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .overlay(Capsule().strokeBorder(Theme.inputBorder))
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Tags: \(tags.joined(separator: ", "))")
             }
         }
         .frame(maxWidth: .infinity)

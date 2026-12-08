@@ -21,7 +21,15 @@ CATALOGS = {
     "Shared": "Apps/Shared/Shared.xcstrings",
 }
 INFOPLIST = ["Apps/Mac/Peel/InfoPlist.xcstrings", "Apps/iOS/Peel/InfoPlist.xcstrings"]
-# Spanish may equal English for these (names, brands, units, loanwords).
+TARGET_LOCALES = ("es", "de", "zh-Hans", "zh-Hant")
+PLURAL_NEED = {
+    "en": {"one", "other"},
+    "es": {"one", "other"},
+    "de": {"one", "other"},
+    "zh-Hans": {"other"},
+    "zh-Hant": {"other"},
+}
+# Translations may equal English for these (names, brands, units, loanwords).
 SAME_OK = re.compile(r"^(%[@\w$]*|[\W\d_]*|OK|Peel|Sphinx|Strut|Jamie|Bitcoin|Lightning|Nostr|Email|Hub|Chat|Chats|Total|Error|Sats?|Bots?|Apps?|Web|Video|Audio|Hash|QR|URL|API|SSH|AI|MCP|Wi-?Fi|Hola|Online|Offline|Boost|Tribes?|Chat|Admin|Menú|Token|Tokens|Modo|Final|Local|General|Normal|Ping|Beta|Logs?|Debug|Server|Pro|Plan|Base|Nombre|Color|Tema)$", re.I)
 
 SPEC = re.compile(r"%(?:(\d+)\$)?(?:l{0,2}|h{0,2}|q|z|t|j)?([@dDiuUfFeEgGsScCxXoOp])")
@@ -104,19 +112,20 @@ def validate():
             if entry.get("shouldTranslate") is False:
                 continue
             locs = entry.get("localizations") or {}
-            if "es" not in locs:
-                errs.append(f"{where}: no es")
-                continue
             ks = sig(key) if not info else []
-            es = locs["es"]
-            if "stringUnit" not in es and "variations" not in es:
-                errs.append(f"{where}: es has no value")
+            for target in TARGET_LOCALES:
+                if target not in locs:
+                    errs.append(f"{where}: no {target}")
+                    continue
+                tl = locs[target]
+                if "stringUnit" not in tl and "variations" not in tl:
+                    errs.append(f"{where}: {target} has no value")
             forms = list(values(entry))
             for loc, form, u in forms:
                 v = u.get("value", "")
-                if loc == "es" and (not v.strip() or u.get("state") not in ("translated", None)):
-                    errs.append(f"{where}: es{'.' + form if form else ''} not translated")
-                if v != v.strip() and v.strip() and key == key.strip() and v.strip() != v and loc == "es" and key.strip() == key and (key.endswith(" ") == v.endswith(" ")) is False:
+                if loc in TARGET_LOCALES and (not v.strip() or u.get("state") not in ("translated", None)):
+                    errs.append(f"{where}: {loc}{'.' + form if form else ''} not translated")
+                if v != v.strip() and v.strip() and key == key.strip() and v.strip() != v and loc in TARGET_LOCALES and key.strip() == key and (key.endswith(" ") == v.endswith(" ")) is False:
                     warns.append(f"{where}: {loc} value differs in edge whitespace from key")
                 if not info:
                     s2 = sig(v)
@@ -128,24 +137,25 @@ def validate():
                         errs.append(f"{where}: {loc}.{form} has more placeholders than the key: {v!r}")
                     if len(s2 or []) > 1 and not all(p for p, _ in specs(v)):
                         errs.append(f"{where}: {loc} has several placeholders but not positional (%1$@ ...): {v!r}")
-            for loc in ("es", "en"):
+            for loc, need in PLURAL_NEED.items():
                 l = locs.get(loc) or {}
                 pl = (l.get("variations") or {}).get("plural")
                 if pl:
-                    need = {"one", "other"}
                     if not need <= set(pl):
-                        errs.append(f"{where}: {loc} plural needs one and other, has {sorted(pl)}")
+                        errs.append(f"{where}: {loc} plural needs {sorted(need)}, has {sorted(pl)}")
                     bad = set(pl) - {"zero", "one", "two", "few", "many", "other"}
                     if bad:
                         errs.append(f"{where}: {loc} plural has unknown categories {bad}")
                     if ks is not None and len(ks) < 1:
                         errs.append(f"{where}: {loc} plural variation but the key has no number placeholder")
-            # es identical to en/key
-            if "stringUnit" in es and not info:
-                v = es["stringUnit"].get("value", "")
-                en = (locs.get("en") or {}).get("stringUnit", {}).get("value", key)
-                if v == en and not SAME_OK.match(re.sub(r"%[\w$@]+", "%", key.strip())) and len(key) > 3:
-                    warns.append(f"{where}: es identical to en")
+            # target identical to en/key
+            en = (locs.get("en") or {}).get("stringUnit", {}).get("value", key)
+            for target in TARGET_LOCALES:
+                tl = locs.get(target) or {}
+                if "stringUnit" in tl and not info:
+                    v = tl["stringUnit"].get("value", "")
+                    if v == en and not SAME_OK.match(re.sub(r"%[\w$@]+", "%", key.strip())) and len(key) > 3:
+                        warns.append(f"{where}: {target} identical to en")
     return errs, warns
 
 # ---- Swift source scan -----------------------------------------------------

@@ -174,6 +174,8 @@ public actor Engine {
         /// See `reconcileInBackground`.
         var reconcile: Task<Void, Never>?
         var needsReconcile = false
+        /// A check failed and its notice is up: the next success takes it down.
+        var checkFailed = false
         /// Received payments stored up to this row id are judged by the
         /// next complete history refresh (`Storage.markNotArrived`): those
         /// stored before the last one began, so each has had a whole
@@ -402,12 +404,20 @@ public actor Engine {
         try await waitUntilRegistered()
     }
 
+    /// Openings of the app after which a contact stops being labelled new.
+    static let newContactOpens = 3
+    private var agedNewContacts = false
+
     /// Connects and keeps reconnecting with backoff until `disconnect()`.
     /// Progress is reported through `.connection` events.
     public func start(allowUntrustedCertificate: Bool = false) {
         // Accounts restored before the restore learned to recover the name and
         // photo get them on their first start instead.
         guard !closed else { return }
+        if !agedNewContacts {
+            agedNewContacts = true
+            try? storage.ageNewContacts(limit: Self.newContactOpens)
+        }
         if !restoring { recoverOwnProfile() }
         traceTribes()
         self.allowUntrustedCertificate = allowUntrustedCertificate

@@ -40,11 +40,15 @@ struct ConversationScreen: View {
     var body: some View {
         let live = isLive
         let tribe = model.tribes[chat]
+        let rows = live ? model.chatRows : held.rows
+        let showsUnavailable = opened && rows.isEmpty && tribe?.canPost == false
         Group {
-            if opened {
+            if let tribe, showsUnavailable {
+                TribeUnavailableView(tribe: tribe, conversation: conversation)
+            } else if opened {
                 // Made once per chat, with its messages, so it opens placed
                 // among them; kept, with its place, while the chat is away.
-                MessageList(rows: live ? model.chatRows : held.rows, composer: .chat(chat), live: live)
+                MessageList(rows: rows, composer: .chat(chat), live: live)
                     .id(chat)
             } else {
                 Color.clear
@@ -63,7 +67,7 @@ struct ConversationScreen: View {
                 PhoneChatSearchBar(search: search, placeholder: String(localized: "Search in \(conversation?.title ?? String(localized: "chat"))"))
             }
         }
-        .floatingBar(.bottom) { footer(tribe: tribe) }
+        .floatingBar(.bottom) { footer(tribe: tribe, showsUnavailable: showsUnavailable) }
         .videoTransferBar()
         .onCallBannerInset()
         .onAppear { attachVoice() }
@@ -198,6 +202,7 @@ struct ConversationScreen: View {
     /// A tribe's member count as its details count it; a person's local time.
     private func subtitle(at now: Date) -> String? {
         if conversation?.isTribe == true {
+            if model.tribes[chat]?.canPost == false { return nil }
             return model.knownMembers[chat]?.countLabel
         }
         return model.localTimeLine(localTime, at: now)
@@ -235,17 +240,19 @@ struct ConversationScreen: View {
 
     // MARK: Footer
 
-    @ViewBuilder private func footer(tribe: Tribe?) -> some View {
+    @ViewBuilder private func footer(tribe: Tribe?, showsUnavailable: Bool) -> some View {
         VStack(spacing: Theme.Space.sm) {
             if let notice = model.conversationNotices[chat] {
                 NoticeBar(text: notice) { model.dismissNotice(in: chat) }
             }
             if let tribe, !tribe.canPost {
-                Text(tribe.exit == nil ? String(localized: "You can't post in this tribe.") : String(localized: "You can't post in this tribe any more."))
-                    .phoneFont(.secondary)
-                    .foregroundStyle(Theme.secondaryText)
-                    .frame(maxWidth: .infinity)
-                    .padding(Theme.Space.md)
+                if !showsUnavailable {
+                    Text(tribe.unavailableDetail)
+                        .phoneFont(.secondary)
+                        .foregroundStyle(Theme.secondaryText)
+                        .frame(maxWidth: .infinity)
+                        .padding(Theme.Space.md)
+                }
             } else if isAgent, voice.phase.isActive {
                 VoicePanel(voice: voice)
                     .padding(.horizontal, Theme.Space.md)
@@ -303,3 +310,78 @@ struct NoticeBar: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// Shown in place of an empty message list when this account cannot post in a
+/// tribe (waiting for approval, declined, removed, or deleted).
+private struct TribeUnavailableView: View {
+    @Environment(AppModel.self) private var model
+    let tribe: Tribe
+    let conversation: Conversation?
+
+    private var title: String {
+        switch tribe.status {
+        case .pending: String(localized: "Waiting for approval")
+        case .rejected: String(localized: "Request declined")
+        case .removed: String(localized: "You were removed")
+        case .deleted: String(localized: "Tribe deleted")
+        case .active: String(localized: "You can't post in this tribe.")
+        }
+    }
+
+    private var triggerTitle: String {
+        tribe.status == .pending
+            ? String(localized: "Cancel request")
+            : (tribe.exit?.title ?? String(localized: "Remove from Peel", table: "Shared"))
+    }
+
+    var body: some View {
+        VStack(spacing: Theme.Space.md) {
+            TribeIcon(name: tribe.displayName, url: tribe.photoURL, pubkey: tribe.pubkey, size: 56)
+                .opacity(tribe.status == .pending ? 1 : 0.6)
+                .padding(.bottom, Theme.Space.xs)
+                .accessibilityHidden(true)
+            HStack(spacing: Theme.Space.sm) {
+                if tribe.status == .pending {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .phoneFont(.headline)
+                    .foregroundStyle(Theme.text)
+            }
+            Text(tribe.unavailableDetail)
+                .phoneFont(.reply)
+                .foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if let exit = tribe.exit {
+                ConfirmInPlace(
+                    trigger: triggerTitle,
+                    confirm: exit.confirm(conversation?.name ?? tribe.displayName)
+                ) {
+                    await model.leave(tribe.pubkey)
+                }
+                .frame(maxWidth: 260)
+                .padding(.top, Theme.Space.sm)
+            }
+        }
+        .frame(maxWidth: 280)
+        .padding(.horizontal, Theme.phoneGutter)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private extension Tribe {
+    /// One-line explanation of why this account cannot post, by status.
+    var unavailableDetail: String {
+        switch status {
+        case .pending: String(localized: "The owner has to approve your request.")
+        case .rejected: String(localized: "The owner declined your request.")
+        case .removed: String(localized: "The owner removed you.")
+        case .deleted: String(localized: "The owner deleted this tribe.")
+        case .active: String(localized: "You are not in this tribe.")
+        }
+    }
+}
+

@@ -120,10 +120,16 @@ extension Storage {
                 try SettingRow(key: setting.rawValue, value: value).upsert(db)
             }
             if let contacts = commit.contacts {
+                // Stamped when the contact is new here or becomes ready now. Never
+                // for one already ready with none: every start commits all the
+                // contacts again (`Engine.init`), and stamping those (v44 left
+                // a contact with no message at all without one) would put each
+                // at the top of the list on the first start after the update.
                 let statement = try db.cachedStatement(sql: """
                     INSERT INTO contact (pubkey, ready, addedAt) VALUES (?, ?, ?)
                     ON CONFLICT(pubkey) DO UPDATE SET ready = excluded.ready,
-                        addedAt = COALESCE(addedAt, excluded.addedAt)
+                        addedAt = CASE WHEN addedAt IS NULL AND ready = 0 AND excluded.ready = 1
+                                       THEN excluded.addedAt ELSE addedAt END
                     """)
                 let now = Date().millisecondsSince1970
                 for contact in contacts {

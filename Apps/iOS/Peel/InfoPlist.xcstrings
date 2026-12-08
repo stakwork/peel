@@ -4,6 +4,12 @@
     "NSCameraUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel verwendet die Kamera, wenn du in einem Anruf Video aktivierst, eine Rechnung scannst oder ein Foto bzw. Video zum Senden aufnimmst."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15,12 +21,30 @@
             "state" : "translated",
             "value" : "Peel usa la cámara cuando activas el video en una llamada, para escanear una factura o para tomar una foto o grabar un video y enviarlo."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel 会在你在通话中开启视频、扫描发票或拍摄照片与视频发送时使用相机。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel 會在你在通話中開啟視訊、掃描發票或拍攝照片與影片傳送時使用相機。"
+          }
         }
       }
     },
     "NSFaceIDUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel verwendet Face ID zum Entsperren anstelle deiner PIN, wenn du es aktivierst."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32,12 +56,30 @@
             "state" : "translated",
             "value" : "Peel usa Face ID para desbloquear en lugar de tu PIN, cuando lo activas."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启后，Peel 会使用面容 ID 代替你的 PIN 码进行解锁。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開啟後，Peel 會使用 Face ID 代替你的 PIN 碼進行解鎖。"
+          }
         }
       }
     },
     "NSLocationWhenInUseUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel teilt deinen Standort mit einer Website, die du in Peel öffnest, nur wenn diese Website danach fragt und du zustimmst. Peel speichert oder sendet ihn nirgendwohin."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49,12 +91,30 @@
             "state" : "translated",
             "value" : "Peel comparte tu ubicación con un sitio web que abres en Peel, solo cuando ese sitio la pide y tú lo permites. Peel no la guarda ni la envía a ningún lado."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅当你同意网站请求时，Peel 才会与你在 Peel 中打开的网站共享你的位置。Peel 不会保留或向任何地方发送你的位置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅當你同意網站請求時，Peel 才會與你在 Peel 中開啟的網站共享你的位置。Peel 不會保留或向任何地方傳送你的位置。"
+          }
         }
       }
     },
     "NSMicrophoneUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel verwendet das Mikrofon, damit dich andere im Anruf hören, zum Aufnehmen von Sprachnachrichten beim Halten der Mikrofontaste, zum Aufnehmen von Videos mit Ton und zum Sprechen mit dem Peel-Assistenten im Sprachmodus."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -66,12 +126,30 @@
             "state" : "translated",
             "value" : "Peel usa el micrófono para que las personas en una llamada te escuchen, para grabar los mensajes de voz que haces al mantener presionado el botón del micrófono, para grabar video con sonido y enviarlo, y para que puedas hablar con el agente de Peel en modo de voz."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel 使用麦克风以便通话中的对方听到你的声音、按住麦克风按钮录制语音消息、录制带声音的视频并发送，以及在语音模式下与 Peel 助手对话。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel 使用麥克風以便通話中的對方聽到你的聲音、按住麥克風按鈕錄製語音訊息、錄製帶聲音的影片並傳送，以及在語音模式下與 Peel 助手對話。"
+          }
         }
       }
     },
     "NSSpeechRecognitionUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel erkennt deine Sprache auf diesem iPhone, damit du im Sprachmodus mit dem Peel-Assistenten sprechen kannst. Die Erkennung erfolgt auf diesem iPhone, sofern das System dies unterstützt."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83,12 +161,30 @@
             "state" : "translated",
             "value" : "Peel reconoce tu voz en este iPhone, para que puedas hablar con el agente de Peel en modo de voz. El reconocimiento se hace en este iPhone cuando el sistema lo admite."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel 会在此 iPhone 上识别你的语音，以便你在语音模式下与 Peel 助手对话。在系统支持的情况下，语音识别将在此 iPhone 本机完成。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel 會在此 iPhone 上辨識你的語音，以便你在語音模式下與 Peel 助手對話。在系統支援的情況下，語音辨識將在此 iPhone 本機完成。"
+          }
         }
       }
     },
     "PagePrecise" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Website, der du zugestimmt hast, hat für diesen Besuch nach deinem genauen Standort gefragt."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -99,6 +195,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El sitio que permitiste pidió tu ubicación precisa para esta visita."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你允许访问的网站请求获取此次访问的精确位置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你允許存取的網站請求取得此次造訪的精確位置。"
           }
         }
       }

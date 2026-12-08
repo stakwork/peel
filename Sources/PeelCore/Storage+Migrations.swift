@@ -749,6 +749,11 @@ extension Storage {
             // label also goes away by itself (`Storage.ageNewContacts`).
             try db.execute(sql: "ALTER TABLE contact ADD COLUMN newOpens INTEGER NOT NULL DEFAULT 0")
         }
+        migrator.registerMigration("v44") { db in
+            // When a contact was added: the placeholder time a chat with no message sorts by.
+            try db.alter(table: "contact") { t in t.add(column: "addedAt", .integer) }
+            try db.execute(sql: "UPDATE contact SET addedAt = (SELECT MIN(timestamp) FROM message WHERE chat = contact.pubkey)")
+        }
         return migrator
     }
 }

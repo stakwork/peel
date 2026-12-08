@@ -121,11 +121,13 @@ extension Storage {
             }
             if let contacts = commit.contacts {
                 let statement = try db.cachedStatement(sql: """
-                    INSERT INTO contact (pubkey, ready) VALUES (?, ?)
-                    ON CONFLICT(pubkey) DO UPDATE SET ready = excluded.ready
+                    INSERT INTO contact (pubkey, ready, addedAt) VALUES (?, ?, ?)
+                    ON CONFLICT(pubkey) DO UPDATE SET ready = excluded.ready,
+                        addedAt = COALESCE(addedAt, excluded.addedAt)
                     """)
+                let now = Date().millisecondsSince1970
                 for contact in contacts {
-                    try statement.execute(arguments: [contact.pubkey, contact.ready])
+                    try statement.execute(arguments: [contact.pubkey, contact.ready, now])
                 }
             }
             for tribe in commit.tribes {
@@ -150,8 +152,11 @@ extension Storage {
                 if isNew, addsUs {
                     applied.addedUs.append(row)
                     try db.execute(
-                        sql: "INSERT INTO contact (pubkey, isNew) VALUES (?, 1) ON CONFLICT(pubkey) DO UPDATE SET isNew = 1, newOpens = 0",
-                        arguments: [row.chat]
+                        sql: """
+                            INSERT INTO contact (pubkey, isNew, addedAt) VALUES (?, 1, ?)
+                            ON CONFLICT(pubkey) DO UPDATE SET isNew = 1, newOpens = 0, addedAt = COALESCE(addedAt, excluded.addedAt)
+                            """,
+                        arguments: [row.chat, row.timestamp ?? Date().millisecondsSince1970]
                     )
                 }
                 if trustSender, let info = message.senderInfo {

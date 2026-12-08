@@ -108,3 +108,11 @@ struct AudioRouteTests {
         #expect(AudioRoute.physicalKey("a:input:b") == "a:input:b")
     }
 }
+
+@Suite struct AudioRouteBounceTests {
+    @Test func bounceOfDeviceInUseIsDetected() {
+        #expect(AudioRoute.bounced(picked: nil, current: "AA:BB:input", lost: ["AA:BB"]))
+        #expect(!AudioRoute.bounced(picked: nil, current: "AA:BB:input", lost: ["CC"]))
+        #expect(!AudioRoute.bounced(picked: nil, current: nil, lost: ["AA:BB"]))
+    }
+}

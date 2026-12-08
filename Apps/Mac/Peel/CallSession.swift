@@ -92,11 +92,6 @@ final class CallSession {
     /// so), or on the canvas by a box's Jamie (its `recording` attribute,
     /// `CallChatWire.jamieRecords`). Everyone on it must be told.
     private(set) var isRecording = false
-    /// The call's summary page on the box (`CallChatWire.jamieSummary`) each
-    /// participant named Jamie has shown, by their identity; kept after its
-    /// screen share stops. Anyone can take Jamie's name and attributes: the
-    /// window shows only the one from the box's own Jamie (`Boxes.jamiesApp`).
-    private(set) var summaryLinks: [String: URL] = [:]
     /// What will not encrypt or decrypt on an encrypted call
     /// (`CallEncryption`), said before anything else; nil while nothing fails.
     private(set) var encryptionNotice: String?
@@ -297,6 +292,10 @@ final class CallSession {
     /// Everyone on the call, for the sidebar's avatars; apart from the
     /// tiles so speaking and muting do not redraw the sidebar.
     private(set) var people: [CallParticipant] = []
+
+    /// Everyone but you, the latest to join first: the faces on the floating
+    /// bar and the sidebar card, where who just joined matters most.
+    private(set) var othersNewestFirst: [CallParticipant] = []
 
     /// The running time while connected ("03:18", "1:02:07" past the hour),
     /// or what the connection is doing.
@@ -1024,8 +1023,11 @@ final class CallSession {
             // Jamie by name, as the chat's count has it (`CallParticipant.isJamie`):
             // a Jamie without its `tts` attribute is still not a person here (you
             // always are).
-            let everyone = next.filter { !$0.isScreen && ($0.isYou || !$0.person.isJamie) }.map(\.person)
+            let shown = next.filter { !$0.isScreen && ($0.isYou || !$0.person.isJamie) }
+            let everyone = shown.map(\.person)
             if everyone != people { people = everyone }
+            let newest = Array(shown.filter { !$0.isYou }.map(\.person).reversed())
+            if newest != othersNewestFirst { othersNewestFirst = newest }
             refocus()
         }
         // On every refresh, not only when the tiles change: someone who
@@ -1039,11 +1041,6 @@ final class CallSession {
         // Any Jamie's: one who joined first under that name cannot hide the box's.
         let recording = room.isRecording || others.contains { Self.isJamie($0) && CallChatWire.jamieRecords($0.attributes) }
         if recording != isRecording { isRecording = recording }
-        var summaries = summaryLinks
-        for jamie in others where Self.isJamie(jamie) {
-            if let id = jamie.identity?.stringValue, let link = CallChatWire.jamieSummary(jamie.attributes) { summaries[id] = link }
-        }
-        if summaries != summaryLinks { summaryLinks = summaries }
         refreshEncryption()
         jamieIdentity = jamie?.identity
         if (jamie != nil) != jamieInCall {

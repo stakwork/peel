@@ -610,8 +610,7 @@ public final class Boxes {
     /// `url` as an app on the box whose Jamie `participant` (their LiveKit
     /// identity) is in `link`'s call, as this device knows it (`inCall`):
     /// nil for any other address, box or participant, since anyone on a call
-    /// can take Jamie's name and attributes. What `screen` opens, and what
-    /// the call window's summary link is held to (`CallChatWire.jamieSummary`).
+    /// can take Jamie's name and attributes. What `screen` opens.
     public func jamiesApp(_ url: URL, in link: CallLink, from participant: String) -> BoxApp? {
         guard let app = BoxApp(url, on: links.map(\.url)), let known = inCall[CallKey(link)],
               known.box == app.box, known.jamie == participant else { return nil }

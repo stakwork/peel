@@ -16522,23 +16522,6 @@
         }
       }
     },
-    "Return to call" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Return to call"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Volver a la llamada"
-          }
-        }
-      }
-    },
     "Reveal" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22826,19 +22809,19 @@
         }
       }
     },
-    "Paused. No one sees it" : {
+    "Paused. Showing last frame" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paused. No one sees it"
+            "value" : "Paused. Showing last frame"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En pausa. Nadie lo ve"
+            "value" : "En pausa. Última imagen fija"
           }
         }
       }
@@ -22873,40 +22856,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compartir toda tu pantalla, con las ventanas de Peel"
-          }
-        }
-      }
-    },
-    "Call summary" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Call summary"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resumen de la llamada"
-          }
-        }
-      }
-    },
-    "Open the call's summary" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open the call's summary"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir el resumen de la llamada"
           }
         }
       }

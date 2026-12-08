@@ -402,12 +402,20 @@ public actor Engine {
         try await waitUntilRegistered()
     }
 
+    /// Openings of the app after which a contact stops being labelled new.
+    static let newContactOpens = 3
+    private var agedNewContacts = false
+
     /// Connects and keeps reconnecting with backoff until `disconnect()`.
     /// Progress is reported through `.connection` events.
     public func start(allowUntrustedCertificate: Bool = false) {
         // Accounts restored before the restore learned to recover the name and
         // photo get them on their first start instead.
         guard !closed else { return }
+        if !agedNewContacts {
+            agedNewContacts = true
+            try? storage.ageNewContacts(limit: Self.newContactOpens)
+        }
         if !restoring { recoverOwnProfile() }
         traceTribes()
         self.allowUntrustedCertificate = allowUntrustedCertificate

@@ -1561,14 +1561,15 @@ call window: mute, stop or pause a share, start one, get back, leave.
   Share with its chevron, and Leave. The separate Return button is gone:
   the chat is the way back.
 - The chat reads as the sidebar card does: the name, the time at the
-  right; below, "Rec ·" while recorded (`RecordingIndicator(short:)`, a
-  red dot and "Rec"; still "This call is being recorded" to VoiceOver),
-  then the faces, up to three and "+N" (`CallPeopleStack`, hover lists
-  everyone), or "Only you" in words. "Recording" first pushed the count
-  and time out ("Only y… · 00:24"); the words "5 on the call" beside the
-  faces said the number twice. A red dot beside the time, top right, and
-  the faces under the time were drawn and passed over: a dot by the call's
-  time reads as the recording's length.
+  right, with a pulsing red dot before it while recorded
+  (`RecordingIndicator(dotOnly:)`; "This call is being recorded" on hover
+  and to VoiceOver); below, only who is on: the faces (`CallPeopleStack`, hover lists
+  everyone; which faces, see the next section), or "Only you" in words.
+  People are what that line is for. "Recording" first pushed the count
+  and time out ("Only y… · 00:24"), then "Rec ·" led the people; the
+  words "5 on the call" beside the faces said the number twice. Accepted:
+  the time is the call's, not the recording's. Faces under the time, and
+  the dot before or after the people, were drawn and passed over.
 - Share's chevron opens the call window's own share menu, item for item
   (`ScreenShare.Content.menuTitle`, `systemImage`, one list for both),
   Include Peel windows with it; the bar's own Peel-windows toggle is gone.
@@ -1577,8 +1578,10 @@ call window: mute, stop or pause a share, start one, get back, leave.
   close on a click elsewhere.
 - While you share, the chat's line speaks only when you need to look: in
   amber "Peel windows are showing" when the share began with Peel's
-  windows (`CallSession.sharingPeel`), or "Paused. No one sees it".
-  Otherwise it keeps who is on, and the time stays at the top. Hidden is the
+  windows (`CallSession.sharingPeel`), or "Paused. Showing last frame"
+  (pausing freezes the share on the last frame). Otherwise it keeps who is
+  on. While sharing, the recording dot and call timer are hidden so
+  "Sharing your screen" fits without truncating. Hidden is the
   default, so "Peel windows are hidden" and "Only what you picked" were
   noise in nearly every share and are gone; a grey eye with a tooltip was
   drawn and passed over, as an icon alone is easy to miss. Stop sharing
@@ -1587,8 +1590,8 @@ call window: mute, stop or pause a share, start one, get back, leave.
   together (who the call is with, then what you can do). The chat was
   between Mute and Share, which split the controls. The chat is as wide
   as its words, up to 220 pt with the name cut short before the time; its
-  two lines get at least 116 pt ("Rec ·" and three faces with "+N", or a
-  short name and "1:04:21"), so the clock, someone joining or a recording
+  two lines get at least 116 pt (five faces with "+N", or a short name,
+  the recording dot and "1:04:21"), so the clock, someone joining or a recording
   starting doesn't move the controls. It was a fixed 220 pt, which left a
   gap after a short tribe name. No ↗ after it: a click anywhere on it
   goes back. Review, not applied: "Reconnecting…" takes the time's place
@@ -1634,6 +1637,54 @@ call window: mute, stop or pause a share, start one, get back, leave.
   connecting, a refused mic) dims its label to 0.5 but keeps its fill and
   outline; the whole control used to fade to 0.45. Left as is, since only
   the button inside is disabled, not the box.
+
+### The sidebar card is the bar, stacked (2026-12-04)
+
+Designed on a board with Tom: the window, the sidebar card and the bar as
+one design that shows more as it gets room, instead of three layouts that
+grew apart.
+
+- `CallChatBlock` is the bar's chat, shared: the picture with its online
+  dot, the name, the time with the red dot while recorded, and who is on.
+  A click goes back to the call. The bar fits it to its words (116 to
+  220 pt); the sidebar card fills its width with it.
+- `OnCallBar` (the sidebar card) is that block over the bar's controls:
+  Mute, Camera, Share with its chevron (`CallShareControl`, shared with
+  the bar, the same native menu), and Leave at the right, all `.sm`.
+  "Return to call" is gone: the block is the way back. "N on the call"
+  in words is gone too, as on the bar. The card also gains Camera and
+  Share, which it lacked.
+- Faces: up to five, the latest to join first and without yours, then
+  "+N" (`CallSession.othersNewestFirst`, `CallPeopleStack`'s `faces` and
+  `limit`). Who just joined is what the faces are for, and you know you
+  are on. Hovering still lists everyone, you included, as does
+  VoiceOver's count. The phone's call row keeps three, earliest first.
+- The block is 40 pt high, with the controls beside it at 32: two lines
+  in 32 had 1 pt between them and 14 pt faces, touching the block's
+  edges. Now 3 pt between the lines and 16 pt faces; the bar is 8 pt
+  taller, the same width. One line at 32 was drawn and passed over: the
+  name, the faces and the time fought for 220 pt, so only three faces
+  fit and the name was cut first.
+- Share is its icon and chevron only on the bar, as on the card; the
+  tooltip says what it shares. Stop and Pause while sharing are icons
+  too.
+- No ↗ on hover: drawn in the block's bottom corner, it covered the +N,
+  and an icon inside a button reads as a second button. The block lights
+  on hover, and macOS shows "Return to the call".
+- The call window's title reads as the bar's top line: the name, then
+  "Recording" with its dot, then the time. No faces there: everyone is
+  on screen below. Its "Call summary" link is gone, with what fed it
+  (`CallSession.summaryLinks`, `CallChatWire.jamieSummary`), at Tom's
+  call. `Boxes.jamiesApp` stays:
+  Jamie's screen still uses it.
+- Not checked live yet: the bar and the card on a call with several
+  people and a share, after merge.
+- Review findings not applied: while you share, the card's title says
+  what you share in place of the chat's name, as the bar does (the card
+  is the bar). Hovering the faces lists everyone earliest first with you
+  last, the full roster, not the faces' order. The panel is 8 pt taller
+  and keeps its bottom-left origin, so a bar parked against the menu bar
+  may sit 8 pt over it once; to check live.
 
 ## Hive calls with Jamie (2026-10-27)
 

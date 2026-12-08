@@ -1117,8 +1117,10 @@ is a short plan. Update the status and the journal when you finish something.
     rule or the person; `ApprovalRules`, the "always" rules as records,
     per tool and target, never for a cost; `SendGrants`, an automation's
     chats and sats cap, beside them
-  - `Session/` — `AgentProvider` (Anthropic, OpenAI, OpenRouter: names,
-    key pages, the picker's models), `AgentCredential` (prints without its
+  - `Session/` — `AgentProvider` (a model service as data: the four
+    built-ins, strut's own providers, whose key and models alone are the
+    person's, and any provider they add; key pages, the picker's models,
+    `ProviderModels`, a service's own model list), `AgentCredential` (prints without its
     key) and `AgentCredentialStore`; `AgentSession`, the agent on this Mac:
     the connected model (`connect`, `setModel`, `removeKey`, each handed on
     through `credentialChanged`), the agent's name, the rules
@@ -1180,7 +1182,12 @@ is a short plan. Update the status and the journal when you finish something.
     tried again while strut does not answer, and kept: a hand-off to a
     workspace gets its own card and its "Always allow" (`peerCall`), every
     other step the record's card by its title); a card past
-    the request's time is `expired`; every other kind goes to `DeviceReads`
+    the request's time is `expired`; every other kind goes to `DeviceReads`;
+    and the calls a workflow run on Peel's strut waits on, which the bridge
+    never brings (`answerWaitingCalls`: found every 30 s, carded by
+    `workflowCall` with "Always allow" for the exact calling workflow and
+    peer workflow, decided on strut; docs/agent-on-strut.md, "Built: a
+    workflow run's calls to a peer")
   - `AttachmentRead.swift`, `AttachmentText.swift`, `AudioTranscribing.swift`,
     `DocumentReader.swift` — `attachments.read` (`sphinx/attachment`,
     docs/agent-on-strut.md, "Built: attachments in the agent's DM"):
@@ -1215,7 +1222,9 @@ is a short plan. Update the status and the journal when you finish something.
     (`readProposal`, a `ProposalRead`: the record, gone, or not this Mac's),
     and the org call a hand-off proposal is, worded for its card
     (`peerRequest(from:servers:)`, its thread, and the linked box it goes
-    to only where strut's record points at it, docs/box-agent-peer.md)
+    to only where strut's record points at it, docs/box-agent-peer.md);
+    the calls a run waits on (`waitingCalls`) and a decision on one
+    (`decideProposal`)
   - `WorkspaceApps.swift` — the Mac's reads of PeelCore's `WorkspaceApp`:
     the apps a workspace pinned as tabs, read
     through Peel's strut (`pinnedApps(of:)`, `GET /peers/<id>/apps`), the

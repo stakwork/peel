@@ -134,25 +134,26 @@ extension AppModel {
         agent?.approvalRules.first { $0.tool == DeviceActions.peerTool && $0.target?.id == target }
     }
 
-    /// The workspaces' "Always allow" rules for which `dropping` (given the
-    /// peer id) is true, revoked; never a linked server's (`revokeServerRules`).
+    /// The workspaces' "Always allow" rules (their assistant's, a workflow's
+    /// call there) for which `dropping` (given the peer id) is true, revoked;
+    /// never a linked server's (`revokeServerRules`).
     func revokeWorkspaceRules(_ dropping: (String) -> Bool) throws {
-        for rule in agent?.approvalRules ?? [] where rule.tool == DeviceActions.peerTool {
-            if let target = rule.target, DeviceActions.isServerRule(target) { continue }
-            if dropping(rule.target.flatMap(DeviceActions.peer(ofRule:)) ?? "") { try agent?.revoke(rule) }
+        for rule in agent?.approvalRules ?? [] {
+            guard let peer = DeviceActions.peer(of: rule), !DeviceActions.isServer(peer) else { continue }
+            if dropping(peer) { try agent?.revoke(rule) }
         }
     }
 
-    /// The linked servers' "Always allow" rules for a server or a member no
-    /// longer on strut (forgotten, let go, linked again as someone else, or
-    /// its short name now a workspace's), revoked: as the agent opens, when
-    /// a link changes, and after each sync. One that can't be is said with
-    /// the servers.
+    /// The linked servers' "Always allow" rules (their Jamie's, a workflow's
+    /// call there) for a server or a member no longer on strut (forgotten,
+    /// let go, linked again as someone else, or its short name now a
+    /// workspace's), revoked: as the agent opens, when a link changes, and
+    /// after each sync. One that can't be is said with the servers.
     func revokeServerRules() {
         let kept = Set(serverPeers.map(DeviceActions.serverRuleTarget))
         do {
-            for rule in agent?.approvalRules ?? [] where rule.tool == DeviceActions.peerTool {
-                guard let target = rule.target, DeviceActions.isServerRule(target), !kept.contains(target.id) else { continue }
+            for rule in agent?.approvalRules ?? [] {
+                guard let peer = DeviceActions.peer(of: rule), DeviceActions.isServer(peer), !kept.contains(peer) else { continue }
                 try agent?.revoke(rule)
             }
         } catch {

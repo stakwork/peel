@@ -5,8 +5,8 @@ import SwiftUI
 import UIKit
 import WebKit
 
-/// What an `OrgPageSheet` shows: an org's page, with the person's token
-/// (`OrgPageRequest`), or a stranger's public app Peel loaded itself, with
+/// What an `OrgPageSheet` shows: a linked server's page, with the person's
+/// token (`OrgPageRequest`), or a stranger's public app Peel loaded itself, with
 /// no credential (`PublicPage`).
 protocol PhonePage: Identifiable, Equatable {
     /// The address it opens at.
@@ -42,7 +42,7 @@ extension OrgPageRequest: PhonePage {
     /// Nothing kept: the page is handed the person's token each time it opens.
     var websiteDataStore: WKWebsiteDataStore { .nonPersistent() }
     func isUIPage(_ other: URL) -> Bool { StrutUI.isPage(other, in: folder) }
-    // Another app a link opened here is named by its workspace: its title is not known here.
+    // Another app a link opened here is named by its server: its title is not known here.
     func title(showingAnotherApp: Bool) -> String {
         showingAnotherApp ? workspace : title.flatMap { $0.isEmpty ? nil : $0 } ?? workspace
     }
@@ -67,17 +67,16 @@ extension PublicPage: PhonePage {
     var walletPlace: String { host }
 }
 
-/// A deliverable from the agent's DM on its org's own strut: that strut's
-/// UI showing the file or the app alone (`OrgPage`), with the person's token
-/// for the org handed over twice and never in an address (strut's
-/// specs/DESKTOP.md, "A device with no strut of its own"): as the first
-/// request's bearer, which a swarm's gate wants for the page itself, and in
-/// the page's own storage before its script runs, where strut's UI keeps the
-/// key it sends on every call. The web view keeps nothing and goes nowhere
-/// but that strut's UI (its folder on the host: a swarm's `/lab/`, which
-/// shares its host with other services). The Mac's twin is `StrutPage`, on
-/// its own strut. Its one message handler is the app wallet's, keyed by the
-/// org (`OrgWalletBridge`, docs/app-wallet.md). Or a stranger's public app
+/// A linked server's page: its own strut's UI, or a file or an app of it
+/// alone (`OrgPageRequest`), with the person's token for the server handed
+/// over twice and never in an address: as the first request's bearer, which
+/// a swarm's gate wants for the page itself, and in the page's own storage
+/// before its script runs, where strut's UI keeps the key it sends on every
+/// call. The web view keeps nothing and goes nowhere but that strut's UI
+/// (its folder on the host: a swarm's `/lab/`, which shares its host with
+/// other services). The Mac's twin is `StrutPage`, on its own strut. Its
+/// one message handler is the app wallet's, keyed by the server
+/// (`OrgWalletBridge`, docs/app-wallet.md). Or a stranger's public app
 /// (`PublicPage`, strut's R7): its own address, no credential, the origin
 /// alone, and the app wallet keyed by that origin, which signs the person
 /// in only there.
@@ -217,7 +216,7 @@ private struct OrgPageBody<Page: PhonePage>: View {
     }
 }
 
-/// An org's page in place, with none of a sheet's chrome: Jamie's screen
+/// A server's page in place, with none of a sheet's chrome: Jamie's screen
 /// in a call (`Boxes.screen`, stadeum plans/call-canvas.md §6.5), under the
 /// rules a sheet keeps, but no camera or microphone, which the call holds,
 /// and no sound before a tap. A page that does not open is told to
@@ -427,7 +426,7 @@ private final class OrgPageController<Page: PhonePage> {
 
 /// The web view of an `OrgPageSheet`: a store that keeps nothing, the
 /// token's hand-over script, and a navigation policy that keeps it on the
-/// org's strut (`Coordinator`).
+/// server's strut (`Coordinator`).
 private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
     let page: Page
     let controller: OrgPageController<Page>
@@ -488,10 +487,10 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
         coordinator.finish()
     }
 
-    /// Where the page may go: anywhere in the org's strut's UI; its own
+    /// Where the page may go: anywhere in the server's strut's UI; its own
     /// frames (`srcdoc`, and a data or blob frame, never as the whole page);
     /// a link elsewhere out to the system, only from strut's own page (never
-    /// from a frame in it, which is the org's or an agent's) and only on the
+    /// from a frame in it, which is the server's or an agent's) and only on the
     /// person's own tap; a download only of strut's own page, never of a
     /// frame in it (`OrgPageRules.mayDownload`), saved in a folder of its own
     /// and handed to the share sheet; and no other scheme.
@@ -633,11 +632,11 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
             controller.notice = String(localized: "The download did not finish.")
         }
 
-        /// `target=_blank` and `window.open`: never a window. One on the org's
+        /// `target=_blank` and `window.open`: never a window. One on the server's
         /// strut opens here, Back returning: a link to another app (strut's
         /// page alone hands one to its host) as that app's page alone, with
         /// the token, and only on the person's own tap, since the app is the
-        /// org's; a file (its viewer's "open in a new tab", for a file it has
+        /// server's; a file (its viewer's "open in a new tab", for a file it has
         /// no view of) as it is; anything else of strut's UI (a run, a job)
         /// nowhere. A link elsewhere goes out as a link does.
         func webView(
@@ -795,7 +794,7 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
         }
 
         /// Only from strut's own page and on the person's own tap: a script's
-        /// `click()` is `linkActivated` too, and a frame holds what the org
+        /// `click()` is `linkActivated` too, and a frame holds what the server
         /// or an agent wrote.
         private func follow(_ url: URL, from action: WKNavigationAction, in webView: WKWebView) {
             guard action.sourceFrame.isMainFrame, (webView as? TouchWebView)?.personActed == true,

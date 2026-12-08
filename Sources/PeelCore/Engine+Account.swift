@@ -319,13 +319,33 @@ extension Engine {
         try storage.set(String(decoding: try JSONEncoder().encode(layout), as: UTF8.self), for: .sidebarLayout)
     }
 
-    /// The records of the pinned workspace apps, as last read (none until one is saved).
-    public func pinnedAppRecords() throws -> [PinnedAppRecord] {
-        JSON.decode([PinnedAppRecord].self, from: try storage.value(for: .pinnedAppRecords)) ?? []
+    /// The wallet connections an earlier build granted to the Hive
+    /// workspaces `ids` (peer ids), forgotten: on the iPhone a workspace's
+    /// pages (`WalletScope.org`), on the Mac its apps through Peel's own
+    /// strut (`WalletScope.app` with that peer). A connection is found by
+    /// its key alone, and a linked Stadeum server goes on Peel's strut
+    /// under its short name: left there, a grant to `@acme/board` would be
+    /// taken up by any server named acme that has a `board`, within its
+    /// budget with no sheet. The apps must ask again; their payments stay
+    /// in history. Never a box's own (`org:box:…`), nor the person's own apps'.
+    public func forgetWalletConnections(ofWorkspaces ids: [String]) throws {
+        let ids = Set(ids.filter(AgentArtifact.Handle.isPeerID))
+        guard !ids.isEmpty else { return }
+        for connection in try storage.walletConnections() {
+            let granted = ids.contains { id in
+                connection.key == WalletScope.org(peer: id).key || connection.key.hasPrefix(WalletScope.app(peer: id, name: "").key)
+            }
+            if granted { try storage.deleteWalletConnection(key: connection.key) }
+        }
     }
 
-    public func setPinnedAppRecords(_ records: [PinnedAppRecord]) throws {
-        try storage.set(String(decoding: try JSONEncoder().encode(records), as: UTF8.self), for: .pinnedAppRecords)
+    /// What an earlier build kept of the apps pinned from Hive's workspaces
+    /// (each one's name, title, icon and version, `Storage.Setting.pinnedAppRecords`),
+    /// cleared: nothing reads it, and disconnecting Hive, which wiped it, is
+    /// gone. Nothing is written when there is nothing kept.
+    public func forgetPinnedAppRecords() throws {
+        guard try storage.value(for: .pinnedAppRecords)?.isEmpty == false else { return }
+        try storage.set("", for: .pinnedAppRecords)
     }
 
     /// The system automations Peel has turned on once, by workflow

@@ -470,7 +470,7 @@ extension Journeys {
             let agent = try await bridge.setUp(on: alice.engine, beside: local, alias: "Agent", pair: true).pubkey
             let running = try #require(bridge.server)
             try await client.useBridge(running)
-            try await bridge.usePeers(actor: nil, tokens: [link.peerID: link.token], actors: [link.peerID: link.actor])
+            try await bridge.usePeers(tokens: [link.peerID: link.token], actors: [link.peerID: link.actor])
 
             // Her Mac: the hand-off's card, allowed once.
             let cards = OSAllocatedUnfairLock(initialState: [ToolIntent]())
@@ -616,17 +616,12 @@ extension Journeys {
         }
 
         /// Proposal cards (docs/agent-on-strut.md, "Built: proposal cards"),
-        /// on two staged struts at the pin. Peel's own: a connected server's
+        /// on a staged strut at the pin, Peel's own: a connected server's
         /// write is a proposal whose card the bridge brings to the Mac
         /// (runner R1); the Mac reads the record and draws strut's card
         /// from it (one field per input key, Accept and Reject) rather than
         /// the bridge's words, keeps it, and after Allow the kept record
-        /// follows the bridge's decide to `applied`. A workspace's: the
-        /// person's own pending proposal on the org's strut, listed and
-        /// decided with a person token minted there, strut's card for
-        /// `app/grant` (every field a warning, Grant and Don't grant) on it;
-        /// another person's never listed to that token; a decide on another
-        /// person's refused with 403.
+        /// follows the bridge's decide to `applied`.
         @Test(.enabled(if: staged))
         @MainActor
         func aProposalsCardComesFromTheRecordHere() async throws {

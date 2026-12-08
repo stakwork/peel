@@ -1,5 +1,12 @@
 # Peel linked to a strut box
 
+> **Hive is gone from Peel (2026-12-07).** Peel no longer pairs with Hive,
+> calls through it or links tribes through it; it links only to Stadeum
+> servers, through their Jamie app (what this file is about). Where it
+> describes Hive (its pairing, its workspaces as peers, call tickets,
+> tribe links), that is the record of what was built: none of it is in
+> Peel.
+
 Status (2026-11-18): **built**, Mac and iPhone. Strut's side is
 stakwork/strut#737 (`plans/people-and-hosts.md` §2.1, ruling 9, decisions
 12–14; `specs/API.md` §13.6). Evan ruled on 2026-11-18 that Peel is the
@@ -100,7 +107,7 @@ its box goes.
 
 A box's own Jamie answers in the tribes its people add there as places:
 the tribe's Jamie row offers each linked box beside Stadeum's orgs
-(`docs/hive-tribes.md`, "From a box"), and the deliverables in its replies
+(`docs/jamie-tribes.md`, "From a box"), and the deliverables in its replies
 open on the box as the member, from the box linked at that address only.
 The proposals its Jamie posts there are filled from the box and decided on
 it as the member, by the person strut's record names

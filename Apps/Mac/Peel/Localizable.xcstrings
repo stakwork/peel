@@ -5472,23 +5472,6 @@
         }
       }
     },
-    "Connect again" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect again"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conectar de nuevo"
-          }
-        }
-      }
-    },
     "Connected" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9875,23 +9858,6 @@
         }
       }
     },
-    "Let your assistant ask your team's workspaces and run their workflows." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Let your assistant ask your team's workspaces and run their workflows."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deja que tu asistente consulte los espacios de trabajo de tu equipo y ejecute sus flujos."
-          }
-        }
-      }
-    },
     "Letters, digits, - or _. Its tools are named after it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13441,91 +13407,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Video de pago"
-          }
-        }
-      }
-    },
-    "pair" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "pair"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "vincular"
-          }
-        }
-      }
-    },
-    "Pair again" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pair again"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vincular de nuevo"
-          }
-        }
-      }
-    },
-    "Pair this Mac" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pair this Mac"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vincular esta Mac"
-          }
-        }
-      }
-    },
-    "Paired" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paired"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vinculada"
-          }
-        }
-      }
-    },
-    "Paired, renews daily" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paired, renews daily"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vinculada, se renueva a diario"
           }
         }
       }
@@ -20667,57 +20548,6 @@
         }
       }
     },
-    "Unpair" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpair"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desvincular"
-          }
-        }
-      }
-    },
-    "Unpair this Mac?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpair this Mac?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Desvincular esta Mac?"
-          }
-        }
-      }
-    },
-    "Unpair to forget these workspaces." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpair to forget these workspaces."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desvincula para olvidar estos espacios de trabajo."
-          }
-        }
-      }
-    },
     "Unpin" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21653,23 +21483,6 @@
         }
       }
     },
-    "workspaces" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "workspaces"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "espacios de trabajo"
-          }
-        }
-      }
-    },
     "Write down your twelve words" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22125,23 +21938,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tu asistente está en tu servidor doméstico o se está mudando. Primero desactiva Siempre activo."
-          }
-        }
-      }
-    },
-    "Your assistant knows these workspaces from its next new conversation." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your assistant knows these workspaces from its next new conversation."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu asistente conocerá estos espacios de trabajo desde su próxima conversación nueva."
           }
         }
       }
@@ -22618,6 +22414,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compartir toda tu pantalla, con las ventanas de Peel"
+          }
+        }
+      }
+    },
+    "give the agent your Stadeum servers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "give the agent your Stadeum servers"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "darle al agente tus servidores Stadeum"
+          }
+        }
+      }
+    },
+    "Ask Peel to build you one. Apps on your linked Stadeum servers show here too." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask Peel to build you one. Apps on your linked Stadeum servers show here too."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pídele a Peel que te cree una. Las apps de tus servidores Stadeum vinculados también aparecen aquí."
+          }
+        }
+      }
+    },
+    "Asking server…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asking server…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultando al servidor…"
           }
         }
       }

@@ -101,7 +101,7 @@ extension AppModel {
         var parts = HomeParts(strut: BundledStrut.dataFolder(for: profile), bridge: BundledBridge.dataFolder(for: profile),
                               secretKey: profile.strutKey, homePeer: profile.homePeer)
         if let account {
-            parts.identity = BundledBridge.identity(account: account, alias: agent?.name ?? String(localized: "Agent"), actor: nil)
+            parts.identity = BundledBridge.identity(account: account, alias: agent?.name ?? String(localized: "Agent"))
             // Who the person is to the box's strut: this account's own key, the one sender the bridge answers.
             parts.peerActor = account.owner
         }

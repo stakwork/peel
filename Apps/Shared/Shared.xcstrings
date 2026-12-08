@@ -341,23 +341,6 @@
         }
       }
     },
-    "%@ is asking to join for an org you didn't pick: someone else linked this tribe. Approving it sends what's said here to that org." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is asking to join for an org you didn't pick: someone else linked this tribe. Approving it sends what's said here to that org."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ pide unirse en nombre de una organización que no elegiste: alguien más vinculó esta tribu. Aprobarlo envía lo que se dice aquí a esa organización."
-          }
-        }
-      }
-    },
     "%@ is built and waits for you to make it live; everyone opens %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -388,23 +371,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ está ocupado. Inténtalo de nuevo en un minuto."
-          }
-        }
-      }
-    },
-    "%@ is in this tribe for an org you didn't pick: someone else linked it, and that org reads what's said here. Remove it in Members." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is in this tribe for an org you didn't pick: someone else linked it, and that org reads what's said here. Remove it in Members."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ está en esta tribu en nombre de una organización que no elegiste: alguien más la vinculó, y esa organización lee lo que se dice aquí. Quítalo en Miembros."
           }
         }
       }
@@ -1102,23 +1068,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudo leer el registro de esto de %@."
-          }
-        }
-      }
-    },
-    "%@'s to decide." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@'s to decide."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ decide esto."
           }
         }
       }
@@ -5812,23 +5761,6 @@
         }
       }
     },
-    "Looked at the workspaces and servers you can ask" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Looked at the workspaces and servers you can ask"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Miró los espacios de trabajo y servidores a los que puedes preguntar"
-          }
-        }
-      }
-    },
     "Looked at your tasks" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7083,23 +7015,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Si pasa del límite, rechazar"
-          }
-        }
-      }
-    },
-    "pair" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "pair"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "emparejar"
           }
         }
       }
@@ -9263,23 +9178,6 @@
         }
       }
     },
-    "send your answer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "send your answer"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "enviar tu respuesta"
-          }
-        }
-      }
-    },
     "Sending %@ failed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9620,23 +9518,6 @@
         }
       }
     },
-    "Someone else already linked this tribe to an org." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Someone else already linked this tribe to an org."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Otra persona ya vinculó esta tribu a una organización."
-          }
-        }
-      }
-    },
     "Someone else on %@ already added Jamie to this tribe." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9854,23 +9735,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iniciar una llamada con Jamie"
-          }
-        }
-      }
-    },
-    "start pairing" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "start pairing"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iniciar el emparejamiento"
           }
         }
       }
@@ -11541,23 +11405,6 @@
         }
       }
     },
-    "The person who asked decides this." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The person who asked decides this."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La persona que lo pidió decide esto."
-          }
-        }
-      }
-    },
     "the price to join has changed; look the tribe up again" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11847,23 +11694,6 @@
         }
       }
     },
-    "The tribe's owner decides this." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The tribe's owner decides this."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El dueño de la tribu decide esto."
-          }
-        }
-      }
-    },
     "the tribe's owner has not approved this account yet" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11949,70 +11779,70 @@
         }
       }
     },
-    "The workspace answered with HTTP %lld." : {
+    "The server answered with HTTP %lld." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The workspace answered with HTTP %lld."
+            "value" : "The server answered with HTTP %lld."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El espacio de trabajo respondió con HTTP %lld."
+            "value" : "El servidor respondió con HTTP %lld."
           }
         }
       }
     },
-    "The workspace did not let this device open it (HTTP %lld)." : {
+    "The server did not let this device open it (HTTP %lld)." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The workspace did not let this device open it (HTTP %lld)."
+            "value" : "The server did not let this device open it (HTTP %lld)."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El espacio de trabajo no permitió que este dispositivo lo abriera (HTTP %lld)."
+            "value" : "El servidor no permitió que este dispositivo lo abriera (HTTP %lld)."
           }
         }
       }
     },
-    "The workspace had a problem answering (HTTP %lld)." : {
+    "The server had a problem answering (HTTP %lld)." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The workspace had a problem answering (HTTP %lld)."
+            "value" : "The server had a problem answering (HTTP %lld)."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El espacio de trabajo tuvo un problema al responder (HTTP %lld)."
+            "value" : "El servidor tuvo un problema al responder (HTTP %lld)."
           }
         }
       }
     },
-    "The workspace has nothing there (HTTP 404)." : {
+    "The server has nothing there (HTTP 404)." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The workspace has nothing there (HTTP 404)."
+            "value" : "The server has nothing there (HTTP 404)."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El espacio de trabajo no tiene nada ahí (HTTP 404)."
+            "value" : "El servidor no tiene nada ahí (HTTP 404)."
           }
         }
       }
@@ -14040,23 +13870,6 @@
         }
       }
     },
-    "You can't decide this one here: %@'s workspace runs an older strut, which needs an update first." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You can't decide this one here: %@'s workspace runs an older strut, which needs an update first."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No puedes decidir esta aquí: el espacio de trabajo de %@ usa un strut más antiguo que primero necesita actualizarse."
-          }
-        }
-      }
-    },
     "You can't decide this one here." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15107,6 +14920,159 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enviar imagen: envía la imagen a tu proveedor de modelos. Solo texto: la mantiene en tu dispositivo y solo envía el texto leído localmente."
+          }
+        }
+      }
+    },
+    "Jamie is in this tribe from a server not linked here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jamie is in this tribe from a server not linked here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jamie está en esta tribu desde un servidor no vinculado aquí."
+          }
+        }
+      }
+    },
+    "Another Jamie is in this tribe too, and each answers." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another Jamie is in this tribe too, and each answers."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hay otro Jamie en esta tribu, y cada uno responde."
+          }
+        }
+      }
+    },
+    "Remove it in the tribe's details." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove it in the tribe's details."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quítalo en los detalles de la tribu."
+          }
+        }
+      }
+    },
+    "approve Jamie" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "approve Jamie"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aprobar a Jamie"
+          }
+        }
+      }
+    },
+    "Asked a Stadeum server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asked a Stadeum server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntó a un servidor Stadeum"
+          }
+        }
+      }
+    },
+    "Looked at the Stadeum servers you can ask" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looked at the Stadeum servers you can ask"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisó los servidores Stadeum a los que puedes preguntar"
+          }
+        }
+      }
+    },
+    "Two members here share the name %@, so one shows as %@_2." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two members here share the name %1$@, so one shows as %2$@_2."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dos miembros aquí comparten el nombre %1$@, así que uno aparece como %2$@_2."
+          }
+        }
+      }
+    },
+    "remove %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "remove %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "quitar a %@"
+          }
+        }
+      }
+    },
+    "None of your linked Stadeum servers has a Jamie for tribes yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None of your linked Stadeum servers has a Jamie for tribes yet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguno de tus servidores Stadeum vinculados tiene un Jamie para tribus todavía."
           }
         }
       }

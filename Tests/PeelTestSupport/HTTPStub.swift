@@ -32,7 +32,7 @@ final class HTTPStub: Sendable {
     }
 
     /// One whose answer to each request, its status too, is made from what
-    /// it asked: an API whose refusals are statuses (Hive's).
+    /// it asked: an API whose refusals are statuses (strut's).
     init(contentType: String = "application/json",
          respond: @escaping @Sendable (UInt16, String) -> (status: Int, body: String)) async throws {
         let parameters = NWParameters.tcp

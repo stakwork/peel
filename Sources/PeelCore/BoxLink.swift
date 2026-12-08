@@ -7,7 +7,7 @@ import Foundation
 // the box links that key to the member and answers a person token for
 // seven days. The key is what lasts: Peel renews the token by signing
 // again, and removing the link in Connect ends it at once. No device flow,
-// no device record; beside Hive's pairing (`HiveLink`), never in its place.
+// no device record.
 
 /// The values of a `peel://<host><path>?…` link that names exactly `names`,
 /// each once, and nothing else: no user or fragment, and `path` as given
@@ -160,8 +160,8 @@ public struct BoxLink: Codable, Sendable, Equatable, Identifiable, CustomStringC
     /// The host of the box at `url`, as its rows show it under its name
     /// (here and a Talk row's, `TalkHome.handle`).
     public static func host(of url: URL) -> String { Seller.host(of: url) ?? url.absoluteString }
-    /// The box where an org's peer id goes, `box:<url>` (`JamieSource`): its
-    /// pages (`OrgPageRequest.peer`), its Talk home and a tribe's Jamie row.
+    /// The box's id, `box:<url>` (`JamieSource`), as its pages
+    /// (`OrgPageRequest.peer`), its Talk home and a tribe's Jamie row name it.
     public var peer: String { JamieSource(self).id }
     /// The server's name as the person reads it everywhere else (`title(of:)`).
     public var title: String { Self.title(of: url) }

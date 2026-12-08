@@ -205,13 +205,13 @@ extension Conversation {
 extension AgentArtifact {
     /// Whether opening it asks first: an app sent in a tribe, where anyone
     /// could have sent it, and which runs with the reader's own access to
-    /// its workspace (docs/hive-tribes.md, "Deliverables").
+    /// its box (docs/jamie-tribes.md, "Deliverables").
     public func asksBeforeOpening(inTribe: Bool) -> Bool {
         inTribe && handle?.shown.app != nil
     }
 
     /// What that asks: the app and version the link really opens (its
-    /// title is the sender's words), and the workspace or box as the person reads it.
+    /// title is the sender's words), and the server or box as the person reads it.
     public func tribeAppQuestion(on workspace: String) -> String {
         let app = handle?.shown.app.map { "“\($0.name)”" + ($0.version.map { " \($0)" } ?? "") } ?? String(localized: "this app", table: "Shared")
         return String(localized: "Open the app \(app) from \(workspace)? Anyone in the tribe could have sent this link.", table: "Shared")

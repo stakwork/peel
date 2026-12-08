@@ -48,7 +48,7 @@ struct BoxesSection: View {
                         ProgressView().controlSize(.small)
                     }
                 }
-                // Those the agent can ask: on strut beside the workspaces (docs/box-agent-peer.md).
+                // Those the agent can ask: on strut as peers (docs/box-agent-peer.md).
                 let askable = model.agent == nil ? [] : Set(model.serverPeers.map(\.url))
                 ForEach(boxes.links) { box in
                     BoxRow(box: box, askable: askable.contains(box.url))
@@ -83,8 +83,8 @@ struct BoxesSection: View {
 
 /// One linked box: its name, who Peel is there and, under it, its whole
 /// address (the one place a person reads it); whether the agent asks
-/// before handing it a request, as a workspace's row says
-/// (docs/box-agent-peer.md); Talk to Jamie, Open and Forget.
+/// before handing it a request (docs/box-agent-peer.md); Talk to Jamie,
+/// Open and Forget.
 private struct BoxRow: View {
     @Environment(AppModel.self) private var model
     let box: BoxLink

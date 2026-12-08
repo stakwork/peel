@@ -4,18 +4,15 @@ import Foundation
 // call an agent made that a person must approve. strut records it and runs
 // nothing; the person's accept runs the step in code. Peel shows one as a
 // card in the agent chat: Peel's own strut's, which the bridge relays as an
-// `approve` device request (`proposal:<id>`, `DeviceActions`), and the
-// person's own on each Stadeum workspace's strut, read and decided with the
-// person token Peel holds (`HivePeer`), and in a tribe on Jamie's post,
-// which names the proposal in its metadata (`StrutProposals`,
-// docs/hive-tribes.md, "Proposals in a tribe"; its card read from the
-// workspace's strut when the post sends none), where the tribe's owner
-// decides it by a reply. A linked box's Jamie posts them too
-// (docs/box-proposals.md): read and decided on that box with the member's
-// own token (`StrutProposalClient`), never by a reply; and on the Mac the
-// person's own pending ones there join the workspaces'. The record is strut's; every word in it was
-// written by a model or another host, so it is read bounded and cleaned,
-// and nothing in it is acted on but by the person's click.
+// `approve` device request (`proposal:<id>`, `DeviceActions`), and, on the
+// Mac, the person's own pending ones on each linked box, read and decided
+// there with the member's own token (`StrutProposalClient`). In a tribe a
+// linked box's Jamie names the proposal in its post's metadata
+// (`StrutProposals`, docs/box-proposals.md): its card is under that post,
+// read from the box's strut and decided there with the member's own token,
+// never by a reply. The record is strut's; every word in it was written by
+// a model or another host, so it is read bounded and cleaned, and nothing
+// in it is acted on but by the person's click.
 
 /// strut's record of one proposal, as Peel reads it.
 public struct ProposalRecord: Codable, Sendable, Equatable {
@@ -36,8 +33,8 @@ public struct ProposalRecord: Codable, Sendable, Equatable {
     public struct By: Codable, Sendable, Equatable {
         public var workflow: String
         public var runId: String
-        /// The person a run spoke for (`<person>/<org>`'s person on an org's
-        /// strut): only their own token may decide it.
+        /// The person a run spoke for (a box's member, by their actor
+        /// there): only their own token may decide it.
         public var actor: String?
         /// The thread the work belongs to (strut's conversation id): on a
         /// box, a tribe's card is the record only when it is the one its
@@ -142,9 +139,10 @@ public struct ProposalRecord: Codable, Sendable, Equatable {
     /// Peel, deciding with a person's token, offers Reject alone.
     public var onlyAdminAccepts: Bool { approver == "admin" }
 
-    /// The step that hands a request to an org's assistant (`strut/run-workflow`),
-    /// whose card the Mac words itself (`DeviceActions.peerCall`) and whose
-    /// yes is when that org may propose something of its own.
+    /// The step that hands a request to a linked server's Jamie
+    /// (`strut/run-workflow`), whose card the Mac words itself
+    /// (`DeviceActions.peerCall`) and whose yes is when that server may
+    /// propose something of its own.
     public static let handOffStep = "strut/run-workflow"
 
     /// strut's id form: 1 to 64 of base64url's characters (`src/proposals.ts`).
@@ -169,7 +167,7 @@ public struct ProposalRecord: Codable, Sendable, Equatable {
         try self.init(strut: fields)
     }
 
-    /// Whether it hands a request to a workspace's assistant (`handOffStep`):
+    /// Whether it hands a request to a linked server's Jamie (`handOffStep`):
     /// its card is the Mac's own (`DeviceActions.peerCall`), never the generic one.
     public var isHandOff: Bool { step == Self.handOffStep }
 
@@ -228,9 +226,9 @@ public struct ProposalRecord: Codable, Sendable, Equatable {
     /// Whether it still waits on someone, or runs.
     public var isOpen: Bool { !status.isFinal }
 
-    /// A tribe post's reference to it alone (Hive's stub, strut's
+    /// A tribe post's reference to it alone (the stub of strut's
     /// plans/proposal-links.md: id, step, title, status, url): no card and
-    /// no input, so its card is the workspace's strut's to give.
+    /// no input, so its card is the box's strut's to give.
     public var isStub: Bool { card == nil && !cardUnreadable && input == nil && !inputCut }
 
     /// Whether this is strut's own record, read from it or listed: strut
@@ -441,32 +439,27 @@ public struct ProposalKey: Hashable, Sendable {
 }
 
 /// What a post in a tribe says of strut's proposals
-/// (`metadata.strut.proposals`, docs/hive-tribes.md, "Proposals in a
-/// tribe"): Jamie's post that a turn made one carries each, with its `url`
-/// on the workspace's strut, as the record the post has of it: a stub (id,
-/// step, title, status: `ProposalRecord.isStub`, whose card is read from the
-/// workspace's strut), or, from a Hive before the stub, the summary, strut's
-/// card and the model's rationale too; Jamie's
-/// reply once the owner decided carries how each ended (no url: id, step,
-/// title, status, the error). Whoever posted wrote it, as with a
-/// deliverable: a card is drawn under the post, its words are the post's,
-/// and nothing is done but by the owner's own reply. Entries Peel cannot
-/// read are skipped; a workspace that is no peer id reads as none.
+/// (`metadata.strut.proposals`, docs/box-proposals.md): a box's Jamie's
+/// post that a turn made one carries each, with its `url` on the box's
+/// strut, as a stub (id, step, title, status: `ProposalRecord.isStub`),
+/// whose card is read from the box's strut; a reply saying how each ended
+/// carries no url (id, step, title, status, the error). Whoever posted
+/// wrote it, as with a deliverable: a card is drawn under the post, its
+/// title is the post's, and nothing is done but by the click of the person
+/// strut's record names. Entries Peel cannot read are skipped.
 ///
-/// A box's Jamie (docs/box-proposals.md) names its box (`box`, read with
-/// `Seller.base` where there is no `workspace`) and the host conversation
-/// the turn ran in, which strut's record must name for it to be the card.
-/// A post that names neither a workspace nor a box, or a box with no host
-/// conversation, reads as none.
+/// The post names its box (`box`, read with `Seller.base`) and the host
+/// conversation the turn ran in, which strut's record must name for it to
+/// be the card. A post that names a `workspace`, as older posts name one,
+/// no box, or a box with no host conversation, reads as none.
 public struct StrutProposals: Sendable, Equatable {
     /// The most read from one post.
     public static let most = 10
 
-    /// Where the proposals are: a workspace (`.org`, as `HivePeer.id`) or a
-    /// box (`.box`); never Peel's own strut.
+    /// Where the proposals are: a box (`.box`); never Peel's own strut.
     public let source: ProposalSource
-    /// On a box: the host conversation the post says the turn ran in
-    /// (`ProposalRecord.isHostConversation`). Nil on a workspace's.
+    /// The host conversation the post says the turn ran in
+    /// (`ProposalRecord.isHostConversation`).
     public let conversation: String?
     /// The proposals the post made, each a card under it.
     public let proposed: [ProposalRecord]
@@ -499,10 +492,10 @@ public struct StrutProposals: Sendable, Equatable {
             // Who proposed it, and who may accept it, are strut's record's to say (`isStrutsRecord`), never a post's.
             given["by"] = nil
             given["approver"] = nil
-            // A box's Jamie sends Hive's stub alone: anything more would be the post's words drawn as
+            // A box's Jamie sends the stub alone: anything more would be the post's words drawn as
             // the box's card, never read from it. Its card is the box's record, read as the member.
             if case .box = source { for key in ["card", "input", "summary", "rationale"] { given[key] = nil } }
-            // A proposal has its address on the workspace's strut; an outcome names none.
+            // A proposal has its address on the box's strut; an outcome names none.
             let carried = given["url"]?.string != nil
             if !carried, let error = given["error"], given["result"] == nil { given["result"] = .object(["error": error]) }
             guard let record = try? ProposalRecord(strut: given), ids.insert(record.id).inserted else { continue }
@@ -521,18 +514,18 @@ public struct StrutProposals: Sendable, Equatable {
 public struct TribePost: Sendable, Equatable {
     /// The tribe, by its key.
     public var tribe: String
-    /// The post's uuid, which the owner's answer replies to.
+    /// The post's uuid: its card is under it.
     public var uuid: String
     /// Who posted it, by alias.
     public var poster: String?
     /// The thread the post is in when it is not its own (`Message.threadRoot`):
-    /// Jamie's post replies to the mention, so it is the mention's, which the
-    /// owner's answer and Jamie's outcome share. Nil for a post that starts
-    /// its thread, and for one kept before Peel recorded it.
+    /// Jamie's post replies to the mention, so it is the mention's, which
+    /// Jamie's outcome shares. Nil for a post that starts its thread, and
+    /// for one kept before Peel recorded it.
     public var thread: String?
-    /// On a box: the host conversation the post names
-    /// (`StrutProposals.conversation`), which strut's record must name for
-    /// it to be the card. Nil on a workspace's.
+    /// The host conversation the post names (`StrutProposals.conversation`),
+    /// which strut's record must name for it to be the card. Nil for one
+    /// known only by its outcome, or kept before Peel recorded it.
     public var conversation: String?
 
     public init(tribe: String, uuid: String, poster: String? = nil, thread: String? = nil, conversation: String? = nil) {
@@ -549,7 +542,7 @@ public struct TribePost: Sendable, Equatable {
     /// Whether strut's `record` may be this post's card: on a box, only the
     /// one made in the host conversation the post names, so a post naming
     /// any proposal the person may read (their own Jamie app's) never draws
-    /// it here; a workspace's, always.
+    /// it here.
     public func carries(_ record: ProposalRecord, from source: ProposalSource) -> Bool {
         guard case .box = source else { return true }
         guard let conversation, let made = record.by.conversation else { return false }
@@ -559,7 +552,7 @@ public struct TribePost: Sendable, Equatable {
 
 // MARK: - On a strut, as a person
 
-/// How a read of one proposal on an org's strut ended.
+/// How a read of one proposal on a strut ended.
 public enum ProposalRead: Sendable, Equatable {
     case record(ProposalRecord)
     /// strut has no such proposal, or not for this person (404).
@@ -568,31 +561,31 @@ public enum ProposalRead: Sendable, Equatable {
     case forbidden
 }
 
-/// A workspace's strut refused a request outright, by status: a token it
+/// A box's strut refused a request outright, by status: a token it
 /// no longer takes (401, 403), or a failure of its own. Not "no answer".
 public struct StrutRefusal: Error, LocalizedError, Equatable {
     public let status: Int
-    /// The workspace, as the person knows it.
+    /// The box, as the person knows it.
     public let name: String
 
-    /// Whether the person's token was the trouble: the pairing renews it.
+    /// Whether the person's token was the trouble.
     public var isAuth: Bool { status == 401 || status == 403 }
 
     public var errorDescription: String? { "\(name) refused (HTTP \(status))." }
 }
 
-/// How a decision on an org's strut ended.
+/// How a decision on a box's strut ended.
 public enum ProposalDecided: Sendable, Equatable {
     /// 200: the record after the decision (the step has run on an accept).
     case decided(ProposalRecord)
     /// 409: not to be decided now, with strut's words: decided already (in
-    /// Stadeum, or twice), or waiting on another proposal first; the record
-    /// as it stands, if strut sent it.
+    /// the Jamie app, or twice), or waiting on another proposal first; the
+    /// record as it stands, if strut sent it.
     case alreadyDecided(ProposalRecord?, String)
     /// 403 `admin_required:`: only an admin of that strut accepts it, which
     /// a person token never is (`ProposalRecord.onlyAdminAccepts`).
     case adminOnly
-    /// 403: not this person's to decide, or an org's strut from before a person could.
+    /// 403: not this person's to decide, or a strut from before a person could.
     case notYours(String)
     /// 400: strut refused the decision; the proposal stays pending.
     case invalid(String)
@@ -601,15 +594,14 @@ public enum ProposalDecided: Sendable, Equatable {
 }
 
 /// strut's proposals routes as one person (strut's specs/API.md §12), their
-/// token the bearer: their own pending proposals, one by id, a decision. A
-/// Stadeum workspace's (`HivePeer.proposals`) and a linked box's
-/// (`BoxClient.proposals`) are the same three calls. A 401 is a
-/// `StrutRefusal`: a workspace's pairing renews its token, and `Boxes`
-/// renews a box's member token once (`asMember`). Never described with its token.
+/// token the bearer: their own pending proposals, one by id, a decision, on
+/// a linked box (`BoxClient.proposals`). A 401 is a `StrutRefusal`: `Boxes`
+/// renews the box's member token once (`asMember`). Never described with
+/// its token.
 public struct StrutProposalClient: Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     /// The strut's base: one Peel may send a token to (`Web.isStrut`).
     public let strut: URL
-    /// The strut as the person knows it: the workspace's name, the box's short name.
+    /// The strut as the person knows it: the box's short name.
     public let name: String
     private let token: String
 

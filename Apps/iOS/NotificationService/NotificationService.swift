@@ -47,6 +47,11 @@ final class NotificationService: UNNotificationServiceExtension {
                 content.userInfo = NotificationRoute.userInfo(into: content.userInfo, kind: kind, index: index)
                 content.threadIdentifier = NotificationRoute.threadIdentifier(kind: kind, index: index)
             }
+        case .asSent:
+            // A Hive link: the server's own words.
+            contentHandler(request.content)
+            clear()
+            return
         }
         finish()
     }

@@ -6,23 +6,20 @@ import PeelCore
 /// "Built: proposal cards"; `AppModel.proposals`): Peel's own strut's, which the
 /// bridge brings to the Mac as `approve` device requests and the Mac reads
 /// from its strut's record (`readLocal`, kept here by `DeviceActions`
-/// through `keep`), and the person's own on each Stadeum workspace's strut
-/// and each box linked here (`boxes`, docs/box-proposals.md), read with the
-/// person token Peel holds there and decided with it here (`decide`), and
-/// those Jamie's posts in a tribe name (`noticed`,
-/// docs/hive-tribes.md, "Proposals in a tribe"), whose state comes from the
-/// tribe's posts (and, for a post that sent a stub, from the workspace's or
-/// the box's strut, read at a few moments: `fillCard`). A workspace's the
-/// tribe's owner answers by a reply to the post (`answerInTribe`, through
-/// `sendReply`); a box's, the person strut's record names decides on the box
-/// itself. Each is kept as last
+/// through `keep`), and the person's own on each box linked here (`boxes`,
+/// docs/box-proposals.md), read with the person token Peel holds there and
+/// decided with it here (`decide`), and those a box Jamie's posts in a
+/// tribe name (`noticed`, docs/jamie-tribes.md, "Proposals in a tribe"),
+/// whose state comes from the tribe's posts and from the box's strut, read
+/// at a few moments (`fillCard`), and which the person strut's record names
+/// decides on the box itself (`answerInTribe`). Each is kept as last
 /// read (`Storage.keepProposal`), so a restart draws the cards as they
 /// stood before the next read. No one pushes a change, so this polls: the
-/// workspaces' and boxes' pending lists while Peel is in front (the Mac
-/// only, `listsPending`: the iPhone draws a tribe's cards alone), every open record
+/// boxes' pending lists while Peel is in front (the Mac only,
+/// `listsPending`: the iPhone draws a tribe's cards alone), every open record
 /// after an answer until it is over, and once more when Peel comes to the
-/// front or a hand-off to a workspace went through (that is when the
-/// workspace is most likely to propose something).
+/// front or a hand-off to a linked server went through (that is when the
+/// server is most likely to propose something).
 @MainActor @Observable
 public final class ProposalWatch {
     /// Every proposal kept, by where it is and its id.
@@ -31,21 +28,21 @@ public final class ProposalWatch {
     /// line a card shows: strut's words on a decision it would not take,
     /// why Peel gave up on one.
     public private(set) var notes: [ProposalKey: String] = [:]
-    /// Decisions on a workspace's or a box's strut under way, and which way (true: accept).
+    /// Decisions on a box's strut under way, and which way (true: accept).
     public private(set) var deciding: [ProposalKey: Bool] = [:]
-    /// The workspaces and boxes whose strut did not answer the last read.
+    /// The boxes whose strut did not answer the last read.
     public private(set) var unreachable: Set<ProposalSource> = []
-    /// Cards on a tribe's post whose stub the workspace's or box's strut did
-    /// not fill at the last read: it would not show this person the record
-    /// (404, 403), did not answer, or (a box's) gave one its post's
-    /// conversation did not make. Each stays the post's title (`tribeNote`).
+    /// Cards on a tribe's post whose stub the box's strut did not fill at
+    /// the last read: it would not show this person the record (404, 403),
+    /// did not answer, or gave one its post's conversation did not make.
+    /// Each stays the post's title (`tribeNote`).
     private var unreadHere: Set<ProposalKey> = []
-    /// The workspaces and boxes whose strut refused the person's token at the
-    /// last read, with what to do.
+    /// The boxes whose strut refused the person's token at the last read,
+    /// with what to do.
     public private(set) var refused: [ProposalSource: String] = [:]
-    /// The cards drawn at the end of the agent chat, oldest first: a paired
-    /// workspace's or a linked box's open proposals, and those over for less
-    /// than `shownAfterOver`, each with what its card shows beside the record.
+    /// The cards drawn at the end of the agent chat, oldest first: a linked
+    /// box's open proposals, and those over for less than `shownAfterOver`,
+    /// each with what its card shows beside the record.
     public private(set) var orgCards: [OrgCard] = []
 
     /// How Peel's own strut's record is read, installed by the Mac
@@ -56,19 +53,14 @@ public final class ProposalWatch {
     /// decided as their member, only at a kept link's own address.
     @ObservationIgnored public var boxes: Boxes?
     /// Whether this device draws the cards at the end of the agent chat and
-    /// so reads the workspaces' and boxes' pending lists: the Mac; the
-    /// iPhone has none (docs/box-proposals.md, D6) and keeps a tribe's cards
-    /// alone. Set once, as `AppModel` is made.
+    /// so reads the boxes' pending lists: the Mac; the iPhone has none
+    /// (docs/box-proposals.md, D6) and keeps a tribe's cards alone. Set
+    /// once, as `AppModel` is made.
     @ObservationIgnored public var listsPending = true
-    /// How the tribe's owner answers a proposal on Jamie's post: a reply in
-    /// the tribe to that post with the card's own word (`text`, then the
-    /// tribe and the post's uuid), installed by `AppModel`; nil on a device
-    /// that sends none.
-    @ObservationIgnored public var sendReply: (@MainActor (String, String, String) async throws -> Void)?
     /// Whether a chat is a tribe, from the account (`AppModel`): strut's
     /// entries count only on a tribe's posts.
     @ObservationIgnored public var isTribe: @MainActor (String) -> Bool = { _ in false }
-    /// Whether Peel is in front: the workspaces are listed often then, seldom otherwise.
+    /// Whether Peel is in front: the boxes are listed often then, seldom otherwise.
     @ObservationIgnored var inFront: @MainActor () -> Bool = { true }
     @ObservationIgnored var now: @MainActor () -> Date = { Date() }
 
@@ -86,16 +78,13 @@ public final class ProposalWatch {
     @ObservationIgnored private var writes: Task<Void, Never>?
     @ObservationIgnored private var listedAt = Date.distantPast
     @ObservationIgnored private var listSoon = false
-    /// Until when the workspaces are listed often: a hand-off just went through.
+    /// Until when the boxes are listed often: a hand-off just went through.
     @ObservationIgnored private var burstUntil = Date.distantPast
-    /// Workspaces whose strut listed other people's proposals: one from
-    /// before strut#404, whose gate refuses a person's decide.
-    @ObservationIgnored private var oldStruts: Set<ProposalSource> = []
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var nap: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
 
-    /// How often the workspaces' pending lists are read while Peel is in front, and behind.
+    /// How often the boxes' pending lists are read while Peel is in front, and behind.
     static let listEvery: TimeInterval = 45
     static let listEveryBehind: TimeInterval = 300
     /// After a hand-off went through: often, for a while.
@@ -108,11 +97,11 @@ public final class ProposalWatch {
     /// After an answer here, until the bridge's decide lands on the record; then every `reReadAfter`.
     static let answeredSteps: [TimeInterval] = [2, 4, 8, 15, 30]
     static let reReadAfter: TimeInterval = 10
-    /// How long a workspace's card stays at the end of the chat once over.
+    /// How long a box's card stays at the end of the chat once over.
     public static let shownAfterOver: TimeInterval = 10 * 60
-    /// How long a workspace's proposal that is over is kept at all.
+    /// How long a box's listed proposal that is over is kept at all.
     static let keptAfterOver: TimeInterval = 7 * 24 * 3600
-    /// Reads of a workspace's record with no answer in a row after which Peel gives up on it.
+    /// Reads of a box's record with no answer in a row after which Peel gives up on it.
     static let givenUpAfter = 5
 
     public init() {}
@@ -176,7 +165,6 @@ public final class ProposalWatch {
         unreachable = []
         unreadHere = []
         refused = [:]
-        oldStruts = []
         orgCards = []
         listedAt = .distantPast
         listSoon = false
@@ -187,7 +175,7 @@ public final class ProposalWatch {
 
     /// Keeps `record` as read now: Peel's own strut's, for the device
     /// request whose card it is (`request`, running out at `notAfter`), or a
-    /// workspace's. A record read before is replaced (`KeptProposal.updated`);
+    /// box's. A record read before is replaced (`KeptProposal.updated`);
     /// the request and its expiry stay once given.
     public func keep(_ record: ProposalRecord, source: ProposalSource, request: String? = nil, notAfter: Int64? = nil) {
         let now = now()
@@ -244,17 +232,17 @@ public final class ProposalWatch {
     }
 
     /// Under a card only an admin accepts (`ProposalRecord.onlyAdminAccepts`),
-    /// where Peel decides with the person's own token (a workspace's at the
-    /// end of the agent chat, a box's anywhere): why it offers Reject alone
-    /// (docs/box-proposals.md, D5). Nil for any other card, which a reply,
-    /// Hive or Peel's own strut decides.
+    /// where Peel decides with the person's own token (a box's, at the end
+    /// of the agent chat or on a tribe's post): why it offers Reject alone
+    /// (docs/box-proposals.md, D5). Nil for any other card, which Peel's
+    /// own strut decides.
     public func onlyAdminAccepts(_ key: ProposalKey) -> String? {
         guard let proposal = kept[key], proposal.record.onlyAdminAccepts, decidesWithToken(proposal) else { return nil }
         return Self.adminOnly(orgName(key.source) ?? "")
     }
 
-    /// Where a card is from (`org`, a workspace's or a box's name; none for
-    /// Peel's own strut) and its step, under its title: "From peel · app/grant".
+    /// Where a card is from (`org`, a box's name; none for Peel's own
+    /// strut) and its step, under its title: "From peel · app/grant".
     public static func origin(org: String?, step: String) -> String {
         [org.map { String(localized: "From \($0)", table: "Shared") }, step].compactMap { $0 }.joined(separator: " · ")
     }
@@ -273,7 +261,7 @@ public final class ProposalWatch {
     }
 
     /// A card on a tribe's post was opened: one still the post's stub is
-    /// read from the workspace's strut now (`fillCard`).
+    /// read from the box's strut now (`fillCard`).
     public func opened(_ key: ProposalKey) {
         guard kept[key]?.record.isStub == true else { return }
         readCard(key)
@@ -291,7 +279,7 @@ public final class ProposalWatch {
         wake()
     }
 
-    /// Peel came to the front: the workspaces are listed now.
+    /// Peel came to the front: the boxes are listed now.
     public func cameToFront() {
         listSoon = true
         wake()
@@ -301,14 +289,15 @@ public final class ProposalWatch {
 
     /// A post in a tribe arrived (live, or from history): what it says of
     /// strut's proposals is kept (`Message.strutProposals`). A post that
-    /// made one gives the card, dated as the post is, under that post (a
-    /// stub's read from the workspace's strut, `fillCard`); a
+    /// made one gives the card, dated as the post is, under that post (its
+    /// stub read from the box's strut, `fillCard`); a
     /// reply saying how one ended moves it, only from the member who posted
     /// the card, in its thread (any member can write the field, as with a
     /// deliverable: a stranger's word never ends a card, and one that came
     /// before the post gives way to it), and a card that came as a stub is
-    /// read again for the decision and the result. Nothing outside a tribe, nothing
-    /// from your own posts (your reply is `answered(byOwn:)`).
+    /// read again for the decision and the result. Nothing outside a tribe,
+    /// nothing from your own posts: a card is answered on its box
+    /// (`answerInTribe`), never by a reply.
     public func noticed(_ message: Message) {
         guard isTribe(message.chat) else { return }
         takeUp(message)
@@ -336,7 +325,7 @@ public final class ProposalWatch {
             if let current, current.fromStrut, !post.carries(current.record, from: source) { continue }
             var proposal: KeptProposal
             if let current, current.post?.poster ?? poster == poster {
-                // strut's listing of it (the owner's), or this post again.
+                // strut's listing of it (the person's own), or this post again.
                 proposal = current
                 proposal.take(carrier: record, on: post, at: date)
             } else {
@@ -369,55 +358,15 @@ public final class ProposalWatch {
         }
     }
 
-    /// Your own reply to a post, or in the thread it starts, as any message
-    /// of yours arrives (sent here, or from your other device): with a
-    /// card's own word on an open proposal of that post, it is your answer
-    /// to it, dated as the reply is. A post in the mention's thread is
-    /// answered by a reply to it alone, as Hive decides the post a reply
-    /// names: the thread holds the turn's other posts and their proposals.
-    public func answered(byOwn message: Message) {
-        guard storage != nil, message.fromMe, !message.deleted, message.type == MessageType.text, let uuid = message.uuid,
-              isTribe(message.chat) else { return }
-        let thread = message.threadRoot
-        let word = message.content?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard thread != uuid, !word.isEmpty else { return }
-        let now = now()
-        for proposal in kept.values
-        where proposal.post.map({ $0.tribe == message.chat && (message.replyUUID == $0.uuid || thread == $0.uuid) }) == true
-            && !proposal.isOver && proposal.record.status == .pending {
-            let card = proposal.record.shownCard
-            let accept: Bool
-            if word == card.accept { accept = true } else if word == card.reject { accept = false } else { continue }
-            guard proposal.answeredAt.map({ message.date > $0 }) ?? true else { continue }
-            var answered = proposal
-            answered.answeredAt = message.date
-            answered.answer = accept
-            store(answered, at: now)
-        }
-    }
-
-    /// The tribe's owner answers the proposal on Jamie's post: a reply to
-    /// that post with the card's own word (Hive reads it and decides on the
-    /// workspace's strut as the owner; the outcome comes back as a reply
-    /// for everyone). A box's is decided on the box instead (`decide`). The reply, arriving like any message of yours, is the
-    /// answer (`answered(byOwn:)`), so the card says so until Jamie's word,
-    /// or offers the buttons again after a while
-    /// (`KeptProposal.answerPatience`). One at a time per card; a reply
-    /// that could not go is said on the card. `message`, the post, is taken
-    /// up first when the watch has not got it.
+    /// Answers the proposal on Jamie's post in a tribe: a box's, decided on
+    /// the box with the person's own token (`decide`), in every tribe,
+    /// never by a reply (docs/box-proposals.md, D1). One at a time per
+    /// card; one that could not go is said on the card. `message`, the
+    /// post, is taken up first when the watch has not got it.
     public func answerInTribe(_ key: ProposalKey, accept: Bool, on message: Message? = nil) async {
         if kept[key] == nil, let message { noticed(message) }
-        guard let proposal = kept[key], let post = proposal.post, !proposal.isOver, proposal.record.status == .pending else { return }
-        // A box's: decided on the box with the person's own token, in every
-        // tribe, never by a reply (docs/box-proposals.md, D1).
-        if case .box = key.source { return await decide(key, accept: accept) }
-        guard let sendReply else { return }
-        let card = proposal.record.shownCard
-        await deciding(key, accept: accept) {
-            try await sendReply(accept ? card.accept : card.reject, post.tribe, post.uuid)
-        } failed: { error in
-            PeelError.noted(error, couldNot: String(localized: "send your answer", table: "Shared"))
-        }
+        guard let proposal = kept[key], proposal.post != nil, !proposal.isOver, proposal.record.status == .pending else { return }
+        await decide(key, accept: accept)
     }
 
     /// One decision under way on `key`, which way, with its note cleared
@@ -466,7 +415,7 @@ public final class ProposalWatch {
 
     /// Keeps `proposal` in memory and, off the main actor, in the store;
     /// sets its next read; and, for a hand-off just gone through, lists the
-    /// workspaces often for a while. One read again and the same but for
+    /// boxes often for a while. One read again and the same but for
     /// when is only given its next read.
     private func store(_ proposal: KeptProposal, at now: Date) {
         let key = proposal.key
@@ -507,12 +456,12 @@ public final class ProposalWatch {
     /// When `proposal` is read again by itself: soon and often after an
     /// answer here, every few seconds while its step runs, every half
     /// minute while its card waits on this Mac, never once it is over or
-    /// its card has run out, nor for a workspace's pending one, which its
-    /// list covers.
+    /// its card has run out, nor for a box's pending one, which its list
+    /// covers.
     private func schedule(_ proposal: KeptProposal, at now: Date) {
         let key = proposal.key
         // One on a tribe's post stands by its posts (`fromStrut`), read from the
-        // workspace's strut only when asked (`readCard`): a read asked stays due.
+        // box's strut only when asked (`readCard`): a read asked stays due.
         guard proposal.fromStrut else { return }
         guard !proposal.isOver, !proposal.isExpired(at: now) else {
             due[key] = nil
@@ -540,10 +489,9 @@ public final class ProposalWatch {
     }
 
     /// A card on a tribe's post that came as a stub (`cardFromStrut`) read
-    /// from the workspace's or box's strut as soon as the watch turns
-    /// (`fillCard`), when this Peel is paired with that workspace or linked
-    /// to that box; else nothing is read (and no token goes anywhere), and
-    /// the card stays the post's title (`tribeNote`).
+    /// from the box's strut as soon as the watch turns (`fillCard`), when
+    /// this Peel is linked to that box; else nothing is read (and no token
+    /// goes anywhere), and the card stays the post's title (`tribeNote`).
     private func readCard(_ key: ProposalKey) {
         guard let proposal = kept[key], proposal.cardFromStrut, remote(key.source) != nil else { return }
         failures[key] = nil
@@ -585,15 +533,15 @@ public final class ProposalWatch {
 
     // MARK: - Deciding with the person's token
 
-    /// Decides a workspace's or a box's proposal as the person, with their
-    /// token (a box's at its kept link's own address, as its member: one it
-    /// no longer takes renewed once): an accept runs the step there and then,
-    /// and the record after is kept. A box's card on a tribe's post too
+    /// Decides a box's proposal as the person, with their token (at its
+    /// kept link's own address, as its member: one it no longer takes
+    /// renewed once): an accept runs the step there and then, and the
+    /// record after is kept. A box's card on a tribe's post too
     /// (docs/box-proposals.md), whose record then moves on at once, never
-    /// back behind the posts. Decided already (in Stadeum, the Jamie app):
-    /// its state as it stands. Not to be decided yet, only an admin's to
-    /// accept, not this person's, gone, or a workspace whose strut is from
-    /// before a person could: said on the card, nothing else.
+    /// back behind the posts. Decided already (in the Jamie app): its state
+    /// as it stands. Not to be decided yet, only an admin's to accept, not
+    /// this person's, gone, or a box whose strut is from before a person
+    /// could: said on the card, nothing else.
     public func decide(_ key: ProposalKey, accept: Bool) async {
         guard let proposal = kept[key], decidesWithToken(proposal), let remote = remote(key.source) else { return }
         // A box's card on a tribe's post: only by the person its record, read and carried, names.
@@ -728,11 +676,11 @@ public final class ProposalWatch {
     /// Whether there is a list to read.
     private var hasLists: Bool { !lists().isEmpty }
 
-    /// Each workspace's and box's pending proposals of the person, read at
-    /// once; one that does not answer keeps what was shown, its records' own
-    /// reads put off, and is asked again next time; one that refuses the
-    /// token says so. A pending one no longer listed was decided elsewhere:
-    /// read by itself now.
+    /// Each box's pending proposals of the person, read at once; one that
+    /// does not answer keeps what was shown, its records' own reads put off,
+    /// and is asked again next time; one that refuses the token says so. A
+    /// pending one no longer listed was decided elsewhere: read by itself
+    /// now.
     private func listPending(_ lists: [PendingList]) async {
         let generation = generation
         let results = await withTaskGroup(of: (ProposalSource, Result<(mine: [ProposalRecord], others: Int), Error>).self) { group in
@@ -774,7 +722,6 @@ public final class ProposalWatch {
                 }
                 continue
             }
-            if listed.others > 0 { oldStruts.insert(source) } else { oldStruts.remove(source) }
             var ids: Set<String> = []
             for record in listed.mine {
                 ids.insert(record.id)
@@ -786,10 +733,10 @@ public final class ProposalWatch {
         }
     }
 
-    /// Reads one record again: by Peel's own strut, or by the workspace's or
-    /// box's with the person's token. Not answered: what is shown stays, and
-    /// the next try waits longer; a workspace's or box's that never answers
-    /// is given up on. Gone, or not this person's: said, and over.
+    /// Reads one record again: by Peel's own strut, or by the box's with
+    /// the person's token. Not answered: what is shown stays, and the next
+    /// try waits longer; a box's that never answers is given up on. Gone,
+    /// or not this person's: said, and over.
     private func reRead(_ key: ProposalKey) async {
         guard kept[key] != nil, let read = reader(key.source) else { return }
         let generation = generation
@@ -814,7 +761,7 @@ public final class ProposalWatch {
             failures[key] = failed
             if let name = orgName(key.source) {
                 unreachable.insert(key.source)
-                // A workspace's record its list no longer shows and that never reads (a shape this Peel does not know).
+                // A box's record its list no longer shows and that never reads (a shape this Peel does not know).
                 if failed >= Self.givenUpAfter {
                     notes[key] = String(localized: "\(name)'s record of this could not be read.", table: "Shared")
                     finish(current, .unreadable(now), at: now)
@@ -825,14 +772,13 @@ public final class ProposalWatch {
         }
     }
 
-    /// Reads a tribe card that came as a stub from the workspace's strut, or
-    /// the box's, with the person's token (strut lets a person token read
-    /// any proposal on it by id, strut#407): strut's record fills the card
-    /// and says how it stands (`KeptProposal.take(read:)`). A box's record
-    /// fills it only when it is the one its post's conversation made
-    /// (`TribePost.carries`). A 404 or 403 says only that this person may
-    /// not read it here, never that it is gone: the card stays the post's
-    /// title, open to its owner's answer (`tribeNote`). Not answered: tried
+    /// Reads a tribe card that came as a stub from the box's strut, with
+    /// the person's token (strut lets a person token read any proposal on
+    /// it by id, strut#407): strut's record fills the card and says how it
+    /// stands (`KeptProposal.take(read:)`), only when it is the one its
+    /// post's conversation made (`TribePost.carries`). A 404 or 403 says
+    /// only that this person may not read it here, never that it is gone:
+    /// the card stays the post's title (`tribeNote`). Not answered: tried
     /// again a few times, longer apart, then left so until the next moment
     /// that reads it; never given up on.
     private func fillCard(_ key: ProposalKey) async {
@@ -866,9 +812,9 @@ public final class ProposalWatch {
     }
 }
 
-/// One workspace's or box's proposal as its card at the end of the agent
-/// chat draws it: the record as kept, the workspace or box by name, whether
-/// it is being decided (and which way), and the one line the record does not say.
+/// One box's proposal as its card at the end of the agent chat draws it:
+/// the record as kept, the box by name, whether it is being decided (and
+/// which way), and the one line the record does not say.
 public struct OrgCard: Equatable, Sendable {
     public let kept: KeptProposal
     public let org: String

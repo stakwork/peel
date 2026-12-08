@@ -50,9 +50,6 @@ public final class BundledBridge: CustomReflectable {
     private var stdin: Pipe?
     /// The running runner's admin token and the agent it holds.
     private var admin: (token: String, agent: String)?
-    /// The owner as their orgs' struts know them (a Hive pairing's actor):
-    /// runner names them to strut (`x-strut-actor`) from its next start.
-    public var actor: String?
     private var starting: Task<Server, any Error>?
 
     /// How long runner may take to listen, and then to start the bridge once it has the seed.
@@ -297,7 +294,7 @@ public final class BundledBridge: CustomReflectable {
         process.currentDirectoryURL = executable.deletingLastPathComponent()
         process.environment = Self.environment(
             ProcessInfo.processInfo.environment, account: account, strut: strut, port: port, admin: admin, token: token,
-            alias: alias, data: data, actor: actor
+            alias: alias, data: data
         )
         let input = Pipe(), output = Pipe()
         process.standardInput = input
@@ -358,14 +355,13 @@ public final class BundledBridge: CustomReflectable {
     /// Hands runner the person's tokens for the peers on Peel's strut
     /// (`PUT /peers`, sphinx#390, #450), which strut never returns: it holds
     /// a room on each peer's strut with them, for the jobs that end there.
-    /// `actor` is who the person is on their Hive workspaces (none without a
-    /// pairing); `actors`, by the same id as `tokens`, who they are on a peer
-    /// where that differs: a linked Stadeum server's member
-    /// (docs/box-agent-peer.md). Replaces what it held; no tokens clears them.
-    public func usePeers(actor: String?, tokens: [String: String], actors: [String: String] = [:]) async throws {
+    /// `actors`, by the same id as `tokens`, is who the person is on each: a
+    /// linked Stadeum server's member (docs/box-agent-peer.md). Replaces
+    /// what it held, an owner's actor from an earlier build with it; no
+    /// tokens clears them.
+    public func usePeers(tokens: [String: String], actors: [String: String] = [:]) async throws {
         guard let server, let admin else { throw PeelError(String(localized: "Peel's bridge is not running.", table: "Shared")) }
-        var body: [String: Any] = ["tokens": tokens, "actors": actors]
-        if let actor { body["actor"] = actor }
+        let body: [String: Any] = ["tokens": tokens, "actors": actors]
         try await Self.admin(server.base, "peers", body, token: admin.token, method: "PUT",
                              refused: "your Stadeum servers")
     }
@@ -440,7 +436,7 @@ public final class BundledBridge: CustomReflectable {
     /// here, the workflow PR 5 seeds, the agent's session left at runner's default.
     nonisolated static func environment(
         _ inherited: [String: String], account: AgentAccount, strut: MemoryServer, port: Int, admin: String, token: String,
-        alias: String, data: URL, actor: String? = nil
+        alias: String, data: URL
     ) -> [String: String] {
         var environment = inherited.filter { $0.key == "TMPDIR" }
         environment.merge([
@@ -455,22 +451,21 @@ public final class BundledBridge: CustomReflectable {
             // Rocket looks for Rocket.toml up from where it starts: none is read.
             "ROCKET_CONFIG": data.appending(path: "Rocket.toml").path,
         ]) { _, new in new }
-        environment.merge(identity(account: account, alias: alias, actor: actor)) { _, new in new }
+        environment.merge(identity(account: account, alias: alias)) { _, new in new }
         return environment
     }
 
     /// The settings that make it this agent wherever it runs, which a move
     /// of Peel Home carries (`PeelHomeMove`): its broker, the device its
     /// requests name (this Mac's, still), its name, the workflow it runs,
-    /// the account's memes host and the owner's actor on their orgs. Never its seed: that is in its store.
-    public nonisolated static func identity(account: AgentAccount, alias: String, actor: String?) -> [String: String] {
+    /// and the account's memes host. Never its seed: that is in its store.
+    public nonisolated static func identity(account: AgentAccount, alias: String) -> [String: String] {
         var identity = [
             "BROKER_URL": account.broker,
             "BRIDGE_DEVICE": account.device,
             "BRIDGE_WORKFLOW": workflow,
             "RUNNER_ALIAS": alias,
         ]
-        if let actor { identity["BRIDGE_ACTOR"] = actor }
         // The only host runner may fetch pictures from; none set, none fetched.
         if let host = account.memesHost { identity["MEMES_HOST"] = host }
         return identity

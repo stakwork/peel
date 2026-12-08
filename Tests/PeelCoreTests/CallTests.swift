@@ -210,7 +210,7 @@ struct StartCallTests {
         #expect(await engine.callLink(in: deleted) == nil)
     }
 
-    /// The Jamie picked in each chat stays with the account (docs/hive-calls.md).
+    /// The Jamie picked in each chat stays with the account (docs/jamie-calls.md).
     @Test func theJamiePickedInEachChatIsKept() async throws {
         let engine = try engine(server: "mqtts://lsp.example.com:8883")
         #expect(try await engine.callJamie().isEmpty)

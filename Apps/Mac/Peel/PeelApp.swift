@@ -152,7 +152,7 @@ struct PeelApp: App {
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)
 
-        // Talk to Jamie: a voice call with an org's agent (docs/talk.md).
+        // Talk to Jamie: a voice call with a linked box's agent (docs/talk.md).
         Window("Talk to Jamie", id: TalkWindow.id) {
             TalkWindow()
                 .environment(model)

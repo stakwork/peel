@@ -18,7 +18,7 @@ struct AgentListRow: TableRow {
         /// One row of the agent's DM as the chat draws it, with the tools
         /// an agent's reply ran above it (`AgentDMRows`).
         case dm(ChatRow)
-        /// A workspace's proposal waiting on you, or just decided
+        /// A box's proposal waiting on you, or just decided
         /// (`ProposalWatch.orgCards`): its card, after the DM's rows.
         case proposal(OrgCard)
         /// A card waiting on you with no line of its own in the DM, by its
@@ -40,7 +40,7 @@ struct AgentListRow: TableRow {
         var connected = false
         /// A DM row as drawn (`dm`).
         var row: ChatRow?
-        /// A workspace's proposal as drawn (`proposal`).
+        /// A box's proposal as drawn (`proposal`).
         var card: OrgCard?
         /// A waiting card as drawn (`waiting`).
         var intent: ToolIntent?
@@ -138,7 +138,7 @@ struct AgentListRow: TableRow {
         return ListContent(rows: listed, divider: divider, reachesNewest: reachesNewest, hasOlder: hasOlder)
     }
 
-    /// The row a workspace's proposal card is, by where it is and its id.
+    /// The row a box's proposal card is, by where it is and its id.
     static func rowID(_ card: OrgCard) -> String {
         "proposal-\(card.kept.source.rawValue)-\(card.kept.record.id)"
     }
@@ -220,7 +220,7 @@ struct AgentListRow: TableRow {
     let rows: [ChatRow]
     /// Your message it is answering (`AppModel.agentAnswering`).
     let answering: Message?
-    /// The workspaces' proposals to show after the rows (`ProposalWatch.orgCards`).
+    /// The boxes' proposals to show after the rows (`ProposalWatch.orgCards`).
     var proposals: [OrgCard] = []
     /// The cards waiting on you that have no line among the rows, by request id.
     var waiting: [(request: String, intent: ToolIntent)] = []

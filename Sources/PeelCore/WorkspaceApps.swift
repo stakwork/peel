@@ -1,25 +1,25 @@
 import Foundation
 
-// A Stadeum workspace's apps (strut's plans/apps.md §7.4; stakwork/strut#307
-// and #308). An app lives on its workspace's strut, with its grants, runs and
-// data. The Mac lists and opens one through its own strut, which reads
-// through to the workspace with the person's token (PeelAgent's
-// `pinnedApps(of:)`, `MemoryServer.page(of:)`); the iPhone, which has no
-// strut, reads and opens it on the workspace's own strut with that token
-// (`pinned(on:)`, `Stadeum.opening(_:)`; strut's specs/DESKTOP.md, "A device
-// with no strut of its own"). Apps on the Mac's own strut, the person's (the
-// agent's builder publishes them there), are listed the same way, without a
-// peer. So are a linked Stadeum server's (a box, docs/box-apps.md), read and
-// opened on that server as its member, never through Stadeum.
+// The apps Peel lists (strut's plans/apps.md §7.4; stakwork/strut#307 and
+// #308). An app lives on a strut, with its grants, runs and data. The
+// person's own are on the Mac's strut (the agent's builder publishes them
+// there), listed and opened through it (PeelAgent's `ownApps`,
+// `MemoryServer.page(of:)`). A linked Stadeum server's (a box,
+// docs/box-apps.md) are read and opened on that server as its member, on
+// the Mac and the iPhone alike (`Boxes.readApps`,
+// `Boxes.page(of:app:title:)`). One on a peer of the Mac's strut opens
+// through that strut, read through with the person's token (PeelAgent's
+// `MemoryServer.page(of:)`).
 
-/// An app a Stadeum workspace pinned as a tab, one on Peel's own strut, or
+/// An app on Peel's own strut, one a peer of that strut pinned as a tab, or
 /// one on a linked Stadeum server.
 public struct WorkspaceApp: Sendable, Hashable, Identifiable {
-    /// The workspace: its peer id, which the person reads as `@<peer>`; nil
-    /// for an app of the person's own, on Peel's strut, or a server's.
+    /// The peer of Peel's strut it lives on: its id, which the person reads
+    /// as `@<peer>`; nil for an app of the person's own, on Peel's strut, or
+    /// a server's.
     public let peer: String?
     /// The linked Stadeum server it lives on (`BoxLink.url`); nil for a
-    /// workspace's or the person's own.
+    /// peer's or the person's own.
     public internal(set) var box: URL? = nil
     /// The app's name on the strut it lives on; a package prefix keeps its `/`.
     public let name: String
@@ -31,7 +31,7 @@ public struct WorkspaceApp: Sendable, Hashable, Identifiable {
     public internal(set) var icon: String? = nil
     /// The version its strut serves (`v14`).
     public internal(set) var version: String? = nil
-    /// The release held live (`r3`) while the workspace holds one rather
+    /// The release held live (`r3`) while its strut holds one rather
     /// than following its latest version.
     public internal(set) var release: String? = nil
     /// Its newest version (`v9`), which is newer than `version` while a
@@ -45,9 +45,6 @@ public struct WorkspaceApp: Sendable, Hashable, Identifiable {
     /// Knowledge, Jamie), on Peel's own strut: always its committed
     /// version, which strut will not hold, so it has no versions to manage.
     public internal(set) var builtIn = false
-    /// Shown from what was kept of a pinned app (`PinnedAppRecord`) until its
-    /// workspace answers: it may have been renamed, updated or removed since.
-    public internal(set) var refreshing = false
 
     /// Its key in Peel (Favorites, Recent): strut's `?app=` on Peel's own,
     /// `@<peer>/<name>` or the name alone for one of the person's own; for a
@@ -57,12 +54,12 @@ public struct WorkspaceApp: Sendable, Hashable, Identifiable {
     public static func id(peer: String?, name: String) -> String { peer.map { "@\($0)/\(name)" } ?? name }
     public static func id(box: URL, name: String) -> String { "box:\(box.absoluteString)#\(name)" }
 
-    /// One of the person's own, on Peel's strut: neither a workspace's nor a server's.
+    /// One of the person's own, on Peel's strut: neither a peer's nor a server's.
     public var isOwn: Bool { peer == nil && box == nil }
 }
 
 extension WorkspaceApp {
-    /// One entry of strut's `GET /apps`, as JSON; nil for a workspace's not
+    /// One entry of strut's `GET /apps`, as JSON; nil for a peer's not
     /// pinned as a tab, for a library strut seeds on Peel's own
     /// (`strut/views`, components other apps import, no page to open), or
     /// with a name strut would not have given it.
@@ -112,8 +109,8 @@ extension WorkspaceApp {
     }
 
     /// The newest version, while one of the person's own apps is held at an
-    /// older one: built, and waiting for them to make it live. A
-    /// workspace's waiting versions are its own to make live.
+    /// older one: built, and waiting for them to make it live. Another
+    /// strut's waiting versions are its own to make live.
     public var waiting: String? {
         guard isOwn, !builtIn, release != nil, let newest, let version, AppVersions.isNewer(newest, than: version) else { return nil }
         return newest
@@ -125,7 +122,7 @@ extension WorkspaceApp {
     static let libraries: Set<String> = ["strut/views"]
 
     /// Whether its versions are the person's to manage: one of their own,
-    /// not a workspace's or a server's, nor one strut seeds.
+    /// not a peer's or a server's, nor one strut seeds.
     public var hasVersions: Bool { isOwn && !builtIn }
 
     /// The apps in strut's `GET /apps` answer (`{ apps: [...] }`), in its

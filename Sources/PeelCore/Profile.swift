@@ -87,18 +87,43 @@ public struct Profile: Sendable {
          FileItem(file: directory.appendingPathComponent("brain")))
     }
 
-    /// Silently removes any legacy Hive pairing credential kept by earlier builds,
-    /// without affecting `boxes` or any other item.
-    public func deleteLegacyHive() {
+    /// Where an earlier build kept its Hive pairing (a device credential and
+    /// its workspaces' tokens): in the Keychain under a fixed account, and
+    /// before that under the profile's name, or a development profile's
+    /// `hive` file. Nothing reads them; they are only removed.
+    private var legacyHive: [any SecretItem] {
         switch kind {
         case .app:
-            try? KeychainItem(service: "dev.peel.hive", account: "device",
-                              accessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly).delete()
-            try? KeychainItem(service: "dev.peel.hive", account: name,
-                              accessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly).delete()
+            ["device", name].map {
+                KeychainItem(service: "dev.peel.hive", account: $0, accessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+            }
         case .development:
-            try? FileItem(file: directory.appendingPathComponent("hive")).delete()
+            [FileItem(file: directory.appendingPathComponent("hive"))]
         }
+    }
+
+    /// The ids of the Hive workspaces an earlier build's pairing kept (its
+    /// `peers`), read only to let go of what was granted to them before
+    /// the pairing is removed (`Engine.forgetWalletConnections(ofWorkspaces:)`).
+    /// None when nothing is kept, or what is kept cannot be read. Never
+    /// their tokens.
+    public func legacyHiveWorkspaces() -> [String] {
+        legacyHive.flatMap { item -> [String] in
+            guard let data = try? item.read(), let kept = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let peers = kept["peers"] as? [[String: Any]] else { return [] }
+            return peers.compactMap { $0["id"] as? String }
+        }
+    }
+
+    /// Removes the Hive pairing an earlier build kept, touching nothing
+    /// else (`boxes` stays). Each place is tried; the first that could not
+    /// be removed is thrown after the rest.
+    public func deleteLegacyHive() throws {
+        var failure: (any Error)?
+        for item in legacyHive {
+            do { try item.delete() } catch { failure = failure ?? error }
+        }
+        if let failure { throw failure }
     }
 
     /// The home server as a peer of the Mac's strut while Peel Home is there
@@ -113,9 +138,9 @@ public struct Profile: Sendable {
 
     /// The strut boxes this account's key is linked to (`BoxLink`, strut's
     /// plans/people-and-hosts.md §2.1): each box's address, the member and
-    /// their token. Beside `hive`, never in it. In the Keychain for an app
-    /// profile, renewed while the Mac is locked too, like Hive's pairing.
-    /// The account's own, so it goes with the account (`delete`).
+    /// their token. In the Keychain for an app profile, in an item of their
+    /// own, renewed while the Mac is locked too. The account's own, so it
+    /// goes with the account (`delete`).
     public var boxes: any SecretItem {
         switch kind {
         case .app: KeychainItem(service: "dev.peel.boxes", account: name,
@@ -163,9 +188,9 @@ public struct Profile: Sendable {
     }
 
     /// Removes the words and everything stored with them, the agent's key,
-    /// strut's key, where Peel Home is, the Hive pairing and (for an app
-    /// profile) the push key first. A failure to remove any is reported, and
-    /// the database is then kept with them.
+    /// strut's key, where Peel Home is, the boxes' links, an earlier build's
+    /// Hive pairing and (for an app profile) the push key first. A failure to
+    /// remove any is reported, and the database is then kept with them.
     public func delete() throws {
         try agentCredential.delete()
         // The memory server #219 kept (an old strut key), if this Mac has it still.
@@ -177,8 +202,8 @@ public struct Profile: Sendable {
         try homePeer.delete()
         // The boxes' links are this account key's: a restore links again from the box.
         try boxes.delete()
-        // Any legacy Hive pairing credential kept by an earlier build goes too.
-        deleteLegacyHive()
+        // An earlier build's Hive pairing goes too: one that could not be removed is reported, as the rest.
+        try deleteLegacyHive()
         #if canImport(Security)
         // The push key lives in the shared group, readable by the notification extension.
         if kind == .app { try SystemKeychainWiper().deleteAll(services: [FreshInstall.pushKeyService]) }

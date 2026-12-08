@@ -142,8 +142,7 @@ extension AppModel {
     }
 
     /// Called as Peel's strut comes up: started with grants that have
-    /// changed since (a switch while it was starting), or for another
-    /// person (a Stadeum pairing), it starts once more.
+    /// changed since (a switch while it was starting), it starts once more.
     func restartIfGrantsChanged() {
         guard let strut, strut.server != nil, strut.launchedStale else { return }
         restartOwnStrut()

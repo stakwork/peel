@@ -159,9 +159,9 @@ struct CallCard: View {
 /// Video call (⌥⌘V). While a recent call here has someone on it, "● Join · N"
 /// joins the newest such call instead, with "Start a new call" behind its
 /// chevron. On another call, either asks in place to leave it first (C5).
-/// The menu also picks who a call here brings Jamie from: one of the
-/// person's Stadeum workspaces, a box Peel is linked to (whose call is
-/// encrypted, and may record on the canvas), or none (docs/hive-calls.md).
+/// The menu also picks who a call here brings Jamie from: a box Peel is
+/// linked to (whose call is encrypted, and may record on the canvas), or
+/// none (docs/jamie-calls.md).
 struct CallHeaderButton: View {
     @Environment(AppModel.self) private var model
     @Environment(\.menuPresenter) private var presenter
@@ -431,7 +431,7 @@ struct OnCallBar: View {
 // MARK: - Jamie picker in the call chat
 
 /// A card shown at the top of the call chat to let the person choose who
-/// calls in this chat bring Jamie from: a Stadeum workspace or a box
+/// calls in this chat bring Jamie from: a box Peel is linked to
 /// (`AppModel.callJamies`). Shows what the room has: Jamie's source while
 /// Jamie is in the call, No Jamie otherwise; No Jamie takes Jamie out.
 struct JamiePickCard: View {
@@ -462,7 +462,7 @@ struct JamiePickCard: View {
                 // while Jamie is in the call, else No Jamie.
                 PeelDropdown(selection: selection, options: options) { id in
                     if id.isEmpty, call.jamieInCall {
-                        Task { await call.removeJamie { room in try await model.removeJamie(room: room, in: call.chat) } }
+                        Task { await call.removeJamie() }
                     } else if !call.jamieInCall {
                         // Not in the call: only what the next call brings.
                         model.calls.pickJamie(JamieSource(id: id), in: call.chat)

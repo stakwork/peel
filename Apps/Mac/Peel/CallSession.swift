@@ -1264,25 +1264,18 @@ extension CallSession {
         }
     }
 
-    /// Takes Jamie out of the call, so it stops transcribing: `remove` asks
-    /// the server side for this room and answers whether it did (Hive, for an
-    /// org's Jamie); Jamie is then asked to leave on the chat topic too. For
-    /// a box's Jamie that message is all there is, so it must get through.
-    /// The picker says No Jamie at once and a notice says so; on failure it
-    /// keeps showing Jamie and says Jamie could not be removed.
-    func removeJamie(via remove: (_ room: String) async throws -> Bool) async {
+    /// Takes Jamie out of the call, so it stops transcribing: Jamie is
+    /// asked to leave on the chat topic (`CallChatWire.leave`), which is all
+    /// there is to ask, so it must get through. The picker says No Jamie
+    /// at once and a notice says so; on failure it keeps showing Jamie and
+    /// says Jamie could not be removed.
+    func removeJamie() async {
         guard !leaving, jamieInCall, let jamie = jamieIdentity else { return }
         do {
-            let served = try await remove(link.room)
-            guard !leaving else { return }
-            do {
-                try await room.localParticipant.publish(
-                    data: CallChatWire.leave(),
-                    options: DataPublishOptions(destinationIdentities: [jamie], topic: CallChatWire.topic, reliable: true)
-                )
-            } catch {
-                if !served { throw error }
-            }
+            try await room.localParticipant.publish(
+                data: CallChatWire.leave(),
+                options: DataPublishOptions(destinationIdentities: [jamie], topic: CallChatWire.topic, reliable: true)
+            )
             guard !leaving else { return }
             jamieRemoved = true
             log.stopThinking()

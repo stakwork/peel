@@ -8,7 +8,7 @@ import Testing
 /// Peel linked to a strut box (strut's plans/people-and-hosts.md §2.1,
 /// specs/API.md §13.6): the `peel://strut/link` a box's Connect shows,
 /// what Peel will and will not sign, the signature strut checks, the box
-/// list kept beside Hive's pairing, and strut's three routes on a stand-in.
+/// list as kept, and strut's three routes on a stand-in.
 struct BoxLinkTests {
     static let now = BoxFixture.now
     static let nowMs = BoxFixture.nowMs
@@ -121,8 +121,8 @@ struct BoxLinkTests {
 
     // MARK: The box list
 
-    /// The boxes are kept in their own item beside Hive's pairing, which
-    /// Boxes are stored, read, cleared when empty, and removed when the account is deleted.
+    /// The boxes are kept in their own item: stored, read, cleared when
+    /// empty, and removed when the account is deleted.
     @Test func theBoxesAreKeptAndRemovedWithTheAccount() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "boxes-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -269,11 +269,10 @@ struct BoxLinkTests {
     }
 
     /// A linked server goes on Peel's own strut as a peer under its short
-    /// name, beside the workspaces (docs/box-agent-peer.md): only one Peel
-    /// sends a token to, whose short name is a peer id no workspace and no
-    /// server linked before it has, and whose member can begin a thread
-    /// there. Its record tells the model who the person is there, and only
-    /// that member's own thread is theirs.
+    /// name (docs/box-agent-peer.md): only one Peel sends a token to, whose
+    /// short name is a peer id no server linked before it has, and whose
+    /// member can begin a thread there. Its record tells the model who the
+    /// person is there, and only that member's own thread is theirs.
     @Test func aServerGoesOnPeelsStrutUnderItsShortName() {
         func link(_ url: String, actor: String = "alice") -> BoxLink {
             BoxLink(url: URL(string: url)!, actor: actor, name: "Evan", token: "strut-person.\(url.count)",

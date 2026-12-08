@@ -258,12 +258,12 @@ struct MemesServer: Sendable {
 
     /// The fewest bytes of a sign-in challenge Peel signs. The memes server
     /// sends the unix time in decimal digits, 10 bytes (stakwork/sphinx-meme
-    /// `challenger.go`; the local stub, 32 random ones). The account key also
-    /// signs a Hive token, a 4-byte time (`Engine.sphinxProof`, which Hive
-    /// takes only at 4 + 65 bytes), with the same scheme, so a 4-byte
-    /// challenge could be one, asked for by a memes server to sign in to
-    /// Hive as this person. The real fix is Hive's: a token bound to its
-    /// purpose and audience.
+    /// `challenger.go`; the local stub, 32 random ones). A Sphinx sign-in
+    /// token, which other services take, is a 4-byte time signed by the
+    /// account key with the same scheme (4 + 65 bytes), so a 4-byte
+    /// challenge could be one, asked for by a memes server to sign in
+    /// elsewhere as this person. The real fix is those services': a token
+    /// bound to its purpose and audience.
     static let minChallengeBytes = 8
 
     /// The challenge's bytes, read as the Mac app's `nonBase64Data` reads

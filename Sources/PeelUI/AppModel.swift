@@ -79,16 +79,16 @@ public final class AppModel {
         /// The agent chat, Peel's own row in Direct messages.
         case agent
         case chat(String)
-        /// Every app listed: on the Mac the person's own and those the
-        /// workspaces pinned (`AppsView`), on the iPhone the workspaces'.
+        /// Every app listed: on the Mac the person's own and the linked
+        /// Stadeum servers' (`AppsView`), on the iPhone the servers'.
         case apps
-        /// An app a Stadeum workspace pinned, by the workspace's peer id and
-        /// the app's name there, or one of the person's own (no peer); the
+        /// One of the person's own apps (no peer), or one on a peer of
+        /// Peel's strut, by the peer's id and the app's name there; the
         /// Mac's alone, shown by its own strut.
         case app(peer: String?, name: String)
         /// An app a linked Stadeum server lists, by the server's address and
         /// the app's name there; the Mac's alone, shown by that server as its
-        /// member (docs/box-apps.md). Never `app`: a server is not a workspace.
+        /// member (docs/box-apps.md). Never `app`, which Peel's own strut shows.
         case boxApp(box: URL, name: String)
 
         /// Where `app` opens: a server's as `boxApp`, any other as `app`.
@@ -437,14 +437,14 @@ public final class AppModel {
     public let money = MoneyArrivals()
     /// Calls: presence, the recent calls, and the call this device is on.
     public let calls: CallStore
-    /// Talk to Jamie: the voice call with an org's agent (docs/talk.md).
+    /// Talk to Jamie: the voice call with a linked box's agent (docs/talk.md).
     public let talk: TalkStore
     /// Apps on Peel's own local Mac strut.
     public let localApps = LocalApps()
     /// The strut boxes this account is linked to (`Boxes`).
     public let boxes = Boxes()
     /// The proposals shown as cards: in the agent chat, Peel's own strut's
-    /// and the person's on each workspace and box; in a tribe, under Jamie's
+    /// and the person's on each linked box; in a tribe, under Jamie's
     /// post; as last read (`ProposalWatch`).
     public let proposals = ProposalWatch()
     /// What the app supplies: panels, the clipboard, playback, calls, presence.
@@ -1841,6 +1841,7 @@ public final class AppModel {
         knownMembers = [:]
         joinAnswers = [:]
         jamieApprovals.leaving = [:]
+        jamieApprovals.saidOthers = []
         jamieMarkNotes = [:]
         invites = [:]
         pendingInvites = []
@@ -1937,8 +1938,18 @@ public final class AppModel {
         autoDownloadsMedia = settings.autoDownloadsMedia ?? true
         savedLayout = Self.layout(settings)
         sidebarLayout = savedLayout
-        // Silently clean up any legacy Hive pairing credential kept by earlier builds.
-        profile?.deleteLegacyHive()
+        // What an earlier build kept of Hive goes, unsaid: what the wallet granted its workspaces
+        // (before the pairing that names them, so a failure is tried again next time), the pairing's
+        // credential, and the apps pinned from them (docs/jamie-tribes.md says what is left in a tribe).
+        if let profile {
+            do {
+                try await engine.forgetWalletConnections(ofWorkspaces: profile.legacyHiveWorkspaces())
+                try profile.deleteLegacyHive()
+            } catch {
+                Diagnostics.note(error: error)
+            }
+        }
+        try? await engine.forgetPinnedAppRecords()
         activeLease.isForeground = platform.presence.isFrontmost
         connection = settings.connection
         updateActiveLease()
@@ -1951,8 +1962,6 @@ public final class AppModel {
         if agentHost == nil, let agent = try? await engine.agentPubkey(), self.engine === engine { agentContact = agent }
         // The proposals' watch before the device requests, whose cards it keeps.
         await proposals.open(storage)
-        // A tribe's owner answers a proposal on Jamie's post by a reply to it (docs/hive-tribes.md).
-        proposals.sendReply = { [weak self] text, tribe, post in try await self?.sendText(text, to: tribe, replyTo: post) }
         proposals.isTribe = { [weak self] chat in self?.tribes[chat] != nil }
         if let handler = agentHost?.deviceRequests(for: engine) { await engine.answerDeviceRequests(with: handler) }
         await engine.configurePreferences(preferenceCapabilities(for: profile))
@@ -2069,7 +2078,7 @@ public final class AppModel {
             case .message(let message, let arrival):
                 notifier.received(message, arrival)
                 approveJamie(asking: message)
-                if message.fromMe { proposals.answered(byOwn: message) } else { proposals.noticed(message) }
+                if !message.fromMe { proposals.noticed(message) }
                 // A received attachment downloads as it arrives (through the setting and limits), not when its tile first shows.
                 if arrival == .live { autoDownloadReceived(message) }
             case .moneyReceived(let message):

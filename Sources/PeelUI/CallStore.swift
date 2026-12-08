@@ -90,9 +90,9 @@ public final class CallStore {
     /// Why no call can be joined or started now, in words: a Talk call is on
     /// (`TalkStore.isOn`). Nil when one can.
     @ObservationIgnored var busy: () -> String? = { nil }
-    /// The Jamie picked for calls in each chat, by `JamieSource.id` (an
-    /// org's peer id, `box:<address>`), "" for none (`Engine.callJamie`):
-    /// this device's. A chat with no pick takes its tribe's (`HivePeer.jamie`).
+    /// The Jamie picked for calls in each chat, by `JamieSource.id`
+    /// (`box:<address>`), "" for none (`Engine.callJamie`): this device's. A
+    /// chat with no pick takes its tribe's (`AppModel.callJamie(in:)`).
     public private(set) var jamiePicks: [String: String] = [:]
     /// The chats whose calls with a box's Jamie record on the canvas from
     /// the start (call-canvas.md §4): this device's, for this run of Peel.
@@ -412,8 +412,8 @@ public final class CallStore {
         waiting?.resume(returning: choice)
     }
 
-    /// Calls in `chat` bring Jamie from `source` (an org's workspace or a
-    /// box), or none (`.noJamie`), kept with the account on this device.
+    /// Calls in `chat` bring Jamie from `source` (a box), or none
+    /// (`.noJamie`), kept with the account on this device.
     public func pickJamie(_ source: JamieSource, in chat: String) {
         jamiePicks[chat] = source.id
         guard let engine else { return }
@@ -428,13 +428,12 @@ public final class CallStore {
 
     /// Starts a call in `chat` (the call message, free in a DM and 3 sats
     /// in a tribe) and joins it, with your camera on for a video call.
-    /// With Jamie from an org, Hive makes the call with Jamie in it first
-    /// (docs/hive-calls.md). With Jamie from a box, the call is encrypted:
-    /// a new room and key, the box's Jamie asked in with them (recording on
-    /// the canvas if `chat` says so), and only then the link posted with
-    /// its key (docs/hive-calls.md, "From a box"). Either way nothing is
-    /// posted if Jamie cannot come, never a call without Jamie in its
-    /// place. Nothing is sent while a join or another start runs.
+    /// With Jamie from a box, the call is encrypted: a new room and key,
+    /// the box's Jamie asked in with them (recording on the canvas if
+    /// `chat` says so), and only then the link posted with its key
+    /// (docs/jamie-calls.md, "From a box"). Nothing is posted if Jamie
+    /// cannot come, never a call without Jamie in its place. Nothing is
+    /// sent while a join or another start runs.
     public func start(in chat: String, audioOnly: Bool, jamie: CallJamie? = nil) async -> Bool {
         // Nothing posted (a call message costs 3 sats in a tribe) for a
         // call this device could not join.

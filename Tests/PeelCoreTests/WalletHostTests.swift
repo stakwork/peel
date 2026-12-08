@@ -254,8 +254,8 @@ final class PushLog: Sendable {
 /// The wallet host against strut's scenarios (vectors.json `scenarios`,
 /// each replayed with real storage, a scripted wallet and a scripted
 /// person), and what the contract asks beyond them: the person's gesture
-/// before a sheet, one sheet at a time, a sheet given up, an org on the
-/// iPhone, a connection that expired, isolation, renewal.
+/// before a sheet, one sheet at a time, a sheet given up, a linked server
+/// on the iPhone, a connection that expired, isolation, renewal.
 struct WalletHostTests {
     let profile = TempProfile()
     static let now: Int64 = 1_793_800_000
@@ -605,8 +605,8 @@ struct WalletHostTests {
         #expect(reply.objectValue["error"]?.objectValue["data"]?.objectValue["code"] == .string("UNAUTHORIZED"))
     }
 
-    /// On the iPhone the org is who is trusted: one connection for its apps,
-    /// the sheet naming the org from Peel's own record.
+    /// On the iPhone the linked server (`WalletScope.org`) is who is trusted:
+    /// one connection for its apps, the sheet naming it from Peel's own record.
     @Test func anOrgIsOneConnection() async throws {
         let wallet = ScriptedWallet(), person = ScriptedPerson()
         let storage = try profile.storage()
@@ -617,7 +617,7 @@ struct WalletHostTests {
         _ = await host.handle(message("connect", request: Self.keysendRequest), from: orgCaller)
         #expect(person.lastConnect?.byOrg == true && person.lastConnect?.place == "Acme Inc")
         #expect(try storage.walletConnection(key: "org:acme")?.app == "/bench")
-        // Another app of the same org holds the same connection.
+        // Another app of the same server holds the same connection.
         let shop: JSONValue = .object([
             "v": .int(1), "op": .string("call"), "method": .string("get_budget"),
             "app": .object(["name": .string("shop"), "version": .string("v1"), "title": .string("Shop"), "request": Self.keysendRequest]),

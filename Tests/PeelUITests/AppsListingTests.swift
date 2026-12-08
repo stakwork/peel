@@ -3,7 +3,7 @@ import Testing
 @testable import PeelCore
 @testable import PeelUI
 
-/// The iPhone's Apps list: workspace apps and opened public apps as one.
+/// The iPhone's Apps list: listed apps (`WorkspaceApp`) and opened public apps as one.
 struct AppsListingTests {
     private let workspace = [
         WorkspaceApp(peer: "acme", name: "ledger", title: "Ledger", about: "Books"),

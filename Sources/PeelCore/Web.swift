@@ -59,7 +59,7 @@ public enum Web {
 
     private static let session = session(requestTimeout: 30, resourceTimeout: 60, redirect: publicOnly)
     /// For strut (`isStrut`): no redirect is followed, anywhere. A strut over
-    /// https (a Stadeum workspace's) goes through the system's proxy; plain
+    /// https (a Stadeum server's) goes through the system's proxy; plain
     /// http to this Mac never does, so its key is never handed to a proxy in
     /// the clear.
     private static let directSession = session(requestTimeout: 30, resourceTimeout: 60, direct: true) { _, _ in nil }
@@ -237,7 +237,7 @@ public enum Web {
     }
 
     /// Where a strut may be: plain http to this Mac (Peel's own), or https
-    /// anywhere (a Stadeum workspace's). Never with a user or password in it.
+    /// anywhere (a Stadeum server's). Never with a user or password in it.
     public static func isStrut(_ url: URL?) -> Bool {
         guard let url, url.user == nil, url.password == nil, let host = url.host?.lowercased(), !host.isEmpty else { return false }
         switch url.scheme {

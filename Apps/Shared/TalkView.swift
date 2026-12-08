@@ -6,7 +6,7 @@ import SafariServices
 #endif
 
 // The Talk call screen (docs/talk.md), the phone's full-screen cover and
-// the Mac's Talk window alike: the org on top, what Jamie is doing, the
+// the Mac's Talk window alike: the home on top, what Jamie is doing, the
 // live text, then Jamie's voice, Mute and Hang up. Calling, a refusal in the
 // home's own words, and a call that ended show here too.
 

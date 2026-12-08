@@ -21,7 +21,7 @@ public struct PeerRequest: Sendable, Equatable {
     /// The thread it names there (`input.session`).
     public var session: String?
     /// The linked Stadeum server it goes to (docs/box-agent-peer.md).
-    public var server: BoxLink?
+    public var server: BoxLink
     /// The workflow's whole input, as the call gives it: what the card for
     /// a call a workflow run waits on shows (`DeviceActions.workflowCall`).
     public var input: AgentKit.JSONValue?
@@ -32,22 +32,24 @@ public struct PeerRequest: Sendable, Equatable {
 }
 
 extension AutomationsClient {
-    /// Makes strut's peers exactly `kept`: each put (`PUT /peers/:id`
-    /// replaces the record), any other taken off (a server unlinked; one
-    /// already gone is fine). Peel puts no peers but the linked Stadeum
-    /// servers (`BoxLink.strutRecord`).
+    /// Makes strut's peers exactly `kept`: any other taken off first (a
+    /// server unlinked, or a peer an earlier build put there; one already
+    /// gone is fine), then each put (`PUT /peers/:id` replaces the
+    /// record). Taken off first, so a put that fails never leaves a peer
+    /// Peel no longer keeps, and its token, on strut. Peel puts no peers
+    /// but the linked Stadeum servers (`BoxLink.strutRecord`).
     public func syncPeers(_ kept: [StrutPeer]) async throws {
         let there = try await call("GET", "peers", what: "the Stadeum servers")["peers"]?.array?.compactMap { $0["id"]?.string } ?? []
+        for id in there where !kept.contains(where: { $0.id == id }) {
+            let (status, data) = try await request("DELETE", "peers/\(try Self.peerID(id))", nil, what: "the server \(id)")
+            if status != 404 { _ = try Self.read(status, data) }
+        }
         for peer in kept {
             var body: [String: AgentKit.JSONValue] = ["baseUrl": .string(peer.baseUrl), "token": .string(peer.token)]
             if let label = peer.label { body["label"] = .string(label) }
             if let description = peer.description { body["description"] = .string(description) }
             if let repos = peer.repos { body["repos"] = .array(repos.map(AgentKit.JSONValue.string)) }
             _ = try await call("PUT", "peers/\(try Self.peerID(peer.id))", .object(body), what: "the server \(peer.name)")
-        }
-        for id in there where !kept.contains(where: { $0.id == id }) {
-            let (status, data) = try await request("DELETE", "peers/\(try Self.peerID(id))", nil, what: "the server \(id)")
-            if status != 404 { _ = try Self.read(status, data) }
         }
     }
 

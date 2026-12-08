@@ -4,9 +4,9 @@ import SwiftUI
 import WebKit
 
 /// The app wallet's handler on the iPhone's page sheet (`StrutWallet`,
-/// docs/app-wallet.md). On an org's page the main frame is the org's own
-/// strut UI, which can name any of the org's apps, so the org is what Peel
-/// trusts (`WalletScope.org`); on a stranger's public app Peel loaded
+/// docs/app-wallet.md). On a linked server's page the main frame is the
+/// server's own strut UI, which can name any of its apps, so the server is
+/// what Peel trusts (`WalletScope.org`); on a stranger's public app Peel loaded
 /// itself, the box's own code, so only the origin Peel loaded
 /// (`WalletScope.origin`), which a sign-in's challenge must name. The
 /// sheets name either from Peel's own record of the page it opened, never
@@ -77,7 +77,7 @@ final class OrgWalletBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 }
 
-/// The person, on the iPhone: the org page's sheets.
+/// The person, on the iPhone: the page's sheets.
 struct PhoneWalletPerson: WalletPerson {
     let sheets: PhoneWalletSheets
 
@@ -98,7 +98,7 @@ struct PhoneWalletPerson: WalletPerson {
     }
 }
 
-/// The sheet the org page shows over itself, one at a time, answered once:
+/// The sheet the page shows over itself, one at a time, answered once:
 /// by the person, or as a no when Peel stops waiting.
 @MainActor @Observable
 final class PhoneWalletSheets {
@@ -163,8 +163,8 @@ final class PhoneWalletSheets {
     func dismiss() { answer(Answer()) }
 }
 
-/// The CONNECT sheet on the iPhone: the org from Peel's own record, the app
-/// as the org's page names it, what for, the spending limit (lowered here
+/// The CONNECT sheet on the iPhone: the server from Peel's own record, the app
+/// as the server's page names it, what for, the spending limit (lowered here
 /// if wanted, never above what was asked), what to do over it.
 struct WalletConnectPhoneSheet: View {
     let sheet: WalletConnectSheet
@@ -360,7 +360,7 @@ struct WalletCreditPhoneSheet: View {
     }
 }
 
-/// You › Connected apps: each org or app the person connected, its
+/// You › Connected apps: each server or app the person connected, its
 /// spending limit and what it spent, what happens over it, Disconnect.
 struct ConnectedAppsScreen: View {
     @Environment(AppModel.self) private var model

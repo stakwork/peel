@@ -30,7 +30,7 @@ public enum MentionQuery {
         suggestions(members, names: { [$0.alias] }, typed: typed, limit: limit)
     }
 
-    /// The same over anything with names (a workspace's id and label): one
+    /// The same over anything with names (a linked server's short name): one
     /// matches when any of its names starts with `typed`; one with a name
     /// that is exactly `typed` first.
     public static func suggestions<Item>(_ items: [Item], names: (Item) -> [String], typed: String, limit: Int = 20) -> [Item] {

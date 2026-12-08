@@ -1,5 +1,12 @@
 # Talk to Jamie on a linked box
 
+> **Hive is gone from Peel (2026-12-07).** Peel no longer pairs with Hive,
+> calls through it or links tribes through it; it links only to Stadeum
+> servers, through their Jamie app ([box-link.md](box-link.md)). Where this
+> file describes Hive (its pairing, its workspaces as peers, call tickets,
+> tribe links), that is the record of what was built: none of it is in
+> Peel.
+
 Status (2026-11-30): **built** on the Mac, the iPhone and Android, all
 merged. Work item 1 (Mac and iPhone) is stakwork/peel#643, checked
 offscreen against strut `main` ("Built", below). Work item 2 (Android) is
@@ -16,7 +23,7 @@ call with an org's Jamie. Today it only reaches Hive workspaces:
 `stadeum.live.compactMap(TalkHome.init(peer:))`. A person linked to a
 self-hosted Stadeum box ([box-link.md](box-link.md)) gets no Talk row,
 even though the box runs its own voice service and strut. Group calls with
-a box's Jamie already work ([hive-calls.md](hive-calls.md), "From a box").
+a box's Jamie already work ([jamie-calls.md](jamie-calls.md), "From a box").
 Talk is the gap.
 
 This plan adds a Talk row for each linked box that can take a call, on the

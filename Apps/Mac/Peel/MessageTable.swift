@@ -1297,10 +1297,10 @@ extension ChatRow: TableRow {
 
     func content(in list: ComposerID, canAnswer: Bool) -> AnyView {
         // A tribe member's deliverables (Jamie's) under the message, and the
-        // proposals its post made as cards, which the tribe's owner decides.
+        // proposals its post made as cards, each decided by the person its record names.
         let below = inTribe ? AnyView(VStack(alignment: .leading, spacing: 0) {
             agentArtifactLines(agentArtifacts, inTribe: true)
-            TribeProposalCards(row: self, isOwner: canAnswer)
+            TribeProposalCards(row: self)
         }) : nil
         return AnyView(ListRowContent(row: self, composer: list, canAnswer: canAnswer, below: below))
     }

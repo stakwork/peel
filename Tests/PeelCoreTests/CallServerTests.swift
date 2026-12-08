@@ -160,7 +160,7 @@ struct CallTicketCheckTests {
     }
 
     @Test func errorsNeverCarryTheURL() async throws {
-        // Nothing listens on port 1; the Hive key must not reach the error.
+        // Nothing listens on port 1; the request's URL must not reach the error.
         let server = try CallServer(host: "127.0.0.1:1")
         await #expect(throws: CallServer.Failure.unreachable) {
             try await server.ticket(for: link(on: "127.0.0.1:1", "?callKey=SECRETKEY"), participantName: "a", photoURL: nil)
@@ -316,7 +316,7 @@ struct CallTicketFetchTests {
 }
 
 /// A join of an encrypted call asks the boxes this device is linked to for
-/// the person's own ticket first (docs/hive-calls.md, "From a box"): the box
+/// the person's own ticket first (docs/jamie-calls.md, "From a box"): the box
 /// whose Jamie is in the room records that identity against the person, so
 /// what they ask runs as them. The call server is a loopback stub that would
 /// answer every join as someone else.

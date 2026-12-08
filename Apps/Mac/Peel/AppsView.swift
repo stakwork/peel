@@ -6,7 +6,7 @@ import SwiftUI
 /// All apps, the store (Tom, 2026-11-27): what Apps' column's All apps
 /// opens (`AppsColumn`, which holds Favorites and Recent). The search has
 /// the keyboard as it opens; every app listed, grouped by where it comes
-/// from (Yours, Built-in, then each workspace, as `WorkspaceApp.sources`),
+/// from (Yours, Built-in, then each server, as `WorkspaceApp.sources`),
 /// as cards to open (`WorkspaceAppView`) and star. Typing drops the groups
 /// for one list of matches and lights the first: Down and Up move it,
 /// Return opens it, Escape clears the search. A search covers names, what
@@ -54,7 +54,7 @@ struct AppsView: View {
                 }
             }
         }
-        .task { model.refreshApps(workspaces: false) }
+        .task { model.refreshApps() }
         .onChange(of: query) { highlighted = nil }
         .onChange(of: source) { highlighted = nil }
         .onAppear { keys.start { handle($0) } }
@@ -221,7 +221,7 @@ private struct AppCard: View {
                     .font(Theme.font(13))
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(2, reservesSpace: true)
-                // The workspace at the foot of every card, whatever is above it.
+                // The source at the foot of every card, whatever is above it.
                 Spacer(minLength: 0)
                 HStack(spacing: Theme.Space.sm) {
                     if let caption = app.caption(showsSource: showsSource) {

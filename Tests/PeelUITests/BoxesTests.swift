@@ -193,7 +193,7 @@ struct BoxesTests {
         #expect(boxes.apps.isEmpty && boxes.listedApps.isEmpty && boxes.app(on: box.url, name: "canvas") == nil)
     }
 
-    /// A box's places (docs/hive-tribes.md, "From a box") are read, added
+    /// A box's places (docs/jamie-tribes.md, "From a box") are read, added
     /// to and removed from as its member, with the token kept; one the box
     /// no longer takes (401) is renewed once and the call made again with
     /// the new token. A read that fails says why and keeps what was read;
@@ -249,7 +249,7 @@ struct BoxesTests {
         #expect(boxes.places.isEmpty && boxes.placesProblems.isEmpty)
     }
 
-    /// A box's Jamie in a group call (docs/hive-calls.md, "From a box"):
+    /// A box's Jamie in a group call (docs/jamie-calls.md, "From a box"):
     /// asked in as the member only once the box says it is ready on the
     /// call server's LiveKit, never while it loads; the person's own ticket
     /// from whichever box has Jamie in the room, the first to give one, and
@@ -385,7 +385,7 @@ struct BoxesTests {
         #expect(stub.requests.count == asked)
     }
 
-    /// A box Jamie's deliverable in a tribe (docs/hive-tribes.md, "From a
+    /// A box Jamie's deliverable in a tribe (docs/jamie-tribes.md, "From a
     /// box") opens on the box linked at the address its post named, as its
     /// member: strut's UI there showing it alone, the token checked first,
     /// then the page's bearer and never in its address. One naming any other

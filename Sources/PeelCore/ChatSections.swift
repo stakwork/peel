@@ -14,8 +14,7 @@ public struct ChatSections: Equatable, Sendable {
         /// "Show all 14 tribes" was clicked.
         public var allTribes = false
         public var allDirect = false
-        /// The apps pinned under the sidebar's Apps row, by key (`@<workspace>/<name>`,
-        /// or the name alone for the person's own);
+        /// The apps pinned under the sidebar's Apps row, by key (`WorkspaceApp.id`);
         /// none until the person pins one (Tom, 2026-10-26).
         public var pinnedApps: [String] = []
         /// The pinned apps show under the Apps row (Tom, 2026-10-28).

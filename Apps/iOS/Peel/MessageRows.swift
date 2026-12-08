@@ -903,17 +903,15 @@ struct AgentToolLines: View {
 }
 
 /// What an agent's reply points to, one quiet line each as on the Mac: its
-/// label and title, and where it opens. An org's file or app opens on that
-/// org's own strut in a sheet (`Stadeum.opening`, `OrgPageSheet`), one on a
-/// box linked here on that box's (`Boxes.page(showing:title:)`), one in the
-/// agent's DM from a linked server's Jamie on that server's
-/// (`Boxes.page(onServer:)`, docs/box-agent-peer.md), else its
-/// https link in the system's browser; with neither, the line says why (one
-/// on the Mac's own strut, which only the Mac reaches). In a tribe
-/// (`inTribe`, Jamie's deliverables, docs/hive-tribes.md) the same, but
-/// anyone could have sent it: `Stadeum.opening` already opens only your
-/// own workspaces', a box only at a linked box's own address, and an app
-/// asks first.
+/// label and title, and where it opens. One on a box linked here opens on
+/// that box's own strut in a sheet (`Boxes.page(showing:title:)`,
+/// `OrgPageSheet`), one in the agent's DM from a linked server's Jamie on
+/// that server's (`Boxes.page(on:showing:title:)`, docs/box-agent-peer.md),
+/// else its https link in the system's browser; with neither, the line says
+/// why (one on the Mac's own strut, which only the Mac reaches). In a tribe
+/// (`inTribe`, Jamie's deliverables, docs/jamie-tribes.md) the same, but
+/// anyone could have sent it: one on a box opens only at a linked box's
+/// own address, and an app asks first.
 struct AgentArtifactLines: View {
     let artifacts: [AgentArtifact]
     var inTribe = false

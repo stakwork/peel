@@ -92,13 +92,13 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     /// points to. In a tribe, `agentArtifacts` is what a member's message
     /// points to from strut's entries (Jamie's deliverables,
     /// `Message.strutArtifacts`): anyone could have sent them, so they open
-    /// only on the reader's own Stadeum workspaces, an app after a confirm.
+    /// only on a box the reader is linked to, an app after a confirm.
     public var agentJob: AgentJob?
     public var agentArtifacts: [AgentArtifact] = []
     /// In a tribe: strut's proposals a member's (Jamie's) post made, each
-    /// a card under it (`Message.strutProposals`, docs/hive-tribes.md,
+    /// a card under it (`Message.strutProposals`, docs/jamie-tribes.md,
     /// "Proposals in a tribe"), as they stand in `AppModel.proposals`; the
-    /// tribe's owner decides them from there, by a reply.
+    /// person each one's record names decides it from there, on its box.
     public var strutProposals: StrutProposals?
     /// In the agent's DM: a request to this Mac as one row, how it ended
     /// folded in (no ack or result lines of its own).
@@ -357,7 +357,7 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     /// A row for one message, its sender worked out once. In a tribe, a
     /// member's message row carries strut's entries, the tribe's one rule
     /// beside "no control lines": their deliverables (Jamie's replies,
-    /// docs/hive-tribes.md), opened only on your own workspaces, and the
+    /// docs/jamie-tribes.md), opened only on your own linked boxes, and the
     /// proposals their post made, each a card under it; on the post's own
     /// row, on the row that stands for it once replies fold it into its
     /// thread, and at the top of its thread. Never yours.

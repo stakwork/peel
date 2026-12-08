@@ -5,8 +5,8 @@ import Testing
 @testable import PeelUI
 
 /// The proposals' watch (`ProposalWatch`): what it keeps and draws, how it
-/// reads Peel's own strut's records and the workspaces' lists, and how it
-/// decides a workspace's as the person.
+/// reads Peel's own strut's records and the boxes' lists, and how it
+/// decides a box's as the person.
 /// Each test a minute at most: one that stops answering fails by its name
 /// rather than holding up the whole run.
 @MainActor @Suite(.timeLimit(.minutes(1)))
@@ -16,14 +16,6 @@ struct ProposalWatchTests {
     private func record(_ id: String, status: ProposalRecord.Status = .pending, actor: String? = "tom", step: String = "graph/create-node") -> ProposalRecord {
         ProposalRecord(id: id, step: step, title: "Add Concept: \(id)", status: status, createdAt: Date(timeIntervalSince1970: 1_800_000_000),
                        by: .init(workflow: "orchestrator", runId: "r1", actor: actor), input: .object(["name": .string(id)]))
-    }
-
-    nonisolated private static func json(_ record: ProposalRecord) -> String {
-        """
-        {"id":"\(record.id)","step":"\(record.step)","title":"\(record.title)","status":"\(record.status.rawValue)",
-         "createdAt":"2026-10-31T10:00:00Z","by":{"workflow":"orchestrator","runId":"r1"\(record.by.actor.map { #","actor":"\#($0)""# } ?? "")},
-         "input":{"name":"\(record.id)"}}
-        """
     }
 
     /// A watch over `storage` with a clock of its own, in front. Its
@@ -105,64 +97,6 @@ struct ProposalWatchTests {
         #expect(await reads.ids.count == before)
     }
 
-    nonisolated private static func ownReply(_ text: String, uuid: String, in tribe: String, replyTo: String, thread: String? = nil,
-                                             at timestamp: Int64) -> Message {
-        Message.fixture(uuid: uuid, chat: tribe, fromMe: true, content: text, timestamp: timestamp, replyUUID: replyTo, threadUUID: thread ?? replyTo)
-    }
-
-    /// Jamie's post in a tribe, or a reply of Jamie's (or `alias`'s) in a thread.
-    nonisolated private static func tribePost(uuid: String, in tribe: String, proposals: String, replyTo: String? = nil,
-                                              alias: String = "Jamie", at timestamp: Int64) throws -> Message {
-        let metadata = #"{"strut":{"workspace":"acme","artifacts":[],"proposals":\#(proposals)}}"#
-        return Message.fixture(uuid: uuid, chat: tribe, fromMe: false, sender: sender(alias: alias),
-                               body: try Engine.json(["content": "Waiting for Tom to approve", "metadata": metadata]),
-                               content: "Waiting for Tom to approve", timestamp: timestamp, replyUUID: replyTo, threadUUID: replyTo)
-    }
-
-    nonisolated private static let proposedEntries = #"""
-        [{"id":"p-install-1","step":"package/install","title":"Install the package acme/linear",
-          "card":{"v":1,"title":"Install the package acme/linear","fields":[{"label":"Runs code","value":"Yes","danger":true}],
-                  "actions":{"accept":"Install","reject":"Don't install"},"full":true},
-          "status":"pending","url":"/proposals/p-install-1","rationale":"You asked for Linear."}]
-        """#
-
-    nonisolated private static let nodeEntries = #"""
-        [{"id":"p-node-2","step":"graph/create-node","title":"Create a node","status":"pending","url":"/proposals/p-node-2"}]
-        """#
-
-    nonisolated private static let outcomeEntries = #"""
-        [{"id":"p-install-1","status":"failed","title":"Install the package acme/linear","step":"package/install","error":"npm said no"}]
-        """#
-
-    /// Hive's stub for proposal `id` (strut's plans/proposal-links.md): the reference alone.
-    nonisolated private static func stub(_ id: String) -> String {
-        #"[{"id":"\#(id)","step":"package/install","title":"Install the package acme/linear","status":"pending","url":"/proposals/\#(id)"}]"#
-    }
-
-    /// `record` as strut serves it by id since #404: its card, the model's
-    /// reason, who proposed it, and once applied the decision and the result.
-    nonisolated private static func strutsRecord(_ record: ProposalRecord) -> String {
-        let ended = record.status == .applied
-            ? #","decision":{"action":"accept","by":"tom","at":"2026-10-31T10:05:00Z"},"result":{"at":"2026-10-31T10:05:03Z"}"# : ""
-        return """
-        {"id":"\(record.id)","step":"\(record.step)","title":"Install the package acme/linear","status":"\(record.status.rawValue)",
-         "by":{"workflow":"orchestrator","runId":"r1"\(record.by.actor.map { #","actor":"\#($0)""# } ?? "")},"input":{"name":"\(record.id)"},"rationale":"You asked for Linear.",
-         "card":{"v":1,"title":"Install the package acme/linear","fields":[{"label":"Runs code","value":"Yes","danger":true}],
-                 "actions":{"accept":"Install","reject":"Don't install"},"full":true}\(ended)}
-        """
-    }
-
-    /// The owner's replies in the tribe, as the watch asks for them.
-    private actor Replies {
-        private(set) var sent: [[String]] = []
-        private var failing = false
-        func fail(_ failing: Bool) { self.failing = failing }
-        func send(_ text: String, _ tribe: String, _ post: String) throws {
-            if failing { throw PeelError("the tribe is not reachable") }
-            sent.append([text, tribe, post])
-        }
-    }
-
     /// The clock a test moves.
     @MainActor private final class Clock {
         var now: Date
@@ -181,69 +115,6 @@ struct ProposalWatchTests {
             return read
         }
     }
-
-    /// A workspace's strut: its records, who may not decide or read one, the
-    /// decisions taken, and the records read by id.
-    private final class StrutState: @unchecked Sendable {
-        private let lock = NSLock()
-        private var records: [String: ProposalRecord] = [:]
-        private var forbidden: Set<String> = []
-        private var hidden: [String: Int] = [:]
-        private var held: Set<String> = []
-        private var refusing = false
-        private var silent = false
-        private var decided: [String] = []
-        private var read: [String] = []
-        var decisions: [String] { lock.withLock { decided } }
-        /// The ids read by themselves (`GET /proposals/:id`), in order.
-        var reads: [String] { lock.withLock { read } }
-        func keep(_ record: ProposalRecord) { lock.withLock { records[record.id] = record } }
-        func remove(_ id: String) { lock.withLock { records[id] = nil } }
-        func forbid(_ id: String) { lock.withLock { forbidden.insert(id) } }
-        /// `id` read by itself answers `status` (404, 403) until `show`.
-        func hide(_ id: String, _ status: Int) { lock.withLock { hidden[id] = status } }
-        func show(_ id: String) { lock.withLock { hidden[id] = nil } }
-        /// `id` applies after another proposal, still pending.
-        func hold(_ id: String) { lock.withLock { held.insert(id) } }
-        func refuseToken() { lock.withLock { refusing = true } }
-        /// Every request answered 503 from now on, as a strut that is down
-        /// behind its gateway: no answer the watch can use.
-        func silence() { lock.withLock { silent = true } }
-        func takeToken() { lock.withLock { refusing = false } }
-
-        func answer(_ line: String, body: String, json: (ProposalRecord) -> String) -> (Int, String) {
-            lock.withLock {
-                if silent { return (503, #"{"error":"unavailable"}"#) }
-                if refusing { return (401, #"{"error":"unauthorized"}"#) }
-                if line.hasPrefix("GET /proposals?status=pending ") {
-                    // As a strut from before #404 answers: everyone's.
-                    let pending = records.values.filter { $0.status == .pending }.sorted { $0.id < $1.id }.map(json)
-                    return (200, #"{"proposals":[\#(pending.joined(separator: ","))]}"#)
-                }
-                let parts = line.split(separator: " ")
-                guard parts.count >= 2 else { return (400, "{}") }
-                let path = parts[1].split(separator: "/").map(String.init)
-                if parts[0] == "GET", path.count == 2, path[0] == "proposals" {
-                    read.append(path[1])
-                    if let status = hidden[path[1]] { return (status, #"{"error":"No proposal"}"#) }
-                }
-                guard path.count >= 2, path[0] == "proposals", let record = records[path[1]] else { return (404, #"{"error":"No proposal"}"#) }
-                if parts[0] == "GET" { return (200, json(record)) }
-                guard parts[0] == "POST", path.count == 3, path[2] == "decide" else { return (404, "{}") }
-                if forbidden.contains(record.id) { return (403, #"{"error":"forbidden: not yours"}"#) }
-                if held.contains(record.id) {
-                    return (409, #"{"error":"Proposal \"\#(record.id)\" applies after \"a0\": decide that one first.","proposal":\#(json(record))}"#)
-                }
-                guard record.status == .pending else { return (409, #"{"error":"decided","proposal":\#(json(record))}"#) }
-                let accept = body.contains(#""action":"accept""#)
-                decided.append("\(record.id) \(accept ? "accept" : "reject")")
-                var after = record
-                after.status = accept ? .applied : .rejected
-                records[record.id] = after
-                return (200, json(after))
-            }
-        }
-    }
 }
 
 // MARK: - From a box
@@ -252,8 +123,8 @@ struct ProposalWatchTests {
 /// filled from the box linked here at exactly the post's address, as its
 /// member (`Boxes`, a real one on a stand-in strut), only from the record
 /// made in the post's conversation; decided on the box by the person that
-/// record names, never by a reply; nothing sent to a box not linked here;
-/// and on the Mac, the person's own pending ones there at the end of the chat.
+/// record names; nothing sent to a box not linked here; and on the Mac,
+/// the person's own pending ones there at the end of the chat.
 extension ProposalWatchTests {
     nonisolated static let boxConversation = "host/sphinx/3f9a0c21b7e4"
 
@@ -299,9 +170,8 @@ extension ProposalWatchTests {
 
     /// Filled from the box as its member when the post comes, its buttons
     /// only for the person the record names (no owner's), accepted on the
-    /// box with their token and never by a reply; one decided in the Jamie
-    /// app ended by Jamie's outcome in the post's thread, never by a
-    /// stranger's.
+    /// box with their token; one decided in the Jamie app ended by Jamie's
+    /// outcome in the post's thread, never by a stranger's.
     @Test func aBoxsCardIsFilledAndDecidedOnTheBoxAsItsMember() async throws {
         let storage = try profile.storage()
         let clock = Clock(Date(timeIntervalSince1970: 1_800_000_000))
@@ -315,8 +185,6 @@ extension ProposalWatchTests {
         watch.boxes = boxes
         // No list to read, so the reads below are the cards' alone.
         watch.listsPending = false
-        let replies = Replies()
-        watch.sendReply = { text, tribe, post in try await replies.send(text, tribe, post) }
         let token = BoxFixture.box(url).token
         let key = ProposalKey(source: .box(try #require(URL(string: url))), id: "p-box-1")
         let t0 = Int64(1_800_000_000_000)
@@ -331,19 +199,18 @@ extension ProposalWatchTests {
         #expect(state.seen == ["GET /proposals/p-box-1 \(token)"])
         #expect(watch.orgCards.isEmpty, "a tribe's card is under its post")
 
-        // Someone else linked there: the card, no buttons, no line (the post says who).
+        // Someone else linked there: the card, no buttons (the post says who).
         let kates = try linkedBoxes([url], actor: "kate-77", folder: "kate")
         defer { kates.close() }
         watch.boxes = kates
         let theirs = watch.tribeDecider(key)
-        #expect(theirs == .notHere && !theirs.answers(isOwner: true) && theirs.line == nil)
+        #expect(theirs == .notHere && !theirs.answers)
         await watch.answerInTribe(key, accept: true)
         #expect(state.decisions.isEmpty, "nothing sent for a card that is not theirs")
         watch.boxes = boxes
 
         await watch.answerInTribe(key, accept: true)
         #expect(state.decisions == ["p-box-1 accept"] && state.seen.last == "POST /proposals/p-box-1/decide \(token)")
-        #expect(await replies.sent.isEmpty, "never a reply")
         #expect(watch.kept[key]?.record.status == .applied && watch.kept[key]?.isOver == true && watch.deciding.isEmpty)
 
         // Decided in the Jamie app: Jamie's outcome in the post's thread ends it; a stranger's does not.
@@ -452,8 +319,7 @@ extension ProposalWatchTests {
 
     /// One only an admin accepts (`approver: "admin"`): Reject alone, and
     /// why (D5); an accept is never sent, and one strut refuses as an
-    /// admin's (its step gained it since) says the same. A workspace's
-    /// card at the end of the chat says it too.
+    /// admin's (its step gained it since) says the same.
     @Test func anAdminOnlyCardOffersRejectAloneAndNeverSendsAnAccept() async throws {
         let storage = try profile.storage()
         let (state, stub, url) = try await standInBox()
@@ -490,8 +356,8 @@ extension ProposalWatchTests {
     }
 
     /// On the Mac, the person's own pending proposals on each linked box
-    /// join the workspaces' at the end of the agent chat, under its short
-    /// name, decided there; the iPhone reads no list (D6).
+    /// show at the end of the agent chat, under its short name, decided
+    /// there; the iPhone reads no list (D6).
     @Test func aBoxsPendingProposalsJoinTheEndOfTheChatOnTheMacOnly() async throws {
         let storage = try profile.storage()
         let clock = Clock(Date(timeIntervalSince1970: 1_800_000_000))

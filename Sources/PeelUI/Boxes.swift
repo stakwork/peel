@@ -7,18 +7,18 @@ import PeelDiagnostics
 /// plans/people-and-hosts.md §2.1; `BoxLink`), one model for the Mac and the
 /// iPhone alike (`AppModel.boxes`): a box's `peel://strut/link` waits for
 /// the person's yes ("Link Peel to <host> as <name>?"), is signed with the
-/// account's key and kept beside Stadeum's pairing (`Profile.boxes`), its
-/// token renewed by signing again about daily while the account is open.
+/// account's key and kept (`Profile.boxes`), its token renewed by signing
+/// again about daily while the account is open.
 /// A box whose member removed the link (`403 not_linked`) is let go and
 /// said once. Opening one shows its own strut UI as the member, where its
 /// apps are listed and opened (`home(of:)`), as does a deliverable its
 /// Jamie posts in a tribe (`page(showing:title:)`); Apps lists them too,
-/// beside the workspaces', each opened alone as the member (`apps`,
-/// `readApps`, `page(of:app:title:)`; docs/box-apps.md). A box's own Jamie answers in
+/// each opened alone as the member (`apps`, `readApps`,
+/// `page(of:app:title:)`; docs/box-apps.md). A box's own Jamie answers in
 /// the tribes the person adds there (`places`, `addJamie`, `removeJamie`;
-/// docs/hive-tribes.md, "From a box"), joins group calls the person
+/// docs/jamie-tribes.md, "From a box"), joins group calls the person
 /// starts with it, encrypted (`calls`, `startCall`, `callTicket`;
-/// docs/hive-calls.md, "From a box"), and takes Talk calls (`talkHomes`,
+/// docs/jamie-calls.md, "From a box"), and takes Talk calls (`talkHomes`,
 /// `talk`; docs/box-talk.md). Its proposals are read and decided there as
 /// its member (`proposals(on:_:)`, docs/box-proposals.md). A token the box
 /// no longer takes is renewed once before any of these gives up (`asMember`).
@@ -82,6 +82,9 @@ public final class Boxes {
     /// What the account kept could not be read: nothing is written over it
     /// (a new link would replace every box kept) until it is read again.
     @ObservationIgnored private var unreadable = false
+    /// Whether the kept links were read: false while they could not be, when
+    /// `links` is empty though boxes may be linked (`open`).
+    public var readsLinks: Bool { !unreadable }
     @ObservationIgnored private var renewing: Task<Void, Never>?
     /// Counts closes: what was begun before the last one keeps and says nothing.
     @ObservationIgnored private var generation = 0
@@ -260,7 +263,7 @@ public final class Boxes {
         }
     }
 
-    /// A deliverable from a box's Jamie in a tribe (docs/hive-tribes.md,
+    /// A deliverable from a box's Jamie in a tribe (docs/jamie-tribes.md,
     /// "From a box"): strut's UI on the box its post named showing it
     /// alone, as that box's member, the token checked first as Open checks
     /// it (`page(of:)`). Nil at once for a box not linked here at that
@@ -312,7 +315,7 @@ public final class Boxes {
 
     // MARK: - Jamie in tribes
 
-    /// Reads every box's places (`BoxClient.places`, docs/hive-tribes.md,
+    /// Reads every box's places (`BoxClient.places`, docs/jamie-tribes.md,
     /// "From a box"), each unless read in the last `age` seconds; one read
     /// per box at a time, joined, the boxes side by side. A read that fails
     /// keeps what was read before and says why (`placesProblems`).
@@ -390,7 +393,7 @@ public final class Boxes {
     /// database, and one Peel is merely linked to could name any tribe and
     /// any key in it: so a box's Jamie is approved unasked only where the
     /// person just added it here, and its request otherwise waits in
-    /// Members (docs/hive-tribes.md, "From a box").
+    /// Members (docs/jamie-tribes.md, "From a box").
     public func jamiesAdded(in tribe: String) -> [String] {
         let key = tribe.lowercased()
         return links.compactMap { box in
@@ -831,7 +834,7 @@ extension AppModel {
     public var serverPeers: [BoxLink] { boxes.peers }
 
     /// The linked server a deliverable from the agent's DM is on: the one
-    /// its handle's first hop names; nil for a workspace's or none.
+    /// its handle's first hop names; nil for one that names none.
     public func server(of handle: AgentArtifact.Handle) -> BoxLink? {
         guard let peer = handle.peer else { return nil }
         return serverPeers.first { $0.peerID == peer }

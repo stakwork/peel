@@ -5,7 +5,7 @@ import Testing
 
 /// A strut proposal as Peel reads it (`ProposalRecord`, `ProposalCard`):
 /// each status, strut's card as #404 writes it, a record from before it,
-/// the words cleaned, the store, and a workspace's strut asked with the
+/// the words cleaned, the store, and a box's strut asked with the
 /// person's token.
 struct ProposalTests {
     /// A record as strut writes one (`src/proposals.ts`), with `fields` in place.
@@ -125,7 +125,7 @@ struct ProposalTests {
 
     /// What is kept of a proposal survives a reopen as it was read, a later
     /// read replaces it (its first final read noted once), and a
-    /// workspace's long final one is forgotten while Peel's own strut's stay.
+    /// box's long final one is forgotten while Peel's own strut's stay.
     @Test func keptProposalsSurviveAReopenAndOldWorkspaceOnesGo() throws {
         let profile = TempProfile()
         let record = try ProposalRecord(strut: Self.json(#""status":"pending","#))
@@ -161,7 +161,7 @@ struct ProposalTests {
         #expect(kept.first { $0.record.id == "acme-record-03" }?.ending == .gone(readAt), "how it ended comes back")
         #expect(local.record == record && local.key == ProposalKey(source: .local, id: "p3f9aKq2xy"))
         #expect(kept.first { $0.record.id == "acme-record-01" }?.source == box)
-        // Expired while open on this Mac: past the card's time, and never a workspace's.
+        // Expired while open on this Mac: past the card's time, and never a box's.
         #expect(local.isExpired(at: Date(timeIntervalSince1970: 1_800_086_401)) && !local.isExpired(at: Date(timeIntervalSince1970: 1_800_086_400)))
         #expect(!kept.first { $0.record.id == "acme-record-01" }!.isExpired(at: .distantFuture))
         // A later read: the record in its place, final noted once.
@@ -179,7 +179,7 @@ struct ProposalTests {
         #expect(Set(try storage.proposals().map(\.record.id)) == ["p3f9aKq2xy", "acme-record-01", "acme-record-03", "local-record-02"])
     }
 
-    /// A workspace's strut asked with the person's token: only their own
+    /// A box's strut asked with the person's token: only their own
     /// pending proposals (another person's never shown, though a strut from
     /// before #404 lists them), one record by id (gone, or not theirs), and a
     /// decision as strut answers it.
@@ -320,7 +320,7 @@ extension ProposalTests {
     /// its reply how it ended, and the later word wins, so a copy of the
     /// post coming round again never reopens a decided one, nor does a
     /// reply; a record read from strut first keeps its input and takes the
-    /// posts' clock; the owner's answer that Jamie has not ended in time
+    /// posts' clock; an answer by a reply that Jamie has not ended in time
     /// is stale, and only then.
     @Test func aTribesPostsMoveAKeptProposalInAnyOrder() throws {
         let made = try #require(Self.post(proposals: Self.proposedEntries).strutProposals).proposed[0]
@@ -348,7 +348,7 @@ extension ProposalTests {
         applied.status = .applied
         late.take(outcome: applied, at: t0)
         #expect(late.record.status == .failed && late.ending == .final(t1))
-        // strut's record read first (the owner's list, dated by this Mac's clock) keeps its input
+        // strut's record read first (the person's own list, dated by this Mac's clock) keeps its input
         // when the post has none, and takes the posts' clock from the post on.
         var listed = KeptProposal(source: Self.acmeBox, record: made, readAt: t1.addingTimeInterval(3600))
         listed.record.input = .object(["package": .string("acme/linear")])
@@ -357,7 +357,7 @@ extension ProposalTests {
         #expect(listed.record.input != nil && listed.post == post && listed.readAt == t0 && !listed.fromStrut)
         listed.take(outcome: ended, at: t1)
         #expect(listed.record.status == .failed, "a reply dated before the list's read still counts")
-        // The owner's answer, waiting on Jamie.
+        // An answer by a reply, waiting on Jamie.
         var answered = KeptProposal(source: Self.acmeBox, record: made, readAt: t0, answeredAt: t1, post: post, answer: true)
         #expect(answered.answerStaleAt == t1.addingTimeInterval(KeptProposal.answerPatience))
         #expect(!answered.isAnswerStale(at: t1.addingTimeInterval(KeptProposal.answerPatience - 1)))
@@ -427,7 +427,7 @@ extension ProposalTests {
     }
 
     /// A tribe's proposal comes back from the store with its post and the
-    /// owner's answer, and is never forgotten with a box's old ones.
+    /// person's answer, and is never forgotten with a box's old ones.
     @Test func aTribesProposalIsKeptWithItsPostAndAnswer() throws {
         let profile = TempProfile()
         let made = try #require(Self.post(proposals: Self.proposedEntries).strutProposals).proposed[0]
@@ -511,7 +511,7 @@ extension ProposalTests {
 // MARK: - From a box
 
 extension ProposalTests {
-    /// Hive's stub as a box's Jamie posts it (docs/box-proposals.md, §4),
+    /// The stub as a box's Jamie posts it (docs/box-proposals.md, §4),
     /// with a `by` and an `approver` of the post's own, which are never read.
     static let boxStub = #"""
         [{"id":"p-grant-1","step":"app/grant","title":"Let Board read your calendar","status":"pending",
@@ -529,8 +529,8 @@ extension ProposalTests {
     /// A box's post names its box, read as a link is kept (`Seller.base`),
     /// and the host conversation its turn ran in. A box Peel would send no
     /// token to, a conversation that is not a host's (the person's own Jamie
-    /// app chat) or none, and today's daemon's post (no box) read as none
-    /// of a box's; a workspace beside a box is the workspace's.
+    /// app chat) or none, today's daemon's post (no box) and a post naming a
+    /// workspace beside its box read as none.
     @Test func aBoxsPostIsReadByItsAddressAndConversation() throws {
         let read = try #require(try Self.boxPost(
             #"{"box":"HTTPS://Strut.Peel.Stakwork.AI:443/","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.boxStub)}"#
@@ -548,6 +548,8 @@ extension ProposalTests {
         // Kept as `box:<address>`, which reads back as that box and is never a peer id.
         #expect(read.source.rawValue == "box:https://strut.peel.stakwork.ai" && ProposalSource(rawValue: read.source.rawValue) == read.source)
         #expect(ProposalSource(rawValue: "box:not an address") == nil)
+        // A workspace's peer id, as an earlier build stored a Hive workspace's proposal: no source, so its row reads as none.
+        #expect(ProposalSource(rawValue: "acme") == nil && ProposalSource(rawValue: "") == .local)
 
         for strut in [
             #"{"box":"http://strut.evil.example","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.boxStub)}"#,
@@ -589,7 +591,7 @@ extension ProposalTests {
         // Whose buttons: the person the record names, by their link's actor there; no owner's.
         var kept = KeptProposal(source: box, record: made, readAt: .now, post: post)
         #expect(kept.boxDecider(actor: "ada-3f9a") == .you && kept.boxDecider(actor: "kate-77") == .notHere && kept.boxDecider(actor: nil) == .notHere)
-        #expect(TribeDecider.notHere.line == nil && !TribeDecider.notHere.answers(isOwner: true))
+        #expect(!TribeDecider.notHere.answers)
         kept.record = try #require(try Self.boxPost(#"{"box":"https://strut.peel.stakwork.ai","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.boxStub)}"#)
             .strutProposals).proposed[0]
         #expect(kept.boxDecider(actor: "ada-3f9a") == .notHere, "the post's stub names no one")

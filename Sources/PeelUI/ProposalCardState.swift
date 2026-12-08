@@ -4,10 +4,9 @@ import PeelCore
 /// How a proposal's card stands here, beyond the record: waiting on you
 /// with the buttons; answered on this Mac (how, from the request's result:
 /// nil while the Mac has not), the record to follow; being decided on the
-/// workspace or box, or answered in the tribe (the reply on its way); in a
-/// tribe, someone else's to decide. The owner's answer in a tribe is the
-/// record's own (`KeptProposal.answer`). The Mac's card (`ProposalCardView`)
-/// and the iPhone's (`TribeProposalCard`) draw it alike.
+/// box; in a tribe, someone else's to decide. An answer by a reply in a
+/// tribe is the record's own (`KeptProposal.answer`). The Mac's card
+/// (`ProposalCardView`) and the iPhone's (`TribeProposalCard`) draw it alike.
 public enum ProposalStance: Equatable, Sendable {
     case waiting
     case answered(ControlEnvelope.Status?)
@@ -22,7 +21,7 @@ public enum ProposalCardState: Equatable, Sendable {
     case waiting
     /// Pending; this Mac's card is not up (not asked again yet), or it is being decided elsewhere.
     case pending
-    /// Pending, and in a tribe someone else's to decide: the owner's, or the person who asked.
+    /// Pending, and in a tribe someone else's to decide: the person strut's record names.
     case theirs
     /// Answered here; strut is being told.
     case telling(accepted: Bool)
@@ -98,7 +97,7 @@ public enum ProposalCardState: Equatable, Sendable {
             self = .theirs
             return
         }
-        // The owner's reply in a tribe, until Jamie's word; the buttons again once it has waited too long.
+        // The person's own reply in a tribe, until Jamie's word; the buttons again once it has waited too long.
         if let accept = proposal.answer, proposal.answeredAt != nil {
             self = proposal.isAnswerStale(at: now) ? .waiting : .telling(accepted: accept)
             return
@@ -111,12 +110,12 @@ public enum ProposalCardState: Equatable, Sendable {
     }
 
     /// The line under the facts once it is over, or on its way; the watch's
-    /// note says why for gone, not yours and unreadable.
-    public func outcomeLine(record: ProposalRecord, decider: TribeDecider) -> String? {
+    /// note says why for gone, not yours and unreadable. None for someone
+    /// else's in a tribe: the post's own words say who decides it.
+    public func outcomeLine(record: ProposalRecord) -> String? {
         switch self {
-        case .waiting, .telling, .running, .gone, .notYours, .unreadable: return nil
+        case .waiting, .theirs, .telling, .running, .gone, .notYours, .unreadable: return nil
         case .pending: return String(localized: "Waiting for a decision.", table: "Shared")
-        case .theirs: return decider.line
         case .applied:
             return record.result?.at.map { String(localized: "Done at \(Formatting.time($0)).", table: "Shared") }
                 ?? String(localized: "Done.", table: "Shared")
@@ -129,13 +128,13 @@ public enum ProposalCardState: Equatable, Sendable {
         }
     }
 
-    /// Under a tribe's card the owner answered that Jamie has not ended in time.
+    /// Under a tribe's card answered by a reply that Jamie has not ended in time.
     public static var noAnswerYet: String {
         String(localized: "No answer yet: the reply may not have reached Jamie. You can answer again.", table: "Shared")
     }
 
     /// When the card says something else without a new read: the second its
-    /// request runs out, while it waits; in a tribe, when the owner's reply
+    /// request runs out, while it waits; in a tribe, when the person's reply
     /// has waited long enough on Jamie's word.
     public static func changesAt(_ proposal: KeptProposal) -> Date? {
         guard proposal.record.isOpen, !proposal.isOver else { return nil }
@@ -145,26 +144,23 @@ public enum ProposalCardState: Equatable, Sendable {
 }
 
 /// How a card on a tribe's post stands for this reader, the Mac's and the
-/// iPhone's alike: the proposal as kept, who answers it (`TribeDecider`: the
-/// person strut's record names, or with none read a workspace's tribe's
-/// owner; on a box only the person it names), whether this reader may, and
+/// iPhone's alike: the proposal as kept, whether this reader answers it
+/// (`TribeDecider`: only the person strut's record on the box names), and
 /// its stance here.
 public struct TribeCardStanding: Sendable {
     public let proposal: KeptProposal
-    public let decider: TribeDecider
     public let canAnswer: Bool
     public let stance: ProposalStance
 }
 
 extension ProposalWatch {
-    /// The card of proposal `key` under the post `post` (its uuid), for a
-    /// reader who owns the tribe (`isOwner`) or not; nil when that post is
-    /// not its card's (a later post claiming one draws none).
-    public func tribeCard(_ key: ProposalKey, on post: String?, isOwner: Bool) -> TribeCardStanding? {
+    /// The card of proposal `key` under the post `post` (its uuid); nil
+    /// when that post is not its card's (a later post claiming one draws
+    /// none).
+    public func tribeCard(_ key: ProposalKey, on post: String?) -> TribeCardStanding? {
         guard let post, let proposal = kept[key], proposal.post?.uuid == post else { return nil }
-        let decider = tribeDecider(key)
-        let canAnswer = decider.answers(isOwner: isOwner)
+        let canAnswer = tribeDecider(key).answers
         let stance: ProposalStance = deciding[key].map { .deciding(accept: $0) } ?? (canAnswer ? .waiting : .theirs)
-        return TribeCardStanding(proposal: proposal, decider: decider, canAnswer: canAnswer, stance: stance)
+        return TribeCardStanding(proposal: proposal, canAnswer: canAnswer, stance: stance)
     }
 }

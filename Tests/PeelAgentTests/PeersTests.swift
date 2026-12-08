@@ -17,6 +17,8 @@ struct PeersTests {
         String(request[(request.range(of: "\r\n\r\n")?.upperBound ?? request.endIndex)...])
     }
 
+    /// The card for a call to a peer: worded from strut's record and showing
+    /// all it sends; another workflow there gets no "Always allow"; one that
     /// cannot be read, is no longer pending, or holds more than the card
     /// shows, is refused with no card. Another step's proposal gets its
     /// record's card: the Mac keeps the record and asks with the card's
@@ -29,6 +31,7 @@ struct PeersTests {
         let cards = DeviceActionsTests.Cards()
         let kept = OSAllocatedUnfairLock(initialState: [(String, ProposalRecord)]())
         let reads = OSAllocatedUnfairLock(initialState: 0)
+        let acme = BoxFixture.box("https://acme.example.com")
         @Sendable func record(_ id: String, step: String, status: ProposalRecord.Status = .pending, card: ProposalCard? = nil) -> ProposalRecord {
             ProposalRecord(id: id, step: step, title: "Title of \(id)", card: card, status: status, by: .init(workflow: "orchestrator", runId: "r1"),
                            input: .object(["peer": .string("acme"), "workflow": .string(step == "triage-call" ? "triage" : "orchestrator"),
@@ -50,9 +53,9 @@ struct PeersTests {
                 }
             }, peer: { record in
                 switch record.id {
-                case "triage": return PeerRequest(peer: "acme", name: "Acme", workflow: "triage", prompt: "Look at bug 12")
-                case "more": return PeerRequest(peer: "acme", name: "Acme", workflow: "orchestrator", prompt: "Hi", more: true)
-                case "call": return PeerRequest(peer: "acme", name: "Acme", workflow: "orchestrator", prompt: "Look at bug 12")
+                case "triage": return PeerRequest(peer: "acme", name: "Acme", workflow: "triage", prompt: "Look at bug 12", server: acme)
+                case "more": return PeerRequest(peer: "acme", name: "Acme", workflow: "orchestrator", prompt: "Hi", more: true, server: acme)
+                case "call": return PeerRequest(peer: "acme", name: "Acme", workflow: "orchestrator", prompt: "Look at bug 12", server: acme)
                 default: throw PeelError("strut's proposal names no workspace.")
                 }
             }, keep: { request, record in kept.withLock { $0.append((request.id, record)) } }, patience: 0)
@@ -90,9 +93,9 @@ struct PeersTests {
 
     /// A hand-off is carded only as what Peel put on strut
     /// (docs/box-agent-peer.md): a linked server's where strut's record for
-    /// its id points at that server, a workspace's where it points at that
-    /// workspace; anything else (a record left after a Forget or a failed
-    /// sync, one pointing elsewhere) is refused, never carded as anyone's.
+    /// its id points at that server; anything else (a peer Peel did not put
+    /// there, a record left after a Forget or a failed sync, one pointing
+    /// elsewhere) is refused, never carded as anyone's.
     @Test func aHandOffIsAServersOnlyWhereStrutsRecordPointsAtIt() async throws {
         let strut = try await HTTPStub { _, request in
             if path(request).hasPrefix("/proposals/") {
@@ -120,7 +123,7 @@ struct PeersTests {
 
     /// A hand-off to a linked Stadeum server (docs/box-agent-peer.md) is
     /// worded for it, and its "Always allow" is that member's at that
-    /// address, never a workspace's id. A call to its Jamie naming a thread
+    /// address, never a bare peer id. A call to its Jamie naming a thread
     /// not the member's own, or none, is refused with no card, and so is a
     /// call to another of its workflows naming another person's.
     @Test func aServersCardNamesItAndOnlyTheMembersOwnThreadGoes() async throws {
@@ -180,13 +183,14 @@ struct PeersTests {
     /// A call a workflow run on Peel's own strut waits on (strut#1054: a
     /// scheduled `morning-inbox` asking a linked server's `jamie-open-loops`),
     /// which the bridge never brings: its card names the workflow that asks,
-    /// the server or workspace and the workflow there, and shows the input.
+    /// the server and the workflow there, and shows the input.
     /// "Always allow" is for that exact pair, whatever the input, and a later
     /// call of the pair is accepted on strut with no card; another workflow
     /// asking, or another workflow there, asks again. Each answer is decided
     /// on strut as the bridge decides one: allowed accepts, denied rejects,
     /// one the card could not show (another member's thread, a version there)
-    /// rejects with why, with no card.
+    /// rejects with why, with no card. An "Always allow" an earlier build
+    /// kept for a workspace is named by that workspace's id, no server's.
     @Test func aCallAWorkflowRunWaitsOnIsCardedAndAlwaysAllowedForThatPair() async throws {
         let profile = TempProfile()
         let storage = try registeredStorage(profile, contact: keyG, Storage.Commit())
@@ -195,16 +199,15 @@ struct PeersTests {
         let peel = BoxLink(url: URL(string: "https://peel.stakwork.ai")!, actor: "alice", name: "Evan", token: "strut-person.t",
                            exp: .distantFuture, linkedAt: Date(), renewedAt: Date())
         let decided = OSAllocatedUnfairLock(initialState: [String]())
-        // By id: the workflow that asks, the workflow there, its input, and whether it goes to the server.
-        let calls: [String: (caller: String, workflow: String, input: AgentKit.JSONValue, server: Bool)] = [
-            "first": ("morning-inbox", "jamie-open-loops", ["since": "yesterday"], true),
-            "again": ("morning-inbox", "jamie-open-loops", ["since": "today"], true),
-            "evening": ("evening-digest", "jamie-open-loops", ["since": "today"], true),
-            "triage": ("morning-inbox", "triage", ["prompt": "Look at bug 12"], true),
-            "others": ("morning-inbox", "orchestrator", ["prompt": "Hi", "session": "tom-1/x"], true),
-            "version": ("morning-inbox", "jamie-open-loops", [:], true),
-            "acme": ("morning-inbox", "triage", ["prompt": "Look at bug 12"], false),
-            "unsynced": ("morning-inbox", "jamie-open-loops", [:], true),
+        // By id: the workflow that asks, the workflow there, and its input.
+        let calls: [String: (caller: String, workflow: String, input: AgentKit.JSONValue)] = [
+            "first": ("morning-inbox", "jamie-open-loops", ["since": "yesterday"]),
+            "again": ("morning-inbox", "jamie-open-loops", ["since": "today"]),
+            "evening": ("evening-digest", "jamie-open-loops", ["since": "today"]),
+            "triage": ("morning-inbox", "triage", ["prompt": "Look at bug 12"]),
+            "others": ("morning-inbox", "orchestrator", ["prompt": "Hi", "session": "tom-1/x"]),
+            "version": ("morning-inbox", "jamie-open-loops", [:]),
+            "unsynced": ("morning-inbox", "jamie-open-loops", [:]),
         ]
         try await withTestEngine(storage, on: Transport(publishing: { _, _ in })) { engine in
             let reader = ProposalReader(read: { id in
@@ -215,9 +218,9 @@ struct PeersTests {
                 if record.id == "unsynced" { throw PeelError("strut's record for peel is not the Stadeum server Peel linked.") }
                 let call = calls[record.id]!
                 let input = call.input.object ?? [:]
-                return PeerRequest(peer: call.server ? "peel" : "acme", name: call.server ? "peel" : "Acme", workflow: call.workflow,
+                return PeerRequest(peer: "peel", name: "peel", workflow: call.workflow,
                                    prompt: input["prompt"]?.string, more: Set(input.keys).subtracting(["prompt", "session"]).count > 0,
-                                   session: input["session"]?.string, server: call.server ? peel : nil, input: call.input,
+                                   session: input["session"]?.string, server: peel, input: call.input,
                                    callMore: record.id == "version")
             }, keep: { _, _ in }, patience: 0, decide: { id, accept, reason in
                 decided.withLock { $0.append("\(id) \(accept ? "accept" : "reject")\(reason.map { ": \($0)" } ?? "")") }
@@ -236,7 +239,7 @@ struct PeersTests {
             #expect(rule.tool == DeviceActions.workflowCallTool)
             #expect(rule.target?.id == DeviceActions.workflowRuleTarget(caller: "morning-inbox", peer: DeviceActions.serverRuleTarget(peel),
                                                                         workflow: "jamie-open-loops"))
-            // The server's rules go with its link (`AppModel.revokeServerRules`), never a workspace's.
+            // The server's rules go with its link (`AppModel.revokeServerRules`).
             #expect(DeviceActions.peer(of: rule) == "box:https://peel.stakwork.ai#alice" && DeviceActions.isServer(DeviceActions.peer(of: rule)!))
 
             // The same pair with other input: accepted, no card.
@@ -253,11 +256,13 @@ struct PeersTests {
             await answer("others")
             await answer("version")
             #expect(cards.asked.count == 3)
-            // A workspace's: named by its id, its rule a workspace's.
-            cards.reply = .some(.alwaysAllow)
-            await answer("acme")
-            #expect(cards.asked.last?.details == ["Asked by your workflow \u{201C}morning-inbox\u{201D}", "In Acme's workspace (@acme), as you"])
-            #expect(try rules.all().compactMap { DeviceActions.peer(of: $0) }.last == "acme")
+            // An "Always allow" an earlier build kept for a workspace that is no linked server: named by that
+            // workspace's id, which is how the Mac finds it to revoke it (`AppModel.revokeLegacyWorkspaceRules`).
+            let legacy = DeviceActions.workflowRuleTarget(caller: "morning-inbox", peer: "acme", workflow: "triage")
+            _ = await ApprovalGate(rules: rules) { _ in .alwaysAllow }.approve(ApprovalRequest(
+                callID: "legacy", tool: DeviceActions.workflowCallTool,
+                intent: ToolIntent(action: "Run \u{201C}triage\u{201D} on Acme?", target: ToolIntent.Target(id: legacy, name: "Acme"))))
+            #expect(try rules.all().compactMap { DeviceActions.peer(of: $0) }.last == "acme" && !DeviceActions.isServer("acme"))
             // Not read: strut is told nothing, so the next look asks again.
             await answer("unsynced")
 
@@ -265,7 +270,7 @@ struct PeersTests {
             #expect(Array(said.prefix(4)) == ["first accept", "again accept", "evening reject", "triage accept"], "\(said)")
             #expect(said[4].hasPrefix("others reject: ") && said[4].contains("alice/<conversation>"), "\(said[4])")
             #expect(said[5].hasPrefix("version reject: ") && said[5].contains("holds more than its card can show"), "\(said[5])")
-            #expect(said[6] == "acme accept" && said.count == 7)
+            #expect(said.count == 6)
         }
     }
 
@@ -281,12 +286,13 @@ struct PeersTests {
         let pending = OSAllocatedUnfairLock(initialState: ["p1"])
         let decided = OSAllocatedUnfairLock(initialState: [String]())
         let dm = OSAllocatedUnfairLock<String?>(initialState: nil)
+        let acme = BoxFixture.box("https://acme.example.com")
         try await withTestEngine(storage, on: Transport(publishing: { _, _ in })) { engine in
             let reader = ProposalReader(read: { id in
                 .record(ProposalRecord(id: id, step: ProposalRecord.handOffStep, title: "T", status: .pending,
                                        by: .init(workflow: id == "p4" ? "evening-digest" : "morning-inbox", runId: "r1")))
             }, peer: { _ in
-                PeerRequest(peer: "acme", name: "Acme", workflow: "triage", prompt: "Hi", input: ["prompt": "Hi"])
+                PeerRequest(peer: "acme", name: "Acme", workflow: "triage", prompt: "Hi", server: acme, input: ["prompt": "Hi"])
             }, keep: { _, _ in }, patience: 0, waiting: { pending.withLock { $0 } }, decide: { id, accept, _ in
                 decided.withLock { $0.append(id) }
                 pending.withLock { $0.removeAll { $0 == id } }
@@ -632,40 +638,13 @@ struct PeersTests {
         #expect(asked.session == (input.contains("tom-cm1") ? "tom-cm1/peel/agent-1/dm" : nil) && asked.server == acme)
     }
 
-    /// A workspace's apps come through Peel's own strut's read-through,
-    /// with its key: only those pinned as tabs (asked with `pinned=1`), under names strut gives,
-    /// with their icon, version, held release and warnings when strut gives
-    /// them as text (and a count), none otherwise. One opens as strut's UI showing that page
-    /// alone, with the key, the app and `solo` encoded so strut's UI reads
-    /// them back exactly; a home server opens none.
-    @Test func aWorkspacesPinnedAppsAreListedAndOpenAloneOnPeelsOwnStrut() async throws {
-        let strut = try await HTTPStub { _, request in
-            guard path(request) == "/peers/acme/apps?pinned=1", request.contains("Authorization: Bearer k+1") else { return (404, "{}") }
-            return (200, #"""
-                {"apps":[{"name":"hive/board","title":"Board\n","pinned":true,"description":"The team's board",
-                          "icon":"flask-conical","activeVersion":"v14","live":"r3","warnings":2},
-                         {"name":"scratch","title":"Scratch"},
-                         {"name":"x@v2","title":"Pinned to a version","pinned":true},
-                         {"name":"plain","title":"","pinned":true,"icon":3,"activeVersion":" \n","live":null,"warnings":-1}]}
-                """#)
-        }
-        defer { strut.stop() }
-        let server = try #require(MemoryServer(base: URL(string: "http://127.0.0.1:\(strut.port)")!, key: "k+1"))
-        let apps = try await AutomationsClient(server: server).pinnedApps(of: "acme")
-        #expect(apps == [WorkspaceApp(peer: "acme", name: "hive/board", title: "Board", about: "The team's board",
-                                      icon: "flask-conical", version: "v14", release: "r3", problems: 2),
-                         WorkspaceApp(peer: "acme", name: "plain", title: "plain", about: nil)])
-        let page = try #require(server.page(of: apps[0]))
-        #expect(page.path == "/" && server.serves(page))
-        // Encoded as strut's UI decodes it (`URLSearchParams`, where a bare `+` is a space).
-        #expect(URLComponents(url: page, resolvingAgainstBaseURL: false)?.percentEncodedQuery
-                == "key=k%2B1&actor=owner&app=%40acme%2Fhive%2Fboard&solo=1")
-    }
-
     /// The person's own apps come from Peel's strut itself, every one of
     /// them, pinned or not, with the ones strut seeds as built-in (versions
     /// not theirs to manage), but not the library strut seeds for other
-    /// apps to import; one opens by its name alone, with no workspace.
+    /// apps to import, nor one under a name strut would not give; each with
+    /// its icon, version, held release and warnings when strut gives them
+    /// as text (and a count), none otherwise; one opens by its name alone,
+    /// with no peer.
     @Test func yourOwnAppsAreAllListedAndOpenByName() async throws {
         let strut = try await HTTPStub { _, request in
             guard path(request) == "/apps", request.contains("Authorization: Bearer k") else { return (404, "{}") }
@@ -674,16 +653,24 @@ struct PeersTests {
                          {"name":"strut/views","title":"strut views","publisher":"strut","pinned":true},
                          {"name":"strut/knowledge","title":"Knowledge","description":"The Concept tree","icon":"network",
                           "activeVersion":"v3","publisher":"strut"},
-                         {"name":"strut/jamie","title":"Jamie","icon":"message-circle","publisher":"strut"}]}
+                         {"name":"strut/jamie","title":"Jamie","icon":"message-circle","publisher":"strut"},
+                         {"name":"acme/board","title":"Board\n","description":"The team's board",
+                          "icon":"flask-conical","activeVersion":"v14","live":"r3","warnings":2},
+                         {"name":"x@v2","title":"Pinned to a version"},
+                         {"name":"plain","title":"","icon":3,"activeVersion":" \n","live":null,"warnings":-1}]}
                 """#)
         }
         defer { strut.stop() }
         let server = try #require(MemoryServer(base: URL(string: "http://127.0.0.1:\(strut.port)")!, key: "k"))
         let apps = try await AutomationsClient(server: server).ownApps()
-        #expect(apps.map(\.name) == ["meal-planner", "tools/board", "strut/knowledge", "strut/jamie"])
+        #expect(apps.map(\.name) == ["meal-planner", "tools/board", "strut/knowledge", "strut/jamie", "acme/board", "plain"])
         #expect(apps[0] == WorkspaceApp(peer: nil, name: "meal-planner", title: "Meal planner", about: nil))
         #expect(apps[1] == WorkspaceApp(peer: nil, name: "tools/board", title: "Board", about: nil))
-        #expect(apps.map(\.builtIn) == [false, false, true, true] && apps.map(\.hasVersions) == [true, true, false, false])
+        #expect(apps.map(\.builtIn) == [false, false, true, true, false, false])
+        #expect(apps.map(\.hasVersions) == [true, true, false, false, true, true])
+        #expect(apps[4] == WorkspaceApp(peer: nil, name: "acme/board", title: "Board", about: "The team's board",
+                                        icon: "flask-conical", version: "v14", release: "r3", problems: 2))
+        #expect(apps[5] == WorkspaceApp(peer: nil, name: "plain", title: "plain", about: nil))
         #expect(apps[2].title == "Knowledge" && apps[2].about == "The Concept tree" && apps[2].icon == "network" && apps[2].version == "v3")
         let knowledge = try #require(server.page(of: apps[2]))
         #expect(URLComponents(url: knowledge, resolvingAgainstBaseURL: false)?.percentEncodedQuery
@@ -736,8 +723,8 @@ struct PeersTests {
     }
 
     /// A page's link to another app (strut's page alone hands one to its
-    /// host) is read on Peel's own strut only, a workspace's bare name as
-    /// that workspace's, and opens alone there at the view it names.
+    /// host) is read on Peel's own strut only, a peer's bare name as
+    /// that peer's, and opens alone there at the view it names.
     @Test func aPagesLinkToAnotherAppOpensAloneOnPeelsOwnStrut() throws {
         let server = try #require(MemoryServer(base: URL(string: "http://127.0.0.1:4100")!, key: "k+1"))
         let link = try #require(server.appLink(URL(string: "http://127.0.0.1:4100/?app=board&input=view%3D%252Fruns")!, from: "acme"))
@@ -747,7 +734,7 @@ struct PeersTests {
                 == "key=k%2B1&actor=owner&app=%40acme%2Fboard&input=view%3D%252Fruns&solo=1")
         // Another strut's address is not this one's link.
         #expect(server.appLink(URL(string: "http://127.0.0.1:4101/?app=board")!, from: nil) == nil)
-        // A file's page shows no app, so a link in it (an org's words) opens none.
+        // A file's page shows no app, so a link in it (a peer's words) opens none.
         let report = try #require(AgentArtifact.Handle(path: "/peers/acme/jobs/j-1/files/r.md"))
         let file = try #require(server.page(showing: report))
         #expect(server.appLink(file, from: nil) == nil)

@@ -9,7 +9,7 @@ import SwiftUI
 /// `danger` tinted as a loss, the one red), the model's reason apart, and
 /// either the card's own two buttons or how it ended, as a badge at the top right.
 /// One renderer for every step, Peel's own strut's (on its request's line,
-/// `DeviceRequestLine`), a workspace's or a box's (at the end of the chat,
+/// `DeviceRequestLine`), a box's (at the end of the chat,
 /// `AgentListRow.proposal`) and one on Jamie's post in a tribe
 /// (`TribeProposalCards`, decided from there). Amber
 /// while it waits, as the approval card; the same keys as it
@@ -18,7 +18,7 @@ import SwiftUI
 /// (`ProposalStance`, `ProposalCardState`), which the iPhone's card shares.
 struct ProposalCardView: View {
     let proposal: KeptProposal
-    /// The workspace it is on, by name; nil for Peel's own strut.
+    /// The box it is on, by name; nil for Peel's own strut.
     let org: String?
     let stance: ProposalStance
     /// What the last read or decision said that the record does not.
@@ -30,9 +30,6 @@ struct ProposalCardView: View {
     /// Everything under the title, opened by a click on it; nil where it
     /// always shows. A tribe's card starts shut: the post is someone else's.
     var details: AgentDisclosure?
-    /// In a tribe, who answers it, for the line under a card that is not
-    /// yours (`TribeDecider.line`).
-    var decider = TribeDecider.owner
     /// Why it offers Reject alone: only an admin of its strut accepts it,
     /// and Peel decides it with the person's own token
     /// (`ProposalWatch.onlyAdminAccepts`). Nil offers both.
@@ -84,7 +81,7 @@ struct ProposalCardView: View {
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let line = shown.outcomeLine(record: proposal.record, decider: decider) {
+                if let line = shown.outcomeLine(record: proposal.record) {
                     Text(line).muted().textSelection(.enabled)
                 }
                 if let note = note ?? (proposal.isAnswerStale(at: now) ? ProposalCardState.noAnswerYet : nil) {
@@ -253,7 +250,7 @@ private struct ProposalFullInput: View {
     }
 }
 
-/// A workspace's or a box's proposal at the end of the agent chat
+/// A box's proposal at the end of the agent chat
 /// (`AgentListRow.proposal`): its card as the watch hands it (`OrgCard`),
 /// decided there with the person's token (`ProposalWatch.decide`).
 struct OrgProposalRow: View {
@@ -275,26 +272,21 @@ struct OrgProposalRow: View {
     }
 }
 
-/// strut's proposals a member's (Jamie's) post in a tribe made, each as
-/// its card under the post (`ChatRow.strutProposals`, docs/hive-tribes.md,
-/// "Proposals in a tribe"), as the watch keeps it from the tribe's posts
+/// strut's proposals a member's (a box's Jamie's) post in a tribe made,
+/// each as its card under the post (`ChatRow.strutProposals`,
+/// docs/box-proposals.md), as the watch keeps it from the tribe's posts
 /// (`AppModel.proposals`): a card only for a proposal whose post this is
 /// (a later post claiming one draws none). Each starts shut to its title
 /// and how it stands; a click on the title opens it, and reads a stub's
-/// card from the workspace's strut when it has not been read
-/// (`ProposalWatch.opened`); one that cannot be read here says it opens
-/// for the workspace's members (`tribeNote`). Whose buttons they are is
-/// `TribeDecider`'s: the person strut's record says the turn ran as, or
-/// with no record read the tribe's owner (`isOwner`). They answer by a
-/// reply to the post (`ProposalWatch.answerInTribe`); everyone else sees
-/// the card, how it stands, and who decides it. A box's Jamie's post
-/// (docs/box-proposals.md) is the same card, filled from that box when it
-/// is linked here (else "<host> isn't linked here"), its buttons only for
-/// the person strut's record names, and decided on the box.
+/// card from the box's strut when it has not been read
+/// (`ProposalWatch.opened`) and the box is linked here (else "<host>
+/// isn't linked here", `tribeNote`). Whose buttons they are is
+/// `TribeDecider`'s: only the person strut's record says the turn ran as.
+/// They decide it on the box (`ProposalWatch.answerInTribe`); everyone
+/// else sees the card and how it stands.
 struct TribeProposalCards: View {
     @Environment(AppModel.self) private var model
     let row: ChatRow
-    let isOwner: Bool
 
     var body: some View {
         if let proposals = row.strutProposals {
@@ -311,14 +303,14 @@ struct TribeProposalCards: View {
     private func card(_ key: ProposalKey) -> some View {
         let watch = model.proposals
         let disclosures = AgentDisclosures(rowID: row.id, rows: model.agentOpenRows)
-        if let card = watch.tribeCard(key, on: row.message.uuid, isOwner: isOwner) {
+        if let card = watch.tribeCard(key, on: row.message.uuid) {
             let details = disclosures.open("card-\(key.id)")
             ProposalCardView(
                 proposal: card.proposal, org: watch.orgName(key.source), stance: card.stance, note: watch.tribeNote(key),
                 input: disclosures.open("input-\(key.id)"),
                 answer: card.canAnswer && !card.proposal.isOver
                     ? { accept in Task { await watch.answerInTribe(key, accept: accept, on: row.message) } } : nil,
-                details: details, decider: card.decider, adminOnly: watch.onlyAdminAccepts(key)
+                details: details, adminOnly: watch.onlyAdminAccepts(key)
             )
             .onChange(of: details.isOpen) { _, open in
                 if open { watch.opened(key) }

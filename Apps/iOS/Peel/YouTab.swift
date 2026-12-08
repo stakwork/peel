@@ -4,8 +4,8 @@ import SwiftUI
 
 /// You (docs/design/iphone.md, screen 7): you in one card (photo, name,
 /// balance, the code button for `ContactSheet`); until the words are checked,
-/// `BackupCard`; then Security, Agent, Apps (with Hive and Stadeum servers,
-/// whose pairing states stay inline), Payments, Media and Help; then Forget,
+/// `BackupCard`; then Security, Agent, Apps (with Stadeum servers, whose
+/// link states stay inline), Payments, Media and Help; then Forget,
 /// the only red. Every change is an `AppModel` operation, as on the Mac's
 /// `AccountView`.
 struct YouTab: View {
@@ -74,7 +74,7 @@ struct YouTab: View {
                 }
                 .phoneRows(.grouped)
                 // Apps: what apps opened in Peel may do, then where they come
-                // from (Hive, Stadeum servers), each with its own states.
+                // from (Stadeum servers), each with its own states.
                 Section {
                     NavigationLink(value: YouRoute.connectedApps) {
                         LabeledContent("Connected apps", value: model.walletConnections.isEmpty ? String(localized: "None") : "\(model.walletConnections.count)")

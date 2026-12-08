@@ -46,27 +46,27 @@ public struct KeptProposal: Sendable, Equatable {
 
     public var source: ProposalSource
     public var record: ProposalRecord
-    /// The bridge's `approve` request this is the card of (`proposal:<id>`); nil on a workspace's.
+    /// The bridge's `approve` request this is the card of (`proposal:<id>`); nil on a box's.
     public var request: String?
-    /// After this second the card is never acted on (the request's `not_after`); nil on a workspace's.
+    /// After this second the card is never acted on (the request's `not_after`); nil on a box's.
     public var notAfter: Int64?
     /// When Peel last read the record.
     public var readAt: Date
     /// When the Mac answered its card (Peel's own strut's): the record is
     /// then read soon and often until it moves. In a tribe, when the
-    /// owner's reply went (`answer` says which way).
+    /// person's own reply went (`answer` says which way).
     public var answeredAt: Date?
     /// How it ended for Peel; nil while it is open.
     public var ending: Ending?
-    /// In a tribe (docs/hive-tribes.md, "Proposals in a tribe"): the post
+    /// In a tribe (docs/jamie-tribes.md, "Proposals in a tribe"): the post
     /// whose card it is. Its state then comes from the tribe's posts, and
-    /// from the workspace's strut only when the post sent a stub
+    /// from the box's strut only when the post sent a stub
     /// (`cardFromStrut`), never on a timer; its card is under that post alone.
     public var post: TribePost?
-    /// In a tribe: the owner's answer sent here at `answeredAt`, true for an accept.
+    /// In a tribe: the person's own answer by a reply at `answeredAt`, true for an accept.
     public var answer: Bool?
 
-    /// How long the owner's reply in a tribe waits for Jamie's word before
+    /// How long a reply's answer in a tribe waits for Jamie's word before
     /// the card says so and offers the buttons again.
     public static let answerPatience: TimeInterval = 10 * 60
 
@@ -112,18 +112,17 @@ public struct KeptProposal: Sendable, Equatable {
     }
 
     /// Whether its truth is strut's record, read with the person's token
-    /// (Peel's own strut's, a workspace's), or the tribe's posts
+    /// (Peel's own strut's, a box's), or the tribe's posts
     /// (`post != nil`): the latter is never read from a strut on a timer,
     /// never a card at the end of the agent chat, and a read of strut that
-    /// still happens (the owner's list) leaves it alone.
+    /// still happens (the person's own list) leaves it alone.
     public var fromStrut: Bool { post == nil }
 
-    /// In a tribe: whether its card comes from the workspace's strut, since
-    /// its post sent a stub (`ProposalRecord.isStub`): still the stub, or
+    /// In a tribe: whether its card comes from the box's strut, since its
+    /// post sent a stub (`ProposalRecord.isStub`): still the stub, or
     /// strut's record read in its place. Read with the person's token when
     /// the post is taken up, when its card is opened unread, and when an
-    /// outcome comes; a post that carries a card (a Hive from before the
-    /// stub) is drawn as it is and never read.
+    /// outcome comes.
     public var cardFromStrut: Bool { post != nil && (record.isStub || record.isStrutsRecord) }
 
     /// Whether strut's `record` may be what this card shows: on a tribe's
@@ -213,8 +212,8 @@ public struct KeptProposal: Sendable, Equatable {
         self = updated(with: settled, at: date)
     }
 
-    /// In a tribe: when the owner's answer here, with no word from Jamie,
-    /// has waited `answerPatience`: the reply may not have reached it, so
+    /// In a tribe: when the person's answer by a reply, with no word from
+    /// Jamie, has waited `answerPatience`: the reply may not have reached it, so
     /// the card says so and offers the buttons again. Nil while nothing
     /// waits (not answered, the step running, over).
     public var answerStaleAt: Date? {
@@ -250,7 +249,7 @@ struct ProposalRow: Codable, FetchableRecord, PersistableRecord {
     var thread: String?
     /// In a tribe, on a box: the host conversation the post names (v41).
     var conversation: String?
-    /// In a tribe: the owner's answer sent here.
+    /// In a tribe: the person's own answer by a reply.
     var answer: Bool?
 
     init(_ kept: KeptProposal) throws {
@@ -338,9 +337,9 @@ extension Storage {
         try set(Self.proposalPostsVersion, for: .proposalPostsScanVersion)
     }
 
-    /// Forgets a workspace's or a box's proposals over since before `date`:
-    /// their cards have no line in a chat to stay on. Peel's own strut's are
-    /// kept with their lines, and a tribe's with their posts.
+    /// Forgets a box's listed proposals over since before `date`: their
+    /// cards have no line in a chat to stay on. Peel's own strut's are kept
+    /// with their lines, and a tribe's with their posts.
     public func forgetOrgProposals(endedBefore date: Date) throws {
         try pool.write { db in
             try db.execute(sql: "DELETE FROM proposal WHERE source != '' AND tribe IS NULL AND endedAt IS NOT NULL AND endedAt < ?",
@@ -349,40 +348,20 @@ extension Storage {
     }
 }
 
-/// Who answers a card on Jamie's post in a tribe (docs/hive-tribes.md, "Who
-/// is asking"): the person its turn ran as, by the actor strut's record
-/// names (`ProposalRecord.By.actor`, read with the person's own token),
-/// since Hive decides a reply only from them; with no record of strut's
-/// read, the tribe's owner, as Hive decides a turn that ran as the person
-/// who linked the tribe. On a box (docs/box-proposals.md), only the person
-/// strut's record names: the owner holds no token that decides another
-/// person's proposal there.
+/// Who answers a card on a box Jamie's post in a tribe
+/// (docs/box-proposals.md): the person its turn ran as, by the actor
+/// strut's record names (`ProposalRecord.By.actor`, read with the person's
+/// own token), and no one else: the tribe's owner holds no token that
+/// decides another person's proposal there.
 public enum TribeDecider: Sendable, Equatable {
     /// strut's record names this person: theirs, whoever owns the tribe.
     case you
-    /// strut's record has not been read here: the owner's, as before a
-    /// tribe told Jamie who is speaking.
-    case owner
-    /// strut's record names someone else: their name, when their actor has one.
-    case someone(String?)
     /// On a box, not this viewer's, or its record not read here: no one
     /// here answers it, and the post's own words say who does.
     case notHere
 
-    /// Whether the buttons are this viewer's (`isOwner`: they own the tribe).
-    public func answers(isOwner: Bool) -> Bool {
-        self == .you || (isOwner && self == .owner)
-    }
-
-    /// The line under the card for everyone it is not; none on a box, whose post says who.
-    public var line: String? {
-        switch self {
-        case .you, .owner: String(localized: "The tribe's owner decides this.", table: "Shared")
-        case .someone(let name?): String(localized: "\(name)'s to decide.", table: "Shared")
-        case .someone(nil): String(localized: "The person who asked decides this.", table: "Shared")
-        case .notHere: nil
-        }
-    }
+    /// Whether the buttons are this viewer's.
+    public var answers: Bool { self == .you }
 }
 
 extension KeptProposal {

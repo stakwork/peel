@@ -1,6 +1,6 @@
 import Foundation
 
-// Jamie from a box in a group call (docs/hive-calls.md, "From a box";
+// Jamie from a box in a group call (docs/jamie-calls.md, "From a box";
 // stadeum plans/group-calls.md §5 and §7, call-canvas.md §4): the box's own
 // voice service joins Peel's room itself with the call's key, hearing and
 // speaking with the box's own models. Peel asks the box's strut as the
@@ -123,8 +123,8 @@ extension BoxClient {
 
     /// A Talk call with the box's Jamie as `person` (docs/box-talk.md):
     /// `POST /voice/calls { key, voice, artifacts }`, no `mode`, which the
-    /// box's strut forwards to its voice service, asked and answered as an
-    /// org's home is (`TalkHome.call`), in the box's short name. The token
+    /// box's strut forwards to its voice service, asked and answered as any
+    /// home is (`TalkHome.call`), in the box's short name. The token
     /// is the bearer, never in an address; a token the box no longer takes
     /// (401) is `TokenRefused`.
     public func talk(_ person: BoxLink, voice: TalkVoice?) async throws -> TalkTicket {

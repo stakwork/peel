@@ -34,9 +34,9 @@ public struct SystemKeychainWiper: KeychainWiping {
 #endif
 
 /// A Keychain outlives the app that wrote to it: on iOS, deleting Peel leaves
-/// the words, the PIN and the pairings behind, and a reinstall would open the
-/// old account against an empty database. `FreshInstall` tells a first launch
-/// of a new install from an update and clears what a deleted app left.
+/// the words, the PIN and the boxes' links behind, and a reinstall would open
+/// the old account against an empty database. `FreshInstall` tells a first
+/// launch of a new install from an update and clears what a deleted app left.
 public enum FreshInstall {
     /// The `UserDefaults` key set once an install has been looked at. User
     /// defaults are removed with the app, the Keychain is not.
@@ -86,7 +86,7 @@ public enum FreshInstall {
         return true
     }
 
-    /// Words, PIN and pairings with no database beside them are what a deleted
+    /// Words, PIN and links with no database beside them are what a deleted
     /// app left (or a removal that stopped half way): removes them all. False
     /// when there was nothing of the kind or the removal failed.
     public static func clearLeftovers(of profile: Profile) -> Bool {

@@ -217,13 +217,13 @@ struct TribeDetailsPanel: View {
     }
 }
 
-/// "Jamie", for the tribe's owner (docs/hive-tribes.md): which of your
-/// Stadeum orgs or linked boxes answers `@jamie` here: one of them or No
-/// Jamie, as Hive and each box have it (`TribeJamiePicker`), and with no
-/// Jamie yet the org or box the tribe's app or second brain is on, in one
-/// click; once Jamie is in, whether it knows who is speaking (the members
-/// list's word, and your switch). Unpaired, Connect Stadeum pairs this Mac
-/// from here, unless a box already offers Jamie.
+/// "Jamie", for the tribe's owner (docs/jamie-tribes.md): which of your
+/// linked Stadeum servers answers `@jamie` here: one of them or No Jamie,
+/// as each has it (`TribeJamiePicker`), and with no Jamie yet the server
+/// the tribe's app or second brain is on, in one click; once Jamie is in,
+/// whether it knows who is speaking (the members list's word). Each other
+/// Jamie still in the tribe is listed under it by name and key, with its
+/// own Remove. With no server linked, how to link one.
 private struct TribeJamieSection: View {
     @Environment(AppModel.self) private var model
     let tribe: Tribe
@@ -233,7 +233,9 @@ private struct TribeJamieSection: View {
     var body: some View {
         let choices = model.jamieChoices
         FormSection("Jamie") {
-            if choices.offers(in: tribe.pubkey) {
+            // With a server linked the row shows, even when none offers Jamie now: it says why
+            // (one that could not be read, with its Try again), where how to link would hide it.
+            if choices.offers(in: tribe.pubkey) || !choices.boxes.isEmpty {
                 answersFrom(choices)
             } else {
                 FormItem(label: String(localized: "Stadeum servers"),
@@ -242,9 +244,36 @@ private struct TribeJamieSection: View {
                         .buttonStyle(.peel(.outline))
                 }
             }
+            others
         }
         // Read again each time the details open for each linked server.
         .task(id: model.boxes.links.map(\.url)) { await model.boxes.readPlaces() }
+    }
+
+    /// The other Jamies still in the tribe (`AppModel.otherJamies`), which
+    /// make one of them read `Jamie_2`: said, then each by its name and key
+    /// with a Remove that names it and asks first, as Members' does. Peel
+    /// never removes one unasked.
+    @ViewBuilder private var others: some View {
+        let others = model.otherJamies(in: tribe.pubkey)
+        if let note = model.otherJamiesNote(in: tribe.pubkey) {
+            VStack(alignment: .leading, spacing: 6) {
+                ProblemText(picker.removeProblem ?? note)
+                ForEach(others) { other in
+                    HStack(spacing: Theme.Space.sm) {
+                        Text(verbatim: TribeJamiePicker.line(of: other))
+                            .font(Theme.font(13))
+                            .lineLimit(1)
+                        InlineConfirm(trigger: "Remove", confirm: String(localized: "Remove \(other.alias)"), style: .text) {
+                            await picker.remove(other, from: tribe, with: model)
+                        }
+                        .font(Theme.font(12, .medium))
+                        .foregroundStyle(Theme.secondaryText)
+                    }
+                    .disabled(picker.working)
+                }
+            }
+        }
     }
 
     /// "Answers from": the pick and what else there is, once every source has said.

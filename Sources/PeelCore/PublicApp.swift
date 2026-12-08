@@ -1,8 +1,8 @@
 import Foundation
 
 /// A stranger's public app as Peel opens it (strut's plans/app-payments.md
-/// §5.3, R7; docs/app-wallet.md, "Signing in"): a box Peel is not paired
-/// with, serving one app at its domain, or a strut's public view of one.
+/// §5.3, R7; docs/app-wallet.md, "Signing in"): a box Peel is not linked
+/// to, serving one app at its domain, or a strut's public view of one.
 /// On the Mac, Peel's own strut UI hosts it (strut's remote mode,
 /// `StrutUI.page(…, from:)`); on the iPhone, Peel loads `url` itself and
 /// trusts only its `origin`. Reached by a `peel://open?url=<address>` link.

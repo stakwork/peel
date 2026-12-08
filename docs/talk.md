@@ -1,5 +1,12 @@
 # Talk to Jamie
 
+> **Hive is gone from Peel (2026-12-07).** Peel no longer pairs with Hive,
+> calls through it or links tribes through it; it links only to Stadeum
+> servers, through their Jamie app ([box-link.md](box-link.md)). Where this
+> file describes Hive (its pairing, its workspaces as peers, call tickets,
+> tribe links), that is the record of what was built: none of it is in
+> Peel.
+
 Status: step 1 built 2026-11-03 (Peel's side), checked against a stand-in
 for the home and the agent (below). Step 2, end-to-end encryption, built
 2026-11-04 (below); it needs the voice service that takes the key

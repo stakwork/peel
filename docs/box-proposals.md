@@ -1,9 +1,16 @@
 # A linked box's proposals in Peel
 
+> **Hive is gone from Peel (2026-12-07).** Peel no longer pairs with Hive,
+> calls through it or links tribes through it; it links only to Stadeum
+> servers, through their Jamie app ([box-link.md](box-link.md)). Where this
+> file describes Hive (its pairing, its workspaces as peers, call tickets,
+> tribe links), that is the record of what was built: none of it is in
+> Peel.
+
 Status (2026-11-30): **decided; Peel's Mac and iPhone side built** (work
 item 3, stakwork/peel `feature/box-proposals`). Evan took every default at
 the end (D1–D8). Items 1 (strut), 2 (the daemon) and 4 (Android) are their
-own PRs. What item 3 built is in [hive-tribes.md](hive-tribes.md), "From a
+own PRs. What item 3 built is in [jamie-tribes.md](jamie-tribes.md), "From a
 box", "Proposals".
 
 Built beyond the plan's words: the post's `conversation` must be a host's
@@ -23,7 +30,7 @@ only:
   <title>" with a stub of each proposal in `metadata.strut.proposals`. Peel
   draws its card under the post, fills it from the workspace's strut with
   the person's token, and the decider answers with a reply. Hive decides
-  and posts the outcome for everyone ([hive-tribes.md](hive-tribes.md),
+  and posts the outcome for everyone ([jamie-tribes.md](jamie-tribes.md),
   "Proposals in a tribe").
 - **At the end of the agent chat** (Mac), Peel lists the person's own
   pending proposals on each workspace and decides them there with the
@@ -322,7 +329,7 @@ check waits for all four.
      --metadata`) and a stand-in box.
    - Risk: high (a token sent to a server, untrusted metadata deciding
      where, a decision that runs a step).
-   - Updates `hive-tribes.md` ("From a box"), `box-link.md`, `AGENTS.md`
+   - Updates `jamie-tribes.md` ("From a box"), `box-link.md`, `AGENTS.md`
      and this file.
 4. **peel-android: a box's proposal cards in a tribe**, in its own phase
    file, the next free number when it starts. It ports what item 3 reads

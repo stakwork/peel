@@ -92,9 +92,9 @@ struct OrgPageRulesTests {
     }
 
     /// A linked Stadeum server's app (docs/box-apps.md) is never taken for
-    /// one of the person's own or a workspace's: not built in, no versions
-    /// to manage on Peel's strut, no Hive link, its own key and destination,
-    /// and listed after both under the server's name.
+    /// one of the person's own or a peer's: not built in, no versions to
+    /// manage on Peel's strut, its own key and destination, and listed
+    /// after both under the server's name.
     @Test func aServersAppIsNeitherYoursNorAWorkspaces() throws {
         let server = try #require(URL(string: "https://peel.stakwork.ai"))
         let listing = #"{"apps":[{"name":"board","title":"Board","publisher":"strut","activeVersion":"v7","versions":["v7","v9"],"live":"r3"},"#
@@ -110,6 +110,13 @@ struct OrgPageRulesTests {
         #expect(WorkspaceApp.sources(of: [theirs, hives, mine]) == ["Yours", "@hive", "peel"])
         #expect(AppModel.Destination.showing(theirs) == .boxApp(box: server, name: "board"))
         #expect(AppModel.Destination.showing(hives) == .app(peer: "hive", name: "board"))
+    }
+
+    /// The person's own apps come first, then each other source's, each A to Z.
+    @Test func theOwnAppsComeFirstThenEachSourcesAToZ() {
+        func app(_ peer: String?, _ name: String) -> WorkspaceApp { WorkspaceApp(peer: peer, name: name, title: name, about: nil) }
+        let listed = WorkspaceApp.ownFirst([app("acme", "alpha"), app(nil, "zed"), app("acme", "beta"), app(nil, "mine")])
+        #expect(listed.map(\.id) == ["mine", "zed", "@acme/alpha", "@acme/beta"])
     }
 
     @Test func appsAreFilteredByQueryAndBySource() {

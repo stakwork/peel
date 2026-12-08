@@ -3,12 +3,12 @@ import PeelUI
 import SwiftUI
 
 /// strut's proposals a member's (Jamie's) post in a tribe made, each a card
-/// under the post (`ChatRow.strutProposals`; docs/hive-tribes.md, "Proposals
+/// under the post (`ChatRow.strutProposals`; docs/jamie-tribes.md, "Proposals
 /// in a tribe", and docs/box-proposals.md), as the Mac's `TribeProposalCards`
 /// keeps them in `AppModel.proposals`: a card only for a proposal whose post
 /// this is. Each shows its title, where it is from and how it stands; a tap
 /// opens it in a sheet (`ProposalSheet`), reading a stub's card from its
-/// workspace or box first (`ProposalWatch.opened`).
+/// box first (`ProposalWatch.opened`).
 struct TribeProposalCards: View {
     let row: ChatRow
 
@@ -36,7 +36,7 @@ private struct TribeProposalCard: View {
     @State private var open = false
 
     var body: some View {
-        if let standing = model.proposals.tribeCard(key, on: message.uuid, isOwner: model.tribes[message.chat]?.canManage == true) {
+        if let standing = model.proposals.tribeCard(key, on: message.uuid) {
             TimelineView(.redrawing(at: ProposalCardState.changesAt(standing.proposal))) { context in
                 let shown = ProposalCardState(of: standing.proposal, stance: standing.stance, at: context.date)
                 Button {
@@ -117,9 +117,9 @@ private struct ProposalBadge: View {
 /// A card opened: what the person decides on (the summary, the fields, a
 /// field that loses or lets loose something marked, the model's reason
 /// apart), how it stands, and for the one who decides it the card's own
-/// two buttons, a tap each: a workspace's answered by a reply to the post,
-/// a box's on the box (`ProposalWatch.answerInTribe`). One only an admin
-/// accepts offers Reject alone (`ProposalWatch.onlyAdminAccepts`).
+/// two buttons, a tap each, decided on the box
+/// (`ProposalWatch.answerInTribe`). One only an admin accepts offers Reject
+/// alone (`ProposalWatch.onlyAdminAccepts`).
 private struct ProposalSheet: View {
     @Environment(AppModel.self) private var model
     let key: ProposalKey
@@ -129,7 +129,7 @@ private struct ProposalSheet: View {
 
     var body: some View {
         let watch = model.proposals
-        if let standing = watch.tribeCard(key, on: message.uuid, isOwner: model.tribes[message.chat]?.canManage == true) {
+        if let standing = watch.tribeCard(key, on: message.uuid) {
             let proposal = standing.proposal
             let card = proposal.record.shownCard
             TimelineView(.redrawing(at: ProposalCardState.changesAt(proposal))) { context in
@@ -177,7 +177,7 @@ private struct ProposalSheet: View {
                             .italic()
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    if let line = shown.outcomeLine(record: proposal.record, decider: standing.decider) {
+                    if let line = shown.outcomeLine(record: proposal.record) {
                         Text(line)
                             .phoneFont(.secondary)
                             .foregroundStyle(Theme.secondaryText)

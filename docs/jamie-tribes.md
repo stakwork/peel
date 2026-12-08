@@ -1,6 +1,13 @@
 # Jamie in tribes from Peel
 
-> **Note:** Hive workspace pairing and Hive-hosted tribe Jamie linking have been removed from Peel (`deprecate-hive`). Tribe Jamie linking, deliverables, and proposal cards now use linked **Stadeum servers** ("From a box" below).
+> **Hive is gone (2026-12-07).** Peel no longer pairs with Hive, so a
+> tribe's Jamie is the Jamie of a Stadeum server Peel is linked to (a
+> box), and nothing else. What is built now is "From a box", "One Jamie"
+> and, for a box's posts, "Proposals in a tribe". The rest of this file
+> (Hive's routes, Stadeum's orgs, the device credential, "someone else's
+> Jamie") is the record of how the row came to be: none of that code is in
+> Peel. A Jamie that Hive left in a tribe is another Jamie there, which
+> its owner's Peel says and removes ("One Jamie").
 
 Status: Peel's side built 2026-10-29. It waits for Hive's routes to be
 switched on (`JAMIE_SERVICE_TOKEN`, `JAMIE_SPHINX_PUBKEY`) and for Jamie's
@@ -29,7 +36,7 @@ Jamie who is speaking and Stadeum knows them; otherwise as the owner
   sphinx#419 (the tribes server's `ShowSenders` and `SentBy`, sphinx-rs
   v0.8.41's `showSenders`) and hive#5688 (the turn as the asker, and
   `POST /api/strut-devices/sphinx`).
-- The twin of this file is `hive-calls.md`: a call with Jamie in it.
+- The twin of this file is `jamie-calls.md`: a call with Jamie in it.
 
 ## What the owner does
 
@@ -493,6 +500,121 @@ reads as none of a box's and shows its text, as before.
   Peel is local, as its link is: its Jamie stays in the tribes added there
   until they are removed first (No Jamie), or the link is removed in
   Connect on the box, which takes its places with it.
+
+## One Jamie
+
+Reported on 2026-12-07 (cabal.stadeum.ai): a tribe whose Jamie was moved
+from the box to a Hive org and back read **Jamie_2**. Which member held
+the plain name there was not looked at; what follows is from the code.
+
+**Why.** The tribes server keeps members' names apart: when a member
+posts under a name another member's record already has, it forwards the
+post as `name_2` and keeps that as the member's name
+(`tribes/src/forward.rs`, `uniqueify_alias`), until that member posts
+again with the name free. Every Jamie joins as "Jamie", and each one
+answers `@jamie` with or without the `_2`. So a tribe reads `Jamie_2` for
+as long as a second member named Jamie is on its list, and both answer.
+A second one stays when:
+
+- a move adds the new Jamie before the old one leaves (`setJamie`, so a
+  refusal leaves the old one answering). That one clears by itself: the
+  old one leaves, and the new one's next post is "Jamie" again;
+- the old one's leave never reached the tribe. Its service counts a
+  leave sent as done after ten seconds, drops one that failed three
+  times, and before stakwork/sphinx#420 (tribes server v0.6.34) a leave
+  removed no one. Nothing sends it again;
+- its source is gone from Peel: Hive's Jamie, once Peel stopped pairing
+  with Hive; a box forgotten here; a box whose Jamie got a new key (its
+  old key is still a member, and nothing speaks for it);
+- someone else's box has the tribe as a place too.
+
+Only the owner removing the member clears those.
+
+**The rule** (`TribeMembers.otherJamies(besides:owner:)`, PeelCore). On
+the owner's member list, beside the Jamies the person has in the tribe
+from the boxes linked on this device, another Jamie is a confirmed member
+that is either:
+
+- **named as one of the person's Jamies**, with or without the `_2`. This
+  is the case reported: Peel takes the mark off a Jamie when it takes it
+  out (`setJamie`, `stopShowingSenders`), so one whose leave never reached
+  the tribe is an unmarked member that holds Jamie's name. It may also be
+  a person who chose the name;
+- **marked** to know who is speaking (`seesSenders`). Peel marks the
+  Jamies it puts in, so a marked member that is none of the person's is
+  usually one never taken out, whose server is no longer linked here:
+  Hive's, after an upgrade. The mark is no proof: it is put on whatever
+  key a linked box says is its Jamie's (`markLinkedJamies`), and any
+  owner's tool can set it.
+
+Never the owner, never one waiting to join (its request is answered in
+Members). Peel says none unless it knows where every Jamie of the
+person's is (`JamieChoices.otherJamies`, `AppModel.otherJamies(in:)`):
+the kept links read; each linked box's last read answered, by the box
+itself (a 404 is a strut with no places, or a proxy: `BoxPlaces.answered`);
+and each box that has the tribe saying its Jamie's key. One the person
+took out on this device within the last minute is leaving, not another
+(`JamieApprovals.isLeaving`).
+
+**What Peel does.**
+
+- **The row lists each one**, under "Answers from" on the Mac and the
+  iPhone: a line of what is so (`TribeJamiePicker.othersNote`), then each
+  other Jamie by its name as the tribe lists it and the ends of its key
+  (`line(of:)`), with a **Remove** that names it and asks first, as
+  Members' does (`TribeJamiePicker.remove`, `AppModel.removeOtherJamie`).
+  The line: of a marked one "Another Jamie is in this tribe too, and each
+  answers."; with no Jamie picked (and with no box linked at all) "Jamie
+  is in this tribe from a server not linked here.", said as a fact since
+  it may be one the person added on their other device; of ones that only
+  share the name "Two members here share the name Jamie, so one shows as
+  Jamie_2.", which calls no one a Jamie and says nothing of which to remove.
+- **The removal** reads what the boxes and the tribe say again, and takes
+  out that one member, only while it still is another Jamie.
+- **Each connection says a marked one once a session** above the tribe's
+  composer (`markLinkedJamies`, `sayOtherJamies`), from the lists the
+  sweep reads anyway, with where its Remove is. Never one that only
+  shares the name: a person named Jamie stays, and would be said forever.
+
+**Decided.**
+
+- **Never removed unasked** (the independent reviews, 2026-12-07; the
+  first draft removed marked ones on a pick). A removal costs the tribe's
+  price, cannot be taken back, and neither the mark nor the name proves a
+  member is a leftover. So the owner removes each by name, with a confirm.
+  A pick adds and removes only at the boxes it names.
+- **Removed, not asked to leave.** Peel has no way to ask a source it is
+  not linked to, and Hive is not asked: the removal reaches the Jamie,
+  whose service then lets go of the tribe by itself (a box drops the
+  place, Hive the link).
+- **Once.** The tribes server lowers the member count for a removal
+  whether or not the member is there. So only a member on the list Peel
+  holds is removed, and one removed is leaving for a minute, as one its
+  box was told to take out is: neither listed nor removed again. Past the
+  minute it is listed again.
+- **The name follows.** The Jamie that stays reads "Jamie" from its next
+  post; what it posted as `Jamie_2` keeps that name.
+
+**Not built.**
+
+- Peel does not ask a box's Jamie to post, so the name on the member list
+  stays `Jamie_2` until someone asks it something.
+- A tribe whose only Jamie is one left behind, unmarked (taken out, its
+  leave lost, and no Jamie of the person's there since): nothing tells it
+  from a person, so nothing is said. It is in Members.
+- A tribe linked to a Hive org that no box has as a place is not read at
+  a connection (the sweep reads the tribes the boxes have): Hive's Jamie
+  there is said only in the tribe's details.
+- A linked box is believed about its Jamie's key (it is marked on the
+  box's word, as before this), so a box that lies can have a member
+  listed here as another Jamie. The owner still removes by name.
+
+Tests: `BoxPlacesTests` (which members are another Jamie; nothing said
+until every linked box has itself answered), `JamieRowTests` (the row's
+line, and each one's own), `JamieLeavingTests` (the minute). The removal
+itself is the owner's `kickMember`, the path Members uses. Nothing here
+was run against a tribes server or in the running app: who is listed and
+removed in a live tribe is not checked.
 
 ## Proposals in a tribe
 

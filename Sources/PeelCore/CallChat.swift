@@ -38,8 +38,8 @@ public struct CallChatMessage: Sendable, Equatable, Identifiable {
     }
 }
 
-/// The call chat's wire format, the same one Sphinx Mac and Hive's voice
-/// page speak on LiveKit's data channel: UTF-8 JSON on `topic`, reliable.
+/// The call chat's wire format, the same one Sphinx Mac and sphinx-voice
+/// speak on LiveKit's data channel: UTF-8 JSON on `topic`, reliable.
 public enum CallChatWire {
     /// The data topic every chat message and Jamie's status rows travel on.
     public static let topic = "lk-chat-topic"
@@ -103,10 +103,10 @@ public enum CallChatWire {
         ))
     }
 
-    /// strut's entries in `strut`, each resolved against its workspace (a
-    /// Hive org's); with `box`, where there is none, on the box whose own
-    /// strut ran it (a tribe's post, docs/hive-tribes.md, "From a box"; never
-    /// a call's chat). None with neither.
+    /// strut's entries in `strut`, each resolved against its workspace, as
+    /// older posts name one; with `box`, where there is none, on the box whose
+    /// own strut ran it (a tribe's post, docs/jamie-tribes.md, "From a box";
+    /// never a call's chat). None with neither.
     static func artifacts(_ strut: JSONValue?, box readsBox: Bool = false) -> [AgentArtifact] {
         guard case .object(let fields)? = strut, case .array(let entries)? = fields["artifacts"] else { return [] }
         let read = entries.prefix(AgentArtifact.most)
@@ -303,7 +303,7 @@ extension AgentArtifact {
         func text(_ key: String) -> String? {
             if case .string(let text)? = fields[key], !text.isEmpty { text } else { nil }
         }
-        // An org's app is `@<org>/<name>`; a box's is its own, by its name alone.
+        // A workspace's app is `@<workspace>/<name>`; a box's is its own, by its name alone.
         let owner = workspace.map { "@\($0)/" } ?? ""
         if case .object(let app)? = fields["app"] {
             guard text("peer") == nil, case .string(let name)? = app["name"], Handle.isAppName(name) else { return nil }
@@ -327,9 +327,8 @@ extension AgentArtifact {
     }
 
     /// An app's document link (`/apps/<name>/<vN>/files/dist/index.html`,
-    /// strut's `appDocumentUrl`) as the app, `name[@vN]`, as Hive reads it
-    /// (`workspaceAppOfKey`): an entry may name an app by it, with no `app`.
-    /// Nil for a name strut would refuse.
+    /// strut's `appDocumentUrl`) as the app, `name[@vN]`: an entry may name
+    /// an app by it, with no `app`. Nil for a name strut would refuse.
     private static func appOfDocument(_ url: String) -> String? {
         guard let match = url.firstMatch(of: #/^/apps/(.+?)(?:/(v\d{1,6}))?/files/dist/index\.html$/#) else { return nil }
         let segments = match.1.split(separator: "/", omittingEmptySubsequences: false).map { $0.removingPercentEncoding }

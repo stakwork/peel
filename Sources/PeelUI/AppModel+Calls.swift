@@ -29,16 +29,13 @@ extension AppModel {
     /// The source a call's Jamie comes from, as a `JamieSource` id: the
     /// call pick (`calls.jamiePicks`, "" for no Jamie) whenever one was
     /// made, else the tribe Jamie's "Answers from" when it names a source
-    /// (not while its sources are still being asked, nor for no Jamie).
+    /// (not while its sources are still being asked, nor for no Jamie). A
+    /// pick that names no box (one an earlier build kept for a Hive
+    /// workspace, by its peer id) is no pick: read as one it would say No
+    /// Jamie for a chat whose tribe has a Jamie.
     static func callSource(pick: String?, answersFrom: JamieSource?) -> String? {
-        pick ?? answersFrom.flatMap { $0 == .noJamie ? nil : $0.id }
-    }
-
-    /// Asks the server side to take Jamie out of the call in `room`, in
-    /// `chat`. A box's Jamie is asked to leave directly (`CallChatWire.leave`),
-    /// so this always returns false.
-    public func removeJamie(room: String, in chat: String) async throws -> Bool {
-        false
+        let pick = pick.flatMap { $0.isEmpty || JamieSource(id: $0).isBox ? $0 : nil }
+        return pick ?? answersFrom.flatMap { $0 == .noJamie ? nil : $0.id }
     }
 
     /// Whether a call in `chat` may record on the canvas: its Jamie is a

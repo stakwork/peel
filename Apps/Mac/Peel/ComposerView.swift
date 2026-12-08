@@ -52,9 +52,9 @@ struct Composer: View {
 
     /// What the word being typed can become (`MentionQuery`), an exact
     /// match first, so Return never swaps a finished `@ann` for `@anna`: in
-    /// a tribe, its people; in the agent's DM, the Stadeum workspaces (by id
-    /// or label) and the linked Stadeum servers (by short name) it can ask
-    /// and, for a `/` opening the message, its commands.
+    /// a tribe, its people; in the agent's DM, the linked Stadeum servers (by
+    /// short name) it can ask and, for a `/` opening the message, its
+    /// commands.
     private var suggestions: [ComposerSuggestion] {
         guard let mention, mention != dismissedMention, let trigger = mention.first else { return [] }
         let typed = String(mention.dropFirst())
@@ -345,11 +345,10 @@ private struct ReplyBar: View {
     }
 }
 
-/// One thing the word being typed can become: a tribe's member, a Stadeum
-/// workspace or linked Stadeum server the agent can ask, or one of the agent
-/// DM's commands.
+/// One thing the word being typed can become: a tribe's member, a linked
+/// Stadeum server the agent can ask, or one of the agent DM's commands.
 struct ComposerSuggestion: Identifiable, Equatable {
-    enum Kind: Equatable { case member(TribeMember), workspace, server, command }
+    enum Kind: Equatable { case member(TribeMember), server, command }
     let id: String
     /// What replaces the word, its trigger included.
     let insert: String
@@ -373,10 +372,9 @@ struct ComposerSuggestion: Identifiable, Equatable {
         (self.id, self.insert, self.title, self.detail, self.names, self.kind) = (id, insert, title, detail, names, kind)
     }
 
-    /// The icon a workspace, server or command shows in place of an avatar.
+    /// The icon a server or command shows in place of an avatar.
     var symbol: String {
         switch kind {
-        case .workspace: "building.2"
         case .server: "server.rack"
         case .member, .command: "plus.bubble"
         }
@@ -417,7 +415,7 @@ struct MentionSuggestions: View {
                             case .member(let member):
                                 Avatar(name: member.alias, url: member.photoURL, size: Theme.AvatarSize.sm,
                                        hue: model.hue(of: member))
-                            case .workspace, .server, .command:
+                            case .server, .command:
                                 Image(systemName: suggestion.symbol)
                                     .font(.system(size: 12))
                                     .foregroundStyle(Theme.secondaryText)

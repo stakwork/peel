@@ -185,8 +185,7 @@ extension Journeys {
             for person in [alice, second, carol] { await person.close() }
         }
 
-        /// A proposal on Jamie's post in a tribe, as Hive posts it
-        /// (docs/hive-tribes.md, "Proposals in a tribe"), through the real
+        /// Waits until `person` is an active member of `tribe`.
         static func waitUntilIn(_ tribe: String, _ person: Person) async throws {
             try await eventually("\(person.name) to be in the tribe") {
                 try person.storage.tribes().contains { $0.pubkey == tribe && !$0.left && $0.status == .active }

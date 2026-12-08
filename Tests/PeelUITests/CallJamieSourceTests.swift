@@ -16,9 +16,17 @@ struct CallJamieSourceTests {
         #expect(AppModel.callSource(pick: nil, answersFrom: .box("https://lab.example/")) == "box:https://lab.example/")
     }
 
-    /// Nil leaves it to the tribe's own org, as before.
-    @Test func noJamieOrStillAskingLeavesTheTribesOwnOrg() {
+    /// With no pick and no Jamie in the tribe, or while its servers are still being asked, the call has none.
+    @Test func noJamieOrStillAskingBringsNone() {
         #expect(AppModel.callSource(pick: nil, answersFrom: .noJamie) == nil)
         #expect(AppModel.callSource(pick: nil, answersFrom: nil) == nil)
+    }
+
+    /// A pick an earlier build kept for a Hive workspace (its peer id) is
+    /// no pick: the chat's calls take the tribe's Jamie, where read as a
+    /// pick it would have said No Jamie for good.
+    @Test func aPickKeptForAHiveWorkspaceIsNoPick() {
+        #expect(AppModel.callSource(pick: "acme", answersFrom: .box("https://lab.example/")) == "box:https://lab.example/")
+        #expect(AppModel.callSource(pick: "acme", answersFrom: .noJamie) == nil)
     }
 }

@@ -61,7 +61,7 @@ struct MentionQueryTests {
         #expect(MentionQuery.word(in: "hi @bo", cursor: 6, commands: true)?.trigger == "@")
     }
 
-    /// A workspace matches by its id or its label.
+    /// An item matches by any of its names.
     @Test func matchesAnyOfAnItemsNames() {
         let workspaces = [("hive", "Stakwork"), ("senza-backend", "Senza")]
         let names: ((String, String)) -> [String] = { [$0.0, $0.1] }

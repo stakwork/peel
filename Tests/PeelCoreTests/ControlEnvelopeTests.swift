@@ -265,8 +265,8 @@ struct DeviceRequestRuleTests {
     }
 
     /// A handle opens a page loaded with strut's key, so only what strut
-    /// serves is one: a job's file or a run's, behind at most two orgs, the
-    /// org read as the first; an app's name, behind `@<org>/` for an org's.
+    /// serves is one: a job's file or a run's, behind at most three peers, the
+    /// peer read as the first; an app's name, behind `@<id>/` for a peer's.
     @Test(arguments: [
         ("/jobs/j-1/files/plan.md", nil as String?),
         ("/artifacts/1792155720000/shots/001.png", nil),

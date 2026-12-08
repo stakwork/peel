@@ -283,6 +283,14 @@ and the lines show in Xcode's console. The iPhone's table adds `size`,
 
 ## Proposal cards check
 
+> **Not runnable as written since 2026-12-07.** The stand-in workspace's
+> strut (`OffscreenStrut`) and its `{"proposal": "stub"}` step went with
+> Hive. The cards at the end of the agent chat are a linked Stadeum
+> server's now: the rest of the drive (`poll`, `input`, `accept`,
+> `reject`) works on a development profile really linked to a server that
+> holds pending proposals (docs/box-proposals.md, §8). What follows is the
+> record of the check as it ran.
+
 The proposal cards at the end of the agent chat (docs/agent-on-strut.md,
 "Built: proposal cards") are checked offscreen against a stand-in
 workspace's strut inside the app (`OffscreenStrut`, fixture records of
@@ -323,7 +331,15 @@ on the staged strut and bridge.
 
 ## Proposal cards in a tribe
 
-The cards under Jamie's posts in a tribe (docs/hive-tribes.md,
+> **Not runnable as written since 2026-12-07.** Peel reads a tribe post's
+> proposals only from a Stadeum server's post (`box` and `conversation` in
+> `metadata.strut`) and decides them on that server with the person's
+> token, never by a reply. The stand-in below posts Hive's shape
+> (`workspace`), which draws no card. The server's check is
+> docs/box-proposals.md, §8. What follows is the record of the check as
+> it ran.
+
+The cards under Jamie's posts in a tribe (docs/jamie-tribes.md,
 "Proposals in a tribe") are checked on a local stack with three
 development profiles: the tribe's owner, a stand-in for Jamie, and a
 member. The stand-in posts as Hive will, with the proposals in the body's

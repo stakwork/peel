@@ -104,5 +104,7 @@ struct PushRouteResolutionTests {
         let unknown = PushNotificationResolver.resolveWithRoute(userInfo: payload("e"), pushKey: key, decryptor: Fake(index: 99), names: names)
         #expect(unknown.route == nil && unknown.content == .generic)
         #expect(PushNotificationResolver.resolveWithRoute(userInfo: [:], pushKey: key, decryptor: Fake(index: 3), names: names).route == nil)
+        let hive = PushNotificationResolver.resolveWithRoute(userInfo: payload("ws/task:1"), pushKey: key, decryptor: Fake(index: 3), names: names)
+        #expect(hive.content == .asSent && hive.route == nil)
     }
 }

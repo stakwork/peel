@@ -51,7 +51,7 @@ struct CreditPurchaseTests {
     // MARK: The guard
 
     /// Only a stranger's public app Peel opened buys credit: its own strut's
-    /// pages and an org's are no visitor's.
+    /// pages and a linked server's are no visitor's.
     @Test func onlyAVisitorsPageBuysCredit() async throws {
         let wallet = ScriptedWallet(), person = ScriptedPerson()
         let host = try host(wallet)

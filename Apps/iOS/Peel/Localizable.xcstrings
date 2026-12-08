@@ -2269,23 +2269,6 @@
         }
       }
     },
-    "Connect again" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect again"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conectar de nuevo"
-          }
-        }
-      }
-    },
     "Connected apps" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6005,23 +5988,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir hilo"
-          }
-        }
-      }
-    },
-    "Open what your workspaces' assistants make for you, and their apps, here on this iPhone." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open what your workspaces' assistants make for you, and their apps, here on this iPhone."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abre aquí, en este iPhone, lo que los asistentes de tus espacios de trabajo hacen por ti, y sus apps."
           }
         }
       }
@@ -11632,6 +11598,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quitar sitio"
+          }
+        }
+      }
+    },
+    "Apps on your linked Stadeum servers show here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps on your linked Stadeum servers show here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las apps de tus servidores Stadeum vinculados aparecen aquí."
+          }
+        }
+      }
+    },
+    "No Stadeum servers yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Stadeum servers yet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay servidores Stadeum"
+          }
+        }
+      }
+    },
+    "Asking server…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asking server…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultando al servidor…"
           }
         }
       }

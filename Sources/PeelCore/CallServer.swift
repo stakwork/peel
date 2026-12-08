@@ -83,8 +83,8 @@ public enum CallPresence: Sendable, Equatable {
 /// official apps use them. Neither is authenticated: the room name is the
 /// only secret. Every request goes through an ephemeral session with no
 /// cache and no cookies that follows no redirect, so a token never lands in
-/// `Cache.db`. Errors never carry the request's URL, whose query holds the
-/// Hive key.
+/// `Cache.db`. Errors never carry the request's URL, whose query names the
+/// room.
 actor CallServer {
     /// `host[:port]`, as in the `callServer` setting.
     nonisolated let host: String

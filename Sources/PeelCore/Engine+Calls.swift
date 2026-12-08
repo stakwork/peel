@@ -25,7 +25,7 @@ extension Engine {
     /// A new call in a contact's chat or a tribe, not posted yet: a room on
     /// the call server, with a fresh end-to-end key when `encrypted`. Throws
     /// as `postCall` would, so a box's Jamie is never asked into a call that
-    /// could not be posted (docs/hive-calls.md, "From a box").
+    /// could not be posted (docs/jamie-calls.md, "From a box").
     public func newCall(in pubkey: String, audioOnly: Bool, encrypted: Bool) throws -> CallLink {
         try checkCallChat(pubkey)
         let link = try CallLink.new(server: callServer(), audioOnly: audioOnly, encrypted: encrypted)

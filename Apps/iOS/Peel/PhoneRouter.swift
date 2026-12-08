@@ -63,7 +63,7 @@ enum PaymentsRoute: Hashable {
 /// every app's home, so whichever way one is opened (its row, a worker's
 /// invite, a `peel://open` link) it is shown here.
 enum AppsRoute: Hashable {
-    /// A Stadeum workspace's app, with the person's token.
+    /// A linked Stadeum server's app, with the person's token.
     case org(OrgPageRequest)
     /// A public app, with no credential (strut's R7).
     case visit(PublicPage)
@@ -104,7 +104,7 @@ final class PhoneRouter {
     var payments: [PaymentsRoute] = []
     var apps: [AppsRoute] = []
     var you: [YouRoute] = []
-    /// An org's page over everything (`OrgPageSheet`, full screen): a
+    /// A linked server's page over everything (`OrgPageSheet`, full screen): a
     /// deliverable from the agent's DM, or a link tapped in a message. An
     /// app opened from Apps is pushed there instead (`openInApps`).
     var orgPage: OrgPageRequest?
@@ -254,7 +254,7 @@ final class PhoneRouter {
         apps = [.visit(page)]
     }
 
-    /// A workspace's app from its row in Apps, pushed there.
+    /// A linked server's app from its row in Apps, pushed there.
     func openInApps(_ page: OrgPageRequest) {
         orgPage = nil
         tab = .apps

@@ -179,7 +179,7 @@ final class WebPane: NSObject, Identifiable {
     /// and opens them in place. A web view of its own on a store that keeps
     /// nothing, handed the token as the first request's bearer and, before
     /// the page's script runs, in its storage (`OrgPageRequest.handOver`), as
-    /// the iPhone opens an org's page. It goes nowhere but that strut's UI;
+    /// the iPhone opens a server's page. It goes nowhere but that strut's UI;
     /// a link elsewhere opens here as a page of the web, ending it, and only
     /// on the person's own click.
     func open(box page: OrgPageRequest) {
@@ -357,8 +357,8 @@ final class WebPane: NSObject, Identifiable {
         return view
     }
 
-    /// What every web view of Peel's may do, the pane's and a workspace's
-    /// app's (`WorkspaceAppView`): no window without a click, no sound
+    /// What every web view of Peel's may do, the pane's and an app's
+    /// (`WorkspaceAppView`): no window without a click, no sound
     /// until clicked (video plays, as in Safari), and no WebRTC.
     static func limit(_ configuration: WKWebViewConfiguration) {
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
@@ -635,7 +635,7 @@ extension WebPane: WKDownloadDelegate {
 /// has the keyboard.
 /// A page whose web content process ended under it is loaded again, once:
 /// one that brings its process down again within a minute is not (the pane,
-/// a workspace's app).
+/// an app).
 struct CrashReload {
     private var last: ContinuousClock.Instant?
 

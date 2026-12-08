@@ -3,23 +3,20 @@ import PeelUI
 import SwiftUI
 import UIKit
 
-/// Apps, the tab between Payments and You: Talk to Jamie on each workspace
-/// and each linked box that takes calls (docs/talk.md, docs/box-talk.md),
-/// the apps opened last (Recent, as on the Mac: one tap each, no pins; Tom,
-/// 2026-11-26), then the apps the Stadeum workspaces pinned as tabs, A–Z, each read and
-/// opened on its workspace's own strut with the person's token
-/// (`Stadeum.readApps`, `Stadeum.opening`; strut's specs/DESKTOP.md, "A
-/// device with no strut of its own"). A tap opens one in the org page
-/// sheet; pulling or Refresh reads them again. Each linked Stadeum server's
-/// apps are listed beside them, read and opened on that server as its member
-/// (`Boxes.readApps`, `Boxes.page(of:app:title:)`; docs/box-apps.md). The
-/// Mac's twin is `AppsView`, which also lists the person's own, on its strut.
+/// Apps, the tab between Payments and You: Talk to Jamie on each linked box
+/// that takes calls (docs/talk.md, docs/box-talk.md), the apps opened last
+/// (Recent, as on the Mac: one tap each, no pins; Tom, 2026-11-26), then
+/// each linked Stadeum server's apps, A–Z, read and opened on that server
+/// as its member (`Boxes.readApps`, `Boxes.page(of:app:title:)`;
+/// docs/box-apps.md), and the public apps opened here. A tap opens one in
+/// the org page sheet; pulling or Refresh reads them again. The Mac's twin
+/// is `AppsView`, which also lists the person's own, on its strut.
 struct AppsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(PhoneRouter.self) private var router
     @State private var query = ""
     @State private var historyHome: TalkHome?
-    /// A source (`@workspace`, a server's name) the list is kept to; nil for all.
+    /// A source (a server's name, an opened app's host) the list is kept to; nil for all.
     @State private var source: String?
     /// Why a server's app did not open, in words.
     @State private var openProblem: String?
@@ -251,7 +248,7 @@ private struct RecentApps: View {
 }
 
 /// One app: its icon, its title and what it is for, and under them where it
-/// comes from (with several workspaces) and its version.
+/// comes from (with several servers) and its version.
 private struct AppRow: View {
     let app: WorkspaceApp
     let showsSource: Bool
@@ -321,7 +318,7 @@ private struct OpenedAppRow: View {
     }
 }
 
-/// Under the list: the workspaces whose apps the last read could not
+/// Under the list: the servers whose apps the last read could not
 /// read, their earlier ones still shown.
 private struct UnreadNote: View {
     let names: [String]
@@ -333,8 +330,8 @@ private struct UnreadNote: View {
     }
 }
 
-/// A workspace or box to talk to Jamie on: its name, under it its handle
-/// (a box's host), and a mic.
+/// A box to talk to Jamie on: its name, under it its handle (its host),
+/// and a mic.
 private struct TalkRow: View {
     let home: TalkHome
 

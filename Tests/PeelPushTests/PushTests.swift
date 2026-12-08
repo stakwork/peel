@@ -153,6 +153,14 @@ struct PushContentTests {
         #expect(PushNotificationContent.generic == .text(title: "Peel", body: "You have new messages"))
     }
 
+    @Test func aHiveLinkIsLeftAsTheServerSentIt() {
+        for child in ["acme/feature:12", "acme/task:9"] {
+            #expect(PushNotificationResolver.resolve(
+                userInfo: payload(child), pushKey: key, decryptor: Fake(result: .success(3)), names: names) == .asSent)
+        }
+        #expect(!PushNotificationResolver.isHiveLink("a/b/c"))
+    }
+
     @Test func namesAreCleanedToOneShortLine() {
         let dirty = PushNameDirectory(contacts: [1: "Bo\nb\u{0007}", 2: "   "])
         #expect(dirty.name(forIndex: 1)?.name == "Bob")

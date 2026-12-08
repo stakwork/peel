@@ -181,7 +181,7 @@ public struct TribeMember: Sendable, Identifiable, Equatable {
     /// Waiting for the owner's approval in a private tribe.
     public var pending: Bool
     /// The owner marked them to be told who sent each message (Jamie,
-    /// docs/hive-tribes.md, "Who is asking"): known only on the owner's list.
+    /// docs/jamie-tribes.md, "Who is asking"): known only on the owner's list.
     public var seesSenders = false
 
     public var id: String { pubkey ?? alias }
@@ -222,6 +222,34 @@ public struct TribeMembers: Sendable, Equatable {
     /// `key`'s entry, confirmed or waiting, matched without case.
     public func member(_ key: String) -> TribeMember? {
         members.first { $0.pubkey?.lowercased() == key.lowercased() }
+    }
+
+    /// The members in the tribe that stand as a Jamie beside `jamies`, the
+    /// keys of the Jamies the person has there now (docs/jamie-tribes.md,
+    /// "One Jamie"). Only the owner's list tells, so none on any other:
+    /// - one marked to be told who is speaking (`seesSenders`). The owner's
+    ///   Peel marks only a Jamie it put in, so this is one put in earlier
+    ///   that never left: its server no longer linked here, or its leave
+    ///   never reached the tribe;
+    /// - one listed under the name of one of `jamies`. The tribes server
+    ///   sets two members of one name apart by posting the second as
+    ///   `name_2`, so the tribe reads "Jamie" and "Jamie_2", and both
+    ///   answer `@jamie`.
+    /// Never one waiting to join (its request is the owner's to answer in
+    /// Members), and never `owner`, this account.
+    public func otherJamies(besides jamies: some Collection<String>, owner: String?) -> [TribeMember] {
+        guard complete else { return [] }
+        let mine = Set(jamies.map { $0.lowercased() })
+        let names = Set(members.filter { $0.pubkey.map { mine.contains($0.lowercased()) } ?? false }.map { Self.plainAlias($0.alias) })
+        return members.filter { member in
+            guard !member.pending, let key = member.pubkey?.lowercased(), !mine.contains(key), key != owner?.lowercased() else { return false }
+            return member.seesSenders || names.contains(Self.plainAlias(member.alias))
+        }
+    }
+
+    /// An alias without the `_2` the tribes server adds to the second of two members with one name.
+    public static func plainAlias(_ alias: String) -> String {
+        alias.hasSuffix("_2") && alias.count > 2 ? String(alias.dropLast(2)) : alias
     }
 }
 

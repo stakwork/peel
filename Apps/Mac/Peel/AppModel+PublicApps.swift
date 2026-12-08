@@ -3,7 +3,7 @@ import PeelCore
 import PeelUI
 
 /// A stranger's public app on the Mac (strut's plans/app-payments.md §5.3,
-/// R7; docs/app-wallet.md, "Signing in"): a box Peel is not paired with,
+/// R7; docs/app-wallet.md, "Signing in"): a box Peel is not linked to,
 /// opened by a `peel://open?url=<address>` link (`PublicAppLink`). Peel's
 /// own strut's UI hosts it in the web pane (strut's remote mode,
 /// `MemoryServer.page(public:from:)`), so the main frame is Peel's own and

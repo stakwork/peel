@@ -1,11 +1,11 @@
 import Foundation
 
-// Jamie from a box (docs/hive-tribes.md, "From a box"; strut's
+// Jamie from a box (docs/jamie-tribes.md, "From a box"; strut's
 // plans/jamie-in-tribes.md §4 and §5.4, specs/API.md §13.4 and §13.6,
 // "Places"): a box whose strut has a Sphinx host ready (the box's Sphinx
 // daemon) answers `@jamie` in each tribe its people add there as a PLACE.
 // Peel adds and removes the person's places with the person token it holds
-// for the box (`BoxLink`), as it links a tribe to a Stadeum org through Hive.
+// for the box (`BoxLink`).
 
 /// What a box says of Jamie for this person (`GET /people/places`).
 public struct BoxPlaces: Sendable, Equatable {
@@ -17,10 +17,15 @@ public struct BoxPlaces: Sendable, Equatable {
     public var jamie: String?
     /// The tribes this person added there, by key, lower case.
     public var tribes: Set<String>
+    /// Whether the box said so itself. False for a strut that has no places
+    /// to ask (404, which a proxy or a changed mount path answers too): it
+    /// offers no Jamie, and says nothing of where one of its own may be.
+    public var answered: Bool
 
-    public init(jamie: String?, tribes: Set<String>) {
+    public init(jamie: String?, tribes: Set<String>, answered: Bool = true) {
         self.jamie = jamie
         self.tribes = tribes
+        self.answered = answered
     }
 
     /// A Sphinx account as strut spells one, `sphinx:<66 hex>` (or the bare
@@ -44,7 +49,7 @@ extension BoxClient {
     /// before places (404) has no Jamie to offer.
     public func places(_ link: BoxLink) async throws -> BoxPlaces {
         let (status, data) = try await asPerson("GET", "people/places", link, nil)
-        if status == 404 { return BoxPlaces(jamie: nil, tribes: []) }
+        if status == 404 { return BoxPlaces(jamie: nil, tribes: [], answered: false) }
         guard status == 200 else { throw placesFailure(status, data) }
         guard case .object(let answer)? = JSON.decode(JSONValue.self, from: String(decoding: data, as: UTF8.self)),
               case .array(let hosts)? = answer["hosts"], case .array(let places)? = answer["places"] else {
@@ -275,6 +280,23 @@ public struct JamieChoices: Sendable {
     /// The box `url` names, while Peel is linked to it.
     public func box(_ url: String) -> BoxLink? {
         boxes.first { $0.url.absoluteString == url }
+    }
+
+    /// The other Jamies on `members`, `tribe`'s list as its owner reads it,
+    /// beside those the person has there from the boxes linked here
+    /// (`TribeMembers.otherJamies`, docs/jamie-tribes.md, "One Jamie").
+    /// None until every linked box has itself said which tribes it has:
+    /// one not read yet, whose read failed, or that has no places to ask
+    /// (`BoxPlaces.answered`) could be where one of them is from. None
+    /// either while a box that has the tribe does not say its Jamie's key
+    /// (its Sphinx host is not ready): that Jamie may be in the tribe, and
+    /// nothing tells it from another.
+    public func otherJamies(in tribe: String, members: TribeMembers?, owner: String?) -> [TribeMember] {
+        guard failed.isEmpty, boxes.allSatisfy({ places[$0.url]?.answered == true }),
+              let linked = linked(tribe), let members else { return [] }
+        let mine = linked.compactMap(jamie(of:))
+        guard mine.count == linked.count else { return [] }
+        return members.otherJamies(besides: mine, owner: owner)
     }
 
     /// What the row offers in one tap while `tribe` has no Jamie: a box with

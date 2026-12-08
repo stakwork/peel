@@ -55,10 +55,13 @@ extension AppModel {
     /// Silently revokes any legacy Hive workspace "Always allow" rules kept
     /// by earlier builds; never touches a linked server's rules.
     func revokeLegacyWorkspaceRules() throws {
+        // Each is tried: the first that could not be revoked is thrown after the rest.
+        var failure: (any Error)?
         for rule in agent?.approvalRules ?? [] {
             guard let peer = DeviceActions.peer(of: rule), !DeviceActions.isServer(peer) else { continue }
-            try agent?.revoke(rule)
+            do { try agent?.revoke(rule) } catch { failure = failure ?? error }
         }
+        if let failure { throw failure }
     }
 
     /// The linked servers' "Always allow" rules (their Jamie's, a workflow's
@@ -97,8 +100,7 @@ extension AppModel {
         let servers = macAgent.peerHost.syncedServers
         let records = servers.map(\.strutRecord)
         do {
-            try await bridge.usePeers(actor: nil,
-                                      tokens: Dictionary(records.map { ($0.id, $0.token) }) { _, last in last },
+            try await bridge.usePeers(tokens: Dictionary(records.map { ($0.id, $0.token) }) { _, last in last },
                                       actors: Dictionary(servers.map { ($0.peerID, $0.actor) }) { _, last in last })
         } catch {
             sayPeersProblem(error, servers: servers)
@@ -172,7 +174,7 @@ extension AppModel {
     /// (`AutomationsClient.ownApps`), and each linked Stadeum server's apps
     /// directly (`Boxes.readApps`), whatever Peel's strut is doing. None from
     /// local strut when Peel Home is moved, whose strut this Mac doesn't reach.
-    func refreshApps(workspaces: Bool = true, force: Bool = false) {
+    func refreshApps(force: Bool = false) {
         // The linked Stadeum servers', read directly: never waiting on Peel's strut (docs/box-apps.md).
         boxes.readApps()
         // Peel Home moved: its strut is not this Mac's to read.
@@ -200,7 +202,7 @@ extension AppModel {
         do {
             try await AutomationsClient(server: server).makeLive(app.name, target)
             presenter?.showToast(done)
-            refreshApps(workspaces: false)
+            refreshApps()
             return true
         } catch {
             presenter?.showToast(PeelError.problem(error, couldNot: String(localized: "change the live version")))

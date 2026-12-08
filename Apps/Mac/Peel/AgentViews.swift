@@ -128,7 +128,7 @@ private struct AgentChatColumn: View {
         // A reply's View opens the message; any other link goes where a
         // message's link goes (`WebPane.linkAction`).
         .environment(\.openURL, OpenURLAction { url in
-            if model.openAgentLink(url) || model.openHiveAppLink(url) || model.openTribeLink(url.absoluteString)
+            if model.openAgentLink(url) || model.openTribeLink(url.absoluteString)
                 || (PublicAppLink(peelLink: url) != nil && model.openPeelLink(url)) { return .handled }
             model.web.linkAction(url)
             return .handled
@@ -187,7 +187,7 @@ private struct AgentMessageList: View {
         // The local turns only above the DM's first message: not while older
         // pages are to come, nor over a jump's window. With no DM yet they are
         // shown the same way, read only.
-        // The workspaces' cards come whether or not the DM is the chat yet.
+        // The boxes' cards come whether or not the DM is the chat yet.
         let shown = AgentDMRows(rows: dm == nil ? [] : model.chatRows, answering: dm == nil ? nil : model.agentAnswering,
                                 proposals: model.proposals.orgCards, waiting: waitingCards,
                                 fromStart: dm == nil || !model.mayHaveOlder && !model.showsWindow)
@@ -235,7 +235,7 @@ struct AgentDMRow: View {
 
 /// What a message points to, a quiet line each under it: the agent's DM
 /// replies, and in a tribe a member's (Jamie's) deliverables (`inTribe`:
-/// opened only on your own Stadeum workspaces, an app after a confirm).
+/// opened only on a box linked here, an app after a confirm).
 /// Nil for none.
 @MainActor func agentArtifactLines(_ artifacts: [AgentArtifact], inTribe: Bool = false) -> AnyView? {
     guard !artifacts.isEmpty else { return nil }
@@ -287,11 +287,11 @@ private struct AgentJobLine: View {
 
 /// Something an agent's message points to: its label and title, a line of
 /// what is in it, and Open: a deliverable Peel's own strut shows (its
-/// handle; an org's file or app, read through to it), or one on a box linked
-/// here (that box's own strut UI, as its member), in the web pane beside
-/// the chat, with the org or box it lives on, or else an https link as any
-/// link. Under the agent's DM replies, Jamie's in a call's chat, and a
-/// member's in a tribe (`inTribe`).
+/// handle; a linked server's file or app, read through to it), or one on a
+/// box linked here (that box's own strut UI, as its member), in the web
+/// pane beside the chat, with the server or box it lives on, or else an
+/// https link as any link. Under the agent's DM replies, Jamie's in a
+/// call's chat, and a member's in a tribe (`inTribe`).
 struct AgentArtifactLine: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
@@ -301,8 +301,8 @@ struct AgentArtifactLine: View {
     /// call's chat); the summary only on hover.
     var stacked = false
     /// Sent in a tribe, where anyone could have written it
-    /// (docs/hive-tribes.md): a handle opens only on one of your own live
-    /// Stadeum workspaces or linked boxes, and an app only after a confirm.
+    /// (docs/jamie-tribes.md): a handle opens only on a box linked here,
+    /// and an app only after a confirm.
     var inTribe = false
 
     var body: some View {
@@ -355,13 +355,12 @@ struct AgentArtifactLine: View {
                 openWindow(id: MainWindow.id, value: MainWindow.Key.main)
             }
             Text(box.title).fixedSize()
-        } else if let handle = artifact.handle, handle.box == nil, model.memoryServer != nil,
-                  !inTribe || model.stadeum.opensFromTribe(handle) {
+        } else if let handle = artifact.handle, handle.box == nil, model.memoryServer != nil, !inTribe {
             // Made again on the click: strut may have started again on another port and key.
             // An app the Apps list has opens there, as from the sidebar; else
             // the page, in the web pane (`AppModel.open`). Both are the main window's: from the
             // call's chat, that window comes to the front (opened again if closed).
-            openButton(on: model.stadeum.workspaceName(handle.peer ?? ""), help: StrutPage.name(artifact.title, on: handle.peer)) {
+            openButton(on: handle.peer.map { "@\($0)" } ?? "", help: StrutPage.name(artifact.title, on: handle.peer)) {
                 guard model.open(handle, title: artifact.title) else { return }
                 openWindow(id: MainWindow.id, value: MainWindow.Key.main)
             }
@@ -375,14 +374,11 @@ struct AgentArtifactLine: View {
         } else if let notLinked = artifact.handle?.notLinked {
             // A box not linked here: the title only.
             Text(notLinked).fixedSize()
-        } else if inTribe, let handle = artifact.handle, let peer = handle.peer, !model.stadeum.opensFromTribe(handle) {
-            // Someone else's workspace, or one not connected here: the title only.
-            Text("@\(peer) isn't connected here").fixedSize()
         }
     }
 
     /// Open, or for an app sent in a tribe its confirm first, naming the
-    /// app and `place`, the workspace or box it opens on.
+    /// app and `place`, the server or box it opens on.
     @ViewBuilder private func openButton(on place: String, help: String, _ openIt: @escaping () -> Void) -> some View {
         if artifact.asksBeforeOpening(inTribe: inTribe) {
             InlineConfirm(trigger: String(localized: "Open"), prompt: artifact.tribeAppQuestion(on: place),

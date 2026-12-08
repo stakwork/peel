@@ -701,41 +701,6 @@
         }
       }
     },
-    "%@ is asking to join for an org you didn't pick: someone else linked this tribe. Approving it sends what's said here to that org." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ möchte für eine Organisation beitreten, die du nicht ausgewählt hast: Jemand anderes hat diesen Tribe verknüpft. Wenn du zustimmst, wird alles hier Gesagte an diese Organisation gesendet."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is asking to join for an org you didn't pick: someone else linked this tribe. Approving it sends what's said here to that org."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ pide unirse en nombre de una organización que no elegiste: alguien más vinculó esta tribu. Aprobarlo envía lo que se dice aquí a esa organización."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 请求代表你未选择的组织加入：其他人关联了此部落。批准后，此处所说的内容将发送给该组织。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 請求代表你未選擇的組織加入：其他人連結了此部落。核准後，此處所說的內容將傳送給該組織。"
-          }
-        }
-      }
-    },
     "%@ is built and waits for you to make it live; everyone opens %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -802,41 +767,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 正忙。請一分鐘後再試。"
-          }
-        }
-      }
-    },
-    "%@ is in this tribe for an org you didn't pick: someone else linked it, and that org reads what's said here. Remove it in Members." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ist für eine Organisation in diesem Tribe, die du nicht ausgewählt hast: Jemand anderes hat sie verknüpft, und diese Organisation liest mit. Entferne sie unter „Mitglieder“."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is in this tribe for an org you didn't pick: someone else linked it, and that org reads what's said here. Remove it in Members."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ está en esta tribu en nombre de una organización que no elegiste: alguien más la vinculó, y esa organización lee lo que se dice aquí. Quítalo en Miembros."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 代表你未选择的组织留在此部落中：其他人关联了它，该组织会读取此处的内容。请在“成员”中将其移除。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 代表你未選擇的組織留在此部落中：其他人連結了它，該組織會讀取此處的內容。請在「成員」中將其移除。"
           }
         }
       }
@@ -1362,41 +1292,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 已不再有此提案。"
-          }
-        }
-      }
-    },
-    "%@ no longer takes this device's token; Hive renews it, or connect again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ akzeptiert das Token dieses Geräts nicht mehr; Hive erneuert es, oder verbinde dich erneut."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ no longer takes this device's token; Hive renews it, or connect again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ya no acepta el token de este dispositivo; Hive lo renueva, o conéctate de nuevo."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 不再接受此设备的令牌；Hive 会自动更新，或者请重新连接。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 不再接受此裝置的權杖；Hive 會自動更新，或者請重新連線。"
           }
         }
       }
@@ -2307,41 +2202,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法讀取 %@ 對此的記錄。"
-          }
-        }
-      }
-    },
-    "%@'s to decide." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ entscheidet."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@'s to decide."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ decide esto."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "由 %@ 决定。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "由 %@ 決定。"
           }
         }
       }
@@ -5732,41 +5592,6 @@
         }
       }
     },
-    "Asked a Hive workspace" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hat einen Hive-Arbeitsbereich gefragt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Asked a Hive workspace"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preguntó a un espacio de trabajo de Hive"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已向 Hive 工作区提问"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已向 Hive 工作區提問"
-          }
-        }
-      }
-    },
     "Asked for your approval" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7268,181 +7093,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "將 %@ 連線到你的錢包？"
-          }
-        }
-      }
-    },
-    "connect Hive" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive verbinden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "connect Hive"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "conectar Hive"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接 Hive"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "連線 Hive"
-          }
-        }
-      }
-    },
-    "Connect Hive to add Jamie from %@." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verbinde Hive, um Jamie von %@ hinzuzufügen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive to add Jamie from %@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conecta Hive para agregar a Jamie desde %@."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接 Hive 以添加来自 %@ 的 Jamie。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "連線 Hive 以新增來自 %@ 的 Jamie。"
-          }
-        }
-      }
-    },
-    "Connect Hive to add Jamie." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verbinde Hive, um Jamie hinzuzufügen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive to add Jamie."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conecta Hive para agregar a Jamie."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接 Hive 以添加 Jamie。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "連線 Hive 以新增 Jamie。"
-          }
-        }
-      }
-    },
-    "Connect Hive to call with Jamie from %@." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verbinde Hive, um mit Jamie von %@ zu telefonieren."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive to call with Jamie from %@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conecta Hive para llamar con Jamie desde %@."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接 Hive 以与来自 %@ 的 Jamie 通话。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "連線 Hive 以與來自 %@ 的 Jamie 通話。"
-          }
-        }
-      }
-    },
-    "Connect Hive to call with Jamie." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verbinde Hive, um mit Jamie zu telefonieren."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive to call with Jamie."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conecta Hive para llamar con Jamie."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接 Hive 以与 Jamie 通话。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "連線 Hive 以與 Jamie 通話。"
           }
         }
       }
@@ -9617,41 +9267,6 @@
         }
       }
     },
-    "forget the Hive connection" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "die Hive-Verbindung vergessen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "forget the Hive connection"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "olvidar la conexión con Hive"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "忘记 Hive 连接"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "忘記 Hive 連線"
-          }
-        }
-      }
-    },
     "forget the site" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10068,426 +9683,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "單獨按住可聽寫；搭配其他按鍵仍作為快捷鍵使用。如果 macOS 聽寫佔用了它（系統設定 › 鍵盤 › 聽寫），請在那裡更改。"
-          }
-        }
-      }
-    },
-    "Hive didn't accept this device for a call. If it was disconnected in Hive, connect it again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive hat dieses Gerät für einen Anruf nicht akzeptiert. Falls es in Hive getrennt wurde, verbinde es erneut."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive didn't accept this device for a call. If it was disconnected in Hive, connect it again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive no aceptó este dispositivo para una llamada. Si se desconectó en Hive, conéctalo de nuevo."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 未接受此设备进行通话。如果已在 Hive 中断开连接，请重新连接。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 未接受此裝置進行通話。如果已在 Hive 中中斷連線，請重新連線。"
-          }
-        }
-      }
-    },
-    "Hive didn't accept this device for Jamie. If it was disconnected in Hive, connect it again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive hat dieses Gerät für Jamie nicht akzeptiert. Falls es in Hive getrennt wurde, verbinde es erneut."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive didn't accept this device for Jamie. If it was disconnected in Hive, connect it again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive no aceptó este dispositivo para Jamie. Si se desconectó en Hive, conéctalo de nuevo."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 未接受此设备使用 Jamie。如果已在 Hive 中断开连接，请重新连接。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 未接受此裝置使用 Jamie。如果已在 Hive 中中斷連線，請重新連線。"
-          }
-        }
-      }
-    },
-    "Hive gave a pairing page on another site (%@); nothing was opened." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive hat eine Kopplungsseite auf einer anderen Website (%@) geliefert; es wurde nichts geöffnet."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive gave a pairing page on another site (%@); nothing was opened."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive dio una página de emparejamiento en otro sitio (%@); no se abrió nada."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 返回了另一个网站（%@）上的配对页面；未打开任何页面。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 回傳了另一個網站（%@）上的配對頁面；未開啟任何頁面。"
-          }
-        }
-      }
-    },
-    "Hive is not connected." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive ist nicht verbunden."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive is not connected."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive no está conectado."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 未连接。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 未連線。"
-          }
-        }
-      }
-    },
-    "Hive knows your Sphinx account: in a tribe where Jamie knows who is speaking, your @jamie runs as you." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive kennt dein Sphinx-Konto: In einem Tribe, in dem Jamie weiß, wer spricht, läuft dein @jamie als du."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive knows your Sphinx account: in a tribe where Jamie knows who is speaking, your @jamie runs as you."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive conoce tu cuenta de Sphinx: en una tribu donde Jamie sabe quién habla, tu @jamie se ejecuta como tú."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 识别你的 Sphinx 账户：在 Jamie 知道发言者的部落中，你的 @jamie 会以你的身份运行。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 識別你的 Sphinx 帳戶：在 Jamie 知道發言者的部落中，你的 @jamie 會以你的身分執行。"
-          }
-        }
-      }
-    },
-    "Hive named this account in a way Peel cannot use (%@)." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive hat dieses Konto in einer Form benannt, die Peel nicht verwenden kann (%@)."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive named this account in a way Peel cannot use (%@)."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive nombró esta cuenta de una forma que Peel no puede usar (%@)."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 给此账户的命名格式无法被 Peel 使用（%@）。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 給此帳戶的命名格式無法被 Peel 使用（%@）。"
-          }
-        }
-      }
-    },
-    "Hive no longer has this code, so pairing didn't finish. Connect again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive hat diesen Code nicht mehr, daher wurde die Kopplung nicht abgeschlossen. Verbinde erneut."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive no longer has this code, so pairing didn't finish. Connect again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive ya no tiene este código, así que la vinculación no terminó. Conéctate de nuevo."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 已不再保留此配对码，因此配对未完成。请重新连接。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 已不再保留此配對碼，因此配對未完成。請重新連線。"
-          }
-        }
-      }
-    },
-    "Hive's answer about Jamie could not be read." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Antwort von Hive zu Jamie konnte nicht gelesen werden."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive's answer about Jamie could not be read."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo leer la respuesta de Hive sobre Jamie."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法读取 Hive 关于 Jamie 的响应。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "無法讀取 Hive 關於 Jamie 的回應。"
-          }
-        }
-      }
-    },
-    "Hive's call link could not be read." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Anruflink von Hive konnte nicht gelesen werden."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive's call link could not be read."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo leer el enlace de llamada de Hive."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法读取 Hive 的通话链接。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "無法讀取 Hive 的通話連結。"
-          }
-        }
-      }
-    },
-    "Hive's call link is not one Peel can join." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dem Anruflink von Hive kann Peel nicht beitreten."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive's call link is not one Peel can join."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El enlace de llamada de Hive no es uno al que Peel pueda unirse."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel 无法加入 Hive 的此通话链接。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel 無法加入 Hive 的此通話連結。"
-          }
-        }
-      }
-    },
-    "Hive's call ticket could not be read." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Anruf-Ticket von Hive konnte nicht gelesen werden."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive's call ticket could not be read."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo leer el ticket de llamada de Hive."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法读取 Hive 的通话凭据。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "無法讀取 Hive 的通話憑證。"
-          }
-        }
-      }
-    },
-    "Hive's pairing code could not be read." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Kopplungscode von Hive konnte nicht gelesen werden."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive's pairing code could not be read."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo leer el código de emparejamiento de Hive."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法读取 Hive 的配对码。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "無法讀取 Hive 的配對碼。"
           }
         }
       }
@@ -10982,41 +10177,6 @@
         }
       }
     },
-    "It was turned down in Hive." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Es wurde in Hive abgelehnt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "It was turned down in Hive."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se rechazó en Hive."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已在 Hive 中被拒绝。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已在 Hive 中被拒絕。"
-          }
-        }
-      }
-    },
     "Its workspace holds it at release %@ while newer versions wait" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11223,41 +10383,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此部落中有來自 %@ 的多個 Jamie，且都會作答。請選擇一個。"
-          }
-        }
-      }
-    },
-    "Jamie isn't switched on in Hive yet." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jamie ist in Hive noch nicht aktiviert."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jamie isn't switched on in Hive yet."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jamie aún no está activado en Hive."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 中尚未开启 Jamie。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 中尚未開啟 Jamie。"
           }
         }
       }
@@ -12732,41 +11857,6 @@
         }
       }
     },
-    "Looked at the workspaces and servers you can ask" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hat die Arbeitsbereiche und Server angesehen, die du fragen kannst"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Looked at the workspaces and servers you can ask"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Miró los espacios de trabajo y servidores a los que puedes preguntar"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查看了你可以提问的工作区和服务器"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查看了你可以提問的工作區和伺服器"
-          }
-        }
-      }
-    },
     "Looked at your tasks" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12875,6 +11965,12 @@
     "Any OpenAI-compatible endpoint · URL and API key" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder OpenAI-kompatible Endpunkt · URL und API-Schlüssel"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12886,12 +11982,30 @@
             "state" : "translated",
             "value" : "Cualquier endpoint compatible con OpenAI · URL y clave de API"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任何兼容 OpenAI 的端点 · URL 和 API 密钥"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任何相容 OpenAI 的端點 · URL 與 API 金鑰"
+          }
         }
       }
     },
     "Custom" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benutzerdefiniert"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12902,6 +12016,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Personalizado"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自訂"
           }
         }
       }
@@ -15391,41 +14517,6 @@
         }
       }
     },
-    "pair" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "koppeln"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "pair"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "emparejar"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配对"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配對"
-          }
-        }
-      }
-    },
     "Partly paid: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16826,76 +15917,6 @@
         }
       }
     },
-    "Pick one of your Hive workspaces or Stadeum servers: Jamie joins #%@ and answers @jamie there from it, using your access to it." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle einen deiner Hive-Arbeitsbereiche oder Stadeum-Server: Jamie tritt #%@ bei und antwortet dort auf @jamie mit deinem Zugriff."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pick one of your Hive workspaces or Stadeum servers: Jamie joins #%@ and answers @jamie there from it, using your access to it."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elige uno de tus espacios de trabajo de Hive o servidores Stadeum: Jamie se une a #%@ y responde a @jamie allí desde él, usando tu acceso a él."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择一个你的 Hive 工作区或 Stadeum 服务器：Jamie 会加入 #%@ 并使用你的访问权限回复 @jamie。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選擇一個你的 Hive 工作區或 Stadeum 伺服器：Jamie 會加入 #%@ 並使用你的存取權限回覆 @jamie。"
-          }
-        }
-      }
-    },
-    "Pick one of your Hive workspaces: Jamie joins #%@ and answers @jamie there from that workspace, using your access to it." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle einen deiner Hive-Arbeitsbereiche: Jamie tritt #%@ bei und antwortet dort auf @jamie mit deinem Zugriff."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pick one of your Hive workspaces: Jamie joins #%@ and answers @jamie there from that workspace, using your access to it."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elige uno de tus espacios de trabajo de Hive: Jamie se une a #%@ y responde a @jamie allí desde ese espacio, usando tu acceso a él."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择一个你的 Hive 工作区：Jamie 会加入 #%@ 并使用你对该工作区的访问权限回复 @jamie。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選擇一個你的 Hive 工作區：Jamie 會加入 #%@ 並使用你對該工作區的存取權限回覆 @jamie。"
-          }
-        }
-      }
-    },
     "Pick one of your Stadeum servers: Jamie joins #%@ and answers @jamie there from that server, using your access to it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17946,41 +16967,6 @@
         }
       }
     },
-    "read your Hive connection" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "deine Hive-Verbindung lesen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "read your Hive connection"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "leer tu conexión con Hive"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "读取你的 Hive 连接"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "讀取你的 Hive 連線"
-          }
-        }
-      }
-    },
     "read your linked Stadeum servers" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18922,76 +17908,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "續期 Peel 與 %@ 的連結"
-          }
-        }
-      }
-    },
-    "renew the Hive workspaces" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "die Hive-Arbeitsbereiche aktualisieren"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "renew the Hive workspaces"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "renovar los espacios de Hive"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更新 Hive 工作区"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更新 Hive 工作區"
-          }
-        }
-      }
-    },
-    "renew your Hive workspaces" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "deine Hive-Arbeitsbereiche aktualisieren"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "renew your Hive workspaces"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "renovar tus espacios de trabajo de Hive"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更新你的 Hive 工作区"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更新你的 Hive 工作區"
           }
         }
       }
@@ -20046,41 +18962,6 @@
         }
       }
     },
-    "send your answer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "deine Antwort senden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "send your answer"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "enviar tu respuesta"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "发送你的回复"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "傳送你的回覆"
-          }
-        }
-      }
-    },
     "Sending %@ failed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20781,41 +19662,6 @@
         }
       }
     },
-    "Someone else already linked this tribe to an org." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jemand anderes hat diesen Tribe bereits mit einer Organisation verknüpft."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Someone else already linked this tribe to an org."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Otra persona ya vinculó esta tribu a una organización."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其他人已将此部落关联到一个组织。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其他人已將此部落連結到一個組織。"
-          }
-        }
-      }
-    },
     "Someone else on %@ already added Jamie to this tribe." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21267,41 +20113,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "發起與 Jamie 的通話"
-          }
-        }
-      }
-    },
-    "start pairing" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kopplung starten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "start pairing"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iniciar el emparejamiento"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "开始配对"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "開始配對"
           }
         }
       }
@@ -23546,41 +22357,6 @@
         }
       }
     },
-    "The code ran out before pairing finished. Connect again, then approve it in Hive and come back to Peel within %@." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Code ist abgelaufen, bevor die Kopplung abgeschlossen war. Verbinde erneut, genehmige es in Hive und kehre innerhalb von %@ zu Peel zurück."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The code ran out before pairing finished. Connect again, then approve it in Hive and come back to Peel within %@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El código caducó antes de terminar la vinculación. Conéctate de nuevo, apruébalo en Hive y vuelve a Peel en %@."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配对完成前验证码已过期。请重新连接，在 Hive 中批准，并在 %@ 内返回 Peel。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配對完成前驗證碼已過期。請重新連線，在 Hive 中核准，並在 %@ 內返回 Peel。"
-          }
-        }
-      }
-    },
     "the connection failed while sending (%@); it is in the chat, not confirmed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24771,41 +23547,6 @@
         }
       }
     },
-    "The person who asked decides this." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die anfragende Person entscheidet dies."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The person who asked decides this."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La persona que lo pidió decide esto."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "由发起请求的人决定。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "由發起請求的人決定。"
-          }
-        }
-      }
-    },
     "the price to join has changed; look the tribe up again" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25401,41 +24142,6 @@
         }
       }
     },
-    "The tribe's owner decides this." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Besitzer des Tribes entscheidet dies."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The tribe's owner decides this."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El dueño de la tribu decide esto."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "由部落所有者决定。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "由部落擁有者決定。"
-          }
-        }
-      }
-    },
     "the tribe's owner has not approved this account yet" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25611,142 +24317,142 @@
         }
       }
     },
-    "The workspace answered with HTTP %lld." : {
+    "The server answered with HTTP %lld." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Arbeitsbereich antwortete mit HTTP %lld."
+            "value" : "Der Server hat mit HTTP %lld geantwortet."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The workspace answered with HTTP %lld."
+            "value" : "The server answered with HTTP %lld."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El espacio de trabajo respondió con HTTP %lld."
+            "value" : "El servidor respondió con HTTP %lld."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作区返回了 HTTP %lld。"
+            "value" : "服务器返回了 HTTP %lld。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作區回傳了 HTTP %lld。"
+            "value" : "伺服器回應了 HTTP %lld。"
           }
         }
       }
     },
-    "The workspace did not let this device open it (HTTP %lld)." : {
+    "The server did not let this device open it (HTTP %lld)." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Arbeitsbereich ließ dieses Gerät es nicht öffnen (HTTP %lld)."
+            "value" : "Der Server hat diesem Gerät das Öffnen nicht erlaubt (HTTP %lld)."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The workspace did not let this device open it (HTTP %lld)."
+            "value" : "The server did not let this device open it (HTTP %lld)."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El espacio de trabajo no permitió que este dispositivo lo abriera (HTTP %lld)."
+            "value" : "El servidor no permitió que este dispositivo lo abriera (HTTP %lld)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作区不允许此设备打开它（HTTP %lld）。"
+            "value" : "服务器不允许此设备打开它（HTTP %lld）。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作區不允許此裝置開啟它（HTTP %lld）。"
+            "value" : "伺服器不允許此裝置開啟它（HTTP %lld）。"
           }
         }
       }
     },
-    "The workspace had a problem answering (HTTP %lld)." : {
+    "The server had a problem answering (HTTP %lld)." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Arbeitsbereich hatte ein Problem beim Antworten (HTTP %lld)."
+            "value" : "Der Server hatte ein Problem beim Antworten (HTTP %lld)."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The workspace had a problem answering (HTTP %lld)."
+            "value" : "The server had a problem answering (HTTP %lld)."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El espacio de trabajo tuvo un problema al responder (HTTP %lld)."
+            "value" : "El servidor tuvo un problema al responder (HTTP %lld)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作区响应时出错（HTTP %lld）。"
+            "value" : "服务器响应时出现问题（HTTP %lld）。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作區回應時發生錯誤（HTTP %lld）。"
+            "value" : "伺服器回應時發生問題（HTTP %lld）。"
           }
         }
       }
     },
-    "The workspace has nothing there (HTTP 404)." : {
+    "The server has nothing there (HTTP 404)." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Arbeitsbereich hat dort nichts gefunden (HTTP 404)."
+            "value" : "Der Server hat dort nichts (HTTP 404)."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The workspace has nothing there (HTTP 404)."
+            "value" : "The server has nothing there (HTTP 404)."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El espacio de trabajo no tiene nada ahí (HTTP 404)."
+            "value" : "El servidor no tiene nada ahí (HTTP 404)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作区在该位置未找到内容（HTTP 404）。"
+            "value" : "服务器上那里没有内容（HTTP 404）。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作區在該位置找不到內容（HTTP 404）。"
+            "value" : "伺服器上那裡沒有內容（HTTP 404）。"
           }
         }
       }
@@ -27147,41 +25853,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此請求的發票已過期；請使用新發票重新請求"
-          }
-        }
-      }
-    },
-    "This Sphinx account is linked to another Hive user." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Sphinx-Konto ist mit einem anderen Hive-Benutzer verknüpft."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This Sphinx account is linked to another Hive user."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta cuenta de Sphinx está vinculada a otro usuario de Hive."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Sphinx 账户已关联到另一个 Hive 用户。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Sphinx 帳戶已連結到另一個 Hive 使用者。"
           }
         }
       }
@@ -29951,41 +28622,6 @@
         }
       }
     },
-    "You can't decide this one here: %@'s workspace runs an older strut, which needs an update first." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du kannst das hier nicht entscheiden: Der Arbeitsbereich von %@ läuft mit einem älteren Strut, der zuerst ein Update braucht."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You can't decide this one here: %@'s workspace runs an older strut, which needs an update first."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No puedes decidir esta aquí: el espacio de trabajo de %@ usa un strut más antiguo que primero necesita actualizarse."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你无法在此决定：%@ 的工作区运行的是旧版 Strut，需先更新。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你無法在此決定：%@ 的工作區執行的是舊版 Strut，需先更新。"
-          }
-        }
-      }
-    },
     "You can't decide this one here." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32152,6 +30788,321 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "傳送圖片：將照片傳送給你的模型供應商。僅文字：將照片保留在你的裝置上，僅傳送本機辨識的文字。"
+          }
+        }
+      }
+    },
+    "Jamie is in this tribe from a server not linked here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jamie ist in diesem Tribe von einem Server, der hier nicht verknüpft ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jamie is in this tribe from a server not linked here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jamie está en esta tribu desde un servidor no vinculado aquí."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此部落中的 Jamie 来自一个未在此关联的服务器。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此部落中的 Jamie 來自一個未在此連結的伺服器。"
+          }
+        }
+      }
+    },
+    "Another Jamie is in this tribe too, and each answers." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In diesem Tribe ist noch ein weiterer Jamie, und jeder antwortet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another Jamie is in this tribe too, and each answers."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hay otro Jamie en esta tribu, y cada uno responde."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此部落中还有另一个 Jamie，而且每个都会回答。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此部落中還有另一個 Jamie，而且每個都會回答。"
+          }
+        }
+      }
+    },
+    "Remove it in the tribe's details." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entferne ihn in den Details des Tribes."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove it in the tribe's details."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quítalo en los detalles de la tribu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在部落详情中将其移除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請在部落詳細資料中將其移除。"
+          }
+        }
+      }
+    },
+    "approve Jamie" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jamie genehmigen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "approve Jamie"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aprobar a Jamie"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "批准 Jamie"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "核准 Jamie"
+          }
+        }
+      }
+    },
+    "Asked a Stadeum server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hat einen Stadeum-Server gefragt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asked a Stadeum server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntó a un servidor Stadeum"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "询问了一个 Stadeum 服务器"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詢問了一個 Stadeum 伺服器"
+          }
+        }
+      }
+    },
+    "Looked at the Stadeum servers you can ask" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hat die Stadeum-Server angesehen, die du fragen kannst"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looked at the Stadeum servers you can ask"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisó los servidores Stadeum a los que puedes preguntar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看了你可以询问的 Stadeum 服务器"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看了你可以詢問的 Stadeum 伺服器"
+          }
+        }
+      }
+    },
+    "Two members here share the name %@, so one shows as %@_2." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwei Mitglieder hier heißen %1$@, daher erscheint einer als %2$@_2."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two members here share the name %1$@, so one shows as %2$@_2."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dos miembros aquí comparten el nombre %1$@, así que uno aparece como %2$@_2."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这里有两位成员同名 %1$@，因此其中一位显示为 %2$@_2。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這裡有兩位成員同名 %1$@，因此其中一位顯示為 %2$@_2。"
+          }
+        }
+      }
+    },
+    "remove %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ entfernen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "remove %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "quitar a %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除 %@"
+          }
+        }
+      }
+    },
+    "None of your linked Stadeum servers has a Jamie for tribes yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keiner deiner verknüpften Stadeum-Server hat bisher einen Jamie für Tribes."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None of your linked Stadeum servers has a Jamie for tribes yet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguno de tus servidores Stadeum vinculados tiene un Jamie para tribus todavía."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你已关联的 Stadeum 服务器都还没有用于部落的 Jamie。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你已連結的 Stadeum 伺服器都還沒有用於部落的 Jamie。"
           }
         }
       }

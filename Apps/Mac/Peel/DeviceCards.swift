@@ -40,11 +40,11 @@ final class DeviceCards {
             proposals: ProposalReader(
                 read: read,
                 peer: { [weak self] record in
-                    // Carded only as what Peel put on strut: a linked server's (docs/box-agent-peer.md) as one.
-                    guard let (servers, workspaces) = await MainActor.run(body: { self?.model.map { ($0.askableServers, $0.stadeum.live) } }) else {
+                    // Carded only as what Peel put on strut: a linked server's (docs/box-agent-peer.md).
+                    guard let servers = await MainActor.run(body: { self?.model?.askableServers }) else {
                         throw PeelError("Peel's account is not open.")
                     }
-                    return try await strut().peerRequest(from: record, servers: servers, workspaces: workspaces)
+                    return try await strut().peerRequest(from: record, servers: servers)
                 },
                 keep: { [weak self] request, record in
                     await self?.model?.proposals.keep(record, source: .local, request: request.id,
@@ -152,7 +152,7 @@ struct AgentWaitingCard: View {
     let intent: ToolIntent
 
     var body: some View {
-        // Laid out as a workspace's card there (`OrgProposalRow`).
+        // Laid out as a box's card there (`OrgProposalRow`).
         AgentApprovalCard(intent: intent) { model.macAgent.deviceCards.answer(request, $0) }
             .padding(.horizontal, Theme.Space.xl)
             .padding(.vertical, Theme.Space.sm)
@@ -173,7 +173,7 @@ struct DeviceRequestLine: View {
            let kept = model.proposals.kept(request: id), !kept.record.isHandOff {
             // One of strut's proposals: its card, from the record the Mac kept,
             // with its buttons while it waits here and its state after. A call
-            // to a workspace keeps its own card below.
+            // to a linked server keeps its own card below.
             ProposalCardView(
                 proposal: kept, org: nil, stance: row.approval != nil ? .waiting : .answered(row.agentRequest?.status),
                 note: model.proposals.notes[kept.key], input: AgentDisclosures(rowID: row.id, rows: model.agentOpenRows).open("input"),

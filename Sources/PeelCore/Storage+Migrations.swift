@@ -548,8 +548,8 @@ extension Storage {
         }
         migrator.registerMigration("v30") { db in
             // A strut proposal as Peel last read it (`KeptProposal`): its
-            // record, where it is (source "" for Peel's own strut, else a
-            // workspace's peer id), the device request whose card it is and
+            // record, where it is (source "" for Peel's own strut, else as
+            // `ProposalSource` stores it), the device request whose card it is and
             // that card's expiry, when it was read, when its card was
             // answered here (in a tribe, which way), how and when it ended
             // for Peel, and in a tribe the post whose card it is (the
@@ -602,7 +602,7 @@ extension Storage {
             // (`<peer>/<name>`) it was made for. A keysend sent for an app
             // (`KeysendRecord`) is tracked by its tag like any send of ours.
             // A connection (`WalletConnection`) is what the person granted an
-            // app (or, on the iPhone, an org): methods, notification types,
+            // app (or, on the iPhone, a linked server): methods, notification types,
             // budget and its renewal, expiry, what to do over budget; its
             // lists as JSON text, its times in unix seconds.
             try db.execute(sql: """
@@ -728,7 +728,7 @@ extension Storage {
         migrator.registerMigration("v41") { db in
             // In a tribe, on a box: the host conversation the proposal's post
             // names (`TribePost.conversation`), which strut's record must name
-            // for it to be the card (docs/box-proposals.md). NULL: a workspace's.
+            // for it to be the card (docs/box-proposals.md). NULL: none recorded.
             try db.execute(sql: "ALTER TABLE proposal ADD COLUMN conversation TEXT")
         }
         migrator.registerMigration("v42") { db in

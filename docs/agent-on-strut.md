@@ -1,5 +1,12 @@
 # Phase 1: the agent is a contact
 
+> **Hive is gone from Peel (2026-12-07).** Peel no longer pairs with Hive,
+> calls through it or links tribes through it; it links only to Stadeum
+> servers, through their Jamie app ([box-link.md](box-link.md)). Where this
+> file describes Hive (its pairing, its workspaces as peers, call tickets,
+> tribe links), that is the record of what was built: none of it is in
+> Peel.
+
 Last updated 2026-10-19. **Design, PR plan and what was built** (the
 "Built: PR n" notes in section 4). PRs 1 to 7 are merged (#311, #319,
 #321, #322, #323, #325, #324) with PR 6's follow-ups (#326, #333), and
@@ -1879,7 +1886,7 @@ that sees and decides only its actor's proposals).
   strut's card sits on its request's line (`DeviceRequestLine`); a
   workspace's at the end of the agent chat (`AgentListRow.proposal`,
   after the DM's rows), open or final for ten minutes.
-- **In a tribe** (docs/hive-tribes.md, "Proposals in a tribe"): what a
+- **In a tribe** (docs/jamie-tribes.md, "Proposals in a tribe"): what a
   `@jamie` turn proposes is the asker's to decide when the turn ran as
   them (the tribe told Jamie who is speaking, "Who is asking"), else the
   tribe owner's, on Jamie's post, which names the proposal in

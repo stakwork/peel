@@ -8,11 +8,10 @@ import PeelUI
 import Synchronization
 
 /// A Talk call's room (docs/talk.md), on the phone and the Mac: the LiveKit
-/// room an org's home, or a linked box (docs/box-talk.md), named for a call
-/// with its agent, the microphone, and
-/// what the call screen shows of it, the agent's state and the live text
-/// (`TalkPhase`, `TalkTranscript`). The ticket's token and key go to LiveKit
-/// and are not kept.
+/// room a home, a linked box (docs/box-talk.md), named for a call with its
+/// agent, the microphone, and what the call screen shows of it, the agent's
+/// state and the live text (`TalkPhase`, `TalkTranscript`). The ticket's
+/// token and key go to LiveKit and are not kept.
 ///
 /// The room is end-to-end encrypted with the call's key (docs/talk.md), the
 /// audio both ways and the live text: the LiveKit server forwards what it

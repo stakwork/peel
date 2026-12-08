@@ -6,7 +6,7 @@ import SwiftUI
 /// All apps, the store (Tom, 2026-11-27): what Apps' column's All apps
 /// opens (`AppsColumn`, which holds Favorites and Recent). The search has
 /// the keyboard as it opens; every app listed, grouped by where it comes
-/// from (Yours, Built-in, then each workspace, as `WorkspaceApp.sources`),
+/// from (Yours, Built-in, then each server, as `WorkspaceApp.sources`),
 /// as cards to open (`WorkspaceAppView`) and star. Typing drops the groups
 /// for one list of matches and lights the first: Down and Up move it,
 /// Return opens it, Escape clears the search. A search covers names, what
@@ -35,28 +35,26 @@ struct AppsView: View {
                 // No icon: the title starts where every page's does.
                 EmptyView()
             } trailing: {
-                // The person's own and the workspaces' now, not at the rail's next read.
-                IconButton("arrow.clockwise", help: String(localized: "Refresh"), working: model.stadeum.readingApps) {
+                IconButton("arrow.clockwise", help: String(localized: "Refresh"), working: model.localApps.readingApps) {
                     model.refreshApps(force: true)
                 }
-                .disabled(model.stadeum.readingApps)
+                .disabled(model.localApps.readingApps)
             }
             if !apps.isEmpty {
                 list
             } else {
-                // Building one is the way in; a workspace's come with Stadeum.
-                EmptyState(String(localized: "Ask Peel to build you one. Apps your Hive workspaces pin show here too."),
+                EmptyState(String(localized: "Ask Peel to build you one. Apps on your linked Stadeum servers show here too."),
                            title: String(localized: "No apps yet")) {
                     HStack(spacing: Theme.Space.sm) {
                         Button("Ask Peel") { model.destination = .agent }.buttonStyle(.peel(.primary))
-                        if model.stadeum.live.isEmpty {
-                            Button("Connect Hive") { model.openAccount(.connections) }.buttonStyle(.peel(.outline))
+                        if model.boxes.links.isEmpty {
+                            Button("Stadeum servers") { model.openAccount(.connections) }.buttonStyle(.peel(.outline))
                         }
                     }
                 }
             }
         }
-        .task { model.refreshApps(workspaces: false) }
+        .task { model.refreshApps() }
         .onChange(of: query) { highlighted = nil }
         .onChange(of: source) { highlighted = nil }
         .onAppear { keys.start { handle($0) } }
@@ -223,7 +221,7 @@ private struct AppCard: View {
                     .font(Theme.font(13))
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(2, reservesSpace: true)
-                // The workspace at the foot of every card, whatever is above it.
+                // The source at the foot of every card, whatever is above it.
                 Spacer(minLength: 0)
                 HStack(spacing: Theme.Space.sm) {
                     if let caption = app.caption(showsSource: showsSource) {
@@ -252,11 +250,10 @@ private struct AppCard: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            HStack(spacing: 0) {
-                if hovering { AppShareButton(app: app) }
-                if hovering || model.isPinned(app) { FavoriteButton(app: app) }
+            if hovering || model.isPinned(app) {
+                FavoriteButton(app: app)
+                    .padding(Theme.Space.sm)
             }
-            .padding(Theme.Space.sm)
         }
         .onHover { hovering = $0 }
         .help(app.about ?? app.title)

@@ -197,7 +197,7 @@ extension Engine {
 
     /// The owner approves `member` (a key), if the tribes server lists them
     /// waiting to join private tribe `pubkey`: Jamie, in a tribe the owner
-    /// linked to an org (docs/hive-tribes.md). The server's list is the one
+    /// added on a linked box (docs/jamie-tribes.md). The server's list is the one
     /// place a request names its key; the request itself carries an alias.
     /// False when they are not waiting.
     @discardableResult
@@ -393,7 +393,7 @@ extension Engine {
     /// then sends that member, and no one else, the sender's key after each
     /// message it forwards (`ShowSenders`, stakwork/sphinx
     /// docs/tribe-sender-identity.md). Jamie is the member a linking owner
-    /// marks (docs/hive-tribes.md, "Who is asking"). The server answers with
+    /// marks (docs/jamie-tribes.md, "Who is asking"). The server answers with
     /// its member list, which says it per member: the list once it does,
     /// waited for `patience`. A tribes server from before the command does
     /// not know it and answers nothing, as does one that will not take it
@@ -438,7 +438,7 @@ extension Engine {
     /// Marks each of `jamies`, a Jamie's key in a tribe this account owns,
     /// where the tribes server lists it in and not marked: Jamie knows who
     /// is speaking in every tribe it is in, never a setting
-    /// (docs/hive-tribes.md, "The mark"). Each: the tribe's member list,
+    /// (docs/jamie-tribes.md, "The mark"). Each: the tribe's member list,
     /// read once; Jamie confirmed and unmarked is marked (`showSenders`),
     /// marked already is left as it is. Not listed in yet (a private
     /// tribe's request waiting), a list that could not be read, or a tribes

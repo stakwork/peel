@@ -1,6 +1,6 @@
 import Foundation
 
-// Jamie from a box in a group call (docs/hive-calls.md, "From a box";
+// Jamie from a box in a group call (docs/jamie-calls.md, "From a box";
 // stadeum plans/group-calls.md §5 and §7, call-canvas.md §4): the box's own
 // voice service joins Peel's room itself with the call's key, hearing and
 // speaking with the box's own models. Peel asks the box's strut as the
@@ -123,8 +123,8 @@ extension BoxClient {
 
     /// A Talk call with the box's Jamie as `person` (docs/box-talk.md):
     /// `POST /voice/calls { key, voice, artifacts }`, no `mode`, which the
-    /// box's strut forwards to its voice service, asked and answered as an
-    /// org's home is (`TalkHome.call`), in the box's short name. The token
+    /// box's strut forwards to its voice service, asked and answered as any
+    /// home is (`TalkHome.call`), in the box's short name. The token
     /// is the bearer, never in an address; a token the box no longer takes
     /// (401) is `TokenRefused`.
     public func talk(_ person: BoxLink, voice: TalkVoice?) async throws -> TalkTicket {
@@ -147,7 +147,7 @@ extension BoxClient {
             throw PeelError(String(localized: "Jamie from a Stadeum server joins only an encrypted call.", table: "Shared"))
         }
         struct Body: Encodable { let mode = "group"; let room: String; let key: String; let record: Bool? }
-        let body = try JSONEncoder.hive.encode(Body(room: link.room, key: key, record: record ? true : nil))
+        let body = try JSONEncoder.strut.encode(Body(room: link.room, key: key, record: record ? true : nil))
         // The box joins the room before it answers.
         let (status, data) = try await asPerson("POST", "voice/calls", person, body, timeout: 30)
         guard status == 200 else { throw groupCallFailure(status, data) }
@@ -172,7 +172,7 @@ extension BoxClient {
         // The box counts a name's UTF-16 units, at most 128.
         var name = name
         while name.utf16.count > 128 { name.removeLast() }
-        let body = try JSONEncoder.hive.encode(["room": room, "name": name])
+        let body = try JSONEncoder.strut.encode(["room": room, "name": name])
         let (status, data) = try await asPerson("POST", "voice/calls/ticket", person, body, timeout: 15)
         if status == 404 { return nil }
         guard status == 200 else { throw PeelError("\(title) gave no call ticket: \(Self.said(data) ?? "HTTP \(status)").") }

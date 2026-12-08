@@ -1,11 +1,11 @@
 import Foundation
 
-/// Words someone else wrote (a message, a workspace's label, a server's
+/// Words someone else wrote (a message, a server's label, a server's
 /// answer) as one line that is safe to show or hand to a model: the one
-/// cleaner the agent's chat data, Stadeum's workspaces and strut's app
+/// cleaner the agent's chat data, the Stadeum servers' names and strut's app
 /// listings share.
 public enum TextLine {
-    /// The most characters of a name (a sender, a contact, a tribe, a workspace).
+    /// The most characters of a name (a sender, a contact, a tribe, a server).
     public static let maxName = 60
 
     /// `text` as one line of at most `max` characters: line breaks and

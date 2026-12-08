@@ -202,7 +202,7 @@ inside its own folder):
 | strut's host config (the orchestrator's MCP grants and personal note) | `…/Peel/Strut/host-config.json` | `/data/strut/host-config.json` | strut's own |
 | strut's secret key (decrypts the secrets above) | Keychain (`Profile.strutKey`) | `home.env` | strut's own |
 | The bridge's store: the agent's seed (set once with `POST /seed`) and its inbox | `…/Peel/Bridge/db` | `/data/bridge/db` | sidecar `bridge` |
-| The bridge's identity settings: `BROKER_URL`, `BRIDGE_DEVICE` (still the Mac's id, so device requests still reach the Mac), `RUNNER_ALIAS`, `BRIDGE_WORKFLOW`, `BRIDGE_ACTOR` | `BundledBridge.environment` | `home.env` | sidecar `bridge` env |
+| The bridge's identity settings: `BROKER_URL`, `BRIDGE_DEVICE` (still the Mac's id, so device requests still reach the Mac), `RUNNER_ALIAS`, `BRIDGE_WORKFLOW` (`BRIDGE_ACTOR` too until 2026-12-07, the owner's Hive actor: no move sends it now) | `BundledBridge.environment` | `home.env` | sidecar `bridge` env |
 
 Left behind: `…/Peel/Strut/cache`, which can be rebuilt.
 

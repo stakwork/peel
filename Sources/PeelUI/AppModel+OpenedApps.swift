@@ -3,7 +3,7 @@ import PeelCore
 
 /// The public apps opened here stay in Apps (docs/phases/13-worker-invite-iphone.md):
 /// a worker's Tasks, opened from an invite, is found again under "Apps you
-/// opened" with no Stadeum workspace, until Disconnect in You › Connected apps
+/// opened" with no Stadeum server linked, until Disconnect in You › Connected apps
 /// forgets it with its connection.
 extension AppModel {
     /// Follows the stored list for the account's life (started with the wallet).

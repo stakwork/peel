@@ -1,5 +1,12 @@
 # A linked box's apps in Apps
 
+> **Hive is gone from Peel (2026-12-07).** Peel no longer pairs with Hive,
+> calls through it or links tribes through it; it links only to Stadeum
+> servers, through their Jamie app ([box-link.md](box-link.md)). Where this
+> file describes Hive (its pairing, its workspaces as peers, call tickets,
+> tribe links), that is the record of what was built: none of it is in
+> Peel.
+
 Status (2026-11-30): **built** on the Mac and the iPhone; the plan is
 stakwork/peel#638. Evan took every default below (D1–D6) and ruled that
 the word "box" never appears in what a person reads: the general word is

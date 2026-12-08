@@ -49,22 +49,22 @@ decided (Tom, 2026-10-08; see "Decided" below).
   chat; it reuses their audio session and the recorder's permission).
 - Built (Hive calls, 2026-10-27, waiting for Hive's route): with Stadeum
   connected, the call menu can bring Jamie into a call from one of the
-  person's workspaces; see the journal below and `../hive-calls.md`. It
+  person's workspaces; see the journal below and `../jamie-calls.md`. It
   reopens decision 5 (Tom's call).
 - Built (who is speaking, 2026-11-02): a join of a call Hive made asks Hive
   for the ticket first, so the person speaks to Jamie as themselves
-  (`../hive-calls.md`, "Who is speaking"; stakwork/hive#5699,
+  (`../jamie-calls.md`, "Who is speaking"; stakwork/hive#5699,
   stakwork/sphinx-voice#23). Any failure joins as before.
 - Built (Jamie from a box, 2026-11-24): a box Peel is linked to joins a
   call in place of Hive's Jamie, the call end-to-end encrypted with a key
   in its link; the person joins with the box's own ticket, and may have
-  the call recorded on the canvas. See `../hive-calls.md`, "From a box",
+  the call recorded on the canvas. See `../jamie-calls.md`, "From a box",
   and the journal below.
 - Built (Jamie's screen, live, 2026-11-24): on a box's call, Jamie's
   screen tile shows the box's app itself, live, while it is large, for a
   person linked to the box; the iPhone's people row sits above the focused
   tile; "Record on the canvas" only where the box can record. See
-  `../hive-calls.md`, "Jamie's screen, live", and the journal below.
+  `../jamie-calls.md`, "Jamie's screen, live", and the journal below.
 - Open: the production check of PR 2 (Tom, through the app once PR 4 ships;
   see the PR 2 journal), PR 8 (the record); one mic-allowed run of the test room (PR 3
   journal); and moving LiveKit to latest once the core's UniFFI is upgraded.
@@ -1688,7 +1688,7 @@ grew apart.
 
 ## Hive calls with Jamie (2026-10-27)
 
-The design is `../hive-calls.md`. A call can bring Jamie from a workspace
+The design is `../jamie-calls.md`. A call can bring Jamie from a workspace
 Peel is paired with (Stadeum), so a tribe needs no `app_url` and the person
 no Sphinx key linked in Hive. Peel asks Hive's new
 `POST /api/strut-devices/calls` with the device credential and the org's
@@ -1741,7 +1741,7 @@ chat payload as `strut: { workspace, artifacts }`, beside the markdown links.
 ## Jamie in tribes (2026-10-29)
 
 The design is Hive's `docs/plans/jamie-in-tribes.md`; Peel's side is
-`../hive-tribes.md`, the twin of `../hive-calls.md`. A tribe's owner links
+`../jamie-tribes.md`, the twin of `../jamie-calls.md`. A tribe's owner links
 it to one of their Stadeum orgs from the tribe's details, and `@jamie`
 there is a turn of that org's orchestrator, answered in the tribe by Jamie,
 one Sphinx account (stakwork/sphinx#401). Hive's routes are
@@ -1766,7 +1766,7 @@ stakwork/hive#5667.
 ### Who is asking (2026-11-02)
 
 stakwork/sphinx `docs/tribe-sender-identity.md` §6: Peel's half, on
-sphinx-rs v0.8.41. Details in `../hive-tribes.md`, "Who is asking".
+sphinx-rs v0.8.41. Details in `../jamie-tribes.md`, "Who is asking".
 
 - Done: the Sphinx key told to Stadeum after a pairing, once a launch and
   after a renewal saying `sphinx: false` (`Stadeum.identify`,
@@ -1856,7 +1856,7 @@ sphinx-rs v0.8.41. Details in `../hive-tribes.md`, "Who is asking".
   Jamie in it, Hive's or a box's, and marks Jamie where it is not
   (`JamieSweep`, `Engine.markSenders`). `Setting.sendersMarked` is gone,
   and with it "the sweep undoes the owner's off" above. Details in
-  `../hive-tribes.md`, "Never a setting".
+  `../jamie-tribes.md`, "Never a setting".
 - Open: Peel Android has no mark at all; the live check on a box.
 
 ### A tribe moved to a box; a request being answered (2026-12-03)
@@ -1877,7 +1877,7 @@ sphinx-rs v0.8.41. Details in `../hive-tribes.md`, "Who is asking".
   device, Jamie in a tribe with no link is looked at again ten seconds
   later before it is said; a request's row says "Approving…" for any
   answer on its way, Peel's own included, on the Mac and the iPhone.
-  Details in `../hive-tribes.md`, "Approving Jamie".
+  Details in `../jamie-tribes.md`, "Approving Jamie".
 - Not done: Peel removing Jamie from the tribe itself (`kickMember`) when
   a link is taken out, which was the first plan. A kick makes Jamie's
   service drop the tribe's link when it lands, whichever link is there
@@ -2036,7 +2036,7 @@ Tom approved the five defaults PR 1 used:
 4. **Pubkey in metadata** (question 5): left out; PR 2 sends only the
    photo URL.
 5. **Hive** (question 8): join only. Hive links are read and validated,
-   never made. Reopened 2026-10-27 (`../hive-calls.md`).
+   never made. Reopened 2026-10-27 (`../jamie-calls.md`).
 
 ## Open questions for Tom
 
@@ -2092,7 +2092,7 @@ open; for 6, Tom checks PR 2's token and presence on production himself.
 ## Jamie from a box (2026-11-24)
 
 Plan: stadeum `plans/group-calls.md` work item 3 and `plans/call-canvas.md`
-work item 6; the design as built is `../hive-calls.md`, "From a box".
+work item 6; the design as built is `../jamie-calls.md`, "From a box".
 Done when: the call menu offers each linked box ready on the call
 server's LiveKit, a call with one asks the box in before anything is
 posted and posts the link with its key, any Peel that opens such a link
@@ -2132,7 +2132,7 @@ joins on the box's ticket, and "Record on the canvas" is sent and its
   ticket's name is cut by UTF-16 units, as the box counts. Not applied:
   telling plaintext chat apart on an encrypted call (the SDK gives a
   decrypted packet no encryption type, and a Peel's own encrypted packets
-  carry their sender, so neither marks plaintext; see `../hive-calls.md`);
+  carry their sender, so neither marks plaintext; see `../jamie-calls.md`);
   folding `TalkEncryption` into `CallEncryption` (Talk's notice is about
   one agent and one person, its words and tests stay its own; the shared
   part, the E2EE watch and the room's encryption, is `CallRoom` and
@@ -2155,7 +2155,7 @@ joins on the box's ticket, and "Record on the canvas" is sent and its
 ## Jamie's screen, live (2026-11-24)
 
 Plan: stadeum `plans/call-canvas.md` work item 12 (§6.5, §8); the design
-as built is `../hive-calls.md`, "Jamie's screen, live". Done when: Jamie's
+as built is `../jamie-calls.md`, "Jamie's screen, live". Done when: Jamie's
 screen tile, large, shows the app its `screen` attribute names when that
 is a linked box's, with clicks and taps to the page and a button back; the
 iPhone's row of people above the focused tile; "Record on the canvas" only

@@ -2,7 +2,7 @@ import PeelCore
 import PeelUI
 import SwiftUI
 
-/// Past Talk sessions for one workspace, newest first. Reachable from the
+/// Past Talk sessions for one home, newest first. Reachable from the
 /// TalkRow context menu in AppsScreen. Each row shows date/time and a
 /// preview of the first line; tapping opens the full saved transcript.
 /// A toolbar button starts a new conversation; each row also offers Resume.

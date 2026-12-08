@@ -1,5 +1,12 @@
 # Connectors and workflow authoring
 
+> **Hive is gone from Peel (2026-12-07).** Peel no longer pairs with Hive,
+> calls through it or links tribes through it; it links only to Stadeum
+> servers, through their Jamie app ([box-link.md](box-link.md)). Where this
+> file describes Hive (its pairing, its workspaces as peers, call tickets,
+> tribe links), that is the record of what was built: none of it is in
+> Peel.
+
 Last updated 2026-10-22. **A design for Tom and Evan to agree; nothing
 here is built.** Phase 1 ([agent-on-strut.md](agent-on-strut.md)) made
 the agent a Sphinx contact whose loop is strut's `orchestrator`. This doc

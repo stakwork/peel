@@ -80,10 +80,7 @@ struct BundledBridgeTests {
             "ROCKET_CONFIG": "/tmp/peel-bridge/Rocket.toml",
         ])
         #expect(!environment.values.contains(account.seed))
-        // Paired with Hive, runner names the owner to strut as their orgs know them; a caller's never counts.
-        let paired = BundledBridge.environment(["BRIDGE_ACTOR": "someone else"], account: account, strut: strut, port: 61008,
-                                               admin: "admin token", token: "bridge token", alias: "Peel", data: data, actor: "tom-cm1")
-        #expect(paired["BRIDGE_ACTOR"] == "tom-cm1")
+        // Runner names no owner to Peel's strut: whoever started Peel never sets one.
         #expect(BundledBridge.environment(["BRIDGE_ACTOR": "someone else"], account: account, strut: strut, port: 61008, admin: "a",
                                           token: "t", alias: "Peel", data: data)["BRIDGE_ACTOR"] == nil)
     }
@@ -97,14 +94,14 @@ struct BundledBridgeTests {
         let environment = BundledBridge.environment([:], account: account, strut: strut, port: 61008, admin: "a", token: "t",
                                                     alias: "Peel", data: data)
         #expect(environment["MEMES_HOST"] == "memes.sphinx.chat")
-        #expect(BundledBridge.identity(account: account, alias: "Peel", actor: nil)["MEMES_HOST"] == "memes.sphinx.chat")
+        #expect(BundledBridge.identity(account: account, alias: "Peel")["MEMES_HOST"] == "memes.sphinx.chat")
         // Home's move writes each identity key as `bridge.<KEY>` in the box's env file.
-        #expect(StrutMove.envFile(secretKey: "s", identity: BundledBridge.identity(account: account, alias: "Peel", actor: nil))
+        #expect(StrutMove.envFile(secretKey: "s", identity: BundledBridge.identity(account: account, alias: "Peel"))
             .contains("bridge.MEMES_HOST="))
         account.memesHost = nil
         #expect(BundledBridge.environment([:], account: account, strut: strut, port: 61008, admin: "a", token: "t",
                                           alias: "Peel", data: data)["MEMES_HOST"] == nil)
-        #expect(BundledBridge.identity(account: account, alias: "Peel", actor: nil)["MEMES_HOST"] == nil)
+        #expect(BundledBridge.identity(account: account, alias: "Peel")["MEMES_HOST"] == nil)
     }
 
     @Test func itsServerNeverPrintsTheToken() throws {
@@ -174,11 +171,10 @@ struct BundledBridgeTests {
         #expect(!FileManager.default.fileExists(atPath: data.path))
     }
 
-    /// The staged runner takes the peers' tokens with who the person is on
-    /// each (sphinx#450, docs/box-agent-peer.md): the workspaces' under the
-    /// Hive actor, or none without a pairing, and a linked server's under
-    /// its member's own; none clears them; an actor runner would not keep is
-    /// refused.
+    /// The staged runner takes the linked servers' tokens with who the
+    /// person is on each, its member there (sphinx#450,
+    /// docs/box-agent-peer.md); none clears them; an actor runner would not
+    /// keep is refused.
     @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: BundledBridge.staged.path)))
     func theStagedRunnerTakesEachPeersActor() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "peel-bridge-peers-\(UUID().uuidString)")
@@ -186,11 +182,11 @@ struct BundledBridgeTests {
         let bridge = try #require(BundledBridge(executable: BundledBridge.staged, data: root.appending(path: "bridge")))
         _ = try await bridge.start(account, strut: strut, invite: String(repeating: "0a", count: 32))
         defer { bridge.stop(quietly: true) }
-        try await bridge.usePeers(actor: "tom-1", tokens: ["acme": "lab-peer.t", "peel": "strut-person.t"], actors: ["peel": "alice"])
-        try await bridge.usePeers(actor: nil, tokens: ["peel": "strut-person.t"], actors: ["peel": "alice"])
-        try await bridge.usePeers(actor: nil, tokens: [:])
+        try await bridge.usePeers(tokens: ["peel": "strut-person.t", "shop": "strut-person.u"], actors: ["peel": "alice", "shop": "bob"])
+        try await bridge.usePeers(tokens: ["peel": "strut-person.t"], actors: ["peel": "alice"])
+        try await bridge.usePeers(tokens: [:])
         await #expect(throws: PeelError.self) {
-            try await bridge.usePeers(actor: nil, tokens: ["peel": "strut-person.t"], actors: ["peel": "ali\nce"])
+            try await bridge.usePeers(tokens: ["peel": "strut-person.t"], actors: ["peel": "ali\nce"])
         }
     }
 

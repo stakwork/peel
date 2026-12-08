@@ -25,10 +25,6 @@ public struct Profile: Sendable {
     /// Where Peel Home is (`Brain`): none kept is this Mac; the mark that it
     /// moved to a home server (docs/always-on.md).
     public let brain: any SecretItem
-    /// The Hive device this Mac or iPhone paired, its `hivedev_` credential
-    /// and the orgs' peer records (`HiveLink`, docs/connectors-and-authoring.md,
-    /// "Peers"): in the Keychain for an app profile.
-    public let hive: any SecretItem
     /// Face ID as a check on entering, opt-in (`BiometricUnlock`); nil for a
     /// development profile, which has no PIN.
     public let biometrics: BiometricUnlock?
@@ -59,15 +55,13 @@ public struct Profile: Sendable {
                                            accessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
             strutKey = KeychainItem(service: "dev.peel.strut", account: name)
             brain = KeychainItem(service: "dev.peel.brain", account: name)
-            // Renewed while the Mac is locked too, like the agent's key.
-            hive = HiveItem(profileName: name)
             biometrics = BiometricUnlock(flag: KeychainItem(service: "dev.peel.biometric-check", account: name),
                                          checker: SystemBiometricChecker(),
                                          legacy: KeychainBiometricKeeper(account: name))
             rememberedPIN = RememberedPIN(item: KeychainItem(service: "dev.peel.pin", account: name))
         case .development:
             directory = root.appendingPathComponent("dev/\(name)")
-            (secrets, agentCredential, strutKey, brain, hive) = Self.files(in: directory)
+            (secrets, agentCredential, strutKey, brain) = Self.files(in: directory)
             biometrics = nil
             rememberedPIN = nil
         }
@@ -75,26 +69,61 @@ public struct Profile: Sendable {
 
     /// A development profile in a directory of the caller's choosing: the
     /// integration tests' temporary accounts (`@testable` only).
-    /// `hive` stands in for the pairing's item, to test what `delete` does with it.
-    init(developmentAt directory: URL, hive: (any SecretItem)? = nil) {
+    init(developmentAt directory: URL) {
         name = directory.lastPathComponent
         kind = .development
         self.directory = directory
-        let files = Self.files(in: directory)
-        (secrets, agentCredential, strutKey, brain) = (files.0, files.1, files.2, files.3)
-        self.hive = hive ?? files.4
+        (secrets, agentCredential, strutKey, brain) = Self.files(in: directory)
         biometrics = nil
         rememberedPIN = nil
     }
 
-    /// A development profile's words, agent key, strut's key, where Peel Home
-    /// is and Hive device, in files beside its database.
-    private static func files(in directory: URL) -> (any SecretStore, any SecretItem, any SecretItem, any SecretItem, any SecretItem) {
+    /// A development profile's words, agent key, strut's key and where Peel Home
+    /// is, in files beside its database.
+    private static func files(in directory: URL) -> (any SecretStore, any SecretItem, any SecretItem, any SecretItem) {
         (FileSecretStore(file: directory.appendingPathComponent("mnemonic")),
          FileItem(file: directory.appendingPathComponent("agent-credential")),
          FileItem(file: directory.appendingPathComponent("strut-key")),
-         FileItem(file: directory.appendingPathComponent("brain")),
-         FileItem(file: directory.appendingPathComponent("hive")))
+         FileItem(file: directory.appendingPathComponent("brain")))
+    }
+
+    /// Where an earlier build kept its Hive pairing (a device credential and
+    /// its workspaces' tokens): in the Keychain under a fixed account, and
+    /// before that under the profile's name, or a development profile's
+    /// `hive` file. Nothing reads them; they are only removed.
+    private var legacyHive: [any SecretItem] {
+        switch kind {
+        case .app:
+            ["device", name].map {
+                KeychainItem(service: "dev.peel.hive", account: $0, accessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+            }
+        case .development:
+            [FileItem(file: directory.appendingPathComponent("hive"))]
+        }
+    }
+
+    /// The ids of the Hive workspaces an earlier build's pairing kept (its
+    /// `peers`), read only to let go of what was granted to them before
+    /// the pairing is removed (`Engine.forgetWalletConnections(ofWorkspaces:)`).
+    /// None when nothing is kept, or what is kept cannot be read. Never
+    /// their tokens.
+    public func legacyHiveWorkspaces() -> [String] {
+        legacyHive.flatMap { item -> [String] in
+            guard let data = try? item.read(), let kept = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let peers = kept["peers"] as? [[String: Any]] else { return [] }
+            return peers.compactMap { $0["id"] as? String }
+        }
+    }
+
+    /// Removes the Hive pairing an earlier build kept, touching nothing
+    /// else (`boxes` stays). Each place is tried; the first that could not
+    /// be removed is thrown after the rest.
+    public func deleteLegacyHive() throws {
+        var failure: (any Error)?
+        for item in legacyHive {
+            do { try item.delete() } catch { failure = failure ?? error }
+        }
+        if let failure { throw failure }
     }
 
     /// The home server as a peer of the Mac's strut while Peel Home is there
@@ -109,9 +138,9 @@ public struct Profile: Sendable {
 
     /// The strut boxes this account's key is linked to (`BoxLink`, strut's
     /// plans/people-and-hosts.md §2.1): each box's address, the member and
-    /// their token. Beside `hive`, never in it. In the Keychain for an app
-    /// profile, renewed while the Mac is locked too, like Hive's pairing.
-    /// The account's own, so it goes with the account (`delete`).
+    /// their token. In the Keychain for an app profile, in an item of their
+    /// own, renewed while the Mac is locked too. The account's own, so it
+    /// goes with the account (`delete`).
     public var boxes: any SecretItem {
         switch kind {
         case .app: KeychainItem(service: "dev.peel.boxes", account: name,
@@ -159,9 +188,9 @@ public struct Profile: Sendable {
     }
 
     /// Removes the words and everything stored with them, the agent's key,
-    /// strut's key, where Peel Home is, the Hive pairing and (for an app
-    /// profile) the push key first. A failure to remove any is reported, and
-    /// the database is then kept with them.
+    /// strut's key, where Peel Home is, the boxes' links, an earlier build's
+    /// Hive pairing and (for an app profile) the push key first. A failure to
+    /// remove any is reported, and the database is then kept with them.
     public func delete() throws {
         try agentCredential.delete()
         // The memory server #219 kept (an old strut key), if this Mac has it still.
@@ -173,8 +202,8 @@ public struct Profile: Sendable {
         try homePeer.delete()
         // The boxes' links are this account key's: a restore links again from the box.
         try boxes.delete()
-        // Forgetting clears everything: the pairing (current and legacy items) goes too.
-        try hive.delete()
+        // An earlier build's Hive pairing goes too: one that could not be removed is reported, as the rest.
+        try deleteLegacyHive()
         #if canImport(Security)
         // The push key lives in the shared group, readable by the notification extension.
         if kind == .app { try SystemKeychainWiper().deleteAll(services: [FreshInstall.pushKeyService]) }

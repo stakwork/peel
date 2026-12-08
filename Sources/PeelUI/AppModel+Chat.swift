@@ -323,8 +323,7 @@ extension AppModel {
     }
 
     /// Sends `text` to `chat` (a reply to `replyTo`, in `inThread`) and
-    /// marks the chat as sent to: the composer's text-only send, and the
-    /// tribe owner's answer to a proposal on Jamie's post.
+    /// marks the chat as sent to: the composer's text-only send.
     func sendText(_ text: String, to chat: String, replyTo: String? = nil, inThread: String? = nil) async throws {
         guard let engine else { throw PeelError(String(localized: "the account is closed.", table: "Shared")) }
         try await engine.sendText(text, to: chat, replyTo: replyTo, inThread: inThread)

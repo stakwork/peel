@@ -204,17 +204,17 @@ extension Message {
     }
 
     /// What a message points to from strut's own entries in its metadata,
-    /// `metadata.strut` (`{ workspace, artifacts }`, or `{ box, artifacts }`
-    /// from a box's Jamie): Jamie's replies in a tribe carry them
-    /// (docs/hive-tribes.md), and each is resolved against that workspace,
-    /// or on that box, as a call's chat resolves Jamie's
-    /// (`CallChatWire.artifacts`). Whoever sent the message wrote them, and
-    /// in a tribe that is anyone: an entry opens only against the reader's
-    /// own pairing with that workspace, or link to that box, never by itself.
+    /// `metadata.strut` (`{ box, artifacts }` from a box's Jamie, or
+    /// `{ workspace, artifacts }`, as older posts name one): Jamie's replies
+    /// in a tribe carry them (docs/jamie-tribes.md), and each is resolved on
+    /// that box, or against that workspace (`CallChatWire.artifacts`).
+    /// Whoever sent the message wrote them, and in a tribe that is anyone:
+    /// an entry opens only on the reader's own link to that box, never by
+    /// itself.
     public var strutArtifacts: [AgentArtifact] { strutEntries?.artifacts ?? [] }
 
     /// strut's proposals on a post in a tribe (`metadata.strut.proposals`,
-    /// `StrutProposals`, docs/hive-tribes.md, "Proposals in a tribe"):
+    /// `StrutProposals`, docs/jamie-tribes.md, "Proposals in a tribe"):
     /// those Jamie's post made, each a card under it, and how Jamie's
     /// reply says each ended. Whoever sent the message wrote them, as with
     /// its deliverables. Nil for a message that names none.
@@ -272,11 +272,12 @@ public struct AgentJob: Sendable, Equatable {
 /// (`{ id, title, kind?, label?, summary?, url? }`) and the bridge adds to
 /// (`path` or `app`, stakwork/sphinx#391): shown by its title; opened by an
 /// https link, or on Peel's own strut by its handle.
-/// strut's own entries in a message's metadata, `metadata.strut`
-/// (`{ workspace, artifacts, proposals }`, or from a box's Jamie `{ box,
-/// artifacts }`), as Jamie's posts in a tribe carry them: the deliverables
-/// (`AgentArtifact`, each resolved against the workspace, or on the box,
-/// which each one's handle keeps) and the proposals (`StrutProposals`).
+/// strut's own entries in a message's metadata, `metadata.strut` (from a
+/// box's Jamie `{ box, artifacts, proposals }`, or `{ workspace, artifacts }`,
+/// as older posts name one), as Jamie's posts in a tribe carry them: the
+/// deliverables (`AgentArtifact`, each resolved on the box, or against the
+/// workspace, which each one's handle keeps) and the proposals
+/// (`StrutProposals`).
 /// Read once per message (`Message.strutEntries`); nil when there is neither.
 public struct StrutEntries: Sendable, Equatable {
     public let artifacts: [AgentArtifact]
@@ -349,20 +350,20 @@ extension AgentArtifact {
     /// loaded with strut's key.
     public enum Handle: Sendable, Equatable {
         /// A file strut serves: `/jobs/<job>/files/<file>` or
-        /// `/artifacts/<run>/<file>`, behind at most three `/peers/<id>` (an
-        /// org's, through strut's read-through: the org, its peer and that
+        /// `/artifacts/<run>/<file>`, behind at most three `/peers/<id>` (a
+        /// peer's, through strut's read-through: the peer, its peer and that
         /// peer's `via`), each segment percent-encoded.
         case file(String)
-        /// An app: `<name>`, or `@<id>/<name>` for an org's, with `@vN`
+        /// An app: `<name>`, or `@<id>/<name>` for a peer's, with `@vN`
         /// after it to show that version rather than the live one.
         case app(String)
         /// A file or app on a strut box, as the box's own UI shows it: the
         /// box's address as the post names it (`metadata.strut.box`, no `/`
-        /// at its end; docs/hive-tribes.md, "From a box"). It opens only on
+        /// at its end; docs/jamie-tribes.md, "From a box"). It opens only on
         /// the box linked at exactly that address (`link(in:)`).
         indirect case box(URL, Handle)
 
-        /// The org it lives on, which the person reads as `@<id>`: the first
+        /// The peer it lives on, which the person reads as `@<id>`: the first
         /// hop; nil for one of this strut's own, or a box's.
         public var peer: String? {
             switch self {
@@ -390,7 +391,7 @@ extension AgentArtifact {
 
         /// An app's name on its strut and the version it names, if any
         /// (`@acme/board@v3` is `board`, `v3`); nil for a file, and for one
-        /// on a box, which no strut of Peel's or an org's opens (`shown.app`).
+        /// on a box, which no strut of Peel's or a peer's opens (`shown.app`).
         public var app: (name: String, version: String?)? {
             guard case .app(let app) = self else { return nil }
             var name = Substring(app)
@@ -435,7 +436,7 @@ extension AgentArtifact {
         }
 
         /// An app's handle, if `app` is a strut app name, behind `@<id>/` for
-        /// an org's, and pinned to a version by `@vN` after it (strut's solo
+        /// a peer's, and pinned to a version by `@vN` after it (strut's solo
         /// page shows that version, specs/API.md §14.3).
         public init?(app: String) {
             var name = Substring(app)

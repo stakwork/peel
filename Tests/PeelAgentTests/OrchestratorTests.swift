@@ -25,10 +25,8 @@ struct OrchestratorTests {
         #expect(config["orchestrator"]?["model"] == .null, "the connected model runs it")
         #expect(config["orchestrator"]?["system"]?.string == Orchestrator.section)
         #expect(config["automation"] == ["workflow": "peel-automation-run", "approve": "sphinx/approve", "grants": true])
-        // A call to an org's assistant waits on a card; paired, strut's section for the person's orgs follows Peel's.
+        // A call to a linked Stadeum server's Jamie waits on a card.
         #expect(config["orchestrator"]?["approve"] == ["strut/run-workflow"] && config["job"]?["approve"] == ["strut/run-workflow"])
-        let paired = try AgentKit.JSONValue(parsing: String(decoding: try Orchestrator.hostConfig(personal: "Its peers are orgs."), as: UTF8.self))
-        #expect(paired["orchestrator"]?["system"]?.string == Orchestrator.section + "\n\nIts peers are orgs.")
         // The builder works with no card and no reach limit; no other strut may launch it.
         #expect(config["builder"] == ["peer": false])
         // An automation's run reads, remembers and posts within its grant; it never sends on a card or schedules.

@@ -12,8 +12,8 @@ import PeelUI
 /// fails after `deadline` in all.
 ///
 /// The script is JSON lines, one step each (blank and `//` lines skipped):
-/// `{"select": "a chat's name"}` (or its chat id, or a workspace's app as
-/// `@<workspace>/<name>`; sets the destination a click on its chat list row or rail button sets), `{"open": "send-sats"}` (what a button with no
+/// `{"select": "a chat's name"}` (or its chat id, or an app's id,
+/// `WorkspaceApp.id`; sets the destination a click on its chat list row or rail button sets), `{"open": "send-sats"}` (what a button with no
 /// shortcut opens), `{"key": "f", "mods": ["cmd"]}`, `{"type": "text"}`, `{"wait": 0.5}`,
 /// `{"snapshot": "name"}`, `{"notification": "a chat's name"}` (a click on
 /// the notification for its newest message from someone else).
@@ -284,7 +284,7 @@ final class OffscreenDriver {
     }
 
     /// `apps-seed`'s apps, as strut's `GET /apps` lists them: one of the
-    /// person's own and two workspaces', so Apps shows its choice.
+    /// person's own and two peers', so Apps shows its choice.
     private static let sampleApps: [(peer: String?, entry: [String: AgentKit.JSONValue])] = [
         (nil, ["name": "meal-planner", "title": "Meal planner", "icon": "utensils", "activeVersion": "v3",
                "description": "This week's dinners and the shopping list they need."]),
@@ -309,7 +309,7 @@ final class OffscreenDriver {
             return
         }
         if let model = model(), let app = model.apps.first(where: { $0.id == name }) {
-            // An app in Apps: a workspace's by `@<workspace>/<name>`, one of yours by its name,
+            // An app in Apps: one of yours by its name, a peer's by `@<peer>/<name>`,
             // a linked Stadeum server's by `box:<server>#<name>`.
             model.destination = .showing(app)
             Offscreen.log("drive: selected the app \(app.id)")
@@ -384,8 +384,6 @@ final class OffscreenDriver {
     /// the agent's DM; `request-rows`, every device request's row opened; `agent-revoke`, Account's first Revoke;
     /// `agent-remove-key`, Account's Remove key once confirmed;
     /// `agent-set-up`, the agent chat's Set up or Try again (its own account);
-    /// `hive-connect` and `hive-disconnect`, Account › Connections' Connect
-    /// Stadeum and its Unpair once confirmed;
     /// `agent-rows`, every tool row's chevron; `agent-memory`, the first fact
     /// in the newest memory row (its panel beside the chat); `resume-history`,
     /// Resume on the chat list's paused restore; `brain-this-mac`, Account ›
@@ -396,7 +394,7 @@ final class OffscreenDriver {
     /// Chats; `chat-list`, the chat list's toggle (⌃⌘S); `chat-search`, its
     /// search; `mentions` and `threads`, those pages, as Chats' ••• opens them; `page-pin-<page>`, the pin in Mentions' or Threads' header (a row above the chats); `apps`, the rail's
     /// Apps (the app last open, or the store); `store`, Apps' column's All
-    /// apps; `favorite`, the open app's star; `apps-refresh`, the store's Refresh; `apps-seed`, sample workspace apps in memory; `app-versions`, the
+    /// apps; `favorite`, the open app's star; `apps-refresh`, the store's Refresh; `apps-seed`, sample apps in memory; `app-versions`, the
     /// open app's version chip (its menu); `app-make-live`, Make live for the
     /// newest version waiting, as its panel's button; `box-link`, Link on a
     /// box's question (`BoxLinkConfirm`); `box-open` and `box-forget`, the
@@ -463,12 +461,11 @@ final class OffscreenDriver {
             }
             model.setPagePinned(key, !model.isPagePinned(key))
         case "apps-refresh":
-            // Apps' header Refresh: the person's own and every workspace's.
+            // Apps' header Refresh: the person's own and every linked server's.
             model.refreshApps()
         case "apps-seed":
-            // Workspaces' apps in memory, read as a listing through strut is;
-            // strut and Stadeum untouched.
-            model.stadeum.apps = WorkspaceApp.byTitle(Self.sampleApps.compactMap { app in
+            // Apps in memory, read as a listing through strut is.
+            model.localApps.apps = WorkspaceApp.byTitle(Self.sampleApps.compactMap { app in
                 WorkspaceApp(peer: app.peer, entry: Data(AgentKit.JSONValue.object(app.entry.merging(["pinned": .bool(true)]) { $1 }).jsonString.utf8))
             })
         case "app-versions", "app-make-live":
@@ -493,7 +490,7 @@ final class OffscreenDriver {
                 }
             }
         case "favorite":
-            // The open app's star, in its header: a workspace's, yours or a linked Stadeum server's.
+            // The open app's star, in its header: yours, a peer's or a linked Stadeum server's.
             let shown: WorkspaceApp? = switch model.destination {
             case .app(let peer, let name)?: model.app(peer: peer, name: name)
             case .boxApp(let box, let name)?: model.boxes.app(on: box, name: name)
@@ -585,10 +582,6 @@ final class OffscreenDriver {
                     .first(where: { $0.handle?.link(in: model.boxes.links) != nil }), let handle = artifact.handle,
                   model.openOnBox(handle, title: artifact.title)
             else { throw Failure(description: "no deliverable on a linked box in the open chat") }
-        case "hive-connect":
-            model.connectHive()
-        case "hive-disconnect":
-            model.disconnectHive()
         case "agent-set-up":
             // The agent chat's Set up (or Try again): its own account.
             guard model.agentSetUp.action != nil else { throw Failure(description: "nothing to set up: \(model.agentSetUp.line)") }
@@ -914,34 +907,19 @@ final class OffscreenDriver {
 
     // MARK: Proposals
 
-    #if DEBUG
-    /// A workspace's strut standing in (`OffscreenStrut`), while the drive runs.
-    private var strut: OffscreenStrut?
-    #endif
-
     /// `{"proposal": "tribe-accept"}` (or `tribe-reject`) answers the first
     /// waiting proposal card under a post in the open tribe, as the click of
-    /// the one who decides it does (a reply to the post goes out; a box's is
-    /// decided on the box). `"tribe-open"` opens every card under a post in
-    /// the open tribe, as a click on each title does.
-    /// `{"proposal": "stub"}` pairs the account with a stand-in workspace,
-    /// Acme, whose strut is a stub on this Mac holding the fixture
-    /// proposals, and reads them now (as Peel coming to the front does);
+    /// the one who decides it does (a box's is decided on the box).
+    /// `"tribe-open"` opens every card under a post in the open tribe, as a
+    /// click on each title does.
     /// `"accept"` and `"reject"` answer the first card waiting at the end
     /// of the agent chat, as its buttons do; `"input"` opens the full input
     /// of the first card whose fields leave it out, as its link does;
-    /// `"poll"` reads again now. Debug builds only, as the stub is.
+    /// `"poll"` reads again now. Debug builds only.
     private func proposal(_ what: String) async throws {
         #if DEBUG
         guard let model = model() else { throw Failure(description: "no account open") }
         switch what {
-        case "stub":
-            let strut = try OffscreenStrut.start()
-            self.strut = strut
-            let acme = HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)", token: "offscreen-token", label: "Acme")
-            model.proposals.orgs = { ([acme], OffscreenStrut.actor) }
-            model.proposals.cameToFront()
-            Offscreen.log("drive: a stand-in workspace's strut on port \(strut.port)")
         case "poll":
             model.proposals.cameToFront()
         case "input":

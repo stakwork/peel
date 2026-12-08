@@ -7272,41 +7272,6 @@
         }
       }
     },
-    "Approve this Mac in Hive. Check the code matches:" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Genehmige diesen Mac in Hive. Prüfe, ob der Code übereinstimmt:"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Approve this Mac in Hive. Check the code matches:"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aprueba esta Mac en Hive. Verifica que el código coincida:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请在 Hive 中批准此 Mac，并核对验证码是否一致："
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "請在 Hive 中核准此 Mac，並核對驗證碼是否一致："
-          }
-        }
-      }
-    },
     "Approving…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7587,41 +7552,6 @@
         }
       }
     },
-    "Ask Peel to build you one. Apps your Hive workspaces pin show here too." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bitte Peel, dir eine zu bauen. Apps, die deine Hive-Arbeitsbereiche anheften, erscheinen hier ebenfalls."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ask Peel to build you one. Apps your Hive workspaces pin show here too."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pídele a Peel que cree una. Las apps que fijen tus espacios de Hive también aparecen aquí."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "让 Peel 为你创建一个。你的 Hive 工作区固定的应用也会显示在这里。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "讓 Peel 為你建立一個。你的 Hive 工作區釘選的應用程式也會顯示在這裡。"
-          }
-        }
-      }
-    },
     "Ask Peel to remind you, or to do something on a schedule." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7758,41 +7688,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在詢問 %@…"
-          }
-        }
-      }
-    },
-    "Asking Hive…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fragt Hive…"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Asking Hive…"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Consultando a Hive…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在询问 Hive…"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在詢問 Hive…"
           }
         }
       }
@@ -11363,111 +11258,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "連線模型以開始"
-          }
-        }
-      }
-    },
-    "Connect again" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erneut verbinden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect again"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conectar de nuevo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新连接"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新連線"
-          }
-        }
-      }
-    },
-    "Connect Hive" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive verbinden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conectar Hive"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接 Hive"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "連線 Hive"
-          }
-        }
-      }
-    },
-    "Connect Hive to let one of your workspaces answer @jamie here." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verbinde Hive, damit einer deiner Arbeitsbereiche hier auf @jamie antworten kann."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Hive to let one of your workspaces answer @jamie here."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conecta Hive para que uno de tus espacios de trabajo responda a @jamie aquí."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接 Hive，让你的某个工作区在此处回复 @jamie。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "連線 Hive，讓你的某個工作區在此處回覆 @jamie。"
           }
         }
       }
@@ -18157,76 +17947,6 @@
         }
       }
     },
-    "Hive no longer knows this Mac, so your assistant has stopped asking these workspaces. Pair again to use them." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive kennt diesen Mac nicht mehr, daher fragt dein Assistent diese Arbeitsbereiche nicht mehr ab. Kopple erneut, um sie zu nutzen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive no longer knows this Mac, so your assistant has stopped asking these workspaces. Pair again to use them."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive ya no reconoce esta Mac, así que tu asistente dejó de consultar estos espacios de trabajo. Vincula de nuevo para usarlos."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 已不再识别此 Mac，因此你的助手已停止查询这些工作区。请重新配对以继续使用。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 已不再識別此 Mac，因此你的助手已停止查詢這些工作區。請重新配對以繼續使用。"
-          }
-        }
-      }
-    },
-    "Hive workspaces" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive-Arbeitsbereiche"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive workspaces"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Espacios de trabajo de Hive"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 工作区"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 工作區"
-          }
-        }
-      }
-    },
     "Hold to dictate, let go to finish. Press Space while holding to keep going hands-free." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20568,41 +20288,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "離開 %@ 中的通話並開始新通話？"
-          }
-        }
-      }
-    },
-    "Let your assistant ask your team's workspaces and run their workflows." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erlaube deinem Assistenten, die Arbeitsbereiche deines Teams abzufragen und deren Workflows auszuführen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Let your assistant ask your team's workspaces and run their workflows."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deja que tu asistente consulte los espacios de trabajo de tu equipo y ejecute sus flujos."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "允许你的助手查询团队工作区并运行其工作流。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "允許你的助手查詢團隊工作區並執行其工作流程。"
           }
         }
       }
@@ -26732,41 +26417,6 @@
         }
       }
     },
-    "Open in Hive" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In Hive öffnen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open in Hive"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir en Hive"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在 Hive 中打开"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在 Hive 中開啟"
-          }
-        }
-      }
-    },
     "Open in memory" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27953,216 +27603,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "付費影片"
-          }
-        }
-      }
-    },
-    "pair" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "koppeln"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "pair"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "vincular"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配对"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配對"
-          }
-        }
-      }
-    },
-    "Pair again" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erneut koppeln"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pair again"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vincular de nuevo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新配对"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新配對"
-          }
-        }
-      }
-    },
-    "Pair this Mac" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diesen Mac koppeln"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pair this Mac"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vincular esta Mac"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配对此 Mac"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配對此 Mac"
-          }
-        }
-      }
-    },
-    "Paired" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gekoppelt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paired"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vinculada"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已配对"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已配對"
-          }
-        }
-      }
-    },
-    "Paired, but Hive gave no workspaces for this account." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gekoppelt, aber Hive hat keine Arbeitsbereiche für dieses Konto geliefert."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paired, but Hive gave no workspaces for this account."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vinculada, pero Hive no dio espacios de trabajo para esta cuenta."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已配对，但 Hive 未为此账户返回任何工作区。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已配對，但 Hive 未為此帳戶回傳任何工作區。"
-          }
-        }
-      }
-    },
-    "Paired, renews daily" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gekoppelt, erneuert sich täglich"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paired, renews daily"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vinculada, se renueva a diario"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已配对，每日自动续期"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已配對，每日自動續期"
           }
         }
       }
@@ -30823,41 +30263,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "QR 碼"
-          }
-        }
-      }
-    },
-    "QR code of Hive's pairing page" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR-Code der Hive-Kopplungsseite"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR code of Hive's pairing page"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código QR de la página de vinculación de Hive"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 配对页面的二维码"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hive 配對頁面的 QR 碼"
           }
         }
       }
@@ -42893,111 +42298,6 @@
         }
       }
     },
-    "Unpair" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Entkoppeln"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpair"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desvincular"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消配对"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消配對"
-          }
-        }
-      }
-    },
-    "Unpair this Mac?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diesen Mac entkoppeln?"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpair this Mac?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Desvincular esta Mac?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消此 Mac 的配对？"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消此 Mac 的配對？"
-          }
-        }
-      }
-    },
-    "Unpair to forget these workspaces." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Entkoppeln, um diese Arbeitsbereiche zu vergessen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpair to forget these workspaces."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desvincula para olvidar estos espacios de trabajo."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消配对以忘记这些工作区。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消配對以忘記這些工作區。"
-          }
-        }
-      }
-    },
     "Unpin" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -44923,41 +44223,6 @@
         }
       }
     },
-    "workspaces" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arbeitsbereiche"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "workspaces"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "espacios de trabajo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "工作区"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "工作區"
-          }
-        }
-      }
-    },
     "Write down your twelve words" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -45553,76 +44818,6 @@
         }
       }
     },
-    "Your account is back, but not its Hive connection. Connect Hive again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Konto ist zurück, aber nicht seine Hive-Verbindung. Verbinde Hive erneut."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your account is back, but not its Hive connection. Connect Hive again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu cuenta volvió, pero no su conexión con Hive. Conecta Hive de nuevo."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的账户已恢复，但 Hive 连接未恢复。请重新连接 Hive。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的帳戶已恢復，但 Hive 連線未恢復。請重新連線 Hive。"
-          }
-        }
-      }
-    },
-    "Your assistant can no longer ask your workspaces. Revoke this Mac in Hive's settings too." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Assistent kann deine Arbeitsbereiche nicht mehr abfragen. Widerrufe diesen Mac auch in den Hive-Einstellungen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your assistant can no longer ask your workspaces. Revoke this Mac in Hive's settings too."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu asistente ya no podrá consultar tus espacios de trabajo. Revoca también esta Mac en los ajustes de Hive."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的助手已无法再查询你的工作区。也请在 Hive 设置中撤销此 Mac。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的助手已無法再查詢你的工作區。也請在 Hive 設定中撤銷此 Mac。"
-          }
-        }
-      }
-    },
     "Your assistant can't answer until you connect one." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -45973,41 +45168,6 @@
         }
       }
     },
-    "Your assistant knows these workspaces from its next new conversation." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Assistent kennt diese Arbeitsbereiche ab seiner nächsten neuen Unterhaltung."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your assistant knows these workspaces from its next new conversation."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu asistente conocerá estos espacios de trabajo desde su próxima conversación nueva."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的助手将在下一次新对话中识别这些工作区。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的助手將在下一次新對話中識別這些工作區。"
-          }
-        }
-      }
-    },
     "Your assistant moved to your home server. Reply so Peel knows you're there." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -46144,41 +45304,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的助手正在你的家庭伺服器上執行。請在私訊中向其傳訊息。"
-          }
-        }
-      }
-    },
-    "Your assistant runs on your home server. Turn off Always on to connect Hive." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Assistent läuft auf deinem Heimserver. Schalte „Immer aktiv“ aus, um Hive zu verbinden."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your assistant runs on your home server. Turn off Always on to connect Hive."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu asistente se ejecuta en tu servidor doméstico. Desactiva Siempre activo para conectar Hive."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的助手正在家庭服务器上运行。请关闭“始终在线”以连接 Hive。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的助手正在家庭伺服器上執行。請關閉「始終在線」以連線 Hive。"
           }
         }
       }
@@ -46708,41 +45833,6 @@
         }
       }
     },
-    "give the agent your Hive workspaces and Stadeum servers" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dem Assistenten deine Hive-Arbeitsbereiche und Stadeum-Server geben"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "give the agent your Hive workspaces and Stadeum servers"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dar al agente tus espacios de Hive y servidores de Stadeum"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "向助手提供你的 Hive 工作区和 Stadeum 服务器"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "向助手提供你的 Hive 工作區與 Stadeum 伺服器"
-          }
-        }
-      }
-    },
     "change how a Stadeum server is asked" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -47054,6 +46144,111 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "共享整個螢幕（包含 Peel 視窗）"
+          }
+        }
+      }
+    },
+    "give the agent your Stadeum servers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dem Agenten deine Stadeum-Server geben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "give the agent your Stadeum servers"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "darle al agente tus servidores Stadeum"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把你的 Stadeum 服务器交给代理"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把你的 Stadeum 伺服器交給代理"
+          }
+        }
+      }
+    },
+    "Ask Peel to build you one. Apps on your linked Stadeum servers show here too." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte Peel, dir eine zu bauen. Apps auf deinen verknüpften Stadeum-Servern erscheinen auch hier."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask Peel to build you one. Apps on your linked Stadeum servers show here too."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pídele a Peel que te cree una. Las apps de tus servidores Stadeum vinculados también aparecen aquí."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让 Peel 为你创建一个。你已关联的 Stadeum 服务器上的应用也会显示在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "讓 Peel 為你建立一個。你已連結的 Stadeum 伺服器上的應用程式也會顯示在這裡。"
+          }
+        }
+      }
+    },
+    "Asking server…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server wird gefragt…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asking server…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultando al servidor…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在询问服务器…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在詢問伺服器…"
           }
         }
       }

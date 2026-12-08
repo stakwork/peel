@@ -18,8 +18,8 @@ public struct ProposalRefused: Error, LocalizedError {
 
 /// How the Mac reads one of Peel's own strut's proposals for its card, and
 /// keeps what it read: `read` the record (`AutomationsClient.readProposal`;
-/// the watch reads with the same), `peer` the org call a hand-off proposal
-/// is (`AutomationsClient.peerRequest(from:)`), `keep` what was read
+/// the watch reads with the same), `peer` the call to a linked server a
+/// hand-off proposal is (`AutomationsClient.peerRequest`), `keep` what was read
 /// (`ProposalWatch`), from which the card is drawn now and after. For the
 /// calls a workflow run waits on, which the bridge never brings
 /// (`DeviceActions.answerWaitingCalls`): `waiting` lists them
@@ -214,7 +214,7 @@ public struct DeviceActions: Sendable {
     private func approve(_ request: DeviceRequest, _ args: AgentKit.JSONValue) async -> DeviceAnswer? {
         // One of strut's proposals, relayed by the bridge as `proposal:<id>`:
         // read from strut's own record, which is kept so the card is drawn
-        // from it, now and after. A call to an org's assistant is worded
+        // from it, now and after. A call to a linked server's Jamie is worded
         // here (`peerCall`); any other step gets the record's card
         // (`proposalCard`). One that cannot be read is refused, never shown
         // in the bridge's words; a proposal takes no send grant.
@@ -281,7 +281,7 @@ public struct DeviceActions: Sendable {
 
     /// The id the bridge gives a card for one of strut's proposals.
     public static let proposalPrefix = "proposal:"
-    /// The tool an org's "Always allow" is kept under: the step that hands a request to an org.
+    /// The tool a linked server's "Always allow" is kept under: the step that hands a request to one.
     public static let peerTool = ProposalRecord.handOffStep
     /// The tool a workflow call's "Always allow" is kept under (`workflowCall`).
     public static let workflowCallTool = "workflow-call"
@@ -291,7 +291,7 @@ public struct DeviceActions: Sendable {
 
     /// One of strut's proposals on its card: read from strut's own record,
     /// which is kept so the card is drawn from it, now and after. A call to
-    /// an org's assistant is worded here (`peerCall`), or, when a workflow
+    /// a linked server's Jamie is worded here (`peerCall`), or, when a workflow
     /// run waits on it, as that workflow's call (`workflowCall`); any other
     /// step gets the record's card (`proposalCard`). One that cannot be read
     /// is refused, never shown in the bridge's words; a proposal takes no
@@ -386,13 +386,13 @@ public struct DeviceActions: Sendable {
     }
 
     /// A call a workflow run on Peel's own strut waits on, on a card naming
-    /// the workflow that asks, the org or linked server and the workflow
-    /// there, and showing all it sends: refused if it holds more than the
-    /// card can show, or for a server a thread not the member's own. "Always
-    /// allow" is for that exact pair (`workflowRuleTarget`), whatever input
-    /// the call later sends.
-    /// `again` reads the call once more: a server's is sent only if it
-    /// still goes to the same member there once allowed.
+    /// the workflow that asks, the linked server and the workflow there, and
+    /// showing all it sends: refused if it holds more than the card can
+    /// show, or names a thread not the member's own. "Always allow" is for
+    /// that exact pair (`workflowRuleTarget`), whatever input the call later
+    /// sends.
+    /// `again` reads the call once more: it is sent only if it still goes
+    /// to the same member there once allowed.
     private func workflowCall(_ request: DeviceRequest, _ asked: PeerRequest, from caller: String,
                               again: @Sendable () async throws -> PeerRequest) async -> DeviceAnswer? {
         // A message alone as its text, as a call from a chat shows it; else the whole input.
@@ -406,41 +406,34 @@ public struct DeviceActions: Sendable {
             return .failed("This request to \(asked.name) holds more than its card can show, so it was not sent.")
         }
         let workflow = TextLine.clean(asked.workflow, max: ChatData.maxName)
-        var details = ["Asked by your workflow \u{201C}\(caller)\u{201D}"]
-        let peer: String
-        if let server = asked.server {
-            // Its Jamie only in the member's own thread there, as from a chat.
-            guard asked.session.map(server.ownsSession) ?? (asked.workflow != "orchestrator") else {
-                return .failed("Not sent: a request to \(asked.name) must name the session \(server.actor)/<conversation>, the user's own thread there.")
-            }
-            details.append("On \(server.host), as \(server.person)")
-            peer = Self.serverRuleTarget(server)
-        } else {
-            details.append("In \(asked.name)'s workspace (@\(asked.peer)), as you")
-            peer = asked.peer
+        let server = asked.server
+        // Its Jamie only in the member's own thread there, as from a chat.
+        guard asked.session.map(server.ownsSession) ?? (asked.workflow != "orchestrator") else {
+            return .failed("Not sent: a request to \(asked.name) must name the session \(server.actor)/<conversation>, the user's own thread there.")
         }
+        let details = ["Asked by your workflow \u{201C}\(caller)\u{201D}", "On \(server.host), as \(server.person)"]
+        let peer = Self.serverRuleTarget(server)
         let card = ToolIntent(action: "Run \u{201C}\(workflow)\u{201D} on \(asked.name)?", content: shown, details: details,
                               target: ToolIntent.Target(id: Self.workflowRuleTarget(caller: caller, peer: peer, workflow: asked.workflow),
                                                         name: "\(caller) \u{2192} \(workflow) on \(asked.name)"))
         if let refusal = await decide(request, tool: Self.workflowCallTool, intent: card) { return refusal.answer }
         // Forgotten, or linked again as someone else, while the card waited: strut now holds another token.
-        if let server = asked.server {
-            guard let now = (try? await again())?.server, now.url == server.url, now.actor == server.actor else {
-                return .failed("Not sent: \(asked.name) changed while this waited. Ask again.")
-            }
+        guard let now = (try? await again())?.server, now.url == server.url, now.actor == server.actor else {
+            return .failed("Not sent: \(asked.name) changed while this waited. Ask again.")
         }
         return .done("Allowed.")
     }
 
     /// What a workflow call's "Always allow" names: the workflow that asks,
-    /// the org (its id) or linked server (`serverRuleTarget`), and the
-    /// workflow there, exactly.
+    /// the linked server (`serverRuleTarget`), and the workflow there,
+    /// exactly.
     public static func workflowRuleTarget(caller: String, peer: String, workflow: String) -> String {
         AgentKit.JSONValue.array([.string(caller), .string(peer), .string(workflow)]).jsonString
     }
 
-    /// The org or server (`serverRuleTarget`) a workflow call's "Always
-    /// allow" is for; nil for any other rule.
+    /// The linked server (`serverRuleTarget`) a workflow call's "Always
+    /// allow" is for, or the workspace id in one an earlier build kept; nil
+    /// for any other rule.
     public static func peer(ofWorkflowRule target: ToolIntent.Target) -> String? {
         guard let parts = (try? AgentKit.JSONValue(parsing: target.id))?.array, parts.count == 3 else { return nil }
         return parts[1].string
@@ -480,18 +473,16 @@ public struct DeviceActions: Sendable {
         }
     }
 
-    /// What an org's "Always allow" names: that org's assistant, never another workflow there.
-    public static func peerRuleTarget(_ peer: String) -> String { "\(peer)/orchestrator" }
-
-    /// The org an "Always allow" under `peerTool` is for; nil for a server's
-    /// (`isServerRule`), which never ends in `/orchestrator`.
+    /// The workspace an "Always allow" an earlier build kept under `peerTool`
+    /// is for; nil for a server's (`isServerRule`), which never ends in
+    /// `/orchestrator`.
     public static func peer(ofRule target: ToolIntent.Target) -> String? {
         target.id.hasSuffix("/orchestrator") ? String(target.id.dropLast("/orchestrator".count)) : nil
     }
 
     /// What a linked server's "Always allow" names (docs/box-agent-peer.md):
-    /// its Jamie, for that member, at that address, so it never covers a
-    /// workspace that later has its short name, or another member.
+    /// its Jamie, for that member, at that address, so it never covers
+    /// another server that later has its short name, or another member.
     public static func serverRuleTarget(_ server: BoxLink) -> String {
         "box:\(server.url.absoluteString)#\(server.actor)"
     }
@@ -506,10 +497,10 @@ public struct DeviceActions: Sendable {
         peer.hasPrefix("box:")
     }
 
-    /// The org (its id, "" when the rule names none) or linked server
-    /// (`serverRuleTarget`) an "Always allow" for a call to one is for: an
-    /// org's or server's own (`peerTool`), or a workflow's call there
-    /// (`workflowCallTool`); nil for any other rule.
+    /// The linked server (`serverRuleTarget`) an "Always allow" for a call to
+    /// one is for, the server's own (`peerTool`) or a workflow's call there
+    /// (`workflowCallTool`), or the workspace id in one an earlier build kept
+    /// ("" when the rule names none); nil for any other rule.
     public static func peer(of rule: ApprovalRule) -> String? {
         switch rule.tool {
         case peerTool: rule.target.map { isServerRule($0) ? $0.id : peer(ofRule: $0) ?? "" } ?? ""
@@ -518,41 +509,32 @@ public struct DeviceActions: Sendable {
         }
     }
 
-    /// A call to an org's assistant, or a linked server's Jamie, on a card
-    /// that shows all it sends: refused if it holds more than the card can
-    /// show, or for a server a thread not the member's own. "Always allow"
-    /// is for that org's assistant or that server's Jamie only, never
-    /// another workflow there.
-    /// `again` reads the call once more: a server's is sent only if it
-    /// still goes to the same member there once allowed.
+    /// A call to a linked server's Jamie on a card that shows all it sends:
+    /// refused if it holds more than the card can show, or names a thread
+    /// not the member's own. "Always allow" is for that server's Jamie only,
+    /// never another workflow there.
+    /// `again` reads the call once more: it is sent only if it still goes
+    /// to the same member there once allowed.
     private func peerCall(_ request: DeviceRequest, _ asked: PeerRequest,
                           again: @Sendable () async throws -> PeerRequest) async -> DeviceAnswer? {
         guard let prompt = asked.prompt, prompt.count <= SphinxTools.maxMessage, ToolIntent.isShowable(prompt), !asked.more else {
             return .failed("This request to \(asked.name) holds more than its card can show, so it was not sent.")
         }
         let assistant = asked.workflow == "orchestrator"
-        var details: [String]
-        let rule: String
-        if let server = asked.server {
-            // Only the member's own thread there (its Jamie needs one): any other id is strut's `peer/<id>`, shared by whoever names it.
-            guard asked.session.map(server.ownsSession) ?? !assistant else {
-                return .failed("Not sent: a request to \(asked.name) must name the session \(server.actor)/<conversation>, the user's own thread there.")
-            }
-            details = ["To Jamie on \(server.host), as \(server.person)"]
-            rule = Self.serverRuleTarget(server)
-        } else {
-            details = ["To \(asked.name)'s assistant (@\(asked.peer)) in Hive, as you"]
-            rule = Self.peerRuleTarget(asked.peer)
+        let server = asked.server
+        // Only the member's own thread there (its Jamie needs one): any other id is strut's `peer/<id>`, shared by whoever names it.
+        guard asked.session.map(server.ownsSession) ?? !assistant else {
+            return .failed("Not sent: a request to \(asked.name) must name the session \(server.actor)/<conversation>, the user's own thread there.")
         }
+        var details = ["To Jamie on \(server.host), as \(server.person)"]
+        let rule = Self.serverRuleTarget(server)
         if !assistant { details.append("Runs its workflow \u{201C}\(TextLine.clean(asked.workflow, max: ChatData.maxName))\u{201D}") }
         let card = ToolIntent(action: "Send this to \(asked.name)?", content: prompt, details: details,
                               target: assistant ? ToolIntent.Target(id: rule, name: asked.name) : nil)
         if let refusal = await decide(request, tool: Self.peerTool, intent: card) { return refusal.answer }
         // Forgotten, or linked again as someone else, while the card waited: strut now holds another token.
-        if let server = asked.server {
-            guard let now = (try? await again())?.server, now.url == server.url, now.actor == server.actor else {
-                return .failed("Not sent: \(asked.name) changed while this waited. Ask again.")
-            }
+        guard let now = (try? await again())?.server, now.url == server.url, now.actor == server.actor else {
+            return .failed("Not sent: \(asked.name) changed while this waited. Ask again.")
         }
         return .done("Allowed.")
     }

@@ -5,8 +5,8 @@ import Foundation
 /// sheet applies (`OrgPageSheet`).
 public enum OrgPageRules {
     /// Whether a navigation may become a download: only strut's own page
-    /// (the main frame, started by the main frame, on the org's strut's UI),
-    /// never a frame in it, which holds what the org or an agent wrote.
+    /// (the main frame, started by the main frame, on the server's strut's UI),
+    /// never a frame in it, which holds what the server or an agent wrote.
     public static func mayDownload(isMainFrame: Bool, sourceIsMainFrame: Bool, served: Bool) -> Bool {
         isMainFrame && sourceIsMainFrame && served
     }
@@ -28,10 +28,10 @@ public enum OrgPageRules {
     public static func failure(status: Int) -> String? {
         guard status >= 400 else { return nil }
         switch status {
-        case 401, 403: return String(localized: "The workspace did not let this device open it (HTTP \(status)).", table: "Shared")
-        case 404: return String(localized: "The workspace has nothing there (HTTP 404).", table: "Shared")
-        case 500...: return String(localized: "The workspace had a problem answering (HTTP \(status)).", table: "Shared")
-        default: return String(localized: "The workspace answered with HTTP \(status).", table: "Shared")
+        case 401, 403: return String(localized: "The server did not let this device open it (HTTP \(status)).", table: "Shared")
+        case 404: return String(localized: "The server has nothing there (HTTP 404).", table: "Shared")
+        case 500...: return String(localized: "The server had a problem answering (HTTP \(status)).", table: "Shared")
+        default: return String(localized: "The server answered with HTTP \(status).", table: "Shared")
         }
     }
 }

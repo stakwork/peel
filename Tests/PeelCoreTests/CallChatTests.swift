@@ -252,9 +252,10 @@ struct CallChatWireTests {
         #expect(read.compactMap(\.url) == ["https://github.com/acme/web/pull/12", "https://strut.acme.example/jobs/j/files/x"].compactMap(URL.init))
     }
 
-    /// A post names a Hive org or a box: the org wins; with neither, or a
-    /// box Peel would never link to, no entry is read. The box is read as a
-    /// box's link is (`Seller.base`). A call's chat reads no box.
+    /// A post names a workspace, as older posts do, or a box: the workspace
+    /// wins; with neither, or a box Peel would never link to, no entry is
+    /// read. The box is read as a box's link is (`Seller.base`). A call's
+    /// chat reads no box.
     @Test func aPostIsReadOnItsOrgOrItsBox() {
         let plan = #"{"id":"plan","title":"Plan","url":"/jobs/j7/files/plan.md"}"#
         #expect(boxEntries(plan, fields: #""workspace":"acme","box":"https://strut.acme.example""#).map(\.handle)

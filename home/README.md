@@ -136,7 +136,7 @@ containers (`docker compose up -d --force-recreate`).
 | `strut/workspace/`, `strut/host-config.json` | strut's folder, moved from the Mac |
 | `bridge/store/db.redb` | The bridge's store: the agent's seed and inbox, moved from the Mac. It is strut move's `bridge` sidecar, a level below the mount, because a move puts it in place by renaming, which a bind mount of the folder itself wouldn't see |
 | `env/strut/home.env` | strut's moved values (`STRUT_SECRET_KEY`), written by `strut move` once the folders are in place. Its presence means "Peel Home is on this box" |
-| `env/bridge/bridge.env` | The bridge's moved values: `BROKER_URL`, `BRIDGE_DEVICE`, `RUNNER_ALIAS`, `BRIDGE_WORKFLOW`, `BRIDGE_ACTOR` |
+| `env/bridge/bridge.env` | The bridge's moved values: `BROKER_URL`, `BRIDGE_DEVICE`, `RUNNER_ALIAS`, `BRIDGE_WORKFLOW` (and `BRIDGE_ACTOR`, from a move an earlier Peel made while paired with Hive: `gate.sh` still takes it, no move sends it) |
 | `env/<program>/host.env` | This box's own, never moved, new for each move in. strut's: `STRUT_API_KEY`. The bridge's: `RUNNER_ADMIN_TOKEN`, `BRIDGE_TOKEN`, `BRIDGE_STRUT_KEY`. The fixed ports and URLs are in the compose file |
 | `cache/` | strut's models and cache, rebuilt, and cleared before each move in |
 | `.move/` | `strut move`'s state: the receive code, a packed send-back |
@@ -194,8 +194,8 @@ line carries; Peel puts it on file in the Mac's strut (S4).
 
 The `--env` file holds `STRUT_SECRET_KEY=…` and the bridge's portable
 values as `bridge.BROKER_URL=…`, `bridge.BRIDGE_DEVICE=…`,
-`bridge.RUNNER_ALIAS=…`, `bridge.BRIDGE_WORKFLOW=…` and
-`bridge.BRIDGE_ACTOR=…` (`BundledBridge.environment`). The box takes exactly
+`bridge.RUNNER_ALIAS=…` and `bridge.BRIDGE_WORKFLOW=…`
+(`BundledBridge.identity`). The box takes exactly
 one sidecar, `bridge`, and refuses a move with other sidecars. A
 development profile names its own `strut/` and `bridge/` folders instead.
 
@@ -273,4 +273,17 @@ The compose file pins strut and the runner, by tag and digest, to the
 commits Peel ships in `Vendor/strut.lock` and
 `Vendor/runner.lock`; they change together. Both ends of a move must run the same strut
 commit and Ladybug core (`strut move check`), so a Peel release that moves
-its strut pin moves these with it. Caddy is pinned by digest too.
+its strut pin moves these with it, in the same commit:
+`PeelHomeTests.theBoxBundleRunsTheStrutPeelShips` fails when the strut tag
+is not the lock's commit. Caddy is pinned by digest too.
+
+To move them: strut's tag is the first seven characters of the commit in
+`Vendor/strut.lock`. The runner's image is published only for a commit
+that changes `sphinx/` or `runner/` in stakwork/sphinx, so its tag is the
+newest such commit at or before the one in `Vendor/runner.lock`. Each
+digest is the registry's for that tag (`docker buildx imagetools inspect
+ghcr.io/stakwork/strut:<tag>`).
+
+A box set up from an older copy of this folder refuses the move ("Peel
+and Peel Home on your home server run different versions"): copy this
+folder over it and run the Update line above, then open the link again.

@@ -1,4 +1,10 @@
-# Hive calls from Peel
+# Calls with Jamie from Peel
+
+> **Hive is gone (2026-12-07).** Peel no longer pairs with Hive: a group
+> call's Jamie comes from a Stadeum server Peel is linked to (a box), and
+> what is built now is "From a box" and what follows it. The rest of this
+> file (Hive's route, the call ticket, the org picker) is the record of how
+> the call menu came to be: none of that code is in Peel.
 
 Status: proposed 2026-10-27. Peel's side is built (below) and waits for
 Hive's route. This reopens decision 5 of

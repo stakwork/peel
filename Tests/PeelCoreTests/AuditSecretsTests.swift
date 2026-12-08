@@ -13,12 +13,12 @@ struct AuditSecretsTests {
     // MARK: The account key's signatures
 
     /// The account key signs a memes server's sign-in challenge with the
-    /// scheme a Hive token uses (`sign_message`), and a Hive token is a
-    /// 4-byte time (`Engine.sphinxProof`): a challenge shorter than 8 bytes
-    /// is refused before it is signed and nothing goes back, so a memes
-    /// server cannot ask for a Hive login as this person. The real server's
-    /// (the unix time in decimal, 10 bytes) and the local stub's (32
-    /// random bytes) sign and sign in as before.
+    /// scheme a Sphinx sign-in token uses (`sign_message`), and such a token,
+    /// which other services take, is a 4-byte time: a challenge shorter than
+    /// 8 bytes is refused before it is signed and nothing goes back, so a
+    /// memes server cannot ask for a sign-in elsewhere as this person. The
+    /// real server's (the unix time in decimal, 10 bytes) and the local
+    /// stub's (32 random bytes) sign and sign in as before.
     @Test(arguments: [
         Data([0x6B, 0x49, 0xD1, 0xE2]), Data(count: 7), Data("1793000000".utf8), Data((0..<32).map { UInt8($0) }),
     ])

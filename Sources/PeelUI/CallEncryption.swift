@@ -1,6 +1,6 @@
 import Foundation
 
-/// A group call's encryption as it goes (docs/hive-calls.md, "From a box"),
+/// A group call's encryption as it goes (docs/jamie-calls.md, "From a box"),
 /// and what its screen says of it (`notice`). On an encrypted call: the
 /// tracks LiveKit says will not encrypt or decrypt, and whose they are;
 /// whether a data packet would not decrypt; and the tracks published in the

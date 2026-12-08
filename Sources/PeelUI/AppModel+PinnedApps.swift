@@ -5,11 +5,10 @@ import PeelCore
 /// Apps column's Favorites; pins are the rail's, for pages): one list, kept
 /// with the account's sidebar layout as `ChatSections.Layout.pinnedApps`,
 /// so the apps pinned before, the iPhone's and the Mac's sidebar's, come
-/// back as favorites. Each one's id, name, title, icon and version are
-/// also kept in the account's encrypted settings (`PinnedAppRecord`, wiped
-/// with Stadeum's disconnect and the account), so Favorites shows at launch
-/// before any workspace answers. A linked Stadeum server's keep no record:
-/// it is read directly, and its favorites show once it answers.
+/// back as favorites. Only the ids are kept: the person's own are read
+/// from Peel's strut and a linked Stadeum server's from that server, so a
+/// favorite shows once its strut answers, and one no longer listed does
+/// not show.
 extension AppModel {
     /// Whether `app` is one of the person's favorites.
     public func isPinned(_ app: WorkspaceApp) -> Bool {
@@ -22,8 +21,6 @@ extension AppModel {
         var layout = sidebarLayout
         layout.setPinned(app.id, pinned)
         if layout != sidebarLayout { sidebarLayout = layout }
-        // Its minimal record is kept (or let go) with the pin: it shows at launch before a workspace answers.
-        stadeum.pinsChanged()
     }
 
     /// The favorites still listed, A–Z by title, as the lists beside them
@@ -32,11 +29,10 @@ extension AppModel {
         WorkspaceApp.byTitle(sidebarLayout.pinned(apps))
     }
 
-    /// Every app listed: the person's own and the workspaces' (`stadeum.apps`),
-    /// then the linked Stadeum servers' (`boxes`, never in Stadeum:
-    /// docs/box-apps.md), each A–Z.
+    /// Every app listed: the person's own (`localApps.apps`),
+    /// then the linked Stadeum servers' (`boxes`, docs/box-apps.md), each A–Z.
     public var apps: [WorkspaceApp] {
-        WorkspaceApp.ownFirst(stadeum.apps + boxes.listedApps)
+        WorkspaceApp.ownFirst(localApps.apps + boxes.listedApps)
     }
 }
 

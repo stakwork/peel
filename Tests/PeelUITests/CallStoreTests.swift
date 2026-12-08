@@ -83,7 +83,7 @@ struct CallStoreTests {
 
     /// An encrypted call posted again without its key is another call: on
     /// the room in the clear, opening the link with the key joins that, never
-    /// the call already on (docs/hive-calls.md, "From a box").
+    /// the call already on (docs/jamie-calls.md, "From a box").
     @Test func theSameRoomWithItsKeyIsAnotherCall() async throws {
         let (calls, engine, _) = try attached()
         let keyed = try #require(CallLink(link: "http://\(server)/rooms/sphinx.call.1#\(CallLink.newKey())", server: server))
@@ -246,7 +246,7 @@ struct CallStoreTests {
 }
 
 extension CallStoreTests {
-    /// A call with a box's Jamie (docs/hive-calls.md, "From a box"): a new
+    /// A call with a box's Jamie (docs/jamie-calls.md, "From a box"): a new
     /// room with a key, the box asked in with them before anything is
     /// posted, recording on the canvas only where the chat says so. A box
     /// that would not come posts nothing and says why in the chat; one that

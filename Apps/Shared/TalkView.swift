@@ -6,7 +6,7 @@ import SafariServices
 #endif
 
 // The Talk call screen (docs/talk.md), the phone's full-screen cover and
-// the Mac's Talk window alike: the org on top, what Jamie is doing, the
+// the Mac's Talk window alike: the home on top, what Jamie is doing, the
 // live text, then Jamie's voice, Mute and Hang up. Calling, a refusal in the
 // home's own words, and a call that ended show here too.
 
@@ -73,9 +73,7 @@ struct TalkView: View {
             case .link(let url): TalkSafariView(url: url).ignoresSafeArea()
             }
         }
-        // Its workspace no longer in use, or its box gone: the page and its
-        // token go. The call stays up (docs/box-talk.md).
-        .onChange(of: model.stadeum.live) { closeGonePage() }
+        // Its box gone: the page and its token go. The call stays up (docs/box-talk.md).
         .onChange(of: model.boxes.links) { closeGonePage() }
         #endif
     }

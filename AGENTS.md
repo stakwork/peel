@@ -72,7 +72,7 @@ is a short plan. Update the status and the journal when you finish something.
       commit that stores its message, so it goes at most once; one cut
       short there, or whose publish failed, answers `unknown`
     - `Engine+Tribes.swift` — join, leave, create, edit, members, approvals
-      (`approveWaitingMember`: Jamie, by its key, docs/hive-tribes.md),
+      (`approveWaitingMember`: Jamie, by its key, docs/jamie-tribes.md),
       a tribe's details, how you appear in one, the tribes registry and its
       background refresh
     - Beside `registerPushToken`, `Engine+Push.swift` has `setDeviceActive`
@@ -133,8 +133,8 @@ is a short plan. Update the status and the journal when you finish something.
     drops older ones, watched newest first, cleared. Tested in
     `DictationHistoryTests`
   - `Storage+Wallet.swift` — the app wallet's tables (v33):
-    `WalletConnection` (what the person granted an app, or on the iPhone an
-    org, and the key it signs the person in with, `signIn`, v34; its reads,
+    `WalletConnection` (what the person granted an app, or on the iPhone a
+    linked server, and the key it signs the person in with, `signIn`, v34; its reads,
     live updates, save and revoke), the tagged keysends and
     invoices as `WalletRecord`s (`walletRecords`, `walletRecordUpdates`,
     fees from the history and the ping), `keepPreimage` (only one that
@@ -147,7 +147,7 @@ is a short plan. Update the status and the journal when you finish something.
   - `Storage+Proposals.swift` — the proposals as last read (`KeptProposal`,
     the `proposal` table, v30, the post's thread v31, a box's post's
     conversation v41): strut's record, where it is (Peel's own
-    strut, a workspace by its peer id, or a box by its address), for Peel's own strut's the
+    strut, or a box by its address), for Peel's own strut's the
     device request whose card it is and that card's expiry, when it was
     read and answered here, and how it ended for Peel (`Ending`: final,
     gone, forbidden, unreadable, each at a time), and in a tribe the post
@@ -186,7 +186,7 @@ is a short plan. Update the status and the journal when you finish something.
     renewal from creation)
   - `WalletHost.swift` — the native wallet host strut's UI relays to
     (`docs/app-wallet.md`): `AppWallet`, `WalletScope` (an app on the Mac,
-    an org on the iPhone; a stranger's public app, `remote` by its seller
+    a linked server on the iPhone, `org`; a stranger's public app, `remote` by its seller
     on the Mac, `origin` by what Peel loaded on the iPhone, and
     `visitorHost`, the host a challenge must name and a credit sheet
     names), `WalletApp` and `WalletRequest` (what a message names), the
@@ -220,26 +220,29 @@ is a short plan. Update the status and the journal when you finish something.
     `strut-link.` challenge, read through `StrutClaims`, never verified),
     `BoxLinkOffer` (`peel://strut/link?url=&challenge=` and what Peel won't
     sign: another host, run out, naming nobody, this machine outside a
-    development profile), `BoxLink` (what `Profile.boxes` keeps, beside
-    `Profile.hive` and never in it: the box, the member, their token; due
+    development profile), `BoxLink` (what `Profile.boxes` keeps: the box,
+    the member, their token; due
     daily; never described with its token) and `BoxClient` (`POST
     /people/link`, the renewal's challenge and `POST /people/token`, a
     token's check on use, `apps`, the box's app list as its member for
     Apps, docs/box-apps.md; refusals in words); a box on Peel's own strut
     as a peer (docs/box-agent-peer.md): `peerID` (its short name),
-    `strutRecord` (its record), `ownsSession` (the member's own thread) and
-    `BoxLink.peers(of:besides:allowsLoopback:)`, which go on (tested); the
+    `strutRecord` (its record, a `StrutPeer`), `ownsSession` (the member's
+    own thread) and `BoxLink.peers(of:allowsLoopback:)`, which go on (tested); the
     engine signs with `signBoxLink`, the visitor `.root` path (Engine+Wallet.swift)
-  - `BoxPlaces.swift` — a box's own Jamie in tribes (docs/hive-tribes.md,
+  - `BoxPlaces.swift` — a box's own Jamie in tribes (docs/jamie-tribes.md,
     "From a box"; strut's specs/API.md §13.6, "Places"): `BoxPlaces` (the
     box's Jamie key and the person's tribes), `BoxClient.places`,
     `addPlace`, `removePlace` as the person (a 401 is `TokenRefused`;
-    refusals in words), `JamieSource` (an org, a box or none, as the row's
-    id) and `JamieChoices`, a tribe's Jamie row from Stadeum's orgs and the
+    refusals in words), `JamieSource` (a box or none, as the row's
+    id) and `JamieChoices`, a tribe's Jamie row from the linked
     boxes: options, pick, what a pick adds and removes (`plan`), the one-tap
-    suggestion (tested)
+    suggestion, and `otherJamies(in:members:owner:)`, the tribe's other
+    Jamies (`TribeMembers.otherJamies`) beside those the boxes have there,
+    none until every linked box has itself said which tribes it has
+    (`BoxPlaces.answered`: false for a 404) and its Jamie's key (tested)
   - `BoxCalls.swift` — a box's own Jamie in a group call
-    (docs/hive-calls.md, "From a box"; stadeum plans/group-calls.md §5,
+    (docs/jamie-calls.md, "From a box"; stadeum plans/group-calls.md §5,
     §7): `BoxCalls` (`GET /voice/calls`: ready, its LiveKit, and `joins`,
     whether a call on this account's call server may bring it; `records`,
     unless it says `record: false`, call-canvas.md §8; `talk`, a Talk call
@@ -289,7 +292,12 @@ is a short plan. Update the status and the journal when you finish something.
     (the amount the engine sends, and why it is more than the owner's
     price), the only price shown to someone who will pay it; `Tribe.exit`
     (leave, remove from Peel, or neither) and `Tribe.pages` (its app and
-    second brain, in their one order). `TribeLink` reads a tribe link in both forms
+    second brain, in their one order); `TribeMembers.otherJamies(besides:owner:)`,
+    the members of a tribe that stand as another Jamie beside the person's
+    own, on its owner's list: one that carries the owner's mark to know who
+    is speaking (`seesSenders`), or one listed under Jamie's name, which
+    the tribes server posts as `Jamie_2` (docs/jamie-tribes.md, "One
+    Jamie"). `TribeLink` reads a tribe link in both forms
     (`sphinx.chat://?action=tribeV2&pubkey=…&host=…` and `peel://tribe?pubkey=…&host=…`)
     and is the one place one is built (`text`, `peelText`); `TribeRoute` is the one
     decision for what a tribe link does in Peel (in the tribe: its chat; else the
@@ -303,10 +311,10 @@ is a short plan. Update the status and the journal when you finish something.
   - `PersonHue.swift` — a person's colour (direction D): the official apps'
     colour key and its hue, FNV-1a mod 8
   - `Call.swift` — `CallLink`: reads and validates call links against the
-    account's call server, and makes new rooms (phase 6), or takes Hive's
-    for a call with Jamie in it (`CallLink.hive`, docs/hive-calls.md); an
+    account's call server, and makes new rooms (phase 6); an
     encrypted call's key after `#`, as meet writes it (`encryptionKey`,
-    `newKey`, `new(encrypted:)`; never described with it); `WatchedCall`,
+    `newKey`, `new(encrypted:)`, a call with a box's Jamie in it,
+    docs/jamie-calls.md; never described with it); `WatchedCall`,
     the recent calls across chats whose presence the app keeps, and their
     live query (`Storage.recentCallMessages`, beside them as
     `PaymentHistory.swift` keeps its own)
@@ -320,12 +328,12 @@ is a short plan. Update the status and the journal when you finish something.
     /api/connection-details`, the media server allowlist, the token's claims;
     never stored or logged) and the `/ws` presence feed (`CallPresence`), one
     per engine
-  - `TalkCall.swift` — Talk to Jamie (docs/talk.md): `TalkHome` (an org's
-    strut and the person's token, from a `HivePeer` or a development
-    profile's `-talkHome`; or a linked box, `TalkHome(box:name:)`, id
-    `BoxLink.peer`, no token (`Access`), docs/box-talk.md; `handle`, what
+  - `TalkCall.swift` — Talk to Jamie (docs/talk.md): `TalkHome` (a linked
+    box, `TalkHome(box:name:)`, id `BoxLink.peer`, no token (`Access`),
+    docs/box-talk.md; or a strut and a token for it, from a development
+    profile's `-talkHome`; `handle`, what
     its row shows under its name), `startCall` (`POST
-    /voice/calls`), `call` (the one request both an org's and a box's go
+    /voice/calls` with that token), `call` (the one request both go
     through), `TalkArtifacts` (Jamie's cards, read on the home: `batch(_:on:)`), `TalkTicket`
     (the LiveKit room the home names: `wss://`, or `ws://` on this device,
     a token for that room, never described with it, and the voice in effect),
@@ -391,9 +399,9 @@ is a short plan. Update the status and the journal when you finish something.
     and what it points to, `AgentArtifact`: an https link, or the handle
     the bridge adds, `AgentArtifact.Handle`, a file strut serves or an app,
     only in those shapes, with strut's peer id and app name rules that
-    `Hive` and `WorkspaceApp` use too), `Message.strutArtifacts` (strut's
-    entries in `metadata.strut`: Jamie's deliverables in a tribe, on a
-    Hive org or a box, `Handle.box`; docs/hive-tribes.md) and `AgentDM` (your
+    `BoxLink.peers` and `WorkspaceApp` use too), `Message.strutArtifacts` (strut's
+    entries in `metadata.strut`: Jamie's deliverables in a tribe, on the
+    box its post names, `Handle.box`; docs/jamie-tribes.md) and `AgentDM` (your
     message the agent is still answering in its DM); `StrutEntries`,
     strut's own entries in a message's metadata read once
     (`Message.strutEntries`: the deliverables, `strutArtifacts`, and the
@@ -417,38 +425,31 @@ is a short plan. Update the status and the journal when you finish something.
     (`paymentAmounts`)
   - `JSON.swift` — `JSON.decode`, the one way a JSON string (a body, a
     sender, a core reply) is read into a type; `JWT.payload` (a token's
-    claims, unchecked), `.hex` for bytes and `Date(iso8601:)`, the one
-    reader of strut's and Hive's dates
-  - `Hive.swift` — Hive's device flow (the person knows it as Stadeum),
-    for the Mac and the iPhone alike (`HiveClient`: start, poll, `answer`
-    (polled until the person answers; a poll that reaches no one or gets a
-    5xx is tried again until the code runs out), renew, `startCall`: a call with
-    Jamie in it for one workspace, docs/hive-calls.md; `callTicket` (with
-    `HiveCallTicket`, never described with its token): the ticket to a call
-    Hive made, under an identity Hive records for the person, docs/hive-calls.md
-    "Who is speaking"; `jamieLinks`,
-    `linkTribe`, `unlinkTribe`: a tribe's Jamie, docs/hive-tribes.md, with
-    `JamieAccount` and `JamieLink`), what is kept of a pairing
-    (`HiveLink`, its peers and credential, never in a database; `HivePeer`,
-    one org's strut and the person's token for it, and `HivePeer.jamie`,
-    who a call in a chat brings Jamie from), and the Hive a profile
-    pairs with (`HiveClient(for:)`: a development profile's `-hiveURL`)
-  - `WorkspaceApps.swift` — `WorkspaceApp`, an app a Stadeum workspace
-    pinned as a tab, one of the person's own, or one a linked box lists
+    claims, unchecked), `.hex` for bytes, `Date(iso8601:)`, and
+    `JSONDecoder.strut` / `JSONEncoder.strut`
+  - `StrutPeer.swift` — `StrutPeer`, a peer's record on Peel's own strut
+    on the Mac (the body of `PUT /peers/:id`, and its id, which the person
+    types as `@<id>`) and `name`, what the person reads of it (its label
+    cleaned, or its id); a linked Stadeum server's is
+    `BoxLink.strutRecord` (docs/box-agent-peer.md)
+  - `WorkspaceApps.swift` — `WorkspaceApp`, an app on Peel's own strut
+    (one of the person's own, or one strut seeds, `builtIn`), one a peer
+    of that strut pinned as a tab (`peer`, keyed `@<peer>/<name>`), or one
+    a linked box lists
     (`box`, every app it lists to its member, keyed `box:<box>#<name>`;
-    `isOwn`, neither a workspace's nor a box's; docs/box-apps.md): read
-    from strut's `GET /apps` (`listing`, `init(peer:entry:)`,
-    `listing(_:box:)`), on a workspace's own strut
-    with the person's token for the iPhone (`pinned(on:)`), and A–Z
+    `isOwn`, neither a peer's nor a box's; docs/box-apps.md): read
+    from strut's `GET /apps` (`listing(_:peer:)`, `init(peer:entry:)`,
+    `listing(_:box:)`), the person's own first (`ownFirst`) and A–Z
     (`byTitle`), and the version a held app of the person's own has
     waiting (`waiting`); its words for the person are PeelUI's
+    (`OrgPageRequest.swift`: `source`, `caption`, `matches`, `sources(of:)`).
     (iPhone, 2026-11-19: Pinned apps on Chats.) The pins are
     `ChatSections.Layout.pinnedApps` with the fold `appsOpen`
     (`Layout.isPinned`, `setPinned`, `pinned(_:)`; `AppModel`'s in
     PeelUI's `AppModel+PinnedApps.swift`). Since 2026-11-27 the Mac shows
     them as Favorites (Apps' column, `AppModel.favoriteApps`, starred with
-    `FavoriteButton`), with their records (`PinnedAppRecord`) drawing them
-    at launch. The iPhone no longer pins apps (2026-11-27): its Apps shows
+    `FavoriteButton`); only their ids are kept, so a favorite shows once
+    its strut lists it. The iPhone no longer pins apps (2026-11-27): its Apps shows
     Recent only. Recent is `Layout.recentApps`
     (`noteOpened`; `AppModel.recentApps`, `noteOpenedApp`).
     The pages pinned (the Mac's rail, above the iPhone's chats) are
@@ -459,21 +460,28 @@ is a short plan. Update the status and the journal when you finish something.
     which versions wait, what the live release locked that moved on; and
     `AppLiveTarget`, what `PUT /apps/:name/active` is sent (tested in
     `AppVersionsTests`)
-  - `OrgPage.swift` — a deliverable from the agent's DM on its org's own
-    strut, as the iPhone opens it (`AgentArtifact.Handle.onOrg`: the brain's
-    `/peers/<org>` hop taken off; none for the brain's own), a box's
+  - `AppsReadFailure.swift` — `AppsReadFailure`, why a strut's apps could
+    not be read (a linked box's, `Boxes.readApps`): the status it answered
+    with, none for no answer; `lostAccess` (401, 403, 404), when what it
+    listed goes (tested in `AppsReadFailureTests`)
+  - `OrgPage.swift` — a deliverable from the agent's DM on the linked
+    server its handle names, as the iPhone opens it on that server's own
+    strut (`OrgPage`, `AgentArtifact.Handle.onOrg`: the brain's
+    `/peers/<id>` hop taken off; none for the brain's own;
+    `Boxes.page(on:showing:title:)`, docs/box-agent-peer.md), a box's
     Jamie's deliverable in a tribe on that box (`Handle.link(in:)`: only
     the box linked at its post's address, `shown`, `notLinked`;
-    docs/hive-tribes.md, "From a box"), and
+    docs/jamie-tribes.md, "From a box"), and
     `StrutUI.page`, the one address of strut's UI showing one thing alone
     (`?artifact=` or `?app=`, an app's view as `&input=`, `&solo=1`, the
     UI's folder with its `/`), with strut's key in it only for Peel's own
     strut; and `StrutAppLink`, a page's link to an app as strut's UI reads
-    it (strut's plans/apps.md §7.1, "Deep links": a workspace page's bare
-    name is that workspace's app)
+    it (strut's plans/apps.md §7.1, "Deep links"; `Source`, where the page
+    that links lives: a peer's page's bare name is that peer's app, and a
+    page on a server's own strut names only that server's apps)
   - `TextLine.swift` — `TextLine.clean`, words someone else wrote as one
     safe line (control and direction characters out, no `<<<` marker,
-    capped): the one cleaner the agent's chat data, Stadeum and strut's
+    capped): the one cleaner the agent's chat data, a peer's label and strut's
     listings share; `TextLine.block`, the same keeping line breaks and
     tabs, for words read in full (a proposal's summary and fields)
   - `Proposal.swift` — a strut proposal as Peel reads it
@@ -488,18 +496,18 @@ is a short plan. Update the status and the journal when you finish something.
     strut#404), who may accept it (`approver`, `onlyAdminAccepts`) and the
     thread it was made in (`by.conversation`, in strut's id form,
     `isHostConversation`), `ProposalSource` and `ProposalKey` (Peel's own
-    strut, a workspace, or a box linked here, `box:<address>`),
+    strut, or a box linked here, `box:<address>`),
     `StrutProposalClient`, strut's proposals as one person with their token
     (`pending(actor:)`, filtered by actor so another person's is never
     shown; `proposal(_:)`, `ProposalRead`; `decide`, `ProposalDecided`:
     200, 409, 403 (`admin_required:` its own), 400, 404 each their own),
-    which a workspace (`HivePeer.proposals`) and a box
-    (`BoxClient.proposals`, whose 401 `Boxes.asMember` renews) share, and
+    made for a linked box as its member
+    (`BoxClient.proposals`, whose 401 `Boxes.asMember` renews), and
     `StrutProposals`, what Jamie's post in a tribe says of them
     (`metadata.strut.proposals`, read by `Message.strutProposals`: those
     the post made, each a card under it, and how a reply says each ended;
-    a workspace's, or a box's by `box` and its host `conversation`, its
-    entries read as stubs alone, `TribePost.carries`; docs/hive-tribes.md, "Proposals in a tribe" and
+    a box's, by `box` and its host `conversation`, its
+    entries read as stubs alone, `TribePost.carries`; docs/jamie-tribes.md, "Proposals in a tribe" and
     "From a box", docs/box-proposals.md)
   - `BiometricUnlock.swift` — Face ID in place of the PIN, opt-in: the
     PIN kept in a Keychain item behind `.biometryCurrentSet` (this device,
@@ -522,8 +530,17 @@ is a short plan. Update the status and the journal when you finish something.
     `brain` (where Peel Home is, `Brain`: Keychain
     `dev.peel.brain`, or `brain` on a development profile) and
     `agentDatabase` (`agent.sqlite`). `Profile.delete` (Forget) removes
-    all of it: the words, the PIN, the Hive pairing (current and legacy
-    items) and the push key (`peel-push`)
+    all of it: the words, the PIN, the boxes' links (`boxes`, Keychain
+    `dev.peel.boxes`) and the push key (`peel-push`). An earlier build's
+    Hive pairing is removed on sight: `Profile.deleteLegacyHive` (Keychain
+    `dev.peel.hive`, or `hive` on a development profile) as the account
+    opens and on Forget, after `Engine.forgetWalletConnections(ofWorkspaces:)`
+    has let go of what the wallet granted the workspaces it names
+    (`Profile.legacyHiveWorkspaces`), `Engine.forgetPinnedAppRecords` (what it kept of
+    the apps its workspaces pinned, `Setting.pinnedAppRecords`) as the
+    account opens, and on the Mac `revokeLegacyWorkspaceRules`
+    (`AppModel+Peers`), the "Always allow" rules kept for its workspaces,
+    as the agent opens; tested in `LegacyHiveCleanupTests`
   - `FreshInstall.swift` — the Keychain outlives a deleted app: on a launch
     with no `dev.peel.installed` marker in `UserDefaults` and no database,
     `AppModel.init` removes every Peel Keychain item (`KeychainWiping`) and
@@ -539,7 +556,7 @@ is a short plan. Update the status and the journal when you finish something.
     `postToStrut` and `requestStrut`, a request with an optional bearer
     key to a strut only (`isStrut`: http to this Mac, https anywhere),
     following no redirect, through the system's proxy only over https
-    (Peel's own strut, or a Stadeum workspace's)
+    (Peel's own strut, or a linked Stadeum server's)
   - `WebPage.swift` — what the app's web pane may open
     (`WebPage.address`), what an address typed into it opens
     (`WebPage.typed`: http or https, or a search), which attachments it
@@ -564,9 +581,17 @@ is a short plan. Update the status and the journal when you finish something.
   avatars and its chat's title), `AppModel+Payments` (`PaymentOutcome`, boosts,
   sends, history, invoices and `invoiceBlocker`, buying an attachment),
   `AppModel+Biometrics` (Face ID: on, off, unlock and the words), `AppModel+Jamie`
-  (Jamie in tribes: who sees the row, its choices from Stadeum and the
-  boxes (`jamieChoices`), a pick (`setJamie`), and approving each of the
-  person's Jamies' request to join unasked, docs/hive-tribes.md),
+  (Jamie in tribes: who sees the row, its choices from the linked
+  boxes (`jamieChoices`), a pick (`setJamie`), approving each
+  of the person's Jamies' request to join unasked, and the other Jamies in
+  a tribe the person owns: `otherJamies(in:)` (none unless every linked
+  box's places are read and answered), `otherJamiesNote(in:)`, what the
+  row says above them, and `removeOtherJamie(_:from:)`, the owner's
+  confirmed Remove of one of them, never done unasked; each connection's
+  sweep (`markLinkedJamies`) says a marked one above the tribe's composer
+  once a session; `JamieApprovals.isLeaving`, one taken out here within
+  the last minute is on its way out, not another Jamie;
+  docs/jamie-tribes.md, "One Jamie"),
   `AppModel+Wallet` (the app wallet's host, open with the account, its
   notifications handed to the pages that listen, Connected apps:
   `walletConnections`, the limit, over the limit, revoke; `WalletWords`, its
@@ -578,32 +603,32 @@ is a short plan. Update the status and the journal when you finish something.
   times, the zone setting, sharing it per chat) and `AppModel+Search` (`ChatSearch`, ⌘F's
   matches, stepping through them with `focus(on:inThread:)`; `historyNote` while history still syncs; `closeSearch(refocusComposer:)`, false on the iPhone);
   `ProposalWatch` (`AppModel.proposals`: the proposals shown as cards,
-  Peel's own strut's and the person's on each workspace and linked box
+  Peel's own strut's and the person's on each linked box
   (`boxes`, read and decided there as the member), kept as last read
   (`Storage.keepProposal`) so a restart draws them before the next read;
-  the polls, since nothing pushes: the workspaces' and boxes' pending lists while
+  the polls, since nothing pushes: the boxes' pending lists while
   Peel is in front (the Mac only, `listsPending`), on coming to the front and after a hand-off went
   through, every open record after an answer until it is over, Peel's own
   strut's through `readLocal`, which the Mac installs; `decide` on a
-  workspace with the person's token, and its `notes` (not yours, gone,
-  waits on another, an older strut), `deciding`, `unreachable` and
-  `refused` (the token no longer taken); `orgCards`, each paired
-  workspace's and linked box's open and lately over ones as `OrgCard` (the record, the
-  workspace's or box's name, deciding, its note) for the end of the agent chat;
+  box with the person's token, and its `notes` (not yours, gone,
+  waits on another), `deciding`, `unreachable` and
+  `refused` (the token no longer taken); `orgCards`, each
+  linked box's open and lately over ones as `OrgCard` (the record, the
+  box's name, deciding, its note) for the end of the agent chat;
   `onlyAdminAccepts`, Reject alone where Peel decides with the person's token;
   `kept(request:)` for a card on its request's line; in a tribe
   (`isTribe`), `noticed`, what a post says of them (kept from the post,
   ended only by the same member's reply in its thread, in any order),
   `answered(byOwn:)`, your own reply in the post's thread with a card's
-  word as your answer, and `answerInTribe`, the owner's reply to the post
-  through `sendReply`, or for a box's card `decide` on the box by the
+  word as your answer, and `answerInTribe`, a box's card decided on the
+  box (`decide`) by the
   reader its record names (`tribeDecider`), never a reply,
   docs/box-proposals.md; opened on the Mac and the iPhone, the iPhone for
   a tribe's cards alone, and its writes go off the main actor);
   `ProposalCardState` and `ProposalStance` (how a proposal's card stands
   and its words: the badge's, the line under it), and `tribeCard`
-  (`TribeCardStanding`: a tribe card's decider, whether this reader
-  answers it, its stance); the Mac's card and the iPhone's share them;
+  (`TribeCardStanding`: whether this reader answers a tribe's card, and
+  its stance); the Mac's card and the iPhone's share them;
   `Boxes` (`AppModel.boxes`, the strut boxes this account is linked to,
   docs/box-link.md: a link held for the person's yes (`take`, `accept`,
   `decline`), renewed when due while the account is open, let go on `403
@@ -611,7 +636,7 @@ is a short plan. Update the status and the journal when you finish something.
   renewed once (`asMember`, every call as the member), and
   `page(showing:title:)`, a deliverable its Jamie posted in a tribe, there
   the same way (`OrgPageRequest.showing`); the boxes the Mac puts on its
-  strut as peers (`peers(besides:)`, `AppModel.serverPeers`, `linksChanged`
+  strut as peers (`peers`, `AppModel.serverPeers`, `linksChanged`
   after a link is kept, renewed, let go or forgotten), and
   `page(on:showing:title:)`, a deliverable from a box's Jamie in the
   agent's DM on that box (`AppModel.server(of:)`, docs/box-agent-peer.md);
@@ -623,53 +648,45 @@ is a short plan. Update the status and the journal when you finish something.
   own ticket, the first taken, at most 8 s); Talk to Jamie on a box
   (`talkHome(of:)`, `talkHomes`, once it says it takes calls, read once as
   a box is linked; `talk`, as the member; docs/box-talk.md);
-  `AppModel.stillShows`, whether a page is on a workspace in use or a box
+  `AppModel.stillShows`, whether a page is on a box
   still linked; Jamie's screen as the box's
   app, live, as its member, only from that box's own Jamie in a call it is
   known to be in (`screen`, `inCall` by room and key; an `OrgPageRequest`
   from `OrgPageRequest.showing`); a box's apps in Apps (`apps`,
-  `unreadApps`, `listedApps`, `readApps` as the member, never in
-  `Stadeum`; `page(of:app:title:)`, one alone; docs/box-apps.md, and
+  `unreadApps`, `listedApps`, `readApps` as the member;
+  `page(of:app:title:)`, one alone; docs/box-apps.md, and
   `AppModel.apps`, every app listed, `Destination.boxApp` and `showing`,
   where an app opens); `BoxWords`, the question for both apps);
-  `Stadeum` (`AppModel.stadeum`, the Mac's and the iPhone's one Stadeum
-  pairing: open with the account (renewed at once on the Mac, when due on
-  the iPhone), Connect (Hive's device flow; `cameToFront`, from
-  `becameActive`, polls at once after the browser), renew hourly and when due,
-  the revoke rule (orgs kept and listed, none `live`, kept with the link
-  as `HiveLink.revokedAt` so an unlock or a restart does not use them
-  again, no renewal tried), close, Disconnect; the apps listed,
-  `readApps` (the Mac through its strut, the iPhone on each org's own;
-  `readingApps`, `unreadApps`); `source`, `caption` and `matches`, an
-  app's words for the person; `callLink(on:)`, a call with Jamie in it
-  for a live workspace (docs/hive-calls.md), and `callTicket`, the ticket
-  to a call Hive made, as the person; a tribe's Jamie as Hive keeps
-  it, `jamieLinks`, `jamiePick`, `jamieOptions`, `setJamie`, and
-  `opensFromTribe`, which org a tribe's deliverable may open on
-  (docs/hive-tribes.md); `opening`, how a deliverable or a workspace's
-  app opens on its org's own strut; `StadeumHost`, what a device does
-  beyond it (the Mac's `MacStadeumHost`); and `OrgPageRequest`, such a page
-  with its token: its origin and folder, the token's hand-over script, the
+  `OrgPageRequest` (a linked server's page as Peel opens it, strut's UI
+  there showing one thing alone, with the member's token (`BoxLink.home`):
+  its origin and folder, the token's hand-over script, the
   first request, the request for another app a link in it names and for
-  loading it again where it moved to, never described with the token);
+  loading it again where it moved to, `showing`, another page of that
+  strut loaded the same way, never described with the token; and
+  `WorkspaceApp`'s words for the person, `source`, `caption`, `matches`,
+  `sources(of:)` and `filter`);
+  `LocalApps` (`AppModel.localApps`: the apps on Peel's own strut on the
+  Mac, the person's own and those strut seeds, `apps`, read one at a time,
+  `read(own:key:still:)`, `readingApps`, cleared as the account closes;
+  tested in `LocalAppsTests`);
   `CallStore` (`AppModel.calls`: presence by room, the counts per chat,
   the recent calls across chats watched while unlocked and the open chat's,
-  the call you are on, join, start (with Jamie from a Stadeum workspace:
-  `jamiePicks`, `pickJamie`, `hiveCall`; a join of a call Hive made asks
-  Hive for the ticket first, `hiveTicket`; or from a box, `CallJamie`: the
+  the call you are on, join, start (with Jamie from a linked box,
+  `CallJamie`, the one picked for the chat, `jamiePicks`, `pickJamie`,
+  else its tribe's, `AppModel.callJamie(in:)`: the
   call encrypted, the box asked in before it is posted, `boxCall`,
   `recordsOnCanvas`, and an encrypted call's join asking the boxes first,
-  `boxTicket`; docs/hive-calls.md, "From a box"), leave; the view passes the call
+  `boxTicket`; docs/jamie-calls.md, "From a box"), leave; the view passes the call
   window's opening in; `AppModel` attaches it with the account, says when
   it locks and hands it the open chat's rows and its chats' notices);
   `CallEncryption` (an encrypted group call's notice: who can't be heard,
   no one hears you, messages that can't be read);
-  `TalkStore` (`AppModel.talk`, beside `CallStore`: the Talk call with an
-  org's agent or a linked box's, starting (`start`: a box's through
+  `TalkStore` (`AppModel.talk`, beside `CallStore`: the Talk call with a
+  linked box's Jamie, or a development profile's `-talkHome`, starting (`start`: a box's through
   `Boxes.talk`, set by `AppModel`), failed in words or in its room, `hangUp`,
   `toggleVoice` (Jamie's voice, kept and told to the room); one call
   at a time, each waiting for the other, `CallStore.busy`;
-  `AppModel.talkHomes`, the workspaces' then the boxes'; `TalkPhase`, what the screen says from the room and
+  `AppModel.talkHomes`, the development home then the boxes'; `TalkPhase`, what the screen says from the room and
   `lk.agent.state`; `TalkTranscript`, the live text folded from
   `lk.transcription`; `TalkCardAnchor`, where Jamie's cards go in it;
   docs/talk.md);
@@ -688,7 +705,7 @@ is a short plan. Update the status and the journal when you finish something.
   adds); `TribeForms` (`TribeSettingsDraft`, Create and Edit tribe's
   fields and their problems; `TribeLookup`, Join a tribe's link and
   lookup; `TribeIdentityDraft`, how you appear in a tribe; `TribeJamiePicker`,
-  a tribe's Jamie row; `TimeZoneSharingSwitch`, a chat's time zone switch; the Mac's forms and the phone's share them); `WordCheck` (three of the twelve words asked back, and `WordBoxes`, the twelve boxes a paste spreads into); `MoneyArrivals` (`Receipt`, the
+  a tribe's Jamie row, with `othersNote`, what it says above the tribe's other Jamies, `line(of:)`, one of them as it is listed (its name and the ends of its key), and `remove`, the owner's confirmed Remove of that one; `TimeZoneSharingSwitch`, a chat's time zone switch; the Mac's forms and the phone's share them); `WordCheck` (three of the twelve words asked back, and `WordBoxes`, the twelve boxes a paste spreads into); `MoneyArrivals` (`Receipt`, the
   balance's roll, what Payments has not shown); `Notifier` (local
   notifications by PeelCore's `NotificationPolicy`, the badge through
   `AppPresence`); `ImageCaches` (`ImageCache`, bounded: attachments, and
@@ -724,11 +741,10 @@ is a short plan. Update the status and the journal when you finish something.
   `AppModel+Connections` and `ConnectionsSection` (Account › Connections:
   Add MCP server, Test, Remove, the Assistant and Jobs switches, which
   restart Peel's strut with the new grants; below them
-  `StadeumSection`, the Hive workspaces paired as peers, each with
-  Talk to Jamie (`TalkButton`), which opens `TalkWindow`, and whether the
-  agent asks first (`AskingLine`, `AskFirstButton`, which the box rows
-  share); then `BoxesSection`, the strut boxes linked, Talk to Jamie on one
-  that takes calls, whether the agent asks first, Open and Forget, and
+  `BoxesSection`, Stadeum servers: the strut boxes linked, each as its
+  member, Talk to Jamie on one that takes calls (`TalkButton`, which opens
+  `TalkWindow`), whether the agent asks first (`AskingLine`,
+  `AskFirstButton`), Open and Forget, and
   `BoxLinkConfirm`, a box's question
   over the main window; a box opens in the web pane, `WebPane.open(box:)`),
   `AppModel+Automations` and `AppModel+Bridge` (`AgentBridge`: the
@@ -737,22 +753,25 @@ is a short plan. Update the status and the journal when you finish something.
   and `setUpAgent`, the person's Set up or Try again, the only start that
   pays to pair it, `BundledBridge.setUp`; and the agent chat as its DM:
   `agentAnswering`, `agentWaiting`, Stop's `cancel` in `stopAgentTurn`),
-  `AppModel+Hive` (`MacStadeumHost`, the Mac's side of PeelUI's
-  `Stadeum` (the user-facing name of Hive): the orgs and the linked boxes
-  put on strut as peers (`syncPeers`, one at a time; `serversChanged`, a
-  box's link changed, its Always rules following; `peerRule`,
+  `AppModel+Peers` (`MacPeerHost`, the Mac's side of the linked boxes as
+  peers of Peel's strut: the boxes
+  put on strut as peers (`syncPeers`, one at a time, a failed one tried
+  again; `serversChanged`, a
+  box's link changed, its Always rules following, `revokeServerRules`;
+  `peerRule`; `askableServers`, those a hand-off may be carded as;
   docs/box-agent-peer.md) and their tokens handed to the bridge after
-  each sync (`handPeersToBridge`, the whole set), strut
-  started again for another person, the workspaces' "Always allow" rules,
-  Pair again after a revoke, Unpair; and the apps, the person's own on
-  Peel's strut and those the workspaces pinned read through it,
-  `refreshApps`, `appSources`; `makeLive`,
+  each sync (`handPeersToBridge`, the whole set); and the apps, the
+  person's own on Peel's strut read into `AppModel.localApps` and each
+  linked box's read on that box,
+  `refreshApps`, `appSources`; `open`, where an app a deliverable or a
+  page's link names opens, and `openOnBox`, a deliverable on the box its
+  post named; `makeLive`,
   what everyone opens of one of the person's own apps), `AppsColumn` (on Apps and
   while an app is open, beside the page as the chat list is on Chats: All
   apps, Favorites, `AppModel.favoriteApps`, starred with `FavoriteButton`,
   and Recent, `AppModel.recentApps` less the favorites), `AppsView` (All
   apps, the store: the search with the cursor in it, every listed app as
-  a card grouped by source (Yours, Built-in, each workspace), its icon,
+  a card grouped by source (Yours, Built-in, each linked server), its icon,
   version, status (`AppStatus`, no release) and star; one list while
   searching; ↓↑, Return and Escape over the cards; `docs/apps-browser.md`), `WorkspaceAppView` (one of
   those apps alone in the detail column, opened from Apps: Peel's own strut's UI showing its page, in a `WKWebView` whose store
@@ -825,7 +844,7 @@ is a short plan. Update the status and the journal when you finish something.
   cards under a message, through the Join and Add forms), `ThreadViews`, `AttachmentViews`,
   `PaidAttachmentViews` (buying and pricing a paid attachment), `ComposerView`,
   `ComposerField` (the message field: Return sends, `@` mentions; in the
-  agent's DM `@` offers the Stadeum workspaces and `/` its commands),
+  agent's DM `@` offers the linked Stadeum servers and `/` its commands),
   `ImageViewer` (images, and videos full size), `MediaViews` (the video
   tile, the audio card, `PlayerSurface` over AVKit's player view and
   `MediaPlayback`, the one player at a time), `PasteboardFiles` (drop and paste into the tray), `PaymentViews` (paying: `PayButton`, send sats with `TemplatePicker`, and `TemplateImage`, a payment template's picture; the Account's boost and confirmation rows, `presets`), `PaymentChatRows` (boosts, payment rows and requests in a chat), the Payments screen (`PaymentsView`, with `PaymentRows` for the list and a payment's detail, `ReceivePane`, `PayInvoicePane`, and the shared `PaymentPanes`), `QRCode` (the tile, the code, copying it as an image), and `PeelMenu`, the one menu used instead of native ones (entries, the
@@ -847,19 +866,19 @@ is a short plan. Update the status and the journal when you finish something.
   one row, `ChatRow.agentRequest`, which opens to what it read or did,
   `DeviceRequestDetail`; and the send grants), `ProposalCardViews`
   (`ProposalCardView`, one strut proposal's card for every step,
-  `Callout`'s box with `Fact`'s rows on the chat's inset card: title, workspace
-  and step, summary, the fields with a `danger` one tinted destructive,
+  `Callout`'s box with `Fact`'s rows on the chat's inset card: title, the box it is on
+  (none for Peel's own strut) and step, summary, the fields with a `danger` one tinted destructive,
   the whole input behind a disclosure when the fields do not cover it,
   the model's reason apart, the card's own two buttons (`answerKeys`,
   shared with `AgentApprovalCard`: Return accepts a card read whole with
   nothing to lose while it has the keys, Escape rejects) or how it stands
   as a badge (Accepting…, Running…, Applied, Rejected, Failed, Expired,
-  Gone, Not yours; Reject alone, `adminOnly`); `OrgProposalRow`, a workspace's or a box's at the end of the
+  Gone, Not yours; Reject alone, `adminOnly`); `OrgProposalRow`, a linked box's at the end of the
   agent chat, decided there with the person's token; `TribeProposalCards`,
   those Jamie's post in a tribe made, under the post, shut to its title
   until a click (`details`), with the buttons for the one who decides it,
-  whose click is a reply to the post, or on a box a decision there), `AgentTable` (the agent chat's
-  rows for `MessageTable`, `AgentListRow` (a workspace's proposal among
+  whose click is a decision on the box), `AgentTable` (the agent chat's
+  rows for `MessageTable`, `AgentListRow` (a linked box's proposal among
   its kinds), `AgentDMRows` (the agent's DM
   as the chat draws it: its rows as a chat's with tool rows above a reply,
   "writing…", the earlier local turns above under "Old assistant chats (this Mac only)", read
@@ -995,7 +1014,7 @@ is a short plan. Update the status and the journal when you finish something.
   `MainTabs` (the tab shell: Chats, Payments with its "+350" badge, You
   with your photo as its icon, and the system's search tab; Search),
   `PhoneRouter` (`PhoneTab`, `ChatsRoute`, `PaymentsRoute`, `YouRoute`:
-  the selected tab and each tab's path, the org page over them (`orgPage`),
+  the selected tab and each tab's path, a server's page over them (`orgPage`),
   `openChat`, `open(_ message:)`,
   `openThread`, `openDetails` (a chat's details over it), `openMembers`,
   `openPayment`, `openFromNotification`, the thread sheet's
@@ -1010,22 +1029,22 @@ is a short plan. Update the status and the journal when you finish something.
   `ChatListRow`, `PhoneCard`), `PhonePlatform` (`Platform.phone()`:
   `UIApplication` presence and badge, `Clipboard`; files, playback and the
   web pane do nothing and are never offered; the web pane and calls throw
-  their words), `Stadeum` (`StadeumSection`, You › Hive over
-  `AppModel.stadeum`: connect, the workspaces, Connect again, Disconnect;
-  `readWorkspaceApps`, each org's pinned apps on its own strut; `BoxesSection`,
-  You › Stadeum servers: each box linked, opened in `OrgPageSheet`, forgotten; the
+  their words), `BoxesSection`
+  (You › Stadeum servers, over `AppModel.boxes`: each box linked and who
+  Peel is there, opened in `OrgPageSheet`, forgotten by a swipe or a long
+  press, and how to link one; the
   question is `MainTabs`' alert), `AppsScreen`
-  (the Apps tab: Talk to Jamie on each workspace and each linked box that
+  (the Apps tab: Talk to Jamie on each linked box that
   takes calls, its screen a full-screen cover; Recent, the apps opened
-  last, one tap each; then the workspaces' pinned apps and the linked
-  boxes' apps, A–Z, opened in `OrgPageSheet` (a box's on that box as its
-  member, docs/box-apps.md), pulled to read again), `OrgWallet` (the app wallet on the iPhone: `OrgWalletBridge`, keyed by
-  the org, or by the origin of a stranger's page, the main frame at its origin only; `PhoneWalletSheets` and the
+  last, one tap each; then the linked
+  boxes' apps, A–Z, each opened in `OrgPageSheet` on that box as its
+  member (docs/box-apps.md), pulled to read again), `OrgWallet` (the app wallet on the iPhone: `OrgWalletBridge`, keyed by
+  the linked server (`WalletScope.org`), or by the origin of a stranger's page, the main frame at its origin only; `PhoneWalletSheets` and the
   connect sheet with its sign-in choice, the payment and credit sheets with `TouchPayButton`, the toast; You ›
-  Connected apps), `OrgPageSheet` (generic over `PhonePage`: an org's `OrgPageRequest`,
+  Connected apps), `OrgPageSheet` (generic over `PhonePage`: a linked server's `OrgPageRequest`,
   or a stranger's `PublicPage` a `peel://open` link opened, loaded with no credential and kept to its origin;
   a
-  deliverable or an app on its org's own strut, strut's UI showing it alone in a
+  deliverable or an app on the server's own strut, strut's UI showing it alone in a
   `WKWebView` whose store keeps nothing, over PeelUI's `OrgPageRequest`: the person's token as the first
   request's bearer and handed to the page's storage before its script
   runs, never in an address; only that strut's UI folder, its `srcdoc` and blob
@@ -1061,8 +1080,8 @@ is a short plan. Update the status and the journal when you finish something.
   now"), `TribeProposalCards` (the proposals Jamie's post in a tribe
   made, a card each under the post in `MessageRows`: title, where from,
   how it stands; a tap opens a sheet with the facts and, for the one who
-  decides it, the card's own buttons; a workspace's answered by a reply,
-  a box's on the box; docs/box-proposals.md),
+  decides it, the card's own buttons, whose tap decides it on
+  the box; docs/box-proposals.md),
   `ChatSearch` (`PhoneChatSearchBar`: the search under a chat's header, from More › Search, in place of the composer; `PhoneSearchResultsSheet`, the matches as a list; over PeelUI's `ChatSearch`, main chat only), `ConversationScreen` (the header with Call and More in one capsule, the
   rows, the composer on `.floatingBar`, the thread sheet on
   `router.thread`), `MessageList` (the list's SwiftUI side: the table, the
@@ -1079,7 +1098,7 @@ is a short plan. Update the status and the journal when you finish something.
   `Composer` (`PhoneComposer`: the glass capsule over a `UITextView`,
   attach from Photos, the camera or Files, `@` mentions, the mic and the
   bolt saying what is coming) and `YouTab` (photo, name and balance; your contact info card, QR and Copy;
-  Agent; Stadeum; the words, Change PIN, Face ID, the PIN timeout, boost amount,
+  Agent; Stadeum servers; the words, Change PIN, Face ID, the PIN timeout, boost amount,
   the confirmation threshold, server; Forget).
   `Peel/Assets.xcassets` holds `Logo`, a link to
   `Apps/Assets/peel.svg`, for the phone's own use
@@ -1180,7 +1199,7 @@ is a short plan. Update the status and the journal when you finish something.
     `approve` (the card alone, which may keep a send grant; a
     `proposal:` request's record read from strut through `ProposalReader`,
     tried again while strut does not answer, and kept: a hand-off to a
-    workspace gets its own card and its "Always allow" (`peerCall`), every
+    linked server's Jamie gets its own card and its "Always allow" (`peerCall`), every
     other step the record's card by its title); a card past
     the request's time is `expired`; every other kind goes to `DeviceReads`;
     and the calls a workflow run on Peel's strut waits on, which the bridge
@@ -1216,19 +1235,17 @@ is a short plan. Update the status and the journal when you finish something.
     the tools and which ask first), remove (with its key); and `MCPGrants`,
     which agents (the assistant, its jobs) reach each server, written into
     the host delta as `mcp/<server>/*`
-  - `Hive.swift` — the Mac's side of a Hive pairing (PeelCore's
-    `HiveClient`, `HiveLink`): strut's peers made Hive's and the linked
-    boxes' (`syncPeers`), one of Peel's strut's proposals read as its record
+  - `Peers.swift` — the linked boxes as peers of Peel's own strut
+    (docs/box-agent-peer.md): strut's peers made exactly the linked
+    boxes' records (`syncPeers`, PeelCore's `StrutPeer`), one of Peel's strut's proposals read as its record
     (`readProposal`, a `ProposalRead`: the record, gone, or not this Mac's),
-    and the org call a hand-off proposal is, worded for its card
-    (`peerRequest(from:servers:)`, its thread, and the linked box it goes
-    to only where strut's record points at it, docs/box-agent-peer.md);
+    and the call to a linked box's Jamie a hand-off proposal is, worded for its card
+    (`PeerRequest`, `peerRequest(from:servers:)`: its thread, and the linked box it goes
+    to only where strut's record points at it);
     the calls a run waits on (`waitingCalls`) and a decision on one
-    (`decideProposal`)
+    (`decideProposal`). Tested in `PeersTests`
   - `WorkspaceApps.swift` — the Mac's reads of PeelCore's `WorkspaceApp`:
-    the apps a workspace pinned as tabs, read
-    through Peel's strut (`pinnedApps(of:)`, `GET /peers/<id>/apps`), the
-    person's own on it (`ownApps`, `GET /apps`, less what strut seeds), and
+    the person's own on Peel's strut (`ownApps`, `GET /apps`, less the library strut seeds), and
     the address of one shown alone (`MemoryServer.page(of:)`, through
     PeelCore's `StrutUI.page`: strut's UI
     with its key as `?key=`, `&app=@<id>/<name>&solo=1`, or `&app=<name>` for
@@ -1277,7 +1294,7 @@ is a short plan. Update the status and the journal when you finish something.
     once the agent registered; its store, excluded from backups,
     owner-only beside the account's, erased with it; gone by itself if
     Peel dies (`RUNNER_EXIT_ON_STDIN_EOF`); `usePeers`, the peers' tokens
-    with the Hive actor and each linked server's member actor (`PUT
+    with each linked server's member actor (`PUT
     /peers`, docs/box-agent-peer.md). Tested in `BundledBridgeTests`
     (the staged runner when there is one) and the journey `Journeys/Bridge`
   - `Orchestrator.swift` — Peel's half of strut's `orchestrator`
@@ -1369,17 +1386,25 @@ is a short plan. Update the status and the journal when you finish something.
   `NotificationPolicyTests`, `PersonHueTests`, `TimeZoneTests`, `PreferencesTests`, `PreferencesFileTests` (with a port of the official reader),
   `ServerAddressTests`, `BiometricUnlockTests`, `PeelErrorTests`, `WebTests`, `WebPageTests`, `GiphyTests`,
   `BoxLinkTests` (a box's link as strut writes it, what Peel won't take or
-  sign, the signature as strut's `ln-message` checks it, the list beside
-  Hive's pairing, the three routes on a stand-in), `BoxPlacesTests` (a
-  box's places as the person on a stand-in, and a tribe's Jamie row from
-  orgs and boxes: pick, options, plan, suggestion), `BoxCallsTests` (a
+  sign, the signature as strut's `ln-message` checks it, the list kept
+  and removed with the account, the three routes on a stand-in, a server
+  on Peel's strut under its short name), `LegacyHiveCleanupTests`
+  (`Profile.deleteLegacyHive` leaves the boxes' links; the kept pairing
+  names its workspaces, and what the wallet granted them goes while a
+  box's and the person's own stay;
+  `Engine.forgetPinnedAppRecords` writes nothing where nothing was kept), `BoxPlacesTests` (a
+  box's places as the person on a stand-in, a tribe's Jamie row from
+  the boxes: pick, options, plan, suggestion; and which members are
+  another Jamie, a marked one or one under Jamie's name, never the owner
+  or one waiting to join, and that nothing is said until every linked box
+  has answered), `BoxCallsTests` (a
   box's group calls as the person on a stand-in: offered only when ready
   on the call server's LiveKit, Jamie asked in with the room and key, its
   refusals, the person's ticket, whether it records, Jamie's screen
   matched to a linked box's own app, and Talk on any 200),
   `ProposalTests` (strut's record and card read, each status, a record
-  without a card, the words cleaned, the store, a workspace's strut asked
-  with the person's token, a tribe post's proposals and outcomes; a box's
+  without a card, the words cleaned, the store, a strut asked
+  with the person's token (`StrutProposalClient`), a tribe post's proposals and outcomes; a box's
   post by its address and host conversation, a forged or unreadable one
   none, the record the card only from that conversation, `approver`, a
   box's 401 `TokenRefused`);
@@ -1412,12 +1437,23 @@ is a short plan. Update the status and the journal when you finish something.
   it; the call as the member, renewed once, never to a box let go),
   `ChatSearchTests` (Return before a search's
   matches waits for the first of them), `ProposalWatchTests` (what the
-  watch keeps, reads again and decides, on a stand-in strut; a proposal on
-  Jamie's post in a tribe, answered by a reply; on a stand-in box with a
+  watch keeps of Peel's own strut's, reads again after the answer and
+  draws after a reopen; a box Jamie's post in a tribe on a stand-in box with a
   real `Boxes`: filled and decided as the member, a 401 renewed once,
   nothing sent to a box not linked here, the decider by actor, another
   thread's record never the card, Reject alone for an admin's, the
-  outcome ending it, the Mac's list and none on the iPhone) and `DictationTests` (the hotkey's
+  outcome ending it, the Mac's list and none on the iPhone),
+  `JamieTests.swift` (`JamieSweepTests`: the sweep that keeps each Jamie
+  knowing who is speaking waits for the connection and marks each box's
+  Jamie; `JamieLeavingTests`: a Jamie just taken out of a tribe is leaving
+  for a minute, then another Jamie again; `JamieRowTests`: what the row
+  says above a tribe's other Jamies, a marked one as a Jamie and one that
+  only shares the name never, and each one's own line), `LocalAppsTests`
+  (the person's own apps listed, a failed read keeping the last, a read
+  asked again joining the one under way), `OrgPageRequestTests` (a
+  server's page and its token: the page kept to its strut's folder, where
+  the token may go, and a link to another app opened alone on the server's
+  strut with it) and `DictationTests` (the hotkey's
   state machine, the hotkey's encoding, the WAV writer,
   where dictated text goes) and `LingoTests` (reading strut's lexicon, what a
   correction learned and the dictation models; `DictationEditTests`, when
@@ -1442,12 +1478,15 @@ is a short plan. Update the status and the journal when you finish something.
   steps and the move off `peel-automation`), `ConnectionsTests` (an MCP
   server added, tested, granted and removed on a staged strut against a
   stand-in server, `MCPStub`, its key held by name only), `StrutSpeechTests` (dictation's
-  WAV and key sent, refusals, the model list and download), `HiveTests` (Hive's device
-  flow against a stand-in answering as stakwork/hive#5602 documents:
-  approve and collect once, deny, expiry, a page on another site or an
-  account Peel cannot name refused, renewal and revoke; the org call's
-  card worded from strut's record; a linked box's card, only the member's
-  own thread, and its Jamie asked on two staged struts), `BundledBridgeTests`,
+  WAV and key sent, refusals, the model list and download), `PeersTests` (a
+  proposal's card from strut's record, or refused; a hand-off carded as a
+  linked box's only where strut's record points at it, worded for it, only
+  the member's own thread; a call a workflow run waits on, carded,
+  "Always allow" for that pair, looked for until stopped; the person's own
+  apps listed and opened alone on Peel's strut, their
+  versions made live, a deliverable and a page's link to another app; and
+  a linked box's Jamie, and a scheduled workflow's call there, asked on
+  two staged struts), `BundledBridgeTests`,
   `SphinxToolsTests` (name resolution, each tool on a seeded profile, caps, unseen grouping, message
   text that tries to end the data block, the device reads through the same tools), `SendToolTests` (the send
   tool over a real engine: the card's words, the price cap through the
@@ -1459,7 +1498,8 @@ is a short plan. Update the status and the journal when you finish something.
   `PeelHomeTests` (every point a move out or back can fail leaves at most
   one bridge able to run, and this Mac's runs only when nothing reached the
   box; the link; `StrutMove` on a stand-in Node: arguments, the env file,
-  refusals),
+  refusals; `theBoxBundleRunsTheStrutPeelShips`, the strut image tag in
+  `home/docker-compose.yml` is the commit in `Vendor/strut.lock`),
   `AgentMessageLinkTests` (the agent's message links and a send row's
   link, only the one at the end) and
   `MemoryServerTests` (only Peel's own strut on this Mac, the POST
@@ -1498,7 +1538,11 @@ is a short plan. Update the status and the journal when you finish something.
   `data/env/<program>/` (read, never executed), and starts the bridge once
   strut answers `/health`; `peer` is Caddy in strut's network, the peer
   port where the Mac's strut calls `POST /home/pull` and `/home/push` and
-  nothing else (TLS from its own CA, an allowlist in `Caddyfile`). Replaces
+  nothing else (TLS from its own CA, an allowlist in `Caddyfile`). Its
+  compose file's strut image moves in the same commit as
+  `Vendor/strut.lock` (`PeelHomeTests.theBoxBundleRunsTheStrutPeelShips`
+  fails when the tag is not the lock's commit); the runner image is the
+  newest published one at or before `Vendor/runner.lock`'s commit. Replaces
   `brain/` (A7)
 - `scripts/test-stack.sh` (with `test-stack-helpers.py`) — starts the local
   stack the integration journeys use, on random ports; `tap` takes the
@@ -1772,8 +1816,8 @@ format and a stable hash) and the gold chip's mention of you or @all; mention ma
 this account in a tribe, and the mention re-scan; message markup (inline
 code, fences, links, mentions, plain-text previews); call links (both forms, hosts, room names,
 query keys) and the call server setting; which calls notify (someone
-else's, recent, valid) and the chat's notification level; call tickets (a Hive room's asked of Hive
-first, any failure, a cancel aside, joining through the call server, another room never told to Hive; strict query encoding,
+else's, recent, valid) and the chat's notification level; call tickets (an encrypted call's asked of the linked boxes
+first, any failure joining through the call server, a call in the clear never asking a box; strict query encoding,
 the media server allowlist, token claims, the token never described, and a
 fetch from an in-process loopback stub that leaves no cookie or URL cache) and
 the presence feed (each message, names, photos, joins and leaves); the

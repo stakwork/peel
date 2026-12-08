@@ -39,7 +39,7 @@ struct FreshInstallTests {
         #expect(FreshInstall.run(directory: dir, defaults: store, wiper: wiper))
         #expect(wiper.wipes.count == 1)
         #expect(store.object(forKey: FreshInstall.markerKey) != nil)
-        // Hive's pairing and the push key are among what goes.
+        // An earlier build's Hive pairing and the push key are among what goes.
         #expect(wiper.wipes[0].contains("dev.peel.hive") && wiper.wipes[0].contains("peel-push"))
         #expect(wiper.wipes[0].contains("dev.peel") && wiper.wipes[0].contains("dev.peel.pin"))
     }

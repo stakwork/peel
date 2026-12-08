@@ -1,7 +1,7 @@
 import Testing
 @testable import PeelUI
 
-/// What a workspace app's kept web view does: stay while shown again, go
+/// What an app's kept web view does: stay while shown again, go
 /// when its page is another or it is the least recent.
 @MainActor
 struct KeepAliveTests {

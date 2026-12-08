@@ -7,12 +7,12 @@ import WebKit
 
 /// A page of Peel's own strut's UI shown alone, with strut's key handed over
 /// in its address (strut's UI keeps it for the tab and takes it out of the
-/// address): a workspace's app in the detail column (`WorkspaceAppView`,
+/// address): an app in the detail column (`WorkspaceAppView`,
 /// `MemoryServer.page(of:)`), or a deliverable from the agent's DM in the web
 /// pane beside the chat (`WebPane.open(_:)`, `MemoryServer.page(showing:)`).
-/// What is framed in it, an org's app or file, is the org's; the rules here
-/// are what both keep to. Never described with its address, which holds
-/// the key.
+/// What is framed in it, an app or a file, is a peer's or a model's; the
+/// rules here are what both keep to. Never described with its address,
+/// which holds the key.
 struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     /// The address with the key: loaded, and loaded again after a crash;
     /// never shown, logged or kept.
@@ -21,7 +21,7 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
     /// What the person reads in the address's place.
     let name: String
 
-    /// A deliverable's `name`: its title, and `@<id>` for an org's.
+    /// A deliverable's `name`: its title, and `@<id>` for a peer's.
     static func name(_ title: String, on peer: String?) -> String {
         peer.map { "\(title) · @\($0)" } ?? title
     }
@@ -36,7 +36,7 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
     /// opens, and only on the person's own click (`follow`); no other
     /// scheme. A download only where the host keeps them (`downloads`: the
     /// web pane, into Downloads), and only from strut's own page, never from
-    /// a frame in it, which is the org's.
+    /// a frame in it, which is a peer's or a model's.
     @MainActor func policy(
         for action: WKNavigationAction, in webView: WKWebView, open: OpenURLAction, downloads: Bool
     ) -> WKNavigationActionPolicy {
@@ -79,12 +79,12 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
     /// (strut's page alone follows a link to its own app in place, and
     /// hands any other to its host this way) goes to `openApp`, as the app
     /// it names where this page lives (`StrutAppLink`) — never from a file,
-    /// whose links an org or a model wrote and which is no app's; one to a
+    /// whose links a peer or a model wrote and which is no app's; one to a
     /// file strut serves (its viewer's "open in a new tab", for a file it
     /// has no view of) is saved with `download` where the host keeps
     /// downloads; anything else of strut's UI (a run, a job: Peel has no
     /// view of them) nowhere. All only on the person's own click: WebKit
-    /// lets the page's script open one only then, and the page is an org's
+    /// lets the page's script open one only then, and the page is a peer's
     /// or a model's.
     @MainActor func newWindow(
         for action: WKNavigationAction, from webView: WKWebView, open: OpenURLAction, download: ((URLRequest) -> Void)?,

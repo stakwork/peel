@@ -79,16 +79,16 @@ public final class AppModel {
         /// The agent chat, Peel's own row in Direct messages.
         case agent
         case chat(String)
-        /// Every app listed: on the Mac the person's own and those the
-        /// workspaces pinned (`AppsView`), on the iPhone the workspaces'.
+        /// Every app listed: on the Mac the person's own and the linked
+        /// Stadeum servers' (`AppsView`), on the iPhone the servers'.
         case apps
-        /// An app a Stadeum workspace pinned, by the workspace's peer id and
-        /// the app's name there, or one of the person's own (no peer); the
+        /// One of the person's own apps (no peer), or one on a peer of
+        /// Peel's strut, by the peer's id and the app's name there; the
         /// Mac's alone, shown by its own strut.
         case app(peer: String?, name: String)
         /// An app a linked Stadeum server lists, by the server's address and
         /// the app's name there; the Mac's alone, shown by that server as its
-        /// member (docs/box-apps.md). Never `app`: a server is not a workspace.
+        /// member (docs/box-apps.md). Never `app`, which Peel's own strut shows.
         case boxApp(box: URL, name: String)
 
         /// Where `app` opens: a server's as `boxApp`, any other as `app`.
@@ -437,14 +437,14 @@ public final class AppModel {
     public let money = MoneyArrivals()
     /// Calls: presence, the recent calls, and the call this device is on.
     public let calls: CallStore
-    /// Talk to Jamie: the voice call with an org's agent (docs/talk.md).
+    /// Talk to Jamie: the voice call with a linked box's agent (docs/talk.md).
     public let talk: TalkStore
-    /// The person's Stadeum workspaces, paired on this device, and the apps listed.
-    public let stadeum = Stadeum()
-    /// The strut boxes this account is linked to, beside Stadeum (`Boxes`).
+    /// Apps on Peel's own local Mac strut.
+    public let localApps = LocalApps()
+    /// The strut boxes this account is linked to (`Boxes`).
     public let boxes = Boxes()
     /// The proposals shown as cards: in the agent chat, Peel's own strut's
-    /// and the person's on each workspace and box; in a tribe, under Jamie's
+    /// and the person's on each linked box; in a tribe, under Jamie's
     /// post; as last read (`ProposalWatch`).
     public let proposals = ProposalWatch()
     /// What the app supplies: panels, the clipboard, playback, calls, presence.
@@ -602,22 +602,11 @@ public final class AppModel {
         // with or without an account (docs/talk.md).
         if let home = talk.developmentHome, UserDefaults.standard.bool(forKey: "talkAtLaunch") { talk.talk(to: home) }
         notifier.model = self
-        proposals.orgs = { [weak self] in (self?.stadeum.live ?? [], self?.stadeum.link?.actor) }
         proposals.boxes = boxes
         // The phone draws a tribe's proposal cards alone: no lists to poll (docs/box-proposals.md, D6).
         proposals.listsPending = agentHost != nil
-        stadeum.sphinxProof = { [weak self] in try await self?.engine?.sphinxProof() }
-        stadeum.opened = { [weak self] in self?.markLinkedJamies() }
         proposals.inFront = { [weak self] in self?.platform.presence.isFrontmost ?? false }
         calls.chatTitle = { [weak self] chat in self?.chatTitle(chat) ?? String(localized: "Call", table: "Shared") }
-        calls.hiveCall = { [weak self] peer in
-            guard let self else { throw PeelError(String(localized: "Peel is closing.", table: "Shared")) }
-            return try await stadeum.callLink(on: peer)
-        }
-        calls.hiveTicket = { @MainActor [weak self] room, name, metadata in
-            guard let self else { throw PeelError(String(localized: "Peel is closing.", table: "Shared")) }
-            return try await stadeum.callTicket(room: room, participantName: name, metadata: metadata)
-        }
         calls.boxCall = { [weak self] box, link, record in
             guard let self else { throw PeelError(String(localized: "Peel is closing.", table: "Shared")) }
             try await boxes.startCall(on: box, link: link, record: record, callServer: link.server)
@@ -697,7 +686,7 @@ public final class AppModel {
     public func openApps() {
         let listed: Bool
         switch appsReturn {
-        case .app(let peer, let name)?: listed = stadeum.apps.contains { $0.id == WorkspaceApp.id(peer: peer, name: name) }
+        case .app(let peer, let name)?: listed = localApps.apps.contains { $0.id == WorkspaceApp.id(peer: peer, name: name) }
         case .boxApp(let box, let name)?: listed = boxes.app(on: box, name: name) != nil
         default: listed = false
         }
@@ -1088,11 +1077,7 @@ public final class AppModel {
             needsReconnect = false
             Task { await engine?.start() }
         }
-        // A pairing under way polls now (the person may have just approved
-        // it in the browser); the workspaces are renewed if due, which the
-        // hourly look may have slept through.
         if phase == .ready {
-            stadeum.cameToFront()
             proposals.cameToFront()
             // A connection that looks alive after the app was away may be
             // dead (the bolt would be green and nothing would arrive): ping
@@ -1239,8 +1224,6 @@ public final class AppModel {
         restoreProgress = RestoreProgress()
         await attach(engine)
         rememberPIN(pin)
-        // Forgetting removed the pairing, so a restored account shows the reconnect hint until it pairs again.
-        stadeum.accountRestored()
     }
 
     /// Resume after history stalled: the engine picks it up where it stands,
@@ -1839,10 +1822,7 @@ public final class AppModel {
     private func resetAccountState() {
         accountTasks.forEach { $0.cancel() }
         accountTasks = []
-        // The pinned apps' records are the account's: kept with it, not with the next one.
-        stadeum.saveRecords = nil
-        stadeum.pinnedIDs = { [] }
-        stadeum.seed(records: [])
+        localApps.close()
         closeWallet()
         boxes.close()
         boxes.sign = nil
@@ -1861,6 +1841,7 @@ public final class AppModel {
         knownMembers = [:]
         joinAnswers = [:]
         jamieApprovals.leaving = [:]
+        jamieApprovals.saidOthers = []
         jamieMarkNotes = [:]
         invites = [:]
         pendingInvites = []
@@ -1957,13 +1938,18 @@ public final class AppModel {
         autoDownloadsMedia = settings.autoDownloadsMedia ?? true
         savedLayout = Self.layout(settings)
         sidebarLayout = savedLayout
-        // The pinned apps' kept records show at once, before any workspace answers (`Stadeum.seed`).
-        stadeum.pinnedIDs = { [weak self] in self?.sidebarLayout.pinnedApps ?? [] }
-        stadeum.saveRecords = { [weak self] records in
-            guard let engine = self?.engine else { return }
-            Task { try? await engine.setPinnedAppRecords(records) }
+        // What an earlier build kept of Hive goes, unsaid: what the wallet granted its workspaces
+        // (before the pairing that names them, so a failure is tried again next time), the pairing's
+        // credential, and the apps pinned from them (docs/jamie-tribes.md says what is left in a tribe).
+        if let profile {
+            do {
+                try await engine.forgetWalletConnections(ofWorkspaces: profile.legacyHiveWorkspaces())
+                try profile.deleteLegacyHive()
+            } catch {
+                Diagnostics.note(error: error)
+            }
         }
-        stadeum.seed(records: (try? await engine.pinnedAppRecords()) ?? [])
+        try? await engine.forgetPinnedAppRecords()
         activeLease.isForeground = platform.presence.isFrontmost
         connection = settings.connection
         updateActiveLease()
@@ -1976,8 +1962,6 @@ public final class AppModel {
         if agentHost == nil, let agent = try? await engine.agentPubkey(), self.engine === engine { agentContact = agent }
         // The proposals' watch before the device requests, whose cards it keeps.
         await proposals.open(storage)
-        // A tribe's owner answers a proposal on Jamie's post by a reply to it (docs/hive-tribes.md).
-        proposals.sendReply = { [weak self] text, tribe, post in try await self?.sendText(text, to: tribe, replyTo: post) }
         proposals.isTribe = { [weak self] chat in self?.tribes[chat] != nil }
         if let handler = agentHost?.deviceRequests(for: engine) { await engine.answerDeviceRequests(with: handler) }
         await engine.configurePreferences(preferenceCapabilities(for: profile))
@@ -2098,7 +2082,7 @@ public final class AppModel {
             case .message(let message, let arrival):
                 notifier.received(message, arrival)
                 approveJamie(asking: message)
-                if message.fromMe { proposals.answered(byOwn: message) } else { proposals.noticed(message) }
+                if !message.fromMe { proposals.noticed(message) }
                 // A received attachment downloads as it arrives (through the setting and limits), not when its tile first shows.
                 if arrival == .live { autoDownloadReceived(message) }
             case .moneyReceived(let message):

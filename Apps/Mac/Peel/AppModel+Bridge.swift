@@ -306,8 +306,6 @@ extension AppModel {
             throw PeelError(String(localized: "This build of Peel has no bridge (scripts/stage-bridge.sh)."))
         }
         bridge.bridge = running
-        // Who the owner is on their orgs, for runner's calls to strut.
-        running.actor = stadeum.link?.actor
         running.onChange = { [weak bridge, weak running] in
             // Runner stopped by itself: tried again only when strut starts again or on the person's Try again.
             guard let bridge, let running, running.server == nil, bridge.bridge === running,
@@ -320,7 +318,7 @@ extension AppModel {
         // The steps the orchestrator's turns ask this Mac through, before the bridge runs a turn.
         let client = AutomationsClient(server: server)
         try await client.installOrchestrator()
-        // Its orgs and linked servers, before a turn can name one; the orgs' apps read again, not waited for.
+        // Its linked servers, before a turn can name one; the apps read again, not waited for.
         await syncPeers(on: server)
         refreshApps()
         let account = try await running.setUp(on: engine, beside: server, alias: agent?.name ?? String(localized: "Agent"), pair: bridge.pairing)
@@ -333,7 +331,7 @@ extension AppModel {
         try await client.useBridge(reached)
         try Task.checkCancellation()
         bridge.status = .running
-        // The workspaces' and servers' tokens, for runner's rooms on their struts.
+        // The linked servers' tokens, for runner's rooms on their struts.
         await handPeersToBridge()
         // The person's automations run here now, their reports to the DM.
         await moveAutomations(on: server, to: Orchestrator.automationWorkflow, callback: reached.runEnds)

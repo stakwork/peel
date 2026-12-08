@@ -151,15 +151,8 @@ struct TalkCallTests {
         #expect(home.map { $0.url.appending(path: "voice/calls").absoluteString } == (named ? url! + "/voice/calls" : nil))
     }
 
-    @Test func aPairedOrgsHomeIsItsStrutAndToken() throws {
-        let peer = HivePeer(id: "acme", baseUrl: "https://acme.sphinx.chat:3355/lab", token: "strut-person.x.y", label: "Acme")
-        let home = try #require(TalkHome(peer: peer))
-        #expect(home.id == "acme" && home.name == "Acme" && home.access == .token("strut-person.x.y") && !home.isBox)
-        #expect(TalkHome(peer: HivePeer(id: "evil", baseUrl: "http://evil.example.com", token: "t")) == nil)
-    }
-
     /// A linked box's home (docs/box-talk.md): its address, named as its
-    /// pages name it (`box:<url>`, never an org's slug or the dev home's),
+    /// pages name it (`box:<url>`, never the dev home's),
     /// its host under its name, and no token: `Boxes` reads the one kept at
     /// each start, so without it nothing is asked.
     @Test func aBoxsHomeIsItsAddressAndKeepsNoToken() async throws {
@@ -175,8 +168,8 @@ struct TalkCallTests {
 
     /// A linked box's call goes to the box's own address, under its mount
     /// path, as its member: the person token the bearer and never in the
-    /// address, the body an org's home gets with no `mode` (a 1:1 call), the
-    /// answer checked as an org's is, a refusal in the box's name. A token
+    /// address, the body any home gets with no `mode` (a 1:1 call), the
+    /// answer checked as any home's is, a refusal in the box's name. A token
     /// the box no longer takes is `TokenRefused`, for `Boxes` to renew.
     @Test func aBoxsCallGoesToItsAddressAsItsMember() async throws {
         let answer = OSAllocatedUnfairLock(initialState: (200, talkAnswer(voice: "am_michael")))
@@ -214,7 +207,7 @@ struct TalkArtifactsTests {
         #"{"id":"\#(id)","timestamp":1760000000000,"artifacts":[\#(entries)]}"#
     }
 
-    /// The org `acme`'s home.
+    /// A home asked with a token, as the dev setting's is: `acme`'s.
     private let acme = TalkHome(id: "acme", name: "Acme", url: URL(string: "https://acme.sphinx.chat")!, access: .token("t"))
 
     /// The cards in `text` on `home`: none for anything malformed.
@@ -278,7 +271,7 @@ struct TalkArtifactsTests {
             nil,
         ])
         #expect(cards.last?.url == URL(string: "https://github.com/acme/repo/pull/7"))
-        // The same payload on an org's call reads through that org.
+        // The same payload on a token home's call reads through that home's id.
         #expect(decode(text).first?.handle == AgentArtifact.Handle(path: "/peers/acme/jobs/j1/files/plan.md"))
     }
 

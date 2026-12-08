@@ -501,6 +501,26 @@ struct PeelHomeTests {
         #expect(error?.description.hasPrefix("Peel and Peel Home on your home server run different versions.") == true)
     }
 
+    /// The box bundle Always on tells the person to copy (`home/`) runs the
+    /// strut Peel ships: its compose file names the image of the commit in
+    /// `Vendor/strut.lock`, for both services that run it, pinned by digest.
+    /// A move refuses two different struts, so a lock moved without the
+    /// bundle leaves every box set up from then on unable to take Peel
+    /// Home ("run different versions"): the lock moved six times between
+    /// 2026-10-27 and 2026-12-07 and the bundle stayed at the first.
+    @Test func theBoxBundleRunsTheStrutPeelShips() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let lock = try String(contentsOf: root.appending(path: "Vendor/strut.lock"), encoding: .utf8)
+        let commit = try #require(lock.split(whereSeparator: \.isNewline).first { !$0.hasPrefix("#") }.map(String.init))
+        #expect(commit.count == 40)
+        let compose = try String(contentsOf: root.appending(path: "home/docker-compose.yml"), encoding: .utf8)
+        let images = compose.split(whereSeparator: \.isNewline).filter { $0.contains("image:") && $0.contains("ghcr.io/stakwork/strut:") }
+        #expect(images.count == 2, "setup and strut both run strut's image")
+        for image in images {
+            #expect(image.contains("ghcr.io/stakwork/strut:\(commit.prefix(7))@sha256:"), "\(image)")
+        }
+    }
+
     @Test(arguments: [
         (#"echo '{"event":"checked","mode":"receive","format":1}'"#, HomeLink.Mode.receive),
         (#"echo '{"event":"checked","mode":"send-back","format":1,"ready":true}'"#, .sendBack),

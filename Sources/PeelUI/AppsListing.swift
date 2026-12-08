@@ -1,6 +1,6 @@
 import PeelCore
 
-/// One row of the iPhone's Apps: an app a Stadeum workspace pinned, or a
+/// One row of the iPhone's Apps: a linked Stadeum server's app, or a
 /// public app opened on this phone (a worker's Tasks), listed together.
 public enum AppsListRow: Identifiable, Equatable, Sendable {
     case workspace(WorkspaceApp)
@@ -20,7 +20,7 @@ public enum AppsListRow: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// Where it comes from: a workspace app's own source, an opened app's host.
+    /// Where it comes from: a server's app's own source, an opened app's host.
     public var source: String {
         switch self {
         case .workspace(let app): app.source
@@ -36,7 +36,7 @@ public enum AppsListRow: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// The sources to filter by: the workspaces' (as `WorkspaceApp.sources`),
+    /// The sources to filter by: the servers' (as `WorkspaceApp.sources`),
     /// then the opened apps' hosts, in the order they first appear, once each.
     public static func sources(workspace: [WorkspaceApp], opened: [OpenedPublicApp]) -> [String] {
         var all = WorkspaceApp.sources(of: workspace)
@@ -44,7 +44,7 @@ public enum AppsListRow: Identifiable, Equatable, Sendable {
         return all
     }
 
-    /// The list: the workspace apps in their order, then the opened apps,
+    /// The list: the servers' apps in their order, then the opened apps,
     /// last opened first (as given), kept to `source` (all when nil) and to
     /// what a search for `query` finds.
     public static func merged(workspace: [WorkspaceApp], opened: [OpenedPublicApp],

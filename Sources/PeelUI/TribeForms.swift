@@ -251,24 +251,70 @@ public final class TribeIdentityDraft {
     }
 }
 
-/// A tribe's Jamie row, on the Mac and the iPhone (docs/hive-tribes.md):
-/// which of the owner's Stadeum orgs or linked boxes answers `@jamie` in
-/// the tribe, or none, and whether Jamie knows who is speaking there. What
-/// is linked is Hive's and each box's, read through Stadeum and `Boxes`
-/// (`AppModel.jamieChoices`), so the owner's devices agree; a pick links or
-/// unlinks at once (`AppModel.setJamie`, which marks Jamie once it is in),
-/// and a refusal is said in place.
+/// A tribe's Jamie row, on the Mac and the iPhone (docs/jamie-tribes.md):
+/// which of the owner's linked Stadeum servers answers `@jamie` in the
+/// tribe, or none, and whether Jamie knows who is speaking there. Where
+/// Jamie is in is each box's to say, read through `Boxes`
+/// (`AppModel.jamieChoices`), so the owner's devices agree; a pick adds or
+/// removes at once (`AppModel.setJamie`, which marks Jamie once it is in),
+/// and a refusal is said in place. Each other Jamie in the tribe is listed
+/// under it with its own Remove (`AppModel.otherJamies`, `remove`).
 @MainActor @Observable
 public final class TribeJamiePicker {
     public private(set) var working = false
     public private(set) var problem: String?
+    /// Why one of the tribe's other Jamies would not go (`remove`), said in
+    /// place of what says they are there.
+    public private(set) var removeProblem: String?
 
     public init() {}
 
-    /// `id` picked (a `JamieSource.id`: an org's peer id, a box's, or ""
-    /// for No Jamie). Nothing to do when it is already all there is; a
-    /// pick of what the row shows also takes out any other source that
-    /// still has Jamie in the tribe.
+    /// What the row says above `others`, the tribe's other Jamies
+    /// (`AppModel.otherJamies`), which it lists under it, each with its own
+    /// Remove; nil with none. Of one that carries the owner's mark: that
+    /// another Jamie is there and answers too, or with no Jamie picked only
+    /// where it is not from, since it may be one left behind or one the
+    /// person added on their other device. Of ones that only share Jamie's
+    /// name: that two members do, which is why one reads `_2`. Never that
+    /// such a one is a Jamie, nor which to remove: it may be a person.
+    public static func othersNote(_ others: [TribeMember], pick: JamieSource) -> String? {
+        guard let other = others.first else { return nil }
+        guard others.contains(where: \.seesSenders) else {
+            let name = TextLine.clean(TribeMembers.plainAlias(other.alias), max: TextLine.maxName)
+            return String(localized: "Two members here share the name \(name), so one shows as \(name)_2.", table: "Shared")
+        }
+        return pick == .noJamie
+            ? String(localized: "Jamie is in this tribe from a server not linked here.", table: "Shared")
+            : String(localized: "Another Jamie is in this tribe too, and each answers.", table: "Shared")
+    }
+
+    /// One other Jamie as the row lists it, so the owner sees which member
+    /// its Remove takes out: its name as the tribe lists it, cleaned to one
+    /// line, and the ends of its key, since two may share a name.
+    public static func line(of other: TribeMember) -> String {
+        let name = TextLine.clean(other.alias, max: TextLine.maxName)
+        guard let key = other.pubkey, key.count > 12 else { return name }
+        return "\(name) · \(key.prefix(6))…\(key.suffix(4))"
+    }
+
+    /// The owner's confirmed Remove on one other Jamie's line
+    /// (`AppModel.removeOtherJamie`); one that would not go is said in place.
+    public func remove(_ other: TribeMember, from tribe: Tribe, with model: AppModel) async {
+        guard !working else { return }
+        working = true
+        removeProblem = nil
+        defer { working = false }
+        do {
+            try await model.removeOtherJamie(other, from: tribe.pubkey)
+        } catch {
+            removeProblem = PeelError.noted(error, couldNot: String(localized: "remove \(TextLine.clean(other.alias, max: TextLine.maxName))", table: "Shared"))
+        }
+    }
+
+    /// `id` picked (a `JamieSource.id`: a box's, or "" for No Jamie).
+    /// Nothing to do when it is already all there is; a pick of what the
+    /// row shows also takes out any other box that still has Jamie in the
+    /// tribe.
     public func pick(_ id: String, for tribe: Tribe, with model: AppModel) async {
         let source = JamieSource(id: id)
         guard !working, let plan = model.jamieChoices.plan(source, in: tribe.pubkey),
@@ -287,23 +333,19 @@ public final class TribeJamiePicker {
 
     /// The line under the row: where Jamie answers `@jamie` from here, and
     /// whose access its turns use: the person asking, when the tribe tells
-    /// Jamie who is speaking (`seesSenders`) and the org or box knows them,
-    /// else the person who linked it, or why the tribe does not tell it yet
+    /// Jamie who is speaking (`seesSenders`) and the box knows them, else
+    /// the person who added it, or why the tribe does not tell it yet
     /// (`markNote`, `AppModel.jamieMarkNotes`); or what a pick does. Jamie
     /// itself always posts the reply.
     public static func helper(
         pick: JamieSource, in tribe: Tribe, choices: JamieChoices, seesSenders: Bool?, markNote: String?
     ) -> String {
         guard pick != .noJamie else {
-            let boxes = choices.options(for: tribe.pubkey).contains { JamieSource(id: $0.id).isBox }
-            switch (choices.orgs != nil, boxes) {
-            case (true, true):
-                return String(localized: "Pick one of your Hive workspaces or Stadeum servers: Jamie joins #\(tribe.displayName) and answers @jamie there from it, using your access to it.", table: "Shared")
-            case (false, true):
-                return String(localized: "Pick one of your Stadeum servers: Jamie joins #\(tribe.displayName) and answers @jamie there from that server, using your access to it.", table: "Shared")
-            default:
-                return String(localized: "Pick one of your Hive workspaces: Jamie joins #\(tribe.displayName) and answers @jamie there from that workspace, using your access to it.", table: "Shared")
+            // A server linked with no Jamie to offer (its Sphinx host is not ready): nothing to pick yet.
+            guard choices.options(for: tribe.pubkey).contains(where: { JamieSource(id: $0.id).isBox }) else {
+                return String(localized: "None of your linked Stadeum servers has a Jamie for tribes yet.", table: "Shared")
             }
+            return String(localized: "Pick one of your Stadeum servers: Jamie joins #\(tribe.displayName) and answers @jamie there from that server, using your access to it.", table: "Shared")
         }
         let org = choices.name(of: pick)
         guard seesSenders == true else {

@@ -5,7 +5,7 @@ import Testing
 
 /// A strut proposal as Peel reads it (`ProposalRecord`, `ProposalCard`):
 /// each status, strut's card as #404 writes it, a record from before it,
-/// the words cleaned, the store, and a workspace's strut asked with the
+/// the words cleaned, the store, and a box's strut asked with the
 /// person's token.
 struct ProposalTests {
     /// A record as strut writes one (`src/proposals.ts`), with `fields` in place.
@@ -125,15 +125,16 @@ struct ProposalTests {
 
     /// What is kept of a proposal survives a reopen as it was read, a later
     /// read replaces it (its first final read noted once), and a
-    /// workspace's long final one is forgotten while Peel's own strut's stay.
+    /// box's long final one is forgotten while Peel's own strut's stay.
     @Test func keptProposalsSurviveAReopenAndOldWorkspaceOnesGo() throws {
         let profile = TempProfile()
         let record = try ProposalRecord(strut: Self.json(#""status":"pending","#))
         let readAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let box = ProposalSource.box(URL(string: "https://acme.example.com")!)
         do {
             let storage = try profile.storage()
             try storage.keepProposal(KeptProposal(source: .local, record: record, request: "proposal:p3f9aKq2xy", notAfter: 1_800_086_400, readAt: readAt))
-            var org = KeptProposal(source: .org("acme"), record: record, readAt: readAt)
+            var org = KeptProposal(source: box, record: record, readAt: readAt)
             org.record.id = "acme-record-01"
             try storage.keepProposal(org)
             var old = org
@@ -159,8 +160,8 @@ struct ProposalTests {
         #expect(kept.first { $0.record.id == "local-record-02" }?.answeredAt == readAt)
         #expect(kept.first { $0.record.id == "acme-record-03" }?.ending == .gone(readAt), "how it ended comes back")
         #expect(local.record == record && local.key == ProposalKey(source: .local, id: "p3f9aKq2xy"))
-        #expect(kept.first { $0.record.id == "acme-record-01" }?.source == .org("acme"))
-        // Expired while open on this Mac: past the card's time, and never a workspace's.
+        #expect(kept.first { $0.record.id == "acme-record-01" }?.source == box)
+        // Expired while open on this Mac: past the card's time, and never a box's.
         #expect(local.isExpired(at: Date(timeIntervalSince1970: 1_800_086_401)) && !local.isExpired(at: Date(timeIntervalSince1970: 1_800_086_400)))
         #expect(!kept.first { $0.record.id == "acme-record-01" }!.isExpired(at: .distantFuture))
         // A later read: the record in its place, final noted once.
@@ -178,7 +179,7 @@ struct ProposalTests {
         #expect(Set(try storage.proposals().map(\.record.id)) == ["p3f9aKq2xy", "acme-record-01", "acme-record-03", "local-record-02"])
     }
 
-    /// A workspace's strut asked with the person's token: only their own
+    /// A box's strut asked with the person's token: only their own
     /// pending proposals (another person's never shown, though a strut from
     /// before #404 lists them), one record by id (gone, or not theirs), and a
     /// decision as strut answers it.
@@ -210,37 +211,36 @@ struct ProposalTests {
             }
         }
         defer { strut.stop() }
-        let peer = HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "person-token", label: "Acme")
-        let (listed, others) = try await peer.proposals.pending(actor: "tom")
+        let client = try StrutProposalClient(strut: try #require(URL(string: "http://127.0.0.1:\(strut.port)/lab")), token: "person-token", name: "Acme")
+        let (listed, others) = try await client.pending(actor: "tom")
         #expect(listed.map(\.id) == ["p3f9aKq2xy"] && others == 1)
-        #expect(try await peer.proposals.proposal("p3f9aKq2xy") == .record(listed[0]))
-        #expect(try await peer.proposals.proposal("kates-record") == .gone)
-        #expect(try await peer.proposals.proposal("secret-one") == .forbidden)
-        await #expect(throws: PeelError.self) { try await peer.proposals.proposal("../etc") }
+        #expect(try await client.proposal("p3f9aKq2xy") == .record(listed[0]))
+        #expect(try await client.proposal("kates-record") == .gone)
+        #expect(try await client.proposal("secret-one") == .forbidden)
+        await #expect(throws: PeelError.self) { try await client.proposal("../etc") }
         // A strut answering for another proposal is not read; one failing refuses by status.
-        await #expect(throws: PeelError.self) { try await peer.proposals.proposal("another-one") }
-        await #expect(throws: StrutRefusal(status: 500, name: "Acme")) { try await peer.proposals.proposal("broken-one") }
-        guard case .decided(let after) = try await peer.proposals.decide("p3f9aKq2xy", accept: true) else {
+        await #expect(throws: PeelError.self) { try await client.proposal("another-one") }
+        await #expect(throws: StrutRefusal(status: 500, name: "Acme")) { try await client.proposal("broken-one") }
+        guard case .decided(let after) = try await client.decide("p3f9aKq2xy", accept: true) else {
             Issue.record("not decided")
             return
         }
         #expect(after.status == .applied && after.decision?.by == "tom")
-        #expect(try await peer.proposals.decide("kates-record", accept: false) == .notYours("forbidden: proposal \"kates-record\" is not yours to decide"))
+        #expect(try await client.decide("kates-record", accept: false) == .notYours("forbidden: proposal \"kates-record\" is not yours to decide"))
         var doneBefore = after
         doneBefore.id = "done-before"
-        #expect(try await peer.proposals.decide("done-before", accept: true) == .alreadyDecided(doneBefore, "Proposal is applied"))
+        #expect(try await client.decide("done-before", accept: true) == .alreadyDecided(doneBefore, "Proposal is applied"))
         // A 409 whose record is another proposal's: the words alone.
-        #expect(try await peer.proposals.decide("odd-answer", accept: true) == .alreadyDecided(nil, "decided"))
-        #expect(try await peer.proposals.decide("vanished", accept: true) == .gone)
-        #expect(try await peer.proposals.decide("admin-one", accept: true) == .adminOnly, "only an admin accepts it: its own answer, not \"not yours\"")
+        #expect(try await client.decide("odd-answer", accept: true) == .alreadyDecided(nil, "decided"))
+        #expect(try await client.decide("vanished", accept: true) == .gone)
+        #expect(try await client.decide("admin-one", accept: true) == .adminOnly, "only an admin accepts it: its own answer, not \"not yours\"")
         // Decided with the token, the action alone, never an edit to the input.
         let decide = try #require(strut.requests.first { $0.hasPrefix("POST /lab/proposals/p3f9aKq2xy/decide") })
         #expect(decide.hasSuffix(#"{"action":"accept"}"#) && decide.contains("Authorization: Bearer person-token"))
-        // A workspace whose address Peel would not send a token to; one that no longer takes the token.
-        let plain = HivePeer(id: "acme", baseUrl: "http://acme.example/lab", token: "person-token")
-        await #expect(throws: PeelError.self) { try await plain.proposals.pending(actor: "tom") }
-        let stale = HivePeer(id: "acme", baseUrl: "http://127.0.0.1:\(strut.port)/lab", token: "old-token", label: "Acme")
-        await #expect(throws: StrutRefusal(status: 401, name: "Acme")) { try await stale.proposals.pending(actor: "tom") }
+        // A server whose address Peel would not send a token to; one that no longer takes the token.
+        #expect(throws: PeelError.self) { try StrutProposalClient(strut: try #require(URL(string: "http://acme.example/lab")), token: "person-token", name: "Acme") }
+        let stale = try StrutProposalClient(strut: try #require(URL(string: "http://127.0.0.1:\(strut.port)/lab")), token: "old-token", name: "Acme")
+        await #expect(throws: StrutRefusal(status: 401, name: "Acme")) { try await stale.pending(actor: "tom") }
         #expect(StrutRefusal(status: 401, name: "Acme").isAuth && !StrutRefusal(status: 500, name: "Acme").isAuth)
         // A box's member token no longer taken is a 401 for each of the three calls, which `Boxes` renews once.
         let link = BoxLink(url: try #require(URL(string: "http://127.0.0.1:\(strut.port)/lab")), actor: "tom", name: nil, token: "old-token",
@@ -257,11 +257,14 @@ struct ProposalTests {
 // MARK: - In a tribe
 
 extension ProposalTests {
-    /// Jamie's post in a tribe, with the proposals it made (`metadata.strut`,
-    /// docs/hive-tribes.md, "Proposals in a tribe").
-    static func post(workspace: String = "acme", proposals: String, type: Int = MessageType.text, deleted: Bool = false,
+    static let acmeBoxURL = URL(string: "https://acme.example.com")!
+    static let acmeBox = ProposalSource.box(acmeBoxURL)
+
+    /// Jamie's post in a tribe from a linked box, with the proposals it made (`metadata.strut`).
+    static func post(box: String = "https://acme.example.com", conversation: String = "host/sphinx/3f9a0c21b7e4",
+                     proposals: String, type: Int = MessageType.text, deleted: Bool = false,
                      uuid: String = "post-1", replyTo: String? = nil, alias: String = "Jamie", at timestamp: Int64 = 1_800_000_000_000) throws -> Message {
-        let metadata = #"{"strut":{"workspace":"\#(workspace)","artifacts":[],"proposals":\#(proposals)}}"#
+        let metadata = #"{"strut":{"box":"\#(box)","conversation":"\#(conversation)","artifacts":[],"proposals":\#(proposals)}}"#
         var message = Message.fixture(uuid: uuid, type: type, chat: "02tribe", fromMe: false, sender: sender(alias: alias),
                                       body: try Engine.json(["content": "Waiting for Tom to approve", "metadata": metadata]),
                                       content: "Waiting for Tom to approve", timestamp: timestamp, replyUUID: replyTo, threadUUID: replyTo)
@@ -271,10 +274,7 @@ extension ProposalTests {
 
     static let proposedEntries = #"""
         [{"id":"p-install-1","step":"package/install","title":"Install the package acme/linear",
-          "summary":"acme/linear 1.0.0 (MIT) from acme.\nIt needs the secret LINEAR_KEY.",
-          "card":{"v":1,"title":"Install the package acme/linear","fields":[{"label":"Version","value":"1.0.0 (MIT)"},{"label":"Runs code","value":"Yes","danger":true}],
-                  "actions":{"accept":"Install","reject":"Don't install"},"full":true},
-          "status":"pending","url":"/proposals/p-install-1","rationale":"You asked for Linear.","createdAt":"2026-10-31T10:00:00Z","extra":1},
+          "status":"pending","url":"/proposals/p-install-1","createdAt":"2026-10-31T10:00:00Z","extra":1},
          {"id":"p-node-2","step":"graph/create-node","title":"Create a node","status":"pending","url":"/proposals/p-node-2"},
          {"id":"bad status","step":"x","status":"weird","url":"/proposals/x"},
          {"id":"no-step","status":"pending","url":"/proposals/no-step"},
@@ -286,27 +286,24 @@ extension ProposalTests {
         [{"id":"p-install-1","status":"failed","title":"Install the package acme/linear","step":"package/install","error":"npm said no‮"}]
         """#
 
-    /// A post that made proposals gives each as a card (one with strut's
-    /// card, one without); a reply says how one ended; what Peel cannot
-    /// read is skipped; a workspace that is no peer id, a post that is not
-    /// text, a deleted one, or one naming no proposal gives nothing.
+    /// A post that made proposals gives each as a stub; a reply says how one
+    /// ended; what Peel cannot read is skipped; a box that is not https, a
+    /// post that is not text, a deleted one, or one naming no proposal gives nothing.
     @Test func aTribePostsProposalsAndTheirOutcomesAreRead() throws {
         let post = try #require(Self.post(proposals: Self.proposedEntries).strutProposals)
-        #expect(post.source == .org("acme") && post.outcomes.isEmpty)
+        #expect(post.source == Self.acmeBox && post.outcomes.isEmpty)
         #expect(post.proposed.map(\.id) == ["p-install-1", "p-node-2"], "a status not known, no step, not an object, an id twice: skipped")
         let install = post.proposed[0]
-        #expect(install.step == "package/install" && install.status == .pending && install.rationale == "You asked for Linear.")
-        #expect(install.summary == "acme/linear 1.0.0 (MIT) from acme.\nIt needs the secret LINEAR_KEY.")
-        #expect(install.card?.accept == "Install" && install.card?.hasDanger == true && install.card?.fields.count == 2)
+        #expect(install.step == "package/install" && install.status == .pending && install.isStub)
         #expect(install.createdAt == Date(iso8601: "2026-10-31T10:00:00Z") && install.input == nil)
         #expect(post.proposed[1].card == nil && post.proposed[1].shownCard.title == "Create a node" && post.proposed[1].shownCard.fields.isEmpty)
-        #expect(post.proposed[1].acceptsByKey, "a card built from the post, nothing in it warns")
+        #expect(post.proposed[1].acceptsByKey)
 
         let reply = try #require(Self.post(proposals: Self.outcomeEntries, uuid: "reply-1", replyTo: "post-1").strutProposals)
         #expect(reply.proposed.isEmpty && reply.outcomes.count == 1)
         #expect(reply.outcomes[0].id == "p-install-1" && reply.outcomes[0].status == .failed && reply.outcomes[0].result?.error == "npm said no", "the error cleaned")
 
-        #expect(try Self.post(workspace: "not a peer id!", proposals: Self.proposedEntries).strutProposals == nil)
+        #expect(try Self.post(box: "http://not-https.example", proposals: Self.proposedEntries).strutProposals == nil)
         #expect(try Self.post(proposals: Self.proposedEntries, type: MessageType.attachment).strutProposals == nil)
         #expect(try Self.post(proposals: Self.proposedEntries, deleted: true).strutProposals == nil)
         #expect(try Self.post(proposals: "[]").strutProposals == nil)
@@ -314,36 +311,34 @@ extension ProposalTests {
                 "an outcome saying pending says nothing")
         #expect(try Self.post(proposals: #"["not an object"]"#).strutProposals == nil)
         let artifactsOnly = Message.fixture(uuid: "d1", chat: "02tribe", sender: sender(alias: "Jamie"),
-                                            body: try Engine.json(["content": "a plan", "metadata": #"{"strut":{"workspace":"acme","artifacts":[{"title":"Plan","url":"https://acme.example/plan"}]}}"#]))
+                                            body: try Engine.json(["content": "a plan", "metadata": #"{"strut":{"box":"https://acme.example.com","artifacts":[{"title":"Plan","url":"https://acme.example/plan"}]}}"#]))
         #expect(artifactsOnly.strutProposals == nil && artifactsOnly.strutArtifacts.count == 1)
     }
 
     /// What the tribe's posts say of a kept proposal, in whichever order
-    /// they come: the post that made it gives the card and where it is,
+    /// they come: the post that made it gives the stub and where it is,
     /// its reply how it ended, and the later word wins, so a copy of the
     /// post coming round again never reopens a decided one, nor does a
     /// reply; a record read from strut first keeps its input and takes the
-    /// posts' clock; the owner's answer that Jamie has not ended in time
+    /// posts' clock; an answer by a reply that Jamie has not ended in time
     /// is stale, and only then.
     @Test func aTribesPostsMoveAKeptProposalInAnyOrder() throws {
         let made = try #require(Self.post(proposals: Self.proposedEntries).strutProposals).proposed[0]
         let ended = try #require(Self.post(proposals: Self.outcomeEntries, uuid: "reply-1", replyTo: "post-1").strutProposals).outcomes[0]
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         let t1 = t0.addingTimeInterval(60)
-        let post = TribePost(tribe: "02tribe", uuid: "post-1", poster: "Jamie")
+        let post = TribePost(tribe: "02tribe", uuid: "post-1", poster: "Jamie", conversation: "host/sphinx/3f9a0c21b7e4")
         // Made, then ended.
-        var kept = KeptProposal(source: .org("acme"), record: made, readAt: t0, post: post)
+        var kept = KeptProposal(source: Self.acmeBox, record: made, readAt: t0, post: post)
         #expect(!kept.isOver && kept.post == post && !kept.fromStrut)
         kept.take(outcome: ended, at: t1)
         #expect(kept.record.status == .failed && kept.record.result?.error == "npm said no" && kept.ending == .final(t1) && kept.readAt == t1)
-        #expect(kept.record.card?.accept == "Install", "the card stays")
         kept.take(carrier: made, on: post, at: t0)
         #expect(kept.record.status == .failed && kept.ending == .final(t1) && kept.readAt == t1, "the post coming round again changes nothing")
         // Ended, then made.
-        var late = KeptProposal(source: .org("acme"), record: ended, readAt: t1, post: post)
+        var late = KeptProposal(source: Self.acmeBox, record: ended, readAt: t1, post: post)
         #expect(late.isOver && late.record.card == nil)
         late.take(carrier: made, on: post, at: t0)
-        #expect(late.record.card?.accept == "Install" && late.record.rationale == "You asked for Linear.")
         #expect(late.record.status == .failed && late.record.result?.error == "npm said no" && late.ending == .final(t1) && late.post == post)
         // A reply never reopens a decided one, nor says "pending" of it; an older reply says nothing.
         var open = ended
@@ -353,17 +348,17 @@ extension ProposalTests {
         applied.status = .applied
         late.take(outcome: applied, at: t0)
         #expect(late.record.status == .failed && late.ending == .final(t1))
-        // strut's record read first (the owner's list, dated by this Mac's clock) keeps its input
+        // strut's record read first (the person's own list, dated by this Mac's clock) keeps its input
         // when the post has none, and takes the posts' clock from the post on.
-        var listed = KeptProposal(source: .org("acme"), record: made, readAt: t1.addingTimeInterval(3600))
+        var listed = KeptProposal(source: Self.acmeBox, record: made, readAt: t1.addingTimeInterval(3600))
         listed.record.input = .object(["package": .string("acme/linear")])
         #expect(listed.fromStrut)
         listed.take(carrier: made, on: post, at: t0)
         #expect(listed.record.input != nil && listed.post == post && listed.readAt == t0 && !listed.fromStrut)
         listed.take(outcome: ended, at: t1)
         #expect(listed.record.status == .failed, "a reply dated before the list's read still counts")
-        // The owner's answer, waiting on Jamie.
-        var answered = KeptProposal(source: .org("acme"), record: made, readAt: t0, answeredAt: t1, post: post, answer: true)
+        // An answer by a reply, waiting on Jamie.
+        var answered = KeptProposal(source: Self.acmeBox, record: made, readAt: t0, answeredAt: t1, post: post, answer: true)
         #expect(answered.answerStaleAt == t1.addingTimeInterval(KeptProposal.answerPatience))
         #expect(!answered.isAnswerStale(at: t1.addingTimeInterval(KeptProposal.answerPatience - 1)))
         #expect(answered.isAnswerStale(at: t1.addingTimeInterval(KeptProposal.answerPatience)))
@@ -382,18 +377,16 @@ extension ProposalTests {
     /// is strut's, read with the person's token in the stub's place, and
     /// kept when the stub comes round again; the read takes strut's word on
     /// how it stands but never reopens one the posts ended, and leaves the
-    /// card on its post and the posts' clock. A post with strut's card has
-    /// nothing to read.
+    /// card on its post and the posts' clock.
     @Test func aStubsCardIsStrutsRecordReadInItsPlace() throws {
         let entries = try #require(Self.post(proposals: Self.proposedEntries).strutProposals).proposed
-        let (made, stub) = (entries[0], entries[1])
-        #expect(stub.isStub && !stub.isStrutsRecord && !made.isStub)
+        let stub = entries[1]
+        #expect(stub.isStub && !stub.isStrutsRecord)
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         let t1 = t0.addingTimeInterval(60)
-        let post = TribePost(tribe: "02tribe", uuid: "post-1", poster: "Jamie")
-        #expect(!KeptProposal(source: .org("acme"), record: made, readAt: t0, post: post).cardFromStrut, "a post with strut's card")
-        var kept = KeptProposal(source: .org("acme"), record: stub, readAt: t0, post: post)
-        #expect(kept.cardFromStrut && !KeptProposal(source: .org("acme"), record: stub, readAt: t0).cardFromStrut)
+        let post = TribePost(tribe: "02tribe", uuid: "post-1", poster: "Jamie", conversation: "host/sphinx/3f9a0c21b7e4")
+        var kept = KeptProposal(source: Self.acmeBox, record: stub, readAt: t0, post: post)
+        #expect(kept.cardFromStrut && !KeptProposal(source: Self.acmeBox, record: stub, readAt: t0).cardFromStrut)
         let read = try ProposalRecord(strut: Data(#"""
             {"id":"p-node-2","step":"graph/create-node","title":"Create a node","status":"pending","rationale":"You asked.",
              "by":{"workflow":"orchestrator","runId":"r1","actor":"tom"},"input":{"name":"Tea"},
@@ -419,7 +412,7 @@ extension ProposalTests {
         kept.take(read: read)
         #expect(kept.record.status == .applied && kept.ending == .final(t1) && kept.readAt == t1)
         // strut's word otherwise wins: decided elsewhere, the read ends it.
-        var open = KeptProposal(source: .org("acme"), record: stub, readAt: t0, post: post)
+        var open = KeptProposal(source: Self.acmeBox, record: stub, readAt: t0, post: post)
         var rejected = read
         rejected.status = .rejected
         open.take(read: rejected)
@@ -430,31 +423,31 @@ extension ProposalTests {
               "card":{"v":1,"title":"T","fields":[{"label":"a","value":"b"}],"full":true}}]
             """).strutProposals).proposed[0]
         #expect(claimed.by == .init(workflow: "", runId: "", actor: nil) && !claimed.isStrutsRecord)
-        #expect(!KeptProposal(source: .org("acme"), record: claimed, readAt: t0, post: post).cardFromStrut)
+        #expect(KeptProposal(source: Self.acmeBox, record: claimed, readAt: t0, post: post).cardFromStrut)
     }
 
     /// A tribe's proposal comes back from the store with its post and the
-    /// owner's answer, and is never forgotten with a workspace's old ones.
+    /// person's answer, and is never forgotten with a box's old ones.
     @Test func aTribesProposalIsKeptWithItsPostAndAnswer() throws {
         let profile = TempProfile()
         let made = try #require(Self.post(proposals: Self.proposedEntries).strutProposals).proposed[0]
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-        let post = TribePost(tribe: "02tribe", uuid: "post-1", poster: "Jamie")
+        let post = TribePost(tribe: "02tribe", uuid: "post-1", poster: "Jamie", conversation: "host/sphinx/3f9a0c21b7e4")
         do {
             let storage = try profile.storage()
-            try storage.keepProposal(KeptProposal(source: .org("acme"), record: made, readAt: t0, answeredAt: t0.addingTimeInterval(5), post: post, answer: false))
-            var over = KeptProposal(source: .org("acme"), record: made, readAt: t0, ending: .final(t0.addingTimeInterval(-30 * 24 * 3600)), post: post)
+            try storage.keepProposal(KeptProposal(source: Self.acmeBox, record: made, readAt: t0, answeredAt: t0.addingTimeInterval(5), post: post, answer: false))
+            var over = KeptProposal(source: Self.acmeBox, record: made, readAt: t0, ending: .final(t0.addingTimeInterval(-30 * 24 * 3600)), post: post)
             over.record.id = "p-old-tribe"
             over.record.status = .applied
             try storage.keepProposal(over)
-            var orgs = KeptProposal(source: .org("acme"), record: made, readAt: t0, ending: .final(t0.addingTimeInterval(-30 * 24 * 3600)))
+            var orgs = KeptProposal(source: Self.acmeBox, record: made, readAt: t0, ending: .final(t0.addingTimeInterval(-30 * 24 * 3600)))
             orgs.record.id = "p-old-org"
             orgs.record.status = .applied
             try storage.keepProposal(orgs)
         }
         let storage = try profile.storage()
         let kept = try #require(try storage.proposals().first { $0.record.id == "p-install-1" })
-        #expect(kept.post == post && kept.answer == false && kept.answeredAt == t0.addingTimeInterval(5) && kept.record.card?.accept == "Install")
+        #expect(kept.post == post && kept.answer == false && kept.answeredAt == t0.addingTimeInterval(5))
         try storage.forgetOrgProposals(endedBefore: t0)
         #expect(Set(try storage.proposals().map(\.record.id)) == ["p-install-1", "p-old-tribe"], "a tribe's stays with its post")
     }
@@ -518,7 +511,7 @@ extension ProposalTests {
 // MARK: - From a box
 
 extension ProposalTests {
-    /// Hive's stub as a box's Jamie posts it (docs/box-proposals.md, §4),
+    /// The stub as a box's Jamie posts it (docs/box-proposals.md, §4),
     /// with a `by` and an `approver` of the post's own, which are never read.
     static let boxStub = #"""
         [{"id":"p-grant-1","step":"app/grant","title":"Let Board read your calendar","status":"pending",
@@ -536,8 +529,8 @@ extension ProposalTests {
     /// A box's post names its box, read as a link is kept (`Seller.base`),
     /// and the host conversation its turn ran in. A box Peel would send no
     /// token to, a conversation that is not a host's (the person's own Jamie
-    /// app chat) or none, and today's daemon's post (no box) read as none
-    /// of a box's; a workspace beside a box is the workspace's.
+    /// app chat) or none, today's daemon's post (no box) and a post naming a
+    /// workspace beside its box read as none.
     @Test func aBoxsPostIsReadByItsAddressAndConversation() throws {
         let read = try #require(try Self.boxPost(
             #"{"box":"HTTPS://Strut.Peel.Stakwork.AI:443/","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.boxStub)}"#
@@ -554,7 +547,9 @@ extension ProposalTests {
         #expect(forged[0].card == nil && forged[0].summary == nil && forged[0].rationale == nil)
         // Kept as `box:<address>`, which reads back as that box and is never a peer id.
         #expect(read.source.rawValue == "box:https://strut.peel.stakwork.ai" && ProposalSource(rawValue: read.source.rawValue) == read.source)
-        #expect(ProposalSource(rawValue: "box:not an address").box == nil)
+        #expect(ProposalSource(rawValue: "box:not an address") == nil)
+        // A workspace's peer id, as an earlier build stored a Hive workspace's proposal: no source, so its row reads as none.
+        #expect(ProposalSource(rawValue: "acme") == nil && ProposalSource(rawValue: "") == .local)
 
         for strut in [
             #"{"box":"http://strut.evil.example","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.boxStub)}"#,
@@ -563,13 +558,10 @@ extension ProposalTests {
             #"{"box":"https://strut.peel.stakwork.ai","conversation":"host/sphinx/../x","proposals":\#(Self.boxStub)}"#,
             #"{"box":"https://strut.peel.stakwork.ai","proposals":\#(Self.boxStub)}"#,
             #"{"conversation":"host/sphinx/3f9a0c21b7e4","proposals":[{"id":"p-grant-1","title":"Let Board read your calendar"}]}"#,
+            #"{"workspace":"acme","box":"https://strut.peel.stakwork.ai","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.boxStub)}"#,
         ] {
             #expect(try Self.boxPost(strut).strutProposals == nil, "\(strut)")
         }
-        let both = try #require(try Self.boxPost(
-            #"{"workspace":"acme","box":"https://strut.peel.stakwork.ai","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.boxStub)}"#
-        ).strutProposals)
-        #expect(both.source == .org("acme") && both.conversation == nil)
     }
 
     /// strut's record says who may accept it (`approver: "admin"`) and the
@@ -595,12 +587,11 @@ extension ProposalTests {
         #expect(post.carries(made, from: box))
         #expect(!post.carries(own, from: box) && !post.carries(odd, from: box), "the person's own thread, or none read: not this post's")
         #expect(!TribePost(tribe: "02tribe", uuid: "post-1").carries(made, from: box), "a box's post naming no conversation carries none")
-        #expect(TribePost(tribe: "02tribe", uuid: "post-1").carries(own, from: .org("acme")), "a workspace's carries what it reads")
 
         // Whose buttons: the person the record names, by their link's actor there; no owner's.
         var kept = KeptProposal(source: box, record: made, readAt: .now, post: post)
         #expect(kept.boxDecider(actor: "ada-3f9a") == .you && kept.boxDecider(actor: "kate-77") == .notHere && kept.boxDecider(actor: nil) == .notHere)
-        #expect(TribeDecider.notHere.line == nil && !TribeDecider.notHere.answers(isOwner: true))
+        #expect(!TribeDecider.notHere.answers)
         kept.record = try #require(try Self.boxPost(#"{"box":"https://strut.peel.stakwork.ai","conversation":"host/sphinx/3f9a0c21b7e4","proposals":\#(Self.boxStub)}"#)
             .strutProposals).proposed[0]
         #expect(kept.boxDecider(actor: "ada-3f9a") == .notHere, "the post's stub names no one")

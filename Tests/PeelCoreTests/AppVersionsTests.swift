@@ -48,7 +48,7 @@ struct AppVersionsTests {
     }
 
     /// From `GET /apps`: the person's own app held at v7 with v10 built has
-    /// v10 waiting; following latest, or a workspace's, none.
+    /// v10 waiting; following latest, or a peer's, none.
     @Test(arguments: [
         (nil, #""live":"r3""#, "v10"),
         (nil, #""live":null"#, nil),

@@ -77,9 +77,9 @@ struct Rail: View {
             }
         }
         // A newly published app shows within minutes (or as Apps opens); the
-        // workspaces, the linked Stadeum servers or Peel's strut changing reads
-        // them at once. Here, as the rail is always up.
-        .task(id: AppsSource(peers: model.stadeum.live.map(\.id), boxes: model.boxes.links.map(\.url), server: model.memoryServer)) {
+        // linked Stadeum servers or Peel's strut changing reads them at once.
+        // Here, as the rail is always up.
+        .task(id: AppsSource(boxes: model.boxes.links.map(\.url), server: model.memoryServer)) {
             while !Task.isCancelled {
                 model.refreshApps()
                 try? await Task.sleep(for: .seconds(300))
@@ -432,7 +432,6 @@ enum HeaderBand {
 
 /// What the apps are read from: a change reads them again.
 private struct AppsSource: Hashable {
-    let peers: [String]
     let boxes: [URL]
     let server: MemoryServer?
 }

@@ -72,18 +72,19 @@ public protocol AppWallet: Sendable {
 /// Who a message is from, as Peel itself knows it, never as the page says.
 public enum WalletScope: Sendable, Hashable {
     /// The Mac: an app on Peel's own strut, whose UI Peel ships; `peer` is
-    /// the org it lives on, nil for the person's own.
+    /// the peer of that strut it lives on, nil for the person's own.
     case app(peer: String?, name: String)
-    /// The iPhone: an org, whose own strut's UI is the main frame and can
-    /// name any of its apps, so the org is what is trusted.
+    /// The iPhone: a linked Stadeum server (`BoxLink.peer`), whose own
+    /// strut's UI is the main frame and can name any of its apps, so the
+    /// server is what is trusted.
     case org(peer: String)
     /// The Mac: a stranger's public app, which Peel's own strut's UI hosts
     /// (strut's remote mode, `?app=<name>&public=1&from=<seller>`): the
     /// seller's base URL (`Seller.base`) and the app, as that address names
     /// them. Only the app's sandboxed frame is the stranger's.
     case remote(seller: URL, name: String)
-    /// The iPhone: a page Peel loaded itself from a box it is not paired
-    /// with (strut's R7, "direct open"). The box's own code is the main
+    /// The iPhone: a page Peel loaded itself from a box it is not linked
+    /// to (strut's R7, "direct open"). The box's own code is the main
     /// frame and can claim anything, so only the origin Peel loaded is
     /// trusted: `scheme://host[:port]`.
     case origin(String)
@@ -101,8 +102,8 @@ public enum WalletScope: Sendable, Hashable {
     /// The host of a stranger's public app, from Peel's own record: the
     /// seller's (the Mac), the origin Peel loaded (the iPhone). What a
     /// sign-in challenge must name, and the server a credit sheet names.
-    /// Nil where the person is no visitor: a page of their own strut or an
-    /// org's knows who is looking, and buys nothing from them.
+    /// Nil where the person is no visitor: a page of their own strut or a
+    /// linked server's knows who is looking, and buys nothing from them.
     public var visitorHost: String? {
         switch self {
         case .app, .org: nil
@@ -199,9 +200,9 @@ public struct WalletConnectSheet: Sendable, Equatable {
     public var title: String
     public var app: String
     public var version: String
-    /// Where it lives as the person reads it: "Yours", "@acme", an org's name.
+    /// Where it lives as the person reads it: "Yours", "@acme", a server's name.
     public var place: String
-    /// On the iPhone: the org is who Peel knows; the app is named by the org's page.
+    /// On the iPhone: the server is who Peel knows; the app is named by the server's page.
     public var byOrg: Bool
     public var required: [WalletMethod]
     public var optional: [WalletMethod]
@@ -820,8 +821,8 @@ public actor WalletHost {
     }
 
 
-    /// Whether the app is named by the page rather than known to Peel: an
-    /// org's own UI, or a stranger's box Peel loaded.
+    /// Whether the app is named by the page rather than known to Peel: a
+    /// linked server's own UI, or a stranger's box Peel loaded.
     private static func byOrg(_ scope: WalletScope) -> Bool {
         switch scope {
         case .org, .origin: true

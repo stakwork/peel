@@ -5,19 +5,19 @@ import PeelUI
 import SwiftUI
 import WebKit
 
-/// An app in the detail column, a Stadeum workspace's or the person's own
+/// An app in the detail column, the person's own or a peer's
 /// (strut's plans/apps.md §7.4): Peel's own strut's UI showing the app's
 /// page and nothing else (`MemoryServer.page(of:)`). strut frames the page in
-/// a sandboxed frame and, for a workspace's, relays its calls to the
-/// workspace with the person's token, which Peel never holds. strut's UI is the strut Peel ships; the page in its frame is
-/// the workspace's.
+/// a sandboxed frame and, for a peer's, relays its calls to the peer with
+/// the person's token, which Peel never holds. strut's UI is the strut Peel
+/// ships; the page in its frame is the app's own.
 struct WorkspaceAppView: View {
     @Environment(AppModel.self) private var model
     let app: WorkspaceApp
     /// Bumped by Reload: a new web view loads the page again.
     @State private var loads = 0
-    /// The person's own app's versions (`AppVersionsControl`); a
-    /// workspace's are its own to change, so none.
+    /// The person's own app's versions (`AppVersionsControl`); another
+    /// strut's are its own to change, so none.
     @State private var versions: AppVersions?
     /// The version shown in this window instead of the live one.
     @State private var previewing: String?
@@ -36,7 +36,6 @@ struct WorkspaceAppView: View {
                                        change: change)
                 }
                 FavoriteButton(app: app)
-                AppShareButton(app: app)
                 IconButton("arrow.up.forward.app", help: String(localized: "Open in new window")) { openInNewWindow() }
                     .disabled(model.memoryServer == nil)
                 IconButton("arrow.clockwise", help: String(localized: "Reload")) { loads += 1 }
@@ -54,8 +53,8 @@ struct WorkspaceAppView: View {
                         openApp: { [model] in model.open($0) })
                     // Another app, a preview, strut started again (a new port and key), Reload,
                     // a change of what is live made here, or a link opening it at a view: a new
-                    // page, at the view the last one had reached; not a publish or the workspace
-                    // renaming it, which would lose what the page holds.
+                    // page, at the view the last one had reached; not a publish or a
+                    // rename, which would lose what the page holds.
                     .id(id)
             } else {
                 EmptyState(String(localized: "Apps open on Peel's own strut, which is not running."))
@@ -118,22 +117,6 @@ struct WorkspaceAppView: View {
     }
 }
 
-/// Copies the link that shares an app (`WorkspaceApp.shareLink`): to the
-/// clipboard only, nothing is sent. Not shown for one of the person's own.
-struct AppShareButton: View {
-    @Environment(AppModel.self) private var model
-    let app: WorkspaceApp
-
-    var body: some View {
-        if let link = app.shareLink() {
-            IconButton("link", help: String(localized: "Copy link to share")) {
-                guard Clipboard.copy(link.absoluteString) else { return }
-                (model.mainPresenter as? MenuPresenter)?.showToast(String(localized: "Link copied"))
-            }
-        }
-    }
-}
-
 /// Which page of an app a web view shows: another of any of these is another page.
 struct AppPageID: Hashable {
     let app: String
@@ -183,7 +166,7 @@ extension AppPages {
 /// (`WebPane.limit`), and kept to `StrutPage`'s rules: a link out of the page
 /// opens beside it as a message's link does, and one to another app goes to
 /// `openApp`, only right after the person clicked or typed in it, since the
-/// page's scripts are the workspace's. Where the page moves to in place is
+/// page's scripts are the app's own. Where the page moves to in place is
 /// told to `moved`. No download, camera or microphone. Its one message
 /// handler is the app wallet's (`StrutWalletBridge`).
 struct AppPage: NSViewRepresentable {

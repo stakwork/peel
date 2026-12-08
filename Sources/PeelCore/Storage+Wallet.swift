@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 
-/// What the person granted an app, or on the iPhone an org (strut's
+/// What the person granted an app, or on the iPhone a linked server (strut's
 /// specs/WALLET.md §5): the methods, the notification types, a budget and
 /// its renewal, an expiry, and what to do over budget. Kept on this device
 /// in the account's database, beside the payments its budget counts, so the
@@ -24,7 +24,7 @@ public struct WalletConnection: Codable, Sendable, Equatable, Identifiable, Fetc
     public var app: String
     /// The title shown for it in Connected apps.
     public var title: String
-    /// Where it lives, as the person reads it: "Yours", "@acme", an org.
+    /// Where it lives, as the person reads it: "Yours", "@acme", a server's name.
     public var place: String
     public var methods: [WalletMethod]
     public var notificationTypes: [WalletNotificationType]
@@ -37,7 +37,7 @@ public struct WalletConnection: Codable, Sendable, Equatable, Identifiable, Fetc
     /// Unix seconds: a renewal is counted from here.
     public var createdAt: Int64
     /// The key the person let it sign them in with, to a public app on a box
-    /// Peel is not paired with; nil for none. It only signs in: payments
+    /// Peel is not linked to; nil for none. It only signs in: payments
     /// still come from the account.
     public var signIn: SignInKey?
 

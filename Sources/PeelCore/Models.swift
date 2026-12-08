@@ -57,8 +57,8 @@ public enum Setting: String, Sendable {
     /// Which sidebar sections are open and shown in full
     /// (`ChatSections.Layout`, as JSON).
     case sidebarLayout
-    /// The minimal records of the apps pinned under the Apps row
-    /// (`PinnedAppRecord`, as JSON): shown at launch before a workspace answers.
+    /// What an earlier build kept of the apps pinned from Hive's workspaces
+    /// (as JSON). Nothing reads it: only cleared (`Engine.forgetPinnedAppRecords`).
     case pinnedAppRecords
     /// The invite a new account signed up with (`Engine.Invite`, as JSON):
     /// every register names its code until the server confirms one, and
@@ -82,9 +82,10 @@ public enum Setting: String, Sendable {
     /// until the agent's bridge is launched (PR 4).
     case deviceAgent
 
-    /// Who a call started in each chat brings Jamie from: the Stadeum
-    /// workspace picked there, "" for none (`[chat: peer id]` as JSON,
-    /// docs/hive-calls.md). This device's; a chat with no pick has none.
+    /// Who a call started in each chat brings Jamie from: the linked box
+    /// picked there, "" for none (`[chat: JamieSource.id]` as JSON,
+    /// docs/jamie-calls.md). This device's; a chat with no pick takes its
+    /// tribe's (`AppModel.callJamie(in:)`).
     case callJamie
 }
 

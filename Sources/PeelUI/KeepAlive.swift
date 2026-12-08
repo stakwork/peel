@@ -1,5 +1,5 @@
 /// A few things kept alive while they are out of sight, most recently used
-/// first: a workspace app's web view, which would lose the page's state if
+/// first: an app's web view, which would lose the page's state if
 /// it were made again each time the person came back to it. At most `limit`
 /// are kept; the one shown longest ago goes first, and anything that goes
 /// (this way, `evict` or `evictAll`) is handed to `teardown`.

@@ -261,7 +261,7 @@ struct WalletCreditSheetView: View {
     }
 }
 
-/// Account › Payments › Connected apps: each app (or org) the person
+/// Account › Payments › Connected apps: each app (or server) the person
 /// connected, what it may do, its spending limit and what it spent this
 /// period, what happens over it, and Disconnect. The limit can be lowered
 /// or raised here at any time.

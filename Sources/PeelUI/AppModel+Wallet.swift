@@ -6,7 +6,7 @@ import PeelCore
 /// handed to the pages that listen, and Connected apps (what the person
 /// granted, which they can lower, raise or revoke at any time). The
 /// bridges are the apps' own: the Mac's `StrutWalletBridge` on strut's UI
-/// from Peel's strut, the iPhone's on an org's.
+/// from Peel's strut, the iPhone's on a linked server's.
 extension AppModel {
     /// Opens the wallet over `engine`; the tasks that follow it, for the
     /// account's.
@@ -209,8 +209,8 @@ public enum WalletWords {
         String(localized: "This buys credit on \(sheet.host). Runs in this app spend it, and what a run does not use stays there.", table: "Shared")
     }
 
-    /// Who is asking, from Peel's own record: the app on the Mac, the org
-    /// on the iPhone (whose page names the app).
+    /// Who is asking, from Peel's own record: the app on the Mac, the linked
+    /// server on the iPhone (whose page names the app).
     public static func who(title: String, app: String, version: String, place: String, byOrg: Bool) -> String {
         byOrg ? String(localized: "An app on \(place), which calls itself \(title)", table: "Shared") : "\(title) · \(app)@\(version) · \(place)"
     }

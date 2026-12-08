@@ -79,7 +79,7 @@ struct AgentSettingsSection: View {
                         .fixedSize()
                     }
                 }
-                // Each "Always allow" given on a card, until revoked; a workspace's is under Connections.
+                // Each "Always allow" given on a card, until revoked; a linked server's is under Connections.
                 ForEach(Array(agent.approvalRules.filter { $0.tool != DeviceActions.peerTool }.enumerated()), id: \.element.id) { index, rule in
                     Fact(index == 0 ? String(localized: "Always allowed") : "") {
                         // A workflow's call is named whole by its target: "morning-inbox → open-loops on peel".

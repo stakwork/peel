@@ -92,7 +92,7 @@ public enum StrutUI {
 /// is the app's, carried whole and never read here.
 public struct StrutAppLink: Sendable, Equatable {
     /// The app as a deliverable names one: `<name>`, or `@<id>/<name>` for
-    /// an org's, perhaps with `@vN`.
+    /// a peer's, perhaps with `@vN`.
     public let app: AgentArtifact.Handle
     /// What it opens with; nil for its first view.
     public let input: String?
@@ -107,15 +107,16 @@ public struct StrutAppLink: Sendable, Equatable {
 
     /// Where the page that links lives, which says what its names mean: a
     /// page names apps where it lives (strut's `peerAppLink`), and an app on
-    /// an org's own peer is that org's to open, never Peel's.
+    /// a peer's own peer is that peer's to open, never Peel's.
     public enum Source: Sendable, Equatable {
         /// An app of Peel's own strut: a name as written (`@<id>/<name>`
-        /// for an org's, through the read-through).
+        /// for a peer's, through the read-through).
         case own
-        /// An org's app read through Peel's strut: a bare name is that
-        /// org's; one of its own peers' is no link.
+        /// A peer's app read through Peel's strut: a bare name is that
+        /// peer's; one of its own peers' is no link.
         case peer(String)
-        /// An app on the org's own strut (the iPhone): its own apps only.
+        /// An app on a linked server's own strut, opened there as its
+        /// member: its own apps only.
         case org
     }
 
@@ -158,16 +159,16 @@ public struct StrutAppLink: Sendable, Equatable {
     }
 }
 
-/// A deliverable from the agent's DM as a device with no strut of its own
-/// opens it (the iPhone; strut's specs/DESKTOP.md, "A device with no strut
-/// of its own"): on its org's own strut, through that strut's UI showing it
-/// alone, with the person's token for the org (`HivePeer`).
+/// A deliverable from a linked server's Jamie in the agent's DM, as it
+/// opens on that server's own strut (docs/box-agent-peer.md): through that
+/// strut's UI showing it alone, as the server's member
+/// (`Boxes.page(on:showing:title:)`).
 public struct OrgPage: Sendable, Equatable {
-    /// The org: its peer id, which the person reads as `@<id>`.
+    /// The server: its peer id on Peel's strut, which the person reads as `@<id>`.
     public let peer: String
     /// strut's UI query naming it there: `artifact` (a file) or `app`.
     public let query: String
-    /// The file's path or the app's name on the org's strut.
+    /// The file's path or the app's name on the server's strut.
     public let value: String
 
     init(peer: String, query: String, value: String) {
@@ -176,55 +177,26 @@ public struct OrgPage: Sendable, Equatable {
         self.value = value
     }
 
-    /// A workspace's app, by its name on its own strut.
-    public static func app(_ name: String, on peer: String) -> OrgPage {
-        OrgPage(peer: peer, query: "app", value: name)
-    }
-
-    /// The app a link to Hive's page for it names (`WorkspaceApp.shareLink`):
-    /// https on Hive's own host and port, no userinfo, and exactly
-    /// `/w/<slug>/apps/<name>`, the slug a peer id and the name one strut
-    /// takes. Its query and fragment are ignored. Nil for anything else
-    /// (http, another or a lookalike host, an empty, dotted or version
-    /// segment, an encoded `/`, trailing junk): the link is only ever a name,
-    /// never a way in; the person's own pairing decides whether it opens.
-    public static func hiveApp(_ url: URL, hive: URL = HiveClient.production) -> OrgPage? {
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let host = parts.host?.lowercased(), host == hive.host?.lowercased(),
-              parts.scheme?.lowercased() == "https", parts.port == nil,
-              parts.user == nil, parts.password == nil else { return nil }
-        let segments = parts.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        guard segments.count >= 5, segments[0].isEmpty, segments[1] == "w", segments[3] == "apps" else { return nil }
-        var decoded: [String] = []
-        for segment in segments.dropFirst(2) {
-            guard let text = segment.removingPercentEncoding, !text.contains("/") else { return nil }
-            decoded.append(text)
-        }
-        let slug = decoded[0], name = decoded.dropFirst(2).joined(separator: "/")
-        guard AgentArtifact.Handle.isPeerID(slug), AgentArtifact.Handle.isAppName(name) else { return nil }
-        return .app(name, on: slug)
-    }
-
-    /// The page on the org's strut whose UI is at `base` (its peer record's `baseUrl`).
+    /// The page on the server's strut whose UI is at `base` (its peer record's `baseUrl`).
     public func url(on base: URL) -> URL? {
         StrutUI.page(on: base, query, value)
     }
 }
 
 extension AgentArtifact.Handle {
-    /// Where this opens on its org's own strut. A handle names a deliverable
-    /// as the brain's strut reads it through (`/peers/<org>/…`,
-    /// `@<org>/<name>`), so that first hop comes off; a second one stays,
-    /// for the org's own read-through. Nil for one of the brain's own strut,
+    /// Where this opens on its peer's own strut. A handle names a deliverable
+    /// as the brain's strut reads it through (`/peers/<id>/…`,
+    /// `@<id>/<name>`), so that first hop comes off; a second one stays,
+    /// for the peer's own read-through. Nil for one of the brain's own strut,
     /// which only the brain can reach.
     public var onOrg: OrgPage? {
         guard let peer else { return nil }
         switch self {
         case .file(let path):
-            // What follows `/peers/<org>`, starting with its `/`.
+            // What follows `/peers/<id>`, starting with its `/`.
             return OrgPage(peer: peer, query: "artifact", value: String(path.dropFirst("/peers/".count + peer.count)))
         case .app(let app):
-            // What follows `@<org>/`.
+            // What follows `@<id>/`.
             return OrgPage(peer: peer, query: "app", value: String(app.dropFirst(peer.count + 2)))
         case .box:
             return nil
@@ -232,7 +204,7 @@ extension AgentArtifact.Handle {
     }
 
     /// The box among `links` this opens on: the one linked at the address
-    /// its post named, both read by `Seller.base` (docs/hive-tribes.md,
+    /// its post named, both read by `Seller.base` (docs/jamie-tribes.md,
     /// "From a box"). Nil for a handle on no box, or on a box not linked
     /// here: anyone in a tribe can name any box, and only a linked box's
     /// own address gets its token.

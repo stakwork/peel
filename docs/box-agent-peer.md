@@ -1,5 +1,12 @@
 # Peel's agent asks a Stadeum server's Jamie
 
+> **Hive is gone from Peel (2026-12-07).** Peel no longer pairs with Hive,
+> calls through it or links tribes through it; it links only to Stadeum
+> servers, through their Jamie app ([box-link.md](box-link.md)). Where this
+> file describes Hive (its pairing, its workspaces as peers, call tickets,
+> tribe links), that is the record of what was built: none of it is in
+> Peel.
+
 Status (2026-11-30): **decided; all four items built.** Item 1 (Mac and
 iPhone) is stakwork/peel#645, item 2 (runner) stakwork/sphinx#450 and
 item 4 (Android) stakwork/peel-android#161, all merged; item 3 (runner's
@@ -410,6 +417,6 @@ decided.
 - Peel Home on a home server: Peel puts no peers on its strut, for
   workspaces or servers; that is docs/always-on.md's.
 - A server's proposals, apps, Talk and calls: their own plans
-  (docs/box-apps.md, the proposals plan, docs/talk.md, docs/hive-calls.md).
+  (docs/box-apps.md, the proposals plan, docs/talk.md, docs/jamie-calls.md).
 - A server's Jamie reaching other servers: the server's own peers
   (strut#961, stadeum `plans/peering.md`). Peel only opens what comes back.

@@ -482,6 +482,32 @@ struct StorageTests {
         #expect(after == before)
     }
 
+    /// Each start commits every contact again: one that was already ready
+    /// with no `addedAt` (v44 leaves one with no message at all without it)
+    /// stays in the tail, while one that becomes ready now is stamped.
+    @Test func aStartDoesNotStampContactsThatWereAlreadyReady() async throws {
+        let storage = try profile.storage()
+        _ = try storage.apply(Storage.Commit(
+            contacts: [(pubkey: "02quiet", ready: true), (pubkey: "02pending", ready: false), (pubkey: "02old", ready: true)],
+            messages: [(.fixture(uuid: "u1", chat: "02old", content: "old", timestamp: 1_000), false, nil)]
+        ))
+        try await storage.pool.write { db in
+            try db.execute(sql: "UPDATE contact SET addedAt = NULL WHERE pubkey IN ('02quiet', '02pending')")
+        }
+        _ = try storage.apply(Storage.Commit(
+            contacts: [(pubkey: "02quiet", ready: true), (pubkey: "02pending", ready: true), (pubkey: "02old", ready: true)]
+        ))
+        let added = try await storage.pool.read { db in
+            try Dictionary(uniqueKeysWithValues: Row.fetchAll(db, sql: "SELECT pubkey, addedAt FROM contact").map {
+                ($0["pubkey"] as String, $0["addedAt"] as Int64?)
+            })
+        }
+        #expect(added["02quiet"] == .some(nil))
+        #expect((added["02pending"] ?? nil) != nil)
+        let chats = try #require(try await first(storage.conversations())).map(\.chat)
+        #expect(chats == ["02pending", "02old", "02quiet"])
+    }
+
     /// A message deleted for everyone stays empty whatever copy of it comes
     /// again (a history replay), stays out of search, and an attachment's
     /// body is handed back so its decrypted file can be removed.

@@ -4,6 +4,12 @@
     "NSLocalNetworkUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel erreicht deinen Heimserver in diesem Netzwerk, um Peel Home dorthin zu verschieben und das Vokabular der Diktierfunktion synchron zu halten."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14,6 +20,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Peel se comunica con tu servidor de casa en esta red, para mover Peel Home allí y mantener sincronizado el vocabulario del dictado."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel 会在此网络中连接你的家庭服务器，以将 Peel Home 迁移至该服务器并保持听写词汇表同步。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel 會在此網路中連線至你的家庭伺服器，以將 Peel Home 遷移至該伺服器並保持聽寫詞彙表同步。"
           }
         }
       }

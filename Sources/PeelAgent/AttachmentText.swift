@@ -54,7 +54,7 @@ public enum AttachmentText {
             case .unreadable: "this kind of file cannot be read"
             case .unsupportedDocument: "this Mac cannot read this kind of document"
             case .tooLong(let seconds): "this recording is \(seconds / 60) minutes long; at most \(Int(AttachmentText.maxAudioSeconds) / 60) are transcribed"
-            case .cannotTranscribe(let locale): "this Mac cannot transcribe offline for \(locale)"
+            case .cannotTranscribe(let locale): String(localized: "this Mac cannot transcribe offline for \(locale)", table: "Shared")
             case .failed(let why): why
             }
         }

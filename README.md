@@ -80,7 +80,7 @@ with `--profile` (required; `default` is reserved for the app's own account).
 
 ## Localization
 
-The apps are in English and Spanish (`es`). Text lives in String Catalogs:
+The apps are in English (`en`), Spanish (`es`), German (`de`), Simplified Chinese (`zh-Hans`), and Traditional Chinese (`zh-Hant`). Text lives in String Catalogs:
 
 - `Apps/Shared/Shared.xcstrings`: strings in shared code (`Apps/Shared`) and in
   every `Sources/` package (table `Shared`, so it does not clash with the app

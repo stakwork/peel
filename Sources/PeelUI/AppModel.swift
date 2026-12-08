@@ -345,7 +345,7 @@ public final class AppModel {
     /// Holds `link` for onboarding, or says why not when this Peel already has an account.
     public func take(invite link: String) {
         if profile?.hasAccount == true {
-            notice = String(localized: "This Peel already has an account, so the invite wasn't used.")
+            notice = String(localized: "This Peel already has an account, so the invite wasn't used.", table: "Shared")
         } else {
             pendingInvite = link
         }

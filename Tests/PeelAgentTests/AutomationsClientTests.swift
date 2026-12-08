@@ -257,9 +257,56 @@ struct AutomationsClientTests {
                     "OPENROUTER_API_KEY": "old", "GOOGLE_API_KEY": "old", "PEEL_AUTOMATION_TOKEN": "token"]
         try await client.setModel(AgentCredential(provider: provider, model: model, apiKey: "sk-test-1234"))
         // `peel-automation`'s token and port go with any hand-over: nothing listens for them.
-        #expect(secrets(stub, from: held) == ["STRUT_DEFAULT_MODEL": named, secret: "sk-test-1234"])
+        var store = secrets(stub, from: held)
+        // A built-in is strut's own provider, never a record: its key goes under its own name.
+        let raw = try #require(store["STRUT_PROVIDERS"])
+        store["STRUT_PROVIDERS"] = nil
+        let records = try JSONDecoder().decode([AutomationsClient.StrutProvider].self, from: Data(raw.utf8))
+        #expect(records.isEmpty)
+        #expect(store == ["STRUT_DEFAULT_MODEL": named, secret: "sk-test-1234"])
         try await client.setModel(nil)
         #expect(secrets(stub, from: held).isEmpty)
+    }
+
+    /// A provider the person added reaches strut as a record: id, style, URL, key and headers,
+    /// and is the model's prefix. A local service with no key is told "none".
+    @Test func anAddedProviderIsHandedToStrutAsARecord() async throws {
+        let (stub, client) = try await strut()
+        defer { stub.stop() }
+        let mistral = AgentProvider(id: "mistral", name: "Mistral", style: .openai, baseURL: "https://api.mistral.ai/v1", apiKey: "k",
+                                    headers: ["x-org": "acme"])
+        let ollama = AgentProvider(id: "ollama", name: "Ollama", style: .openai, baseURL: "http://localhost:11434/v1")
+        try await client.setModel(AgentCredential(provider: mistral, model: "mistral-large-latest", providers: [mistral, ollama]))
+        var store = secrets(stub, from: [:])
+        let raw = try #require(store["STRUT_PROVIDERS"])
+        store["STRUT_PROVIDERS"] = nil
+        let records = try JSONDecoder().decode([AutomationsClient.StrutProvider].self, from: Data(raw.utf8))
+        #expect(records == [
+            .init(id: "mistral", apiStyle: "openai", baseUrl: "https://api.mistral.ai/v1", apiKey: "k", headers: ["x-org": "acme"]),
+            .init(id: "ollama", apiStyle: "openai", baseUrl: "http://localhost:11434/v1", apiKey: "none", headers: nil),
+        ])
+        #expect(store == ["STRUT_DEFAULT_MODEL": "mistral/mistral-large-latest"])
+    }
+
+    /// Every built-in with a key goes under its own name, whichever is
+    /// connected, and never as a record: strut refuses a record with a
+    /// built-in's id, and with it every record. A built-in without a key, or
+    /// removed, has its key taken out.
+    @Test func everyBuiltInKeyGoesUnderItsOwnName() async throws {
+        let (stub, client) = try await strut()
+        defer { stub.stop() }
+        var anthropic = AgentProvider.anthropic
+        anthropic.apiKey = "sk-ant"
+        var google = AgentProvider.google
+        google.apiKey = "g-key"
+        let mistral = AgentProvider(id: "mistral", name: "Mistral", style: .openai, baseURL: "https://api.mistral.ai/v1", apiKey: "k")
+        try await client.setModel(AgentCredential(provider: mistral, model: "m", providers: [anthropic, .openAI, google, mistral]))
+        var store = secrets(stub, from: ["OPENAI_API_KEY": "old", "OPENROUTER_API_KEY": "old"])
+        let raw = try #require(store["STRUT_PROVIDERS"])
+        store["STRUT_PROVIDERS"] = nil
+        let records = try JSONDecoder().decode([AutomationsClient.StrutProvider].self, from: Data(raw.utf8))
+        #expect(records.map(\.id) == ["mistral"])
+        #expect(store == ["STRUT_DEFAULT_MODEL": "mistral/m", "ANTHROPIC_API_KEY": "sk-ant", "GOOGLE_API_KEY": "g-key"])
     }
 
     /// strut's secret store after the PUTs and DELETEs it saw, from `held`.

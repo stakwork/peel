@@ -912,28 +912,45 @@ final class CallSession {
         var micMoved = false, speakerMoved = false
         // The device in use went away and came back: its engine binding is
         // stale, so it is bound again as if the default had moved to it.
-        let micBounced = AudioRoute.bounced(picked: pickedMic, current: after.defaultInput, lost: lost)
-        let speakerBounced = AudioRoute.bounced(picked: pickedSpeaker, current: after.defaultOutput, lost: lost)
+        // Only then is the engine pointed at a named device: every rebuild
+        // risks the AVFAudio use-after-free above, so a plain unplug keeps
+        // the default entry, which is often a no-op.
+        var micBounced = AudioRoute.bounced(picked: pickedMic, current: after.defaultInput, lost: lost)
+        var speakerBounced = AudioRoute.bounced(picked: pickedSpeaker, current: after.defaultOutput, lost: lost)
         switch micAction {
         case .keep: micMoved = micBounced
-        case .follow: micMoved = true
+        case .follow:
+            micBounced = false
+            micMoved = true
         case .fallBack:
             Self.pickedMicrophone = nil
+            micBounced = false
             micMoved = true
         }
         switch speakerAction {
         case .keep: speakerMoved = speakerBounced
-        case .follow: speakerMoved = true
+        case .follow:
+            speakerBounced = false
+            speakerMoved = true
         case .fallBack:
             Self.pickedSpeaker = nil
+            speakerBounced = false
             speakerMoved = true
         }
         if micMoved || speakerMoved {
             micWatchdog?.cancel()
             micWatchdog = nil
         }
-        if micMoved { Self.rebind(input: true, picked: pickedMic, in: audio) }
-        if speakerMoved { Self.rebind(input: false, picked: pickedSpeaker, in: audio) }
+        if micBounced {
+            Self.rebind(input: true, picked: pickedMic, in: audio)
+        } else if micMoved {
+            audio.inputDevice = audio.defaultInputDevice
+        }
+        if speakerBounced {
+            Self.rebind(input: false, picked: pickedSpeaker, in: audio)
+        } else if speakerMoved {
+            audio.outputDevice = audio.defaultOutputDevice
+        }
         if let goneMic {
             deviceNotice = String(localized: "\(goneMic) was disconnected; using the default microphone")
         } else if let goneSpeaker {

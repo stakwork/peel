@@ -156,13 +156,29 @@ struct MigrationTests {
         try Storage.migrator.migrate(queue, upTo: "v34")
         let before = try await queue.read { try String.fetchOne($0, sql: "SELECT sql FROM sqlite_master WHERE name = 'message_preview'") }
         #expect(before?.contains("5, 32") == true)
+        try Storage.migrator.migrate(queue, upTo: "v35")
+        let sql = try await queue.read { try String.fetchOne($0, sql: "SELECT sql FROM sqlite_master WHERE name = 'message_preview'") }
+        #expect(sql?.contains("type IN (5, 29, 32)") == true)
+        #expect(sql?.contains("noWords = 0 AND (type IN (0, 6) OR (type IN (5, 29, 32) AND deleted = 0))") == true)
+        try queue.close()
+    }
+
+    /// v45 adds `tribe.createdAt` and puts tribe join requests (19) in the
+    /// preview index, which the sidebar's query names.
+    @Test func v45AddsTribeCreatedAtAndMemberRequestsToPreviewIndex() async throws {
+        let queue = try profile.queue()
+        try Storage.migrator.migrate(queue, upTo: "v44")
+        let before = try await queue.read { try String.fetchOne($0, sql: "SELECT sql FROM sqlite_master WHERE name = 'message_preview'") }
+        #expect(before?.contains("5, 29, 32") == true)
         try queue.close()
         let storage = try profile.storage()
         let sql = try rows(profile, "SELECT sql FROM sqlite_master WHERE name = 'message_preview'")
             .first?["sql"] as String?
-        #expect(sql?.contains("type IN (5, 29, 32)") == true)
+        #expect(sql?.contains("type IN (5, 19, 29, 32)") == true)
         // The query's terms, so `INDEXED BY message_preview` can use it.
-        #expect(sql?.contains("noWords = 0 AND (type IN (0, 6) OR (type IN (5, 29, 32) AND deleted = 0))") == true)
+        #expect(sql?.contains("noWords = 0 AND (type IN (0, 6) OR (type IN (5, 19, 29, 32) AND deleted = 0))") == true)
+        let columns = try rows(profile, "SELECT name FROM pragma_table_info('tribe')").map { $0["name"] as String }
+        #expect(columns.contains("createdAt"))
         #expect(try #require(try await first(storage.conversations())).isEmpty)
     }
 

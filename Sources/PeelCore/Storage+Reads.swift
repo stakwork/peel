@@ -187,16 +187,18 @@ extension Storage {
     static let chatsSQL = """
         SELECT pubkey AS chat, alias, photoURL, 0 AS isTribe, isNew, addedAt FROM contact WHERE ready = 1
         UNION ALL
-        SELECT pubkey, name, photoURL, 1, 0, NULL FROM tribe WHERE left = 0
+        SELECT pubkey, name, photoURL, 1, 0, createdAt FROM tribe WHERE left = 0
         """
 
-    /// The newest text, attachment, direct payment, call or boost (all but
-    /// text and attachments only while not deleted; none with no words) gives
-    /// each conversation its place in the sidebar. Any boost counts, ours or
-    /// someone else's, on any message (Tom, 2026-11-17): the row says who
+    /// The newest text, attachment, direct payment, tribe join request, call or
+    /// boost (all but text and attachments only while not deleted; none with no
+    /// words) gives each conversation its place in the sidebar. A newly created
+    /// tribe with no messages yet sorts by its `createdAt` (the chat's `addedAt`, as a contact's) so it
+    /// lands at the top instead of the alphabetical tail. Any boost counts, ours
+    /// or someone else's, on any message (Tom, 2026-11-17): the row says who
     /// boosted what. Only the unread count (`countsAsUnreadSQL`) keeps its
     /// rule, which counts every boost from others (Tom 2026-11-17). `lastBoostOnMine` tells the line
-    /// whether the boosted message is ours. `message_preview` (v35) holds
+    /// whether the boosted message is ours. `message_preview` (v45) holds
     /// those types, so the joins after one are not stepped over; its terms
     /// are this query's, and it must keep them.
     private static let conversationsSQL = """
@@ -209,10 +211,11 @@ extension Storage {
         LEFT JOIN message m ON m.id = (
             SELECT id FROM message INDEXED BY message_preview
             WHERE chat = c.chat AND noWords = 0 AND (type IN (\(MessageType.contentSQL))
-                OR (type IN (\(MessageType.directPayment), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
+                OR (type IN (\(MessageType.directPayment), \(MessageType.memberRequest), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
             ORDER BY timestamp DESC, id DESC LIMIT 1
         )
-        ORDER BY COALESCE(lastTimestamp, c.addedAt) IS NULL, COALESCE(lastTimestamp, c.addedAt) DESC, alias
+        ORDER BY COALESCE(lastTimestamp, c.addedAt) IS NULL, COALESCE(lastTimestamp, c.addedAt) DESC,
+                 alias COLLATE NOCASE, alias
         """
 
     // A chat with no message yet sorts by `contact.addedAt` in its place (never shown as a time), so clearing NEW

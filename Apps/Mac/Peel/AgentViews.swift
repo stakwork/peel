@@ -128,7 +128,7 @@ private struct AgentChatColumn: View {
         // A reply's View opens the message; any other link goes where a
         // message's link goes (`WebPane.linkAction`).
         .environment(\.openURL, OpenURLAction { url in
-            if model.openAgentLink(url) || model.openHiveAppLink(url) || model.openTribeLink(url.absoluteString)
+            if model.openAgentLink(url) || model.openTribeLink(url.absoluteString)
                 || (PublicAppLink(peelLink: url) != nil && model.openPeelLink(url)) { return .handled }
             model.web.linkAction(url)
             return .handled
@@ -355,13 +355,12 @@ struct AgentArtifactLine: View {
                 openWindow(id: MainWindow.id, value: MainWindow.Key.main)
             }
             Text(box.title).fixedSize()
-        } else if let handle = artifact.handle, handle.box == nil, model.memoryServer != nil,
-                  !inTribe || model.stadeum.opensFromTribe(handle) {
+        } else if let handle = artifact.handle, handle.box == nil, model.memoryServer != nil, !inTribe {
             // Made again on the click: strut may have started again on another port and key.
             // An app the Apps list has opens there, as from the sidebar; else
             // the page, in the web pane (`AppModel.open`). Both are the main window's: from the
             // call's chat, that window comes to the front (opened again if closed).
-            openButton(on: model.stadeum.workspaceName(handle.peer ?? ""), help: StrutPage.name(artifact.title, on: handle.peer)) {
+            openButton(on: handle.peer.map { "@\($0)" } ?? "", help: StrutPage.name(artifact.title, on: handle.peer)) {
                 guard model.open(handle, title: artifact.title) else { return }
                 openWindow(id: MainWindow.id, value: MainWindow.Key.main)
             }
@@ -375,9 +374,6 @@ struct AgentArtifactLine: View {
         } else if let notLinked = artifact.handle?.notLinked {
             // A box not linked here: the title only.
             Text(notLinked).fixedSize()
-        } else if inTribe, let handle = artifact.handle, let peer = handle.peer, !model.stadeum.opensFromTribe(handle) {
-            // Someone else's workspace, or one not connected here: the title only.
-            Text("@\(peer) isn't connected here").fixedSize()
         }
     }
 

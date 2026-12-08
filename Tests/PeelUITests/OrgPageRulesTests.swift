@@ -101,7 +101,7 @@ struct OrgPageRulesTests {
             + #"{"name":"strut/views","title":"Views","publisher":"strut"}]}"#
         let theirs = try #require(try WorkspaceApp.listing(Data(listing.utf8), box: server).first)
         #expect(try WorkspaceApp.listing(Data(listing.utf8), box: server).count == 1)
-        #expect(!theirs.isOwn && !theirs.builtIn && !theirs.hasVersions && theirs.waiting == nil && theirs.shareLink() == nil)
+        #expect(!theirs.isOwn && !theirs.builtIn && !theirs.hasVersions && theirs.waiting == nil)
         #expect(theirs.source == "peel")
         let hives = WorkspaceApp(peer: "hive", name: "board", title: "Board", about: nil)
         let mine = WorkspaceApp(peer: nil, name: "board", title: "Board", about: nil)

@@ -1,5 +1,7 @@
 # Jamie in tribes from Peel
 
+> **Note:** Hive workspace pairing and Hive-hosted tribe Jamie linking have been removed from Peel (`deprecate-hive`). Tribe Jamie linking, deliverables, and proposal cards now use linked **Stadeum servers** ("From a box" below).
+
 Status: Peel's side built 2026-10-29. It waits for Hive's routes to be
 switched on (`JAMIE_SERVICE_TOKEN`, `JAMIE_SPHINX_PUBKEY`) and for Jamie's
 account to run. Not yet checked in the running app. Who is asking

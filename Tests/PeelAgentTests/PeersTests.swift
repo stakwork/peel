@@ -7,25 +7,8 @@ import Testing
 @testable import PeelCore
 @testable import PeelTestSupport
 
-/// Hive's device flow for a strut desktop app (stakwork/hive#5602), against a
-/// stand-in Hive answering as that PR documents and its integration test
-/// records: start, poll until approved, collect once, renew daily, revoked.
-struct HiveTests {
-    /// A peer record as Hive gives one: strut's `PUT /peers/:id` body and its id.
-    static func peer(_ id: String, _ label: String) -> String {
-        #"{"id":"\#(id)","baseUrl":"https://\#(id).sphinx.chat:3355/lab","token":"jwt-\#(id)","label":"\#(label)","description":"\#(label) on Hive. Workspaces: \#(id).","repos":["https://github.com/acme/\#(id)"]}"#
-    }
-
-    static func pairing(_ port: UInt16, page: String? = nil, code: String = "dc-secret") -> String {
-        let page = page ?? "http://127.0.0.1:\(port)/pair?code=BCDF-GHJK"
-        return #"{"deviceCode":"\#(code)","userCode":"BCDF-GHJK","verificationUri":"http://127.0.0.1:\#(port)/pair","verificationUriComplete":"\#(page)","expiresIn":600,"interval":5}"#
-    }
-
-    static let paired = #"""
-        {"credential":"hivedev_abc","device":{"id":"dev-1","name":"Tom's Mac"},"actor":"tom-cm1","peers":[\#(peer("acme-hive", "Acme"))],
-         "expiresAt":"2026-10-29T10:00:00.000Z","errors":[{"org":"globex","error":"swarm unreachable"}]}
-        """#
-
+/// Linked Stadeum servers as peers on Peel's local strut, proposals, and local own apps.
+struct PeersTests {
     private func path(_ request: String) -> String {
         String(request.split(separator: " ").dropFirst().first ?? "")
     }
@@ -34,424 +17,6 @@ struct HiveTests {
         String(request[(request.range(of: "\r\n\r\n")?.upperBound ?? request.endIndex)...])
     }
 
-    @Test func aPairingIsApprovedInHiveAndCollectedOnce() async throws {
-        let polls = Mutex(0)
-        let hive = try await HTTPStub { port, request in
-            switch path(request) {
-            case "/api/strut-devices/pair": return (200, Self.pairing(port))
-            case "/api/strut-devices/pair/token":
-                return polls.withLock { $0 += 1; return $0 } == 1 ? (400, #"{"error":"authorization_pending"}"#) : (200, Self.paired)
-            default: return (404, "{}")
-            }
-        }
-        defer { hive.stop() }
-        let client = HiveClient(hive: URL(string: "http://127.0.0.1:\(hive.port)")!)
-        let pairing = try await client.start(name: "Tom's Mac")
-        #expect(pairing.userCode == "BCDF-GHJK" && pairing.interval == 5)
-        #expect(body(hive.requests[0]) == #"{"name":"Tom's Mac"}"# && hive.requests[0].hasPrefix("POST "))
-
-        #expect(try await client.poll(pairing, name: "Tom's Mac") == .pending)
-        let now = Date(timeIntervalSince1970: 1_792_800_000)
-        guard case .paired(let link) = try await client.poll(pairing, name: "Tom's Mac", now: now) else {
-            Issue.record("not paired")
-            return
-        }
-        #expect(body(hive.requests[1]) == #"{"deviceCode":"dc-secret"}"#)
-        #expect(link.credential == "hivedev_abc" && link.actor == "tom-cm1" && link.deviceID == "dev-1" && link.renewedAt == now)
-        #expect(link.peers.map(\.id) == ["acme-hive"] && link.peers.first?.name == "Acme" && link.peers.first?.token == "jwt-acme-hive")
-        #expect(link.errors.map { "\($0.name): \($0.reason)" } == ["globex: swarm unreachable"])
-        #expect(link.expiresAt == ISO8601DateFormatter().date(from: "2026-10-29T10:00:00Z"))
-    }
-
-    @Test(arguments: [("access_denied", HiveClient.Poll.denied), ("expired_token", .expired)])
-    func aDenialOrAnExpiryEndsThePairing(error: String, poll: HiveClient.Poll) async throws {
-        let hive = try await HTTPStub { _, _ in (400, #"{"error":"\#(error)"}"#) }
-        defer { hive.stop() }
-        let client = HiveClient(hive: URL(string: "http://127.0.0.1:\(hive.port)")!)
-        let pairing = try JSONDecoder().decode(HiveClient.Pairing.self, from: Data(Self.pairing(hive.port).utf8))
-        #expect(try await client.poll(pairing, name: "Mac") == poll)
-    }
-
-    /// A poll Hive does not answer (a 5xx) is tried again until the code runs
-    /// out, then said in Hive's words; a refusal ends it at once.
-    @Test func aPollHiveDoesNotAnswerIsTriedAgainUntilTheCodeRunsOut() async throws {
-        let polls = Mutex(0)
-        let hive = try await HTTPStub { _, request in
-            if request.contains("dc-refused") { return (404, #"{"error":"Not found"}"#) }
-            if request.contains("dc-down") { return (503, #"{"error":"Failed to complete pairing"}"#) }
-            return polls.withLock { $0 += 1; return $0 } < 3 ? (500, #"{"error":"Failed to complete pairing"}"#) : (200, Self.paired)
-        }
-        defer { hive.stop() }
-        let client = HiveClient(hive: URL(string: "http://127.0.0.1:\(hive.port)")!)
-        let pairing = try JSONDecoder().decode(HiveClient.Pairing.self, from: Data(Self.pairing(hive.port).utf8))
-        let later = Date(timeIntervalSinceNow: 600)
-        guard case .paired(let link) = try await client.answer(to: pairing, name: "iPhone", until: later, wait: { _ in }) else {
-            Issue.record("not paired")
-            return
-        }
-        #expect(link.credential == "hivedev_abc" && polls.withLock { $0 } == 3)
-
-        // Each polled once: past its end, a 5xx is said; a refusal ends it however long is left.
-        for (code, deadline, said) in [("dc-down", Date(), "Hive could not pair: Failed to complete pairing."),
-                                       ("dc-refused", later, "Hive could not pair: Not found.")] {
-            let waits = Mutex(0)
-            let pairing = try JSONDecoder().decode(HiveClient.Pairing.self, from: Data(Self.pairing(hive.port, code: code).utf8))
-            let error = try await #require(throws: PeelError.self) {
-                try await client.answer(to: pairing, name: "iPhone", until: deadline, wait: { _ in waits.withLock { $0 += 1 } })
-            }
-            #expect(PeelError.problem(error) == said && waits.withLock { $0 } == 1)
-        }
-    }
-
-    /// A poll that reaches no one (on the iPhone, a connection the system
-    /// dropped while Peel was away in Safari) is tried again until the code
-    /// runs out.
-    @Test func aPollThatReachesNoOneIsTriedAgainUntilTheCodeRunsOut() async throws {
-        // A privileged port no test can listen on: refused.
-        let client = HiveClient(hive: URL(string: "http://127.0.0.1:1")!)
-        let pairing = try JSONDecoder().decode(HiveClient.Pairing.self, from: Data(Self.pairing(1).utf8))
-        // Time left: asked again and again, in a task of its own the third wait cancels.
-        let waits = Mutex(0)
-        let asking = Task {
-            try await client.answer(to: pairing, name: "iPhone", until: Date(timeIntervalSinceNow: 600)) { _ in
-                if waits.withLock({ $0 += 1; return $0 }) == 3 { withUnsafeCurrentTask { $0?.cancel() } }
-            }
-        }
-        await #expect(throws: CancellationError.self) { try await asking.value }
-        #expect(waits.withLock { $0 } == 3)
-        // None left: said after the one try.
-        let once = Mutex(0)
-        await #expect(throws: URLError.self) {
-            try await client.answer(to: pairing, name: "iPhone", until: Date()) { _ in once.withLock { $0 += 1 } }
-        }
-        #expect(once.withLock { $0 } == 1)
-    }
-
-    /// Only Hive's own page is shown or opened, and only an account Peel can name is kept.
-    @Test(arguments: [
-        (pairing: "https://evil.example/pair?code=X", paired: nil),
-        (pairing: nil, paired: Self.paired.replacingOccurrences(of: "\"tom-cm1\"", with: "\"tom/evil\"")),
-        (pairing: nil, paired: Self.paired.replacingOccurrences(of: "hivedev_abc", with: "not-a-device")),
-    ] as [(pairing: String?, paired: String?)])
-    func whatHiveCannotStandBehindIsRefused(pairing page: String?, paired: String?) async throws {
-        let hive = try await HTTPStub { port, request in
-            path(request) == "/api/strut-devices/pair" ? (200, Self.pairing(port, page: page)) : (200, paired ?? Self.paired)
-        }
-        defer { hive.stop() }
-        let client = HiveClient(hive: URL(string: "http://127.0.0.1:\(hive.port)")!)
-        if page != nil {
-            await #expect(throws: PeelError.self) { try await client.start(name: "Mac") }
-        } else {
-            let pairing = try await client.start(name: "Mac")
-            await #expect(throws: PeelError.self) { try await client.poll(pairing, name: "Mac") }
-        }
-    }
-
-    @Test func renewalReplacesTheOrgsAndARevokedDeviceIsToldToPairAgain() async throws {
-        let revoked = Mutex(false)
-        let hive = try await HTTPStub { _, request in
-            guard path(request) == "/api/strut-devices/peers", request.contains("Authorization: Bearer hivedev_abc") else { return (404, "{}") }
-            return !revoked.withLock { $0 }
-                ? (200, #"{"actor":"tom-cm2","peers":[\#(Self.peer("acme-hive", "Acme")),\#(Self.peer("globex", "Globex"))],"expiresAt":"2026-11-05T10:00:00Z","errors":[]}"#)
-                : (401, #"{"error":"unauthorized"}"#)
-        }
-        defer { hive.stop() }
-        let link = try Self.link(hive: URL(string: "http://127.0.0.1:\(hive.port)")!)
-        let now = Date(timeIntervalSince1970: 1_792_900_000)
-        let renewed = try #require(try await HiveClient(hive: link.hive).renew(link, now: now))
-        #expect(renewed.peers.map(\.id) == ["acme-hive", "globex"] && renewed.actor == "tom-cm2" && renewed.errors.isEmpty)
-        #expect(renewed.credential == link.credential && renewed.renewedAt == now)
-        revoked.withLock { $0 = true }
-        #expect(try await HiveClient(hive: link.hive).renew(link) == nil)
-    }
-
-    /// A call with Jamie in it: asked of Hive with the device credential
-    /// for one workspace, its link answered (docs/hive-calls.md).
-    @Test func aCallWithJamieIsAskedOfHiveForOneWorkspace() async throws {
-        let room = "https://chat.sphinx.chat/rooms/sphinx.call.-acme-hive.sphinx.chat-.1792900000"
-        let hive = try await HTTPStub { _, request in
-            guard path(request) == "/api/strut-devices/calls", request.contains("Authorization: Bearer hivedev_abc") else {
-                return (404, "{}")
-            }
-            return (200, #"{"url":"\#(room)"}"#)
-        }
-        defer { hive.stop() }
-        let link = try Self.link(hive: URL(string: "http://127.0.0.1:\(hive.port)")!)
-        #expect(try await HiveClient(hive: link.hive).startCall(link, workspace: "acme-hive") == room)
-        #expect(hive.requests[0].hasPrefix("POST ") && body(hive.requests[0]) == #"{"workspace":"acme-hive"}"#)
-    }
-
-    /// What Hive answers instead of a link, in words. A Hive from before the
-    /// route answers its middleware's 401, as for a revoked device.
-    @Test(arguments: [
-        (404, #"{"error":"Workspace not found"}"#, "Hive could not start a call with Jamie: Workspace not found."),
-        (403, #"{"error":"Access denied"}"#, "Hive could not start a call with Jamie: Access denied."),
-        (502, #"{"error":"Could not start Jamie for the call"}"#,
-         "Hive could not start a call with Jamie: Could not start Jamie for the call."),
-        (401, #"{"error":"Unauthorized"}"#,
-         "Hive didn't accept this device for a call. If it was disconnected in Hive, connect it again."),
-        (200, #"{"link":"x"}"#, "Hive's call link could not be read."),
-    ])
-    func aCallHiveCannotMakeIsSaid(status: Int, answer: String, said: String) async throws {
-        let hive = try await HTTPStub { _, _ in (status, answer) }
-        defer { hive.stop() }
-        let link = try Self.link(hive: URL(string: "http://127.0.0.1:\(hive.port)")!)
-        await #expect {
-            try await HiveClient(hive: link.hive).startCall(link, workspace: "acme-hive")
-        } throws: { error in
-            "\(error)" == said
-        }
-    }
-
-    /// A ticket to a call Hive made: asked with the device credential, the
-    /// room, the name and the metadata in the body the route reads
-    /// (stakwork/hive#5699), answered in the call server's shape.
-    @Test func aCallTicketIsAskedOfHiveWithTheDeviceCredential() async throws {
-        let room = "sphinx.call.-acme-hive.sphinx.chat-.1792900000"
-        let hive = try await HTTPStub { _, request in
-            guard path(request) == "/api/strut-devices/calls/ticket", request.contains("Authorization: Bearer hivedev_abc") else {
-                return (404, "{}")
-            }
-            return (200, #"{"serverUrl":"wss://livekit.sphinx.chat","roomName":"\#(room)","participantToken":"eyJ.eyJ.sig","participantName":"Evan"}"#)
-        }
-        defer { hive.stop() }
-        let link = try Self.link(hive: URL(string: "http://127.0.0.1:\(hive.port)")!)
-        let client = HiveClient(hive: link.hive)
-        let metadata = #"{"profilePictureUrl":"https://x.io/e.png"}"#
-
-        let ticket = try await client.callTicket(link, room: room, participantName: "Evan", metadata: metadata)
-        _ = try await client.callTicket(link, room: room, participantName: "Evan", metadata: nil)
-
-        #expect(ticket.serverUrl == "wss://livekit.sphinx.chat" && ticket.participantToken == "eyJ.eyJ.sig")
-        #expect(!"\(ticket)".contains("eyJ.eyJ.sig") && !String(reflecting: ticket).contains("eyJ.eyJ.sig"))
-        #expect(hive.requests.allSatisfy { $0.hasPrefix("POST ") })
-        #expect(hive.requests.map(body) == [
-            #"{"metadata":"{\"profilePictureUrl\":\"https://x.io/e.png\"}","participantName":"Evan","room":"\#(room)"}"#,
-            #"{"participantName":"Evan","room":"\#(room)"}"#,
-        ])
-    }
-
-    /// What Hive answers instead of a ticket, in words: the join goes
-    /// through the call server then (`Engine.callTicket(for:in:hive:)`).
-    @Test(arguments: [
-        (404, #"{"error":"No Hive call in that room"}"#, "Hive could not give a call ticket: No Hive call in that room."),
-        (403, #"{"error":"Access denied"}"#, "Hive could not give a call ticket: Access denied."),
-        (503, #"{"error":"LiveKit call service not configured"}"#,
-         "Hive could not give a call ticket: LiveKit call service not configured."),
-        (200, #"{"url":"x"}"#, "Hive's call ticket could not be read."),
-    ])
-    func aTicketHiveCannotGiveIsSaid(status: Int, answer: String, said: String) async throws {
-        let hive = try await HTTPStub { _, _ in (status, answer) }
-        defer { hive.stop() }
-        let link = try Self.link(hive: URL(string: "http://127.0.0.1:\(hive.port)")!)
-        await #expect {
-            try await HiveClient(hive: link.hive).callTicket(link, room: "sphinx.call.-a-.1", participantName: "Evan", metadata: nil)
-        } throws: { error in
-            "\(error)" == said
-        }
-    }
-
-    /// Jamie taken out of a call: asked with the device credential and the room.
-    @Test func jamieIsRemovedFromACallWithTheDeviceCredential() async throws {
-        let hive = try await HTTPStub { _, request in
-            guard path(request) == "/api/strut-devices/calls/jamie/remove", request.contains("Authorization: Bearer hivedev_abc") else {
-                return (404, "{}")
-            }
-            return (200, #"{"ok":true}"#)
-        }
-        defer { hive.stop() }
-        let link = try Self.link(hive: URL(string: "http://127.0.0.1:\(hive.port)")!)
-        try await HiveClient(hive: link.hive).removeJamie(link, room: "sphinx.call.-a-.1")
-        #expect(hive.requests.count == 1 && hive.requests[0].hasPrefix("POST "))
-        #expect(body(hive.requests[0]) == #"{"room":"sphinx.call.-a-.1"}"#)
-    }
-
-    /// What Hive answers instead of a 200, in words. A Hive from before the
-    /// route answers its middleware's 401, as for a revoked device.
-    @Test(arguments: [
-        (404, #"{"error":"No Hive call in that room"}"#, "Hive could not remove Jamie from the call: No Hive call in that room."),
-        (403, #"{"error":"Access denied"}"#, "Hive could not remove Jamie from the call: Access denied."),
-        (401, #"{"error":"Unauthorized"}"#,
-         "Hive didn't accept this device to remove Jamie. If it was disconnected in Hive, connect it again."),
-    ])
-    func aRemovalHiveRefusesIsSaid(status: Int, answer: String, said: String) async throws {
-        let hive = try await HTTPStub { _, _ in (status, answer) }
-        defer { hive.stop() }
-        let link = try Self.link(hive: URL(string: "http://127.0.0.1:\(hive.port)")!)
-        await #expect {
-            try await HiveClient(hive: link.hive).removeJamie(link, room: "sphinx.call.-a-.1")
-        } throws: { error in
-            "\(error)" == said
-        }
-    }
-
-    // MARK: Jamie in tribes (docs/hive-tribes.md)
-
-    static let tribeKey = String(repeating: "ab", count: 33)
-    static let jamieKey = String(repeating: "0c", count: 33)
-
-    /// A tribe linked, listed and unlinked with the device credential, in
-    /// the shapes stakwork/hive#5667 takes and answers. A link Peel could
-    /// not use is left out of the list; one already gone is unlinked.
-    @Test func aTribeIsLinkedListedAndUnlinkedWithTheDeviceCredential() async throws {
-        let jamie = #"{"pubkey":"\#(Self.jamieKey.uppercased())","alias":"Jamie"}"#
-        let linked = #"{"pubkey":"\#(Self.tribeKey)","host":"tribes.v2.sphinx.chat","name":"Builders","workspace":"acme-hive","org":"acme","createdAt":"2026-10-29T18:00:00.000Z"}"#
-        let listed = linked.replacingOccurrences(of: Self.tribeKey, with: Self.tribeKey.uppercased())
-        let hive = try await HTTPStub { _, request in
-            guard request.contains("Authorization: Bearer hivedev_abc") else { return (401, #"{"error":"Unauthorized"}"#) }
-            switch (request.split(separator: " ").first.map(String.init) ?? "", path(request)) {
-            case ("GET", "/api/strut-devices/tribes"):
-                let unusable = #"{"pubkey":"02","host":"x","workspace":"acme-hive"},{"pubkey":"\#(Self.jamieKey)","host":"x","workspace":"a/b"}"#
-                return (200, #"{"jamie":\#(jamie),"tribes":[\#(listed),\#(unusable)]}"#)
-            case ("POST", "/api/strut-devices/tribes"): return (200, #"{"jamie":\#(jamie),"tribe":\#(linked)}"#)
-            case ("DELETE", "/api/strut-devices/tribes/\(Self.tribeKey)"): return (200, #"{"unlinked":true}"#)
-            case ("DELETE", "/api/strut-devices/tribes/\(Self.jamieKey)"): return (404, #"{"error":"Tribe not linked"}"#)
-            default: return (404, "{}")
-            }
-        }
-        defer { hive.stop() }
-        let link = try Self.link(hive: URL(string: "http://127.0.0.1:\(hive.port)")!)
-        let client = HiveClient(hive: link.hive)
-
-        let links = try await client.jamieLinks(link)
-        #expect(links.jamie == JamieAccount(pubkey: Self.jamieKey, alias: "Jamie"))
-        #expect(links.tribes == [JamieLink(pubkey: Self.tribeKey, host: "tribes.v2.sphinx.chat", name: "Builders",
-                                           workspace: "acme-hive", org: "acme")])
-
-        let (answered, tribe) = try await client.linkTribe(link, workspace: "acme-hive", tribe: Self.tribeKey,
-                                                           host: "tribes.v2.sphinx.chat", name: "Builders")
-        #expect(answered.pubkey == Self.jamieKey && tribe.workspace == "acme-hive")
-        #expect(hive.requests[1].hasPrefix("POST ") && body(hive.requests[1])
-            == #"{"tribe":{"host":"tribes.v2.sphinx.chat","name":"Builders","pubkey":"\#(Self.tribeKey)"},"workspace":"acme-hive"}"#)
-
-        try await client.unlinkTribe(link, tribe: Self.tribeKey.uppercased())
-        #expect(hive.requests[2].hasPrefix("DELETE /api/strut-devices/tribes/\(Self.tribeKey) "))
-        // Unlinked from the person's other device already, as Hive says it: done. Any other 404 is not.
-        try await client.unlinkTribe(link, tribe: Self.jamieKey)
-        await #expect(throws: PeelError.self) { try await client.unlinkTribe(link, tribe: String(repeating: "cd", count: 33)) }
-        // Never a path built from something that is not a tribe's key.
-        await #expect(throws: PeelError.self) { try await client.unlinkTribe(link, tribe: "../peers") }
-        #expect(hive.requests.count == 5)
-    }
-
-    /// What Hive answers instead of a link, in words the owner can act on;
-    /// an answer naming a key that is not one, or another tribe, is refused.
-    @Test(arguments: [
-        (503, #"{"error":"Jamie in tribes is not configured"}"#, "Jamie isn't switched on in Hive yet."),
-        (409, #"{"error":"This tribe is linked to an org by someone else."}"#, "Someone else already linked this tribe to an org."),
-        (403, #"{"error":"Access denied"}"#, "Hive could not add Jamie: Access denied."),
-        (401, #"{"error":"Unauthorized"}"#,
-         "Hive didn't accept this device for Jamie. If it was disconnected in Hive, connect it again."),
-        (200, #"{"jamie":{"pubkey":"02ab","alias":"Jamie"},"tribe":{"pubkey":"\#(HiveTests.tribeKey)","host":"h","workspace":"acme-hive"}}"#,
-         "Hive's answer about Jamie could not be read."),
-        (200, #"{"jamie":{"pubkey":"\#(HiveTests.jamieKey)","alias":"Jamie"},"tribe":{"pubkey":"\#(HiveTests.jamieKey)","host":"h","workspace":"acme-hive"}}"#,
-         "Hive's answer about Jamie could not be read."),
-    ])
-    func aLinkHiveRefusesIsSaid(status: Int, answer: String, said: String) async throws {
-        let hive = try await HTTPStub { _, _ in (status, answer) }
-        defer { hive.stop() }
-        let link = try Self.link(hive: URL(string: "http://127.0.0.1:\(hive.port)")!)
-        await #expect {
-            try await HiveClient(hive: link.hive).linkTribe(link, workspace: "acme-hive", tribe: Self.tribeKey, host: "h", name: nil)
-        } throws: { error in
-            "\(error)" == said
-        }
-    }
-
-    /// The person's Sphinx account told to Hive with the device credential
-    /// (docs/hive-tribes.md, "Who is asking"): the key and the token in the
-    /// body; linked, a Hive from before the route asked again later (its 404,
-    /// or its middleware's 401), a refusal in Hive's words, anything else a
-    /// failure; and the renewal saying whether Hive knows it.
-    @Test(arguments: [
-        (200, #"{"linked":true}"#, HiveClient.SphinxRegistration?.some(.linked)),
-        (404, #"{"error":"Not found"}"#, .notYet),
-        (401, #"{"error":"Unauthorized"}"#, .notYet),
-        (409, #"{"error":"This Sphinx account is linked to another Hive user."}"#,
-         .refused("This Sphinx account is linked to another Hive user.")),
-        (400, #"{"error":"Token expired"}"#, nil),
-    ])
-    func theSphinxAccountIsToldToHive(status: Int, answer: String, said: HiveClient.SphinxRegistration?) async throws {
-        let hive = try await HTTPStub { _, request in
-            guard request.contains("Authorization: Bearer hivedev_abc") else { return (401, #"{"error":"Unauthorized"}"#) }
-            if path(request) == "/api/strut-devices/peers" {
-                return (200, #"{"actor":"tom-cm1","peers":[],"expiresAt":"2026-11-05T10:00:00Z","errors":[],"sphinx":\#(status == 200)}"#)
-            }
-            return path(request) == "/api/strut-devices/sphinx" ? (status, answer) : (404, "{}")
-        }
-        defer { hive.stop() }
-        let link = try Self.link(hive: URL(string: "http://127.0.0.1:\(hive.port)")!)
-        let client = HiveClient(hive: link.hive)
-        let proof = SphinxProof(pubkey: Self.jamieKey, token: "AAAA+/==")
-        if let said {
-            #expect(try await client.registerSphinx(link, proof: proof) == said)
-        } else {
-            await #expect(throws: PeelError.self) { try await client.registerSphinx(link, proof: proof) }
-        }
-        #expect(hive.requests[0].hasPrefix("POST /api/strut-devices/sphinx ")
-            && body(hive.requests[0]) == #"{"pubkey":"\#(Self.jamieKey)","token":"AAAA+/=="}"#)
-        #expect(try await client.renew(link)?.identified == (status == 200))
-    }
-
-    /// The proof is the token the Sphinx apps sign for Hive's own sign-in,
-    /// by the account key: this vector (the "abandon … about" account,
-    /// asked at 2027-01-15T08:00:00Z, so signed for half a minute before)
-    /// was checked with Hive's own `verifySphinxToken` (hive master
-    /// 933e83af1, timestamp check off), which takes it for this key.
-    /// URL-safe base64 with no padding, as the core writes it; Hive reads both.
-    @Test func theSphinxProofIsTheAccountKeysSignedTimestamp() async throws {
-        let profile = TempProfile()
-        let engine = try testEngine(try registeredStorage(profile))
-        let proof = try await engine.sphinxProof(at: Date(timeIntervalSince1970: 1_800_000_000))
-        #expect(proof.pubkey == (await engine.accountKey))
-        #expect(proof == SphinxProof(
-            pubkey: "03216967587493cc956be284fb14c9a5f102d1030b61694d622f368a554828e766",
-            token: "a0nR4h_k7JPRVif7oZeRwo422FYRKzNdFtFTgOghyFhhyYaupxguI4vQS-PiKhJiCAfJ8_oRoGQ9RDAsfzOtQT_flErd"
-        ))
-    }
-
-    /// Who a call brings Jamie from: the pick in that chat while the org is
-    /// paired, else the tribe's own swarm, else none.
-    @Test func aCallBringsJamieFromThePickElseTheTribesSwarm() throws {
-        let peers = try ["acme-hive", "globex"].map {
-            try JSONDecoder.hive.decode(HivePeer.self, from: Data(Self.peer($0, $0.capitalized).utf8))
-        }
-        let tribe = "https://globex.sphinx.chat/app"
-        #expect(HivePeer.jamie(picked: "acme-hive", pages: [tribe], in: peers)?.id == "acme-hive")
-        #expect(HivePeer.jamie(picked: "", pages: [tribe], in: peers) == nil)
-        #expect(HivePeer.jamie(picked: "initech", pages: [tribe], in: peers) == nil)
-        #expect(HivePeer.jamie(picked: nil, pages: [tribe, nil], in: peers)?.id == "globex")
-        #expect(HivePeer.jamie(picked: nil, pages: [nil, "https://ACME-HIVE.sphinx.chat"], in: peers)?.id == "acme-hive")
-        #expect(HivePeer.jamie(picked: nil, pages: ["https://initech.sphinx.chat", "https://localhost/x", "x"], in: peers) == nil)
-        #expect(HivePeer.jamie(picked: nil, pages: [], in: []) == nil)
-    }
-
-    /// The link is kept whole; its peers are renewed every `renewEvery`, read
-    /// again when a screen that picks among them finds them older than
-    /// `openMaxAge`, and at once when the tokens are within `tokenMargin` of
-    /// expiring (they last a week).
-    @Test func theLinkIsKeptWholeAndRenewedOften() throws {
-        let file = FileItem(file: FileManager.default.temporaryDirectory.appending(path: "peel-hive-\(UUID().uuidString)"))
-        defer { try? file.delete() }
-        #expect(try HiveLink.read(from: file) == nil)
-        let link = try Self.link(hive: HiveClient.production)
-        try link.write(to: file)
-        #expect(try HiveLink.read(from: file) == link)
-        let renewed = link.renewedAt
-        #expect(!link.due(at: renewed.addingTimeInterval(60)))
-        #expect(!link.due(at: renewed.addingTimeInterval(HiveClient.renewEvery - 1)))
-        #expect(link.due(at: renewed.addingTimeInterval(HiveClient.renewEvery)))
-        #expect(!link.stale(after: HiveClient.openMaxAge, at: renewed.addingTimeInterval(60)))
-        #expect(link.stale(after: HiveClient.openMaxAge, at: renewed.addingTimeInterval(HiveClient.openMaxAge)))
-        var expiring = link
-        expiring.expiresAt = renewed.addingTimeInterval(HiveClient.tokenMargin + 60)
-        #expect(!expiring.due(at: renewed.addingTimeInterval(30)))
-        #expect(expiring.due(at: renewed.addingTimeInterval(120)))
-        #expect(expiring.stale(after: .infinity, at: renewed.addingTimeInterval(120)))
-    }
-
-    /// The card for a call to an org: worded from strut's record and showing
-    /// all it sends; another workflow there gets no "Always allow"; one that
     /// cannot be read, is no longer pending, or holds more than the card
     /// shows, is refused with no card. Another step's proposal gets its
     /// record's card: the Mac keeps the record and asks with the card's
@@ -546,15 +111,11 @@ struct HiveTests {
             return
         }
         let peel = link("https://peel.stakwork.ai")
-        let acme = HivePeer(id: "acme", baseUrl: "https://acme.sphinx.chat/lab", token: "t", label: "Acme")
-        #expect(try await client.peerRequest(from: toPeel, servers: [peel], workspaces: [acme]).server == peel)
-        #expect(try await client.peerRequest(from: toAcme, servers: [peel], workspaces: [acme]).server == nil)
-        // A server's id whose record points elsewhere, one left after a Forget or a failed sync, a
-        // workspace's record pointing elsewhere: never carded as anyone's.
-        await #expect(throws: PeelError.self) { try await client.peerRequest(from: toPeel, servers: [link("https://peel.example.com")], workspaces: [acme]) }
-        await #expect(throws: PeelError.self) { try await client.peerRequest(from: toPeel, servers: [], workspaces: [acme]) }
-        let moved = HivePeer(id: "acme", baseUrl: "https://swarm9.sphinx.chat/lab", token: "t")
-        await #expect(throws: PeelError.self) { try await client.peerRequest(from: toAcme, servers: [], workspaces: [moved]) }
+        #expect(try await client.peerRequest(from: toPeel, servers: [peel]).server == peel)
+        // A server's id whose record points elsewhere, or one left after a Forget or a failed sync: never carded as anyone's.
+        await #expect(throws: PeelError.self) { try await client.peerRequest(from: toAcme, servers: [peel]) }
+        await #expect(throws: PeelError.self) { try await client.peerRequest(from: toPeel, servers: [link("https://peel.example.com")]) }
+        await #expect(throws: PeelError.self) { try await client.peerRequest(from: toPeel, servers: []) }
     }
 
     /// A hand-off to a linked Stadeum server (docs/box-agent-peer.md) is
@@ -892,7 +453,7 @@ struct HiveTests {
         let answer = OSAllocatedUnfairLock<DeviceAnswer?>(initialState: nil)
         try await withTestEngine(storage, on: Transport(publishing: { _, _ in })) { engine in
             let reader = ProposalReader(read: { try await client.readProposal($0) }, peer: { record in
-                let asked = try await client.peerRequest(from: record, servers: [link], workspaces: [])
+                let asked = try await client.peerRequest(from: record, servers: [link])
                 #expect(asked.session == thread && asked.server == link)
                 return asked
             }, keep: { _, _ in })
@@ -1005,7 +566,7 @@ struct HiveTests {
         let storage = try registeredStorage(profile, contact: keyG, Storage.Commit())
         try await withTestEngine(storage, on: Transport(publishing: { _, _ in })) { engine in
             let reader = ProposalReader(read: { try await client.readProposal($0) },
-                                        peer: { try await client.peerRequest(from: $0, servers: [link], workspaces: []) },
+                                        peer: { try await client.peerRequest(from: $0, servers: [link]) },
                                         keep: { _, _ in },
                                         decide: { id, accept, reason in try await client.decideProposal(id, accept: accept, reason: reason) })
             let actions = DeviceActions(engine: engine, rules: rules, proposals: reader) { _, approval in await cards.ask(approval) }
@@ -1039,21 +600,6 @@ struct HiveTests {
         #expect(reads.withLock { $0 } == 1)
     }
 
-    /// A peer's token goes only to https off this Mac: any other address
-    /// becomes that org's error, never a record on strut.
-    @Test func aPeerAtAnAddressPeelWouldNotSendATokenToIsRefused() {
-        let peers = ["https://acme.sphinx.chat/lab", "http://acme.sphinx.chat/lab", "https://127.0.0.1:3355/lab", "https://u:p@acme.example/lab"]
-            .enumerated().map { HivePeer(id: "p\($0.offset)", baseUrl: $0.element, token: "t") }
-        let (kept, refused) = HiveClient(hive: HiveClient.production).reachable(peers)
-        #expect(kept.map(\.id) == ["p0"] && refused.map(\.org) == ["p1", "p2", "p3"])
-        // A test Hive on this Mac may name a test strut on this Mac.
-        #expect(HiveClient(hive: URL(string: "http://127.0.0.1:9")!).reachable([HivePeer(id: "l", baseUrl: "http://127.0.0.1:4000", token: "t")]).peers.count == 1)
-        // An id that is not one path segment, or one given twice, is refused too, so the rest still sync.
-        let odd = ["acme", "../x", "acme"].map { HivePeer(id: $0, baseUrl: "https://acme.sphinx.chat/lab", token: "t") }
-        let (once, twice) = HiveClient(hive: HiveClient.production).reachable(odd)
-        #expect(once.map(\.id) == ["acme"] && twice.map(\.org) == ["../x", "acme"])
-    }
-
     /// The card shows the message only, so a call that also carries a
     /// version, params or a job there, or input beyond the message and its
     /// thread, is marked as holding more (and refused by `DeviceActions`).
@@ -1078,11 +624,12 @@ struct HiveTests {
             Issue.record("not read")
             return
         }
-        let acme = HivePeer(id: "acme", baseUrl: "https://acme.example/", token: "t", label: "Acme")
-        let asked = try await client.peerRequest(from: record, servers: [], workspaces: [acme])
+        let acme = BoxLink(url: URL(string: "https://acme.example")!, actor: "tom-cm1", name: "Tom", token: "t",
+                           exp: .distantFuture, linkedAt: Date(), renewedAt: Date())
+        let asked = try await client.peerRequest(from: record, servers: [acme])
         #expect(asked.name == "Acme" && asked.prompt == "Hi" && asked.more == more)
         // The thread it names: what a server's card checks.
-        #expect(asked.session == (input.contains("tom-cm1") ? "tom-cm1/peel/agent-1/dm" : nil) && asked.server == nil)
+        #expect(asked.session == (input.contains("tom-cm1") ? "tom-cm1/peel/agent-1/dm" : nil) && asked.server == acme)
     }
 
     /// A workspace's apps come through Peel's own strut's read-through,
@@ -1209,10 +756,4 @@ struct HiveTests {
         #expect(!server.servesPage(URL(string: "http://127.0.0.1:4100/jobs/j-1/files/a.pdf?t=1")!))
     }
 
-    static func link(hive: URL) throws -> HiveLink {
-        let peers = try JSONDecoder().decode([HivePeer].self, from: Data("[\(peer("acme-hive", "Acme"))]".utf8))
-        return HiveLink(hive: hive, credential: "hivedev_abc", deviceID: "dev-1", deviceName: "Mac", actor: "tom-cm1",
-                        peers: peers, errors: [], expiresAt: Date(timeIntervalSince1970: 4_100_000_000),
-                        renewedAt: Date(timeIntervalSince1970: 4_099_800_000))
-    }
 }

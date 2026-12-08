@@ -1,3 +1,4 @@
+import AgentKit
 import PeelAgent
 import PeelCore
 import PeelUI
@@ -57,6 +58,13 @@ struct BoxesSection: View {
                         Text(BoxWords.howToLink).muted().fixedSize(horizontal: false, vertical: true)
                     } trailing: {
                         EmptyView()
+                    }
+                }
+                if let home = model.talk.developmentHome {
+                    Fact(home.name) {
+                        Text("Development home, \(home.url.absoluteString)").muted()
+                    } trailing: {
+                        TalkButton(home: home)
                     }
                 }
             }
@@ -122,5 +130,35 @@ private struct BoxRow: View {
             defer { opening = false }
             if let page = await model.boxes.page(of: box) { model.web.open(box: page) }
         }
+    }
+}
+
+/// Whether the agent asks before handing a linked server's Jamie a request:
+/// "Always allow" on its card, kept as `rule`, makes it send unasked.
+struct AskingLine: View {
+    let rule: ApprovalRule?
+
+    var body: some View {
+        Text(rule == nil ? String(localized: "Asks you before each request") : String(localized: "Sends without asking"))
+    }
+}
+
+/// Ask first: takes back the "Always allow" for one linked server (`name`);
+/// why it could not goes to `problem`.
+struct AskFirstButton: View {
+    @Environment(AppModel.self) private var model
+    let rule: ApprovalRule
+    let name: String
+    let problem: (String) -> Void
+
+    var body: some View {
+        Button("Ask first") {
+            do {
+                try model.agent?.revoke(rule)
+            } catch {
+                problem(PeelError.problem(error, couldNot: String(localized: "change how \(name) is asked")))
+            }
+        }
+        .buttonStyle(.peel(.outline))
     }
 }

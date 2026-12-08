@@ -135,7 +135,7 @@ actor CallServer {
     ]
 
     /// Asks for a token to join `link`'s room as `participantName`, with
-    /// the account's photo and a Hive link's key passed on. Never `isHost`.
+    /// the account's photo. Never `isHost`.
     func ticket(for link: CallLink, participantName: String, photoURL: String?) async throws -> CallTicket {
         guard let url = Self.ticketURL(base: base, link: link, participantName: participantName, photoURL: photoURL) else {
             throw PeelError("could not build the call ticket request")
@@ -159,16 +159,6 @@ actor CallServer {
         return try Self.ticket(serverURL: reply.serverUrl, token: reply.participantToken, room: link.room, callServer: base, participantName: participantName)
     }
 
-    /// A ticket Hive minted for this device's person (`HiveClient.callTicket`),
-    /// checked as this server's own are (`ticket(serverURL:…)`): the media
-    /// host allowed for this server, the room, the expiry.
-    func ticket(fromHive answer: HiveCallTicket, room: String, participantName: String) throws -> CallTicket {
-        try Self.ticket(
-            serverURL: answer.serverUrl, token: answer.participantToken, room: room, callServer: base,
-            participantName: participantName
-        )
-    }
-
     /// A ticket a box minted for this device's person (`BoxClient.callTicket`),
     /// checked as this server's own are, and named for the identity the box
     /// recorded against the person: a token under any other is refused.
@@ -188,8 +178,6 @@ actor CallServer {
         parts.percentEncodedPath = "/api/connection-details"
         var items = [("roomName", link.room), ("participantName", participantName)]
         if let photoURL, let metadata = metadata(photoURL: photoURL) { items.append(("metadata", metadata)) }
-        if let callKey = link.callKey { items.append(("callKey", callKey)) }
-        if let hiveToken = link.hiveToken { items.append(("hiveToken", hiveToken)) }
         parts.percentEncodedQueryItems = items.map { URLQueryItem(name: $0, value: CallLink.encoded($1)) }
         return parts.url
     }

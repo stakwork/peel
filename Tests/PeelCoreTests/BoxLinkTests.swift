@@ -122,26 +122,21 @@ struct BoxLinkTests {
     // MARK: The box list
 
     /// The boxes are kept in their own item beside Hive's pairing, which
-    /// they never touch, several at once; none kept reads as none, the last
-    /// one forgotten removes the item, and removing the account removes them.
-    @Test func theBoxesAreKeptBesideHivesPairing() throws {
+    /// Boxes are stored, read, cleared when empty, and removed when the account is deleted.
+    @Test func theBoxesAreKeptAndRemovedWithTheAccount() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "boxes-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let hive = MemoryItem(Data("hive pairing".utf8))
-        let profile = Profile(developmentAt: folder, hive: hive)
+        let profile = Profile(developmentAt: folder)
         #expect(try BoxLink.read(from: profile.boxes).isEmpty)
         let boxes = [BoxFixture.box("https://one.example.com"), BoxFixture.box("https://two.example.com/lab")]
         try BoxLink.write(boxes, to: profile.boxes)
         #expect(try BoxLink.read(from: profile.boxes) == boxes)
-        #expect(hive.value == Data("hive pairing".utf8))
         try BoxLink.write([], to: profile.boxes)
         #expect(try profile.boxes.read() == nil)
         try BoxLink.write(boxes, to: profile.boxes)
         try profile.delete()
         #expect(try profile.boxes.read() == nil)
-        // Forgetting the account removes Hive's pairing too.
-        #expect(hive.value == nil)
     }
 
     /// A box link is never described with its token.
@@ -289,11 +284,10 @@ struct BoxLinkTests {
                      link("https://acme.example.com"), link("https://odd.example.com", actor: "Evan F"),
                      link("https://deep.example.com", actor: "alice/x"), link("https://nl.example.com", actor: "alice\n"),
                      link("http://127.0.0.1:3410")]
-        let workspaces = [HivePeer(id: "acme", baseUrl: "https://acme.sphinx.chat/lab", token: "t")]
-        #expect(BoxLink.peers(of: links, besides: workspaces, allowsLoopback: false).map(\.peerID) == ["peel", "lab"])
-        #expect(BoxLink.peers(of: links, besides: workspaces, allowsLoopback: true).map(\.peerID) == ["peel", "lab", "127.0.0.1"])
+        #expect(BoxLink.peers(of: links, allowsLoopback: false).map(\.peerID) == ["peel", "lab", "acme"])
+        #expect(BoxLink.peers(of: links, allowsLoopback: true).map(\.peerID) == ["peel", "lab", "acme", "127.0.0.1"])
         // Its own server keeps its short name once the one before it goes.
-        #expect(BoxLink.peers(of: Array(links.dropFirst()), besides: [], allowsLoopback: false).map(\.url.host) == ["peel.example.com", "strut.lab.example.com", "acme.example.com"])
+        #expect(BoxLink.peers(of: Array(links.dropFirst()), allowsLoopback: false).map(\.url.host) == ["peel.example.com", "strut.lab.example.com", "acme.example.com"])
 
         let record = peel.strutRecord
         #expect(record.id == "peel" && record.label == "peel" && record.baseUrl == "https://peel.stakwork.ai" && record.token == peel.token)

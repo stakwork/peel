@@ -19,7 +19,7 @@ services:
   setup:
     # strut's image, running `strut move serve` (setup.sh): the move is
     # strut's own (its AGENTS.md, "Moving strut to another host").
-    image: ${STRUT_IMAGE:-ghcr.io/stakwork/strut:133e61e@sha256:7049af75b46f48712934763ecb53bdde0751974ba359eeb09788824dfc814bf3}
+    image: ${STRUT_IMAGE:-ghcr.io/stakwork/strut:ea159f3@sha256:d3677b35b3e9d8e3bbc967e74843fe3626b5f9c24f1784a5533c236660747eab}
     restart: unless-stopped
     entrypoint: ["sh", "/setup.sh"]
     # The image's check is strut's /health, which setup doesn't serve.
@@ -54,9 +54,11 @@ services:
 
   strut:
     # Must be the strut commit Peel ships (Vendor/strut.lock): a move refuses
-    # two different struts (`strut move check`). The image carries Ladybug's
-    # extensions, so strut starts with no download.
-    image: ${STRUT_IMAGE:-ghcr.io/stakwork/strut:133e61e@sha256:7049af75b46f48712934763ecb53bdde0751974ba359eeb09788824dfc814bf3}
+    # two different struts (`strut move check`), so the two change in one
+    # commit (PeelHomeTests.theBoxBundleRunsTheStrutPeelShips fails when
+    # they differ). The image carries Ladybug's extensions, so strut starts
+    # with no download.
+    image: ${STRUT_IMAGE:-ghcr.io/stakwork/strut:ea159f3@sha256:d3677b35b3e9d8e3bbc967e74843fe3626b5f9c24f1784a5533c236660747eab}
     restart: unless-stopped
     entrypoint: ["sh", "/gate.sh", "strut", "docker-entrypoint.sh"]
     command: ["node", "--import", "tsx", "build/server.js"]
@@ -89,8 +91,10 @@ services:
       - ./gate.sh:/gate.sh:ro
 
   bridge:
-    # Should be the runner commit Peel ships (Vendor/runner.lock).
-    image: ${BRIDGE_IMAGE:-ghcr.io/stakwork/sphinx-runner:74c1295@sha256:c519ce8bf5cea24a03ad3de3488051f0c810c16a5a777c94d8bdd6bc63e907ce}
+    # The runner Peel ships (Vendor/runner.lock). Its image is published only
+    # for a commit that changes sphinx/ or runner/, so the tag is the newest
+    # such commit at or before the lock's: the same runner source.
+    image: ${BRIDGE_IMAGE:-ghcr.io/stakwork/sphinx-runner:ac388f1@sha256:e2f2adfef5d2722cff30387736d267494dd57a2c8a885ff2e9931c35c7dace31}
     restart: unless-stopped
     network_mode: service:strut
     entrypoint: ["sh", "/gate.sh", "bridge", "/usr/src/sphinx-runner"]

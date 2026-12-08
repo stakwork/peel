@@ -296,7 +296,7 @@ on Stakwork's swarms (section 5).
 |---|---|---|
 | Mac Calendar | `calendar.*` device requests (designed in agent-on-strut.md, PR 8, dropped from Phase 1) | Reads answered; writes on the card |
 | Mac Reminders | New `reminders.*` device requests, the same EventKit permission path | `list`, `create`, `complete`; writes on the card |
-| Claude Code, Codex | strut's `acp/prompt` step (pinned `claude-agent-acp` and `codex-acp` presets, `acp/prompt.ts:35-37`): a local coding agent with its own login on the Mac. On strut main, not at Peel's pin: it arrives with P1 | No strut secret: the CLI's own sign-in. Grant to jobs only. Whether it runs inside Peel's sandboxed strut is open question 6 |
+| Claude Code, Codex | strut's `acp/prompt` step (pinned `claude-agent-acp` and `codex-acp` presets, `acp/prompt.ts:35-37`): a local coding agent with its own login on the Mac. At Peel's pin since strut 0238b57: Jamie on Peel's strut offers the agents its PATH finds (`acp/agents`; Peel starts strut on the login shell's PATH) | No strut secret: the CLI's own sign-in. Grant to jobs only. Whether it runs inside Peel's sandboxed strut is open question 6 |
 | Jamie, Hive | A strut peer: the org's strut, called with `strut/run-workflow` (section 6) | The team's connectors and credentials stay on the team's strut. Hive's `/mcp` as an MCP server is a fallback for Hive's own org tools |
 
 ## 5. Hive alignment

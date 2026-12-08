@@ -144,12 +144,15 @@ public final class BundledStrut {
         try Orchestrator.hostConfig(grants: grants).write(to: hostConfig, options: .atomic)
         launchedGrants = grants
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: hostConfig.path)
+        // Read each start, so a coding agent installed since is found.
+        let path = await Self.loginShellPath()
         let process = Process()
         process.executableURL = folder.appending(path: "native/node")
         process.arguments = [folder.appending(path: "desktop.js").path]
         process.currentDirectoryURL = folder
         process.environment = Self.environment(ProcessInfo.processInfo.environment, key: key, secretKey: secrets, data: data,
-                                               hostConfig: hostConfig, allowsLocalMCP: allowsLocalMCP, homeClient: isHomeClient)
+                                               hostConfig: hostConfig, path: path, allowsLocalMCP: allowsLocalMCP,
+                                               homeClient: isHomeClient)
         let input = Pipe(), output = Pipe(), errors = Pipe()
         process.standardInput = input
         process.standardOutput = output
@@ -324,6 +327,56 @@ public final class BundledStrut {
         return key
     }
 
+    /// What starts the line `loginShellPath` reads the PATH from.
+    nonisolated static let pathMark = "__PEEL_PATH__"
+
+    /// The person's PATH as their login shell sets it up, which strut runs
+    /// on so it finds the coding agents installed here (`npx`, `claude`,
+    /// `codex`: strut's `acp/agents`, which Jamie offers). Peel opened from
+    /// the Dock or Finder gets launchd's (`/usr/bin:/bin:/usr/sbin:/sbin`),
+    /// with no Homebrew or nvm. An interactive login shell reads the files
+    /// people put PATH in (.zprofile, .zshrc, .bash_profile); `printenv`
+    /// prints it with colons in any shell, fish's too. Whatever else the
+    /// shell prints is ignored, and the marked line is taken as soon as it
+    /// comes, so something the shell starts that keeps its output open
+    /// holds nothing up. Nil when the shell cannot start, says nothing or
+    /// does not answer within `timeout`: strut then runs on Peel's own PATH.
+    /// In the sandbox (a Release build) the shell reads none of the person's files.
+    nonisolated static func loginShellPath(
+        shell: String? = ProcessInfo.processInfo.environment["SHELL"], within timeout: Duration = .seconds(5)
+    ) async -> String? {
+        let process = Process()
+        process.executableURL = URL(filePath: shell.flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh")
+        process.arguments = ["-ilc", "printf '\\n\(pathMark)'; /usr/bin/printenv PATH"]
+        process.standardInput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        let output = Pipe()
+        process.standardOutput = output
+        let (marked, announce) = AsyncStream<String>.makeStream()
+        let reader = LineReader()
+        output.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            guard !chunk.isEmpty else {
+                handle.readabilityHandler = nil
+                return announce.finish()
+            }
+            for line in reader.lines(adding: chunk) where line.hasPrefix(pathMark) {
+                announce.yield(String(line.dropFirst(pathMark.count)))
+            }
+        }
+        do {
+            try process.run()
+        } catch {
+            output.fileHandleForReading.readabilityHandler = nil
+            return nil
+        }
+        let path = (try? await first(of: marked, within: timeout)) ?? nil
+        output.fileHandleForReading.readabilityHandler = nil
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        let found = path?.trimmingCharacters(in: .whitespaces) ?? ""
+        return found.isEmpty ? nil : found
+    }
+
     /// Peel's own environment without anything that would change how Node,
     /// strut or its OpenSSL runs (`DYLD_*`, `NODE_*`, `STRUT_*`, `OPENSSL_*`,
     /// `SSL_CERT_*`) or that is Peel's own (`PEEL_*`, the CLI's model key
@@ -336,9 +389,10 @@ public final class BundledStrut {
     /// file of Peel's delta for the workflows strut ships (`STRUT_HOST_CONFIG`).
     /// `homeClient`: the Mac's strut while Peel Home is on the box, which
     /// runs no automations and syncs with the box (`STRUT_HOME_SYNC=copy`).
+    /// `path`: the login shell's PATH (`loginShellPath`) in place of Peel's.
     nonisolated static func environment(
-        _ inherited: [String: String], key: String, secretKey: String, data: URL, hostConfig: URL, allowsLocalMCP: Bool = false,
-        homeClient: Bool = false
+        _ inherited: [String: String], key: String, secretKey: String, data: URL, hostConfig: URL, path: String? = nil,
+        allowsLocalMCP: Bool = false, homeClient: Bool = false
     ) -> [String: String] {
         var environment = inherited.filter { name, _ in
             // A company's extra certificates, which Node otherwise lacks behind a proxy that inspects TLS.
@@ -346,6 +400,7 @@ public final class BundledStrut {
                 || !["DYLD_", "NODE_", "STRUT_", "OPENSSL_", "SSL_CERT_", "PEEL_"].contains { name.hasPrefix($0) }
                 && !AutomationsClient.keySecrets.contains(name)
         }
+        if let path { environment["PATH"] = path }
         environment.merge([
             "STRUT_HOST": "127.0.0.1",
             "STRUT_PORT": "0",

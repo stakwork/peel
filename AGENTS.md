@@ -1263,7 +1263,15 @@ is a short plan. Update the status and the journal when you finish something.
     before strut starts, never logged), its port the OS's, read from its
     ready line (only `127.0.0.1` with Peel's key is trusted); the caller's
     `DYLD_*`, `NODE_*` (but `NODE_EXTRA_CA_CERTS`), `STRUT_*`, `OPENSSL_*` and
-    `SSL_CERT_*` dropped, and
+    `SSL_CERT_*` dropped; its PATH the person's login shell's, read each
+    start (`loginShellPath`: `$SHELL -ilc`, a marked line, five seconds,
+    else Peel's own), so strut finds the coding agents installed here
+    (`npx`, `claude`, `codex`), which Jamie offers on strut's desktop
+    default `STRUT_LOCAL_AGENTS=1`: Peel opened from the Dock or Finder
+    gets launchd's bare PATH, with no Homebrew or nvm. Only outside the
+    sandbox (Debug, `run-app.sh`): in Release the agents would run in
+    Peel's sandbox, without the person's files or their sign-in
+    (docs/connectors-and-authoring.md, open question 6); and
     its OpenSSL (Ladybug's, built for Homebrew's folders) given no
     configuration, engines or providers; its workspace (one Ladybug file,
     `workspace/graph/graph.lbug`; strut imports the old files once and

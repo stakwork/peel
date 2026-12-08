@@ -1682,7 +1682,8 @@ public actor Engine {
             newTribe = info.pubkey
             // Replies on the management topic are only ever about this account's own tribes.
             var tribe = try knownTribes[info.pubkey] ?? Tribe(
-                pubkey: info.pubkey, host: try storage.value(for: .tribeHost), isOwner: true
+                pubkey: info.pubkey, host: try storage.value(for: .tribeHost), isOwner: true,
+                createdAt: info.createdMillis.flatMap { $0 > 0 ? $0 : nil } ?? Date().millisecondsSince1970
             )
             // This account's own tribe, as its own tribes server says.
             tribe.update(from: info, trustingPrivacy: true)

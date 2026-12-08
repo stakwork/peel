@@ -655,6 +655,61 @@ struct StorageTests {
         #expect(rows.first?.previewLine == "You boosted a message: 1 sat")
     }
 
+    /// A newly created tribe with no messages yet sorts by `createdAt` above
+    /// older chats, and no-message chats sort case-insensitively by alias.
+    @Test func newTribeSortsAtTopAndNoMessageTailIsCaseInsensitive() async throws {
+        let storage = try profile.storage()
+        let newTribe = "02newtribe"
+        let oldTribe = "02oldtribe"
+        _ = try storage.apply(Storage.Commit(
+            contacts: [(dm, true), ("02andy", true), ("02zope", true), ("02untreu", true)],
+            messages: [
+                (.fixture(uuid: uuid(1), serverIndex: 1, content: "earlier", timestamp: 2_000), false, nil),
+            ],
+            tribes: [
+                Tribe(pubkey: newTribe, name: "stakwork tasks", isOwner: true, createdAt: 5_000),
+                Tribe(pubkey: oldTribe, name: "stakwork archive", isOwner: true),
+            ]
+        ))
+        try storage.upsertContact(pubkey: dm, alias: "Active")
+        try storage.upsertContact(pubkey: "02andy", alias: "Andy")
+        try storage.upsertContact(pubkey: "02zope", alias: "Zopedope")
+        try storage.upsertContact(pubkey: "02untreu", alias: "untreu")
+
+        let rows = try #require(try await first(storage.conversations()))
+        #expect(rows.map(\.chat) == [newTribe, dm, "02andy", oldTribe, "02untreu", "02zope"])
+        #expect(rows[0].lastTimestamp == 5_000)
+        #expect(rows[0].previewLine == nil)
+        #expect(rows[0].dateLabel() == nil)
+    }
+
+    /// A tribe join request bumps the tribe to the top of the chat list with
+    /// its timestamp and preview line; a deleted one does not preview.
+    @Test func aTribeJoinRequestMovesItsConversationUp() async throws {
+        let storage = try profile.storage()
+        let tribe = "02tribe"
+        _ = try storage.apply(Storage.Commit(
+            contacts: [(dm, true)],
+            messages: [
+                (.fixture(uuid: uuid(1), serverIndex: 1, content: "older", timestamp: 2_000), false, nil),
+                (.fixture(uuid: uuid(2), serverIndex: 2, type: MessageType.memberRequest, chat: tribe, fromMe: false,
+                          sender: sender(alias: "Paul"), content: "", timestamp: 4_000), false, nil),
+            ],
+            tribes: [Tribe(pubkey: tribe, name: "stakwork tasks", isPrivate: true, isOwner: true)]
+        ))
+        let rows = try #require(try await first(storage.conversations()))
+        #expect(rows.map(\.chat) == [tribe, dm])
+        #expect(rows.first?.lastType == MessageType.memberRequest)
+        #expect(rows.first?.lastTimestamp == 4_000)
+        #expect(rows.first?.previewLine == "Paul wants to join")
+
+        try await storage.pool.write { db in
+            try db.execute(sql: "UPDATE message SET deleted = 1 WHERE uuid = ?", arguments: [uuid(2)])
+        }
+        let after = try #require(try await first(storage.conversations()))
+        #expect(after.map(\.chat) == [dm, tribe])
+    }
+
     // MARK: Profile lock
 
     @Test func secondWritableStorageIsRejected() throws {

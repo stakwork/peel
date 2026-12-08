@@ -744,6 +744,18 @@ extension Storage {
                     PRIMARY KEY (origin, permission));
                 """)
         }
+        migrator.registerMigration("v43") { db in
+            // When a tribe was created here (`createdAt`), so a new tribe with
+            // no messages yet sorts at the top of the chat list; and tribe join
+            // requests (19) in `message_preview`, so a request bumps the tribe
+            // to the top with a preview line.
+            try db.execute(sql: """
+                ALTER TABLE tribe ADD COLUMN createdAt INTEGER;
+                DROP INDEX IF EXISTS message_preview;
+                CREATE INDEX message_preview ON message (chat, timestamp)
+                WHERE noWords = 0 AND (type IN (0, 6) OR (type IN (5, 19, 29, 32) AND deleted = 0));
+                """)
+        }
         return migrator
     }
 }

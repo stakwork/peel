@@ -35,6 +35,10 @@ public struct Tribe: Codable, Sendable, Identifiable, Equatable, FetchableRecord
     /// account's own.
     public var myAlias: String?
     public var myPhotoURL: String?
+    /// When this tribe was created, in milliseconds since 1970: set when
+    /// created here so a new tribe with no messages yet sorts at the top of
+    /// the chat list.
+    public var createdAt: Int64?
 
     /// Where this account stands in a tribe. The first three are the official
     /// apps' chat statuses; the tribe tells a member each change with a
@@ -123,7 +127,8 @@ public struct Tribe: Codable, Sendable, Identifiable, Equatable, FetchableRecord
     public init(
         pubkey: String, name: String? = nil, photoURL: String? = nil, summary: String? = nil, host: String? = nil,
         pricePerMessageMsat: Int64 = 0, escrowMsat: Int64 = 0, isPrivate: Bool = false,
-        isOwner: Bool = false, left: Bool = false, status: Status = .active, pin: String? = nil
+        isOwner: Bool = false, left: Bool = false, status: Status = .active, pin: String? = nil,
+        createdAt: Int64? = nil
     ) {
         self.pubkey = pubkey
         self.name = name
@@ -137,6 +142,7 @@ public struct Tribe: Codable, Sendable, Identifiable, Equatable, FetchableRecord
         self.left = left
         self.status = status
         self.pin = pin
+        self.createdAt = createdAt
     }
 
     /// A shareable link in the official apps' format.

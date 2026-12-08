@@ -305,18 +305,11 @@ public struct TribeSettings: Codable, Sendable, Equatable {
     public var isPrivate: Bool
     /// Not shown in the tribes server's public listing.
     public var unlisted: Bool
-    /// What the tribe is about, for the tribes directory's filter: the
-    /// official apps' names (`tagChoices`), sent as they are.
-    public var tags: [String]
-
-    /// The tags the official apps offer, in their order (`getGroupTags` in
-    /// the Mac app's `GroupsManager`); the registry keeps them by name.
-    public static let tagChoices = ["Bitcoin", "Lightning", "Sphinx", "Crypto", "Tech", "Altcoins", "Music", "Podcast"]
 
     public init(
         name: String, summary: String? = nil, photoURL: String? = nil, pricePerMessageMsat: UInt64 = 0,
         priceToJoinMsat: UInt64 = 0, escrowMsat: UInt64 = 0, escrowMillis: UInt64 = 0,
-        isPrivate: Bool = false, unlisted: Bool = false, tags: [String] = []
+        isPrivate: Bool = false, unlisted: Bool = false
     ) {
         self.name = name
         self.summary = summary
@@ -327,7 +320,6 @@ public struct TribeSettings: Codable, Sendable, Equatable {
         self.escrowMillis = escrowMillis
         self.isPrivate = isPrivate
         self.unlisted = unlisted
-        self.tags = tags
     }
 
     /// What members will pay to join and for each message with these
@@ -346,7 +338,6 @@ public struct TribeSettings: Codable, Sendable, Equatable {
         settings.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         settings.summary = summary?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         settings.photoURL = photoURL?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-        settings.tags = Self.cleaned(tags)
         guard !settings.name.isEmpty else { throw Engine.Failure.tribeNeedsName }
         if let photo = settings.photoURL, photo != currentImage, photo.httpsOnly == nil {
             throw Engine.Failure.tribeImageNotHTTPS
@@ -354,12 +345,6 @@ public struct TribeSettings: Codable, Sendable, Equatable {
         guard [pricePerMessageMsat, priceToJoinMsat, escrowMsat, escrowMillis].allSatisfy({ $0 <= UInt64(Int64.max) })
         else { throw Engine.Failure.amountTooLarge }
         return settings
-    }
-
-    /// Tags trimmed, without blanks or repeats, in their order.
-    static func cleaned(_ tags: [String]) -> [String] {
-        var seen: Set<String> = []
-        return tags.compactMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }.filter { seen.insert($0).inserted }
     }
 
     /// These settings as JSON fields, laid over `record`. The tribes server
@@ -378,7 +363,7 @@ public struct TribeSettings: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, unlisted, tags
+        case name, unlisted
         case summary = "description"
         case photoURL = "img"
         case pricePerMessageMsat = "price_per_message"
@@ -482,14 +467,13 @@ public struct TribeInfo: Decodable, Sendable, Equatable {
     /// from the official apps drops it, a leave never counts down), so the
     /// app counts the member list instead (`TribeMembers.countLabel`).
     public let memberCount: Int64?
-    public let tags: [String]?
     /// The owner's alias in the tribe, as the owner's app sent it.
     public let ownerAlias: String?
     /// When the tribes server made the tribe, in milliseconds.
     public let createdMillis: Int64?
 
     enum CodingKeys: String, CodingKey {
-        case pubkey, name, img, deleted, unlisted, pin, tags
+        case pubkey, name, img, deleted, unlisted, pin
         case ownerAlias = "owner_alias"
         case createdMillis = "created"
         case memberCount = "member_count"
@@ -524,7 +508,7 @@ public struct TribeInfo: Decodable, Sendable, Equatable {
             name: name, summary: summary?.nilIfEmpty, photoURL: img?.nilIfEmpty,
             pricePerMessageMsat: amount(pricePerMessage), priceToJoinMsat: amount(priceToJoin),
             escrowMsat: amount(escrowAmount), escrowMillis: amount(escrowMillis),
-            isPrivate: isPrivate ?? false, unlisted: unlisted ?? false, tags: TribeSettings.cleaned(tags ?? [])
+            isPrivate: isPrivate ?? false, unlisted: unlisted ?? false
         )
     }
 

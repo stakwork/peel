@@ -185,6 +185,12 @@ public final class AgentSession {
         connection = Connection(credential)
     }
 
+    /// The person's providers, keys included, for the connect panel to edit:
+    /// what they kept, else the defaults.
+    public func providerList() -> [AgentProvider] {
+        (try? credentials.read())?.providers ?? AgentProvider.defaults
+    }
+
     /// Reads the connected model again, after the preferences sync kept a
     /// key from another device in the Keychain: the app then hands it to
     /// strut as a manual connect would (`credentialChanged`).
@@ -293,7 +299,7 @@ public final class AgentSession {
 
 extension AgentSession.Connection {
     init(_ credential: AgentCredential) {
-        self.init(provider: credential.provider, model: credential.model, keyHint: credential.keyHint)
+        self.init(provider: credential.provider.withoutKey, model: credential.model, keyHint: credential.keyHint)
     }
 }
 

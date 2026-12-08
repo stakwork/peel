@@ -13,36 +13,31 @@ struct AgentCredentialSync: SyncedAgentCredential {
     /// reads it and hands it to strut as a manual connect does.
     let kept: @Sendable () -> Void
 
+    /// A provider the person added is connected: the file cannot hold it, so
+    /// the sync leaves the agent's key alone (as for a locked Keychain), never
+    /// taking the file's key over it nor offering it.
+    struct NotSynced: Error {}
+
     func read() throws -> AgentConfig? {
         guard let data = try item.read() else { return nil }
         let credential = try JSONDecoder().decode(AgentCredential.self, from: data)
+        // Only a provider the official apps name is synced; the others stay on this device. Nil here
+        // would read as nothing connected, and a newer key in the file would replace the connection.
+        guard let provider = AgentConfig.Provider(rawValue: credential.provider.id) else { throw NotSynced() }
         guard !credential.apiKey.isEmpty else { return nil }
-        return AgentConfig(provider: Self.provider(credential.provider), apiKey: credential.apiKey, name: credential.agentName)
+        return AgentConfig(provider: provider, apiKey: credential.apiKey, name: credential.agentName)
     }
 
     func keep(_ config: AgentConfig) throws {
-        let provider = Self.provider(config.provider)
+        // The provider the file names, its record kept as the person has it here.
+        let existing = try item.read().flatMap { try? JSONDecoder().decode(AgentCredential.self, from: $0) }
+        var provider = existing?.providers.first { $0.id == config.provider.rawValue }
+            ?? AgentProvider.defaults.first { $0.id == config.provider.rawValue }
+            ?? .anthropic
+        provider.apiKey = config.apiKey
         try item.write(JSONEncoder().encode(AgentCredential(
-            provider: provider, model: provider.recommendedModel, apiKey: config.apiKey, agentName: config.name
+            provider: provider, model: provider.recommendedModel, providers: existing?.providers, agentName: config.name
         )))
         kept()
-    }
-
-    static func provider(_ provider: AgentProvider) -> AgentConfig.Provider {
-        switch provider {
-        case .anthropic: .anthropic
-        case .openAI: .openai
-        case .openRouter: .openrouter
-        case .google: .google
-        }
-    }
-
-    static func provider(_ provider: AgentConfig.Provider) -> AgentProvider {
-        switch provider {
-        case .anthropic: .anthropic
-        case .openai: .openAI
-        case .openrouter: .openRouter
-        case .google: .google
-        }
     }
 }

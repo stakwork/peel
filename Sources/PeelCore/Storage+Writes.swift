@@ -150,7 +150,7 @@ extension Storage {
                 if isNew, addsUs {
                     applied.addedUs.append(row)
                     try db.execute(
-                        sql: "INSERT INTO contact (pubkey, isNew) VALUES (?, 1) ON CONFLICT(pubkey) DO UPDATE SET isNew = 1",
+                        sql: "INSERT INTO contact (pubkey, isNew) VALUES (?, 1) ON CONFLICT(pubkey) DO UPDATE SET isNew = 1, newOpens = 0",
                         arguments: [row.chat]
                     )
                 }
@@ -887,6 +887,15 @@ extension Storage {
                 arguments: StatementArguments([status.rawValue, code] + from.map(\.rawValue))
             )
             return db.changesCount > 0
+        }
+    }
+
+    /// The app was opened: contacts still new have now been seen one more
+    /// time, and after `limit` openings are no longer new.
+    func ageNewContacts(limit: Int) throws {
+        try pool.write { db in
+            try db.execute(sql: "UPDATE contact SET newOpens = newOpens + 1 WHERE isNew = 1")
+            try db.execute(sql: "UPDATE contact SET isNew = 0 WHERE isNew = 1 AND newOpens >= ?", arguments: [limit])
         }
     }
 

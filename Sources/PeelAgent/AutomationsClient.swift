@@ -202,7 +202,7 @@ public struct AutomationsClient: Sendable {
     public static let yourWorkflows: Set<String> = [legacyWorkflow, Orchestrator.automationWorkflow]
     /// The secrets `legacyWorkflow`'s step read: Peel's bearer token and its
     /// port on this Mac. Taken out of strut's store with the model's (`setModel`).
-    static let oldSecrets = ["PEEL_AUTOMATION_TOKEN", "PEEL_AUTOMATION_PORT"]
+    static let oldSecrets = ["PEEL_AUTOMATION_TOKEN", "PEEL_AUTOMATION_PORT", "CUSTOM_API_KEY", "CUSTOM_BASE_URL"]
 
     public init(server: MemoryServer, yours: String = Orchestrator.automationWorkflow, callback: URL? = nil) {
         self.server = server
@@ -391,34 +391,79 @@ public struct AutomationsClient: Sendable {
     /// when its workflow names none: `<provider>/<model>`, as strut names one.
     static let modelSecret = "STRUT_DEFAULT_MODEL"
 
-    /// Where strut reads `provider`'s key from.
-    static func keySecret(_ provider: AgentProvider) -> String {
-        switch provider {
-        case .anthropic: "ANTHROPIC_API_KEY"
-        case .openAI: "OPENAI_API_KEY"
-        case .openRouter: "OPENROUTER_API_KEY"
-        case .google: "GOOGLE_API_KEY"
+    /// Where strut reads a built-in provider's key from: a built-in is one of
+    /// strut's own providers, never a record (`providersSecret`).
+    static let keySecretNames = [
+        "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "google": "GOOGLE_API_KEY", "openrouter": "OPENROUTER_API_KEY",
+    ]
+
+    /// Every built-in provider's key secret.
+    static let keySecrets = Array(keySecretNames.values)
+
+    /// The providers the person added, as strut's `STRUT_PROVIDERS`: a JSON
+    /// array of records. A model named `<id>/<model>` is called through its
+    /// record, so any compatible service works without a strut release.
+    /// strut refuses a built-in's id there, and with it the whole list.
+    static let providersSecret = "STRUT_PROVIDERS"
+
+    /// strut's provider record (`aieo/records.ts`).
+    struct StrutProvider: Codable, Equatable {
+        var id: String
+        var apiStyle: String
+        var baseUrl: String?
+        var apiKey: String
+        var headers: [String: String]?
+    }
+
+    /// The added providers with a key or a URL of their own (a local service
+    /// takes no key; strut is told "none"). Never a built-in (`builtInKeys`).
+    static func strutProviders(_ providers: [AgentProvider]) -> [StrutProvider] {
+        providers.compactMap { provider in
+            guard !provider.isBuiltIn else { return nil }
+            let trimmed = provider.baseURL?.trimmingCharacters(in: .whitespaces) ?? ""
+            let url = trimmed.isEmpty ? nil : trimmed
+            guard !provider.apiKey.isEmpty || url != nil else { return nil }
+            return StrutProvider(
+                id: provider.id, apiStyle: provider.style.rawValue, baseUrl: url,
+                apiKey: provider.apiKey.isEmpty ? "none" : provider.apiKey,
+                headers: provider.headers.isEmpty ? nil : provider.headers)
         }
     }
 
-    /// Every provider's (`keySecret`).
-    static let keySecrets = AgentProvider.allCases.map(keySecret)
+    /// Each built-in with a key: the secret strut reads it from, and the key.
+    static func builtInKeys(_ providers: [AgentProvider]) -> [(secret: String, key: String)] {
+        providers.compactMap { provider in
+            guard let secret = keySecretNames[provider.id], !provider.apiKey.isEmpty else { return nil }
+            return (secret, provider.apiKey)
+        }
+    }
 
-    /// Puts the connected model and its key in strut's secret store, for
-    /// the agent and the system automations, and takes out any other provider's key;
-    /// with no model connected, takes out the model and every key. Called
-    /// whenever strut starts or the connected model changes
-    /// (`AppModel.modelChanged`).
+    /// Puts the connected model and the person's providers (with their keys)
+    /// in strut's secret store, for the agent and the system automations:
+    /// each built-in's key under its own name, the added providers as
+    /// records. A built-in without a key has its key taken out; with no
+    /// model connected, the model and every key go. Called whenever strut
+    /// starts or the connected model changes (`AppModel.modelChanged`).
     public func setModel(_ credential: AgentCredential?) async throws {
+        var kept: [String] = []
         if let credential {
             _ = try await call("PUT", "secrets/\(Self.modelSecret)",
-                               ["value": .string("\(credential.provider.rawValue)/\(credential.model)")], what: "the model")
-            _ = try await call("PUT", "secrets/\(Self.keySecret(credential.provider))", ["value": .string(credential.apiKey)],
-                               what: "the model's key")
+                               ["value": .string("\(credential.provider.id)/\(credential.model)")], what: "the model")
+            // The connected provider as it was connected, the others as kept.
+            let providers = credential.providers.map { $0.id == credential.provider.id ? credential.provider : $0 }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            let records = try encoder.encode(Self.strutProviders(providers))
+            _ = try await call("PUT", "secrets/\(Self.providersSecret)", ["value": .string(String(decoding: records, as: UTF8.self))],
+                               what: "the providers")
+            for (secret, key) in Self.builtInKeys(providers) {
+                _ = try await call("PUT", "secrets/\(secret)", ["value": .string(key)], what: "the model's key")
+                kept.append(secret)
+            }
         }
         // `peel-automation`'s token and port go too: nothing listens for them now.
-        let gone = (credential == nil ? [Self.modelSecret] : [])
-            + AgentProvider.allCases.filter { $0 != credential?.provider }.map(Self.keySecret) + Self.oldSecrets
+        let gone = (credential == nil ? [Self.modelSecret, Self.providersSecret] : [])
+            + Self.keySecrets.filter { !kept.contains($0) } + Self.oldSecrets
         try await deleteSecrets(gone, what: "the model's key")
     }
 

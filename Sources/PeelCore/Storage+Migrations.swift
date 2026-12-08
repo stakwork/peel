@@ -745,6 +745,11 @@ extension Storage {
                 """)
         }
         migrator.registerMigration("v43") { db in
+            // Times the app was opened while the contact was new, so the
+            // label also goes away by itself (`Storage.ageNewContacts`).
+            try db.execute(sql: "ALTER TABLE contact ADD COLUMN newOpens INTEGER NOT NULL DEFAULT 0")
+        }
+        migrator.registerMigration("v44") { db in
             // When a tribe was created here (`createdAt`), so a new tribe with
             // no messages yet sorts at the top of the chat list; and tribe join
             // requests (19) in `message_preview`, so a request bumps the tribe

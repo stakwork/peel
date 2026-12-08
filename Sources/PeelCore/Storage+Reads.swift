@@ -198,7 +198,7 @@ extension Storage {
     /// or someone else's, on any message (Tom, 2026-11-17): the row says who
     /// boosted what. Only the unread count (`countsAsUnreadSQL`) keeps its
     /// rule, which counts every boost from others (Tom 2026-11-17). `lastBoostOnMine` tells the line
-    /// whether the boosted message is ours. `message_preview` (v43) holds
+    /// whether the boosted message is ours. `message_preview` (v44) holds
     /// those types, so the joins after one are not stepped over; its terms
     /// are this query's, and it must keep them.
     private static let conversationsSQL = """

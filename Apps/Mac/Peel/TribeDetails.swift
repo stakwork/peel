@@ -6,7 +6,7 @@ import PeelUI
 /// name): what it is, who owns it, what it costs, its link with a QR, its
 /// app and second brain, for its owner its Jamie, how you appear in it,
 /// and the time zone switch.
-/// What only the registry knows (owner, created, price to join, tags)
+/// What only the registry knows (owner, created, price to join)
 /// arrives when the tribes server answers, the member count with the
 /// Members panel's list (`TribeMembers.countLabel`); the rest is stored.
 struct TribeDetailsPanel: View {
@@ -75,9 +75,6 @@ struct TribeDetailsPanel: View {
                     .foregroundStyle(Theme.text)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            if let tags = info?.settings.tags, !tags.isEmpty {
-                TagChips(tags: tags)
             }
         }
     }
@@ -363,29 +360,5 @@ private struct TribeIdentitySection: View {
             }
         }
         .onAppear { draft.reset(to: tribe) }
-    }
-}
-
-/// A tribe's tags as chips. With `selection`, each one turns on and off
-/// (the edit form); without, they only show (the details).
-struct TagChips: View {
-    let tags: [String]
-    var selection: Binding<[String]>?
-
-    var body: some View {
-        // The registry's tags are anyone's words: a few, each kept short.
-        ChipFlow(spacing: 6) {
-            ForEach(tags.prefix(16), id: \.self) { tag in
-                if let selection {
-                    Chip(tag, selected: Binding {
-                        selection.wrappedValue.contains(tag)
-                    } set: { on in
-                        if on { selection.wrappedValue.append(tag) } else { selection.wrappedValue.removeAll { $0 == tag } }
-                    })
-                } else {
-                    Chip(tag)
-                }
-            }
-        }
     }
 }

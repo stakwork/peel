@@ -365,17 +365,36 @@ extension Engine {
         money.reconcile = Self.background { [weak self] in await self?.reconcilePayments() }
     }
 
+    /// How many times a check is tried, and how long it waits between tries,
+    /// before the person is told: one slow answer is not worth a notice.
+    static let reconcileAttempts = 3
+    static let reconcileRetryDelay: Duration = .seconds(10)
+
     private func reconcilePayments() async {
         while money.needsReconcile, !Task.isCancelled {
             money.needsReconcile = false
-            do {
-                try await refreshPaymentHistory()
-                try await fetchBackToOpenSends()
-            } catch {
-                if !Task.isCancelled {
-                    emit.yield(.serverCheckError("checking payments with the server: \(PeelError.readable(error))"))
+            var failure: Error?
+            for attempt in 0..<Self.reconcileAttempts where !Task.isCancelled {
+                if attempt > 0 { try? await Task.sleep(for: Self.reconcileRetryDelay) }
+                do {
+                    try await refreshPaymentHistory()
+                    try await fetchBackToOpenSends()
+                    failure = nil
+                    break
+                } catch {
+                    failure = error
                 }
+            }
+            if Task.isCancelled { break }
+            if let failure {
+                money.checkFailed = true
+                emit.yield(.serverCheckError("checking payments with the server: \(PeelError.readable(failure))"))
                 break
+            }
+            // The server answered: any earlier notice about it is stale.
+            if money.checkFailed {
+                money.checkFailed = false
+                emit.yield(.serverCheckRecovered)
             }
         }
         // A cancelled check has already been replaced or stopped.

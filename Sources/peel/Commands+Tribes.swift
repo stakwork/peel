@@ -49,7 +49,6 @@ extension Invocation {
             func paid(_ price: TribePrice) -> String { price.text + (price.note.map { " (\($0))" } ?? "") }
             print("  you pay: join \(paid(info.joinPrice)), each message \(paid(info.messagePrice))")
             print("  owner's prices: join \(sats(info.priceToJoin)), per message \(sats(info.pricePerMessage)), escrow \(sats(info.escrowAmount))")
-            if let tags = info.tags, !tags.isEmpty { print("  tags \(tags.joined(separator: ", "))") }
 
         case "tribe-alias":
             guard let pubkey = arguments.next() else {
@@ -160,7 +159,6 @@ struct TribeOptions {
     var escrowMillis: UInt64?
     var isPrivate: Bool?
     var unlisted: Bool?
-    var tags: [String]?
 
     init(_ arguments: inout Arguments) throws {
         name = arguments.option("--name")
@@ -175,7 +173,6 @@ struct TribeOptions {
         escrowMillis = try option("--escrow-hours", unit: Sats.millisecondsPerHour, of: "escrow time")
         isPrivate = try arguments.option("--private").map(yesNo)
         unlisted = try arguments.option("--unlisted").map(yesNo)
-        tags = arguments.option("--tags").map { $0.split(separator: ",").map(String.init) }
     }
 
     func apply(to settings: TribeSettings) -> TribeSettings {
@@ -189,7 +186,6 @@ struct TribeOptions {
         if let escrowMillis { settings.escrowMillis = escrowMillis }
         if let isPrivate { settings.isPrivate = isPrivate }
         if let unlisted { settings.unlisted = unlisted }
-        if let tags { settings.tags = tags }
         return settings
     }
 }

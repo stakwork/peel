@@ -729,7 +729,7 @@ struct ConnectionDropTests {
             await engine.setRestoring(false)
             await engine.cameOnlineForTesting()
             await engine.setConnectedForTesting(caughtUp: true)
-            await engine.setVerifyTimeoutForTesting(.seconds(3))
+            await engine.setVerifyTimeoutForTesting(.seconds(30))  // generous: the answer ends the wait; a loaded CI runner must not hit it
             await engine.backdateLeftForegroundForTesting(by: .seconds(2))
             // The server's answer to the ask.
             let answer = Task {

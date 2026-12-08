@@ -750,6 +750,11 @@ extension Storage {
             try db.execute(sql: "ALTER TABLE contact ADD COLUMN newOpens INTEGER NOT NULL DEFAULT 0")
         }
         migrator.registerMigration("v44") { db in
+            // When a contact was added: the placeholder time a chat with no message sorts by.
+            try db.alter(table: "contact") { t in t.add(column: "addedAt", .integer) }
+            try db.execute(sql: "UPDATE contact SET addedAt = (SELECT MIN(timestamp) FROM message WHERE chat = contact.pubkey)")
+        }
+        migrator.registerMigration("v45") { db in
             // When a tribe was created here (`createdAt`), so a new tribe with
             // no messages yet sorts at the top of the chat list; and tribe join
             // requests (19) in `message_preview`, so a request bumps the tribe

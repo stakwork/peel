@@ -163,11 +163,11 @@ struct MigrationTests {
         try queue.close()
     }
 
-    /// v44 adds `tribe.createdAt` and puts tribe join requests (19) in the
+    /// v45 adds `tribe.createdAt` and puts tribe join requests (19) in the
     /// preview index, which the sidebar's query names.
-    @Test func v44AddsTribeCreatedAtAndMemberRequestsToPreviewIndex() async throws {
+    @Test func v45AddsTribeCreatedAtAndMemberRequestsToPreviewIndex() async throws {
         let queue = try profile.queue()
-        try Storage.migrator.migrate(queue, upTo: "v43")
+        try Storage.migrator.migrate(queue, upTo: "v44")
         let before = try await queue.read { try String.fetchOne($0, sql: "SELECT sql FROM sqlite_master WHERE name = 'message_preview'") }
         #expect(before?.contains("5, 29, 32") == true)
         try queue.close()

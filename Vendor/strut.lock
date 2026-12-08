@@ -1,2 +1,2 @@
-# stakwork/strut main at the merge of #993 (75c2a03), 2026-12-03: after #931, 64 merged PRs, among them #993 (aieo provider records, STRUT_PROVIDERS, which Peel's custom providers need), #981 (strut stops shipping its Workers app) and #988 (brand palette for every app).
-75c2a03126cbe7fa3365b5f2bebffb746d2fa81e
+# stakwork/strut main at the merge of #1153 (0238b57), 2026-12-08: after #993, 125 merged PRs, among them #1082 (Jamie picks a local coding agent per chat; the desktop launcher offers the agents installed here, STRUT_LOCAL_AGENTS), #1141 (an agent's sign-in), #1145 and #1146 (an agent's models, a job on the chat's agent), #1137 (STRUT_SOLO) and #1149 (STRUT_JAMIE_CONNECT=0 in the desktop launcher).
+0238b57a3635c5e0435448c00f3d7d404c087d8b

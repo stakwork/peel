@@ -63,6 +63,44 @@ struct BundledStrutTests {
         }
     }
 
+    /// strut runs on the login shell's PATH when Peel read one, so it finds
+    /// the coding agents installed here; else on Peel's own.
+    @Test func strutRunsOnTheLoginShellsPath() {
+        let data = URL(filePath: "/tmp/peel-strut")
+        let config = data.appending(path: "host-config.json")
+        let launchd = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+        #expect(BundledStrut.environment(launchd, key: key, secretKey: secretKey, data: data, hostConfig: config,
+                                         path: "/opt/homebrew/bin:/usr/bin")["PATH"] == "/opt/homebrew/bin:/usr/bin")
+        #expect(BundledStrut.environment(launchd, key: key, secretKey: secretKey, data: data, hostConfig: config)["PATH"]
+                == "/usr/bin:/bin:/usr/sbin:/sbin")
+    }
+
+    /// A stand-in login shell: `script`, run as `<shell> -ilc <command>`.
+    func shell(_ script: String) throws -> String {
+        let file = FileManager.default.temporaryDirectory.appending(path: "peel-shell-\(UUID().uuidString)")
+        try Data(("#!/bin/sh\n" + script).utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        return file.path
+    }
+
+    @Test func theLoginShellsPathIsReadPastWhatElseItPrints() async throws {
+        // Its own words, Peel's command run on its PATH, then its output held open.
+        let shell = try shell("echo 'Last login: today'\nPATH=/opt/agents/bin:/usr/bin /bin/sh -c \"$2\"\nexec sleep 30\n")
+        defer { try? FileManager.default.removeItem(atPath: shell) }
+        let started = ContinuousClock.now
+        #expect(await BundledStrut.loginShellPath(shell: shell) == "/opt/agents/bin:/usr/bin")
+        #expect(ContinuousClock.now - started < .seconds(3))
+    }
+
+    @Test func aShellThatDoesNotAnswerLeavesPeelsPath() async throws {
+        let silent = try shell("exec sleep 30\n")
+        let empty = try shell("printf '\\n\(BundledStrut.pathMark)\\n'\n")
+        defer { for file in [silent, empty] { try? FileManager.default.removeItem(atPath: file) } }
+        #expect(await BundledStrut.loginShellPath(shell: silent, within: .milliseconds(300)) == nil)
+        #expect(await BundledStrut.loginShellPath(shell: empty) == nil)
+        #expect(await BundledStrut.loginShellPath(shell: "/nonexistent/shell") == nil)
+    }
+
     /// strut's secret store key: made once, owner-only, the same on every
     /// start after, so what strut encrypted stays readable.
     @Test func theSecretKeyIsMadeOnceAndKept() throws {

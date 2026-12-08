@@ -3,7 +3,7 @@ import PeelCore
 import PeelUI
 
 /// Create a tribe, or edit one this account owns: what the Mac app's tribe
-/// form sets, in the form system's sections (Basics with the tags, Pricing, Access).
+/// form sets, in the form system's sections (Basics, Pricing, Access).
 /// Prices in sats and the escrow time in hours, as people think of them;
 /// the engine sends msat and milliseconds. Editing also holds Delete, its
 /// own section, confirmed in place.
@@ -82,9 +82,6 @@ struct TribeSettingsForm: View {
                     remove: draft.photoURL.isEmpty ? nil : .now { draft.photoURL = "" },
                     uploading: $uploadingImage
                 )
-            }
-            FormItem(label: String(localized: "Tags")) {
-                TagChips(tags: draft.tagChoices, selection: $draft.tags)
             }
         }
         FormSection(String(localized: "Pricing")) {

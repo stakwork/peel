@@ -97,7 +97,7 @@ private struct TribePreview: View {
 }
 
 /// Create a tribe, or edit one this account owns: Basics with the image and
-/// tags, Pricing, Access, as the Mac's form; editing also holds Delete,
+/// Pricing, Access, as the Mac's form; editing also holds Delete,
 /// confirmed in place. Prices in sats and the escrow time in hours
 /// (`TribeSettingsDraft`).
 struct TribeSettingsSheet: View {
@@ -157,7 +157,6 @@ struct TribeSettingsSheet: View {
                 NoteInput(label: String(localized: "What it is about"), prompt: String(localized: "Optional"), text: $draft.summary)
             }
             field(String(localized: "Image"), .photo) { image }
-            FieldLabel(String(localized: "Tags")) { TagToggles(choices: draft.tagChoices, selection: $draft.tags) }
         }
         VStack(alignment: .leading, spacing: Theme.Space.lg) {
             PhoneSectionHeader(String(localized: "Pricing"))
@@ -315,38 +314,6 @@ struct SwitchRow: View {
             .padding(.horizontal, Theme.Space.md)
             .padding(.vertical, Theme.Space.sm)
             .frame(minHeight: Theme.touchTarget)
-        }
-    }
-}
-
-/// A tribe's tags, each a chip that turns on and off (a tick while on),
-/// 44 pt tall to the touch, in lines.
-private struct TagToggles: View {
-    let choices: [String]
-    @Binding var selection: [String]
-
-    var body: some View {
-        ChipFlow(spacing: 6) {
-            ForEach(choices.prefix(16), id: \.self) { tag in
-                let on = selection.contains(tag)
-                Button {
-                    if on { selection.removeAll { $0 == tag } } else { selection.append(tag) }
-                } label: {
-                    HStack(spacing: Theme.Space.xs) {
-                        if on { Image(systemName: "checkmark").font(.caption.weight(.bold)) }
-                        Text(tag).phoneFont(.secondary).lineLimit(1)
-                    }
-                    .foregroundStyle(on ? Theme.selectionText : Theme.text)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 32)
-                    .background(on ? Theme.selection : Theme.fieldFill, in: Capsule())
-                    .overlay(Capsule().strokeBorder(on ? Color.clear : Theme.inputBorder))
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
         }
     }
 }

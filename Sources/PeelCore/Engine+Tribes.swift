@@ -258,7 +258,7 @@ extension Engine {
     }
 
     /// What the tribe's registry says about it now, for its details: the
-    /// owner, when it was made, its tags, prices and member count. What
+    /// owner, when it was made, its prices and member count. What
     /// changed is kept, as the background refresh keeps it. The owner's
     /// photo is the one they last posted with, when they have.
     public func tribeDetails(_ pubkey: String) async throws -> TribeDetails {

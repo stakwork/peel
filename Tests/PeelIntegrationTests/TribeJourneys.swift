@@ -100,29 +100,21 @@ extension Journeys {
             for person in [alice, bob, carol] { await person.close() }
         }
 
-        /// Alice makes a tribe with tags; Bob reads its details from the
-        /// registry, then sets how he appears in it. Alice sees his post
-        /// under that name and photo, and her mention of that name is one
-        /// of him. Alice's edit of the tags comes back as she set them.
-        @Test func detailsTagsAndHowYouAppear() async throws {
+        /// Alice makes a tribe; Bob reads its details from the registry, then
+        /// sets how he appears in it. Alice sees his post under that name and
+        /// photo, and her mention of that name is one of him.
+        @Test func detailsAndHowYouAppear() async throws {
             let alice = try await Person.create("alice")
             let bob = try await Person.create("bob")
             for person in [alice, bob] { try await Bank.shared.give(500, to: person) }
             let tag = UUID().uuidString.prefix(6)
 
-            let club = try await alice.engine.createTribe(TribeSettings(name: "club \(tag)", tags: ["Bitcoin", "Tech"]))
+            let club = try await alice.engine.createTribe(TribeSettings(name: "club \(tag)"))
             try await bob.engine.joinTribe(link: try #require(club.link))
             try await Self.waitUntilIn(club.pubkey, bob)
             let details = try await bob.engine.tribeDetails(club.pubkey)
-            #expect(details.info.settings.tags == ["Bitcoin", "Tech"])
             #expect(details.info.ownerAlias == "alice")
             #expect(details.info.created != nil)
-
-            var settings = try await alice.engine.tribeSettings(club.pubkey)
-            #expect(settings.tags == ["Bitcoin", "Tech"])
-            settings.tags = ["Music"]
-            try await alice.engine.updateTribe(club.pubkey, settings: settings)
-            #expect(try await alice.engine.tribeSettings(club.pubkey).tags == ["Music"])
 
             let photo = "https://example.com/bobby.png"
             try await bob.engine.setTribeIdentity(club.pubkey, alias: "Bobby Tables", photoURL: photo)

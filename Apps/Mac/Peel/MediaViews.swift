@@ -15,6 +15,7 @@ final class MediaPlayback {
     private(set) var current: Int64?
     private(set) var player: AVPlayer?
     private(set) var playing = false
+    private(set) var muted = false
     /// Where `current` is, in seconds.
     private(set) var time: TimeInterval = 0
     /// The video the viewer shows: it plays on while its row is off screen.
@@ -28,6 +29,7 @@ final class MediaPlayback {
         if current == id, let player { return player }
         stop()
         let player = AVPlayer(playerItem: AVPlayerItem(asset: MediaInfo.asset(file)))
+        player.isMuted = muted
         // Fires as time passes, and when playback starts, stops or jumps.
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.update(time) }
@@ -55,6 +57,11 @@ final class MediaPlayback {
         let player = load(id, file: file)
         time = seconds
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    func toggleMute() {
+        muted.toggle()
+        player?.isMuted = muted
     }
 
     /// Its row left the screen.
@@ -96,6 +103,8 @@ final class MediaPlayback {
         if time.isNumeric { self.time = time.seconds }
         let playing = player?.timeControlStatus != .paused
         if self.playing != playing { self.playing = playing }
+        let muted = player?.isMuted ?? self.muted
+        if self.muted != muted { self.muted = muted }
     }
 }
 
@@ -190,6 +199,7 @@ struct VideoTile: View {
 
     @State private var read: (file: URL, info: MediaInfo?)?
     @State private var hovering = false
+    @State private var scrubbing = false
 
     private var playback: MediaPlayback { .shared }
     private var id: Int64 { message.id ?? 0 }
@@ -209,9 +219,25 @@ struct VideoTile: View {
         let info = known ?? nil
         let frame = AttachmentFormat.fitted(width: info?.size?.width ?? 0, height: info?.size?.height ?? 0, maxSide: ImageTile.maxSide)
         let inline = playback.current == id ? playback.player : nil
+        let showControls = hovering || scrubbing || (inline != nil && !playback.playing)
         return Group {
-            if let inline {
-                PlayerSurface(player: inline, style: .inline) { openViewer() }
+            if let inline, let file {
+                PlayerSurface(player: inline, style: .none)
+                    .overlay {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture(count: 2) { openViewer() }
+                            .onTapGesture { playback.toggle(id, file: file) }
+                    }
+                    .overlay(alignment: .bottom) {
+                        InlineVideoControls(
+                            id: id,
+                            file: file,
+                            duration: info?.duration,
+                            visible: showControls,
+                            scrubbing: $scrubbing
+                        )
+                    }
             } else {
                 still(handle, info: info, unplayable: known != nil && info == nil)
                     .contentShape(Rectangle())
@@ -220,18 +246,18 @@ struct VideoTile: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if info != nil, hovering || inline != nil {
+            if info != nil, showControls {
                 Button(action: openViewer) {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.6), radius: 3)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
+                        .frame(width: 26, height: 26)
+                        .background(.black.opacity(0.45), in: Circle())
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .help("Full screen (double-click)")
-                .padding(Theme.Space.xs)
+                .padding(Theme.Space.sm)
             }
         }
         .attachmentTile(fitted: frame, message: message, handle: handle)
@@ -334,6 +360,7 @@ struct PlayerSurface: NSViewRepresentable {
 
     func updateNSView(_ view: AVPlayerView, context: Context) {
         if view.player !== player { view.player = player }
+        if view.controlsStyle != style { view.controlsStyle = style }
         context.coordinator.onDoubleClick = onDoubleClick
     }
 
@@ -346,6 +373,126 @@ struct PlayerSurface: NSViewRepresentable {
     @MainActor final class Coordinator: NSObject {
         var onDoubleClick: (() -> Void)?
         @objc func doubleClicked() { onDoubleClick?() }
+    }
+}
+
+/// Compact hover controls for inline video playback in a chat tile:
+/// scrubber, play/pause, time and mute. Built in SwiftUI rather than
+/// AVKit's `.inline` style, whose fixed-width bar clips on narrow
+/// portrait videos.
+private struct InlineVideoControls: View {
+    let id: Int64
+    let file: URL
+    let duration: TimeInterval?
+    let visible: Bool
+    @Binding var scrubbing: Bool
+
+    private var playback: MediaPlayback { .shared }
+
+    var body: some View {
+        let playing = playback.current == id && playback.playing
+        let current = playback.current == id ? playback.time : 0
+        let fraction = VoiceMessage.fraction(current: current, total: duration)
+        let canSeek = (duration ?? 0) > 0
+        VStack(spacing: 2) {
+            VideoScrubber(fraction: fraction, enabled: canSeek, scrubbing: $scrubbing) { x, width in
+                if let duration {
+                    playback.seek(id, file: file, to: VoiceMessage.seekTime(x: x, width: width, total: duration))
+                }
+            }
+            HStack(spacing: Theme.Space.xs) {
+                Button {
+                    playback.toggle(id, file: file)
+                } label: {
+                    Image(systemName: playing ? "pause.fill" : "play.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(playing ? String(localized: "Pause") : String(localized: "Play"))
+
+                Text(VoiceMessage.timeLabel(current: current, total: duration))
+                    .font(Theme.font(10, .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+
+                Spacer(minLength: 0)
+
+                Button {
+                    playback.toggleMute()
+                } label: {
+                    Image(systemName: playback.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(playback.muted ? String(localized: "Unmute") : String(localized: "Mute"))
+            }
+        }
+        .padding(.horizontal, Theme.Space.sm)
+        .padding(.top, Theme.Space.md)
+        .padding(.bottom, Theme.Space.xs)
+        .background(
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.72)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
+        .opacity(visible ? 1 : 0)
+        .allowsHitTesting(visible)
+        .animation(.easeInOut(duration: 0.15), value: visible)
+    }
+}
+
+/// A full-width scrubber over video: fills with `fraction`, and keeps its
+/// knob inside the track so narrow tiles never clip it at 0% or 100%.
+private struct VideoScrubber: View {
+    let fraction: Double
+    let enabled: Bool
+    @Binding var scrubbing: Bool
+    let seek: (_ x: Double, _ width: Double) -> Void
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = max(0, proxy.size.width)
+            let knob: CGFloat = 10
+            let fillWidth = width * fraction
+            let knobX = max(0, min(width - knob, fillWidth - knob / 2))
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.32))
+                Capsule().fill(.white).frame(width: fillWidth)
+                Circle().fill(.white)
+                    .frame(width: knob, height: knob)
+                    .offset(x: knobX)
+            }
+            .frame(height: 3)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard enabled else { return }
+                        scrubbing = true
+                        seek(value.location.x, width)
+                    }
+                    .onEnded { _ in scrubbing = false }
+            )
+        }
+        .frame(height: 16)
+        .accessibilityElement()
+        .accessibilityLabel(Text("Position", tableName: "Shared"))
+        .accessibilityValue(String(localized: "\(Int(fraction * 100)) percent", table: "Shared"))
+        .accessibilityAdjustableAction { direction in
+            let step = direction == .increment ? 0.1 : -0.1
+            if enabled { seek(min(1, max(0, fraction + step)) * 1000, 1000) }
+        }
     }
 }
 

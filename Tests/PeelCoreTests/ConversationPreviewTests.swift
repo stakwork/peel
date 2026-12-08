@@ -59,6 +59,14 @@ struct ConversationPreviewTests {
         #expect(boost(me: true, deleted: true) == "Message deleted")
     }
 
+    @Test func memberRequestsNameTheRequester() {
+        #expect(line(MessageType.memberRequest, tribe: true, from: "Paul") == "Paul wants to join")
+        #expect(line(MessageType.memberRequest, tribe: true, from: nil) == "Someone wants to join")
+        #expect(line(MessageType.memberRequest, tribe: true, from: "  ") == "Someone wants to join")
+        #expect(line(MessageType.memberRequest, me: true, tribe: true) == "You asked to join")
+        #expect(line(MessageType.memberRequest, deleted: true, tribe: true, from: "Paul") == "Message deleted")
+    }
+
     @Test func noMessageNoLine() {
         #expect(Conversation(chat: "c", alias: nil, isTribe: true).previewLine == nil)
     }

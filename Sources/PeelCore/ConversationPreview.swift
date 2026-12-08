@@ -13,6 +13,10 @@ extension Conversation {
             if lastDeleted == true { return String(localized: "Message deleted", table: "Shared") }  // no prefix, like the other boost lines
             return Self.boostLine(fromMe: lastFromMe == true, onMine: lastBoostOnMine == true, by: boosterName, msat: lastMsat)
         }
+        if lastType == MessageType.memberRequest {
+            if lastDeleted == true { return String(localized: "Message deleted", table: "Shared") }
+            return Self.memberRequestLine(fromMe: lastFromMe == true, by: lastSenderAlias)
+        }
         let line = Self.previewLine(
             type: lastType, content: lastContent, mediaType: lastMediaType, deleted: lastDeleted ?? false)
         guard !line.isEmpty else { return nil }
@@ -41,6 +45,13 @@ extension Conversation {
             ? String(localized: "\(who) boosted your message", table: "Shared")
             : String(localized: "\(who) boosted a message", table: "Shared")
         return line + amount
+    }
+
+    static func memberRequestLine(fromMe: Bool, by name: String?) -> String {
+        if fromMe { return String(localized: "You asked to join", table: "Shared") }
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let who = (trimmed?.isEmpty == false ? trimmed : nil) ?? String(localized: "Someone", table: "Shared")
+        return String(localized: "\(who) wants to join", table: "Shared")
     }
 
     static func previewLine(type: Int, content: String?, mediaType: String?, deleted: Bool) -> String {

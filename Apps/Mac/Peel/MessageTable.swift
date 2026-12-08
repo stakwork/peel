@@ -135,6 +135,13 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
     /// Hosting controllers that measure rows with no cell, one per kind.
     private var sizers: [String: NSHostingController<AnyView>] = [:]
     private(set) var width: CGFloat = 0
+    /// Counts the list's width changes. Part of every cell's identity
+    /// (`show`), so a width change (a side panel opening or closing) makes
+    /// each row's views anew rather than keeping ones that stopped drawing.
+    private var layoutEpoch = 0
+    /// Cells shown before the last width change still carry the old epoch;
+    /// the idle pass (`idle`), once the width settles, shows them again.
+    private var cellsOutdated = false
     /// Cells laid out at another height than their row's (an image's size came).
     private var corrections: [String: CGFloat] = [:]
     private var idleGeneration = 0
@@ -775,6 +782,8 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
     private func setWidth(_ new: CGFloat) -> Bool {
         guard new > 0, abs(new - width) > 0.5 else { return false }
         width = new
+        layoutEpoch += 1
+        cellsOutdated = true
         stale = Set(ids)
         table.tableColumns.first?.width = new
         return true
@@ -881,6 +890,10 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
         guard !gone, placed, !stale.isEmpty else { return }
         guard animation == 0, !liveScrolling, quietScrollEnd == nil, !banding else {
             return queueIdle(after: 0.2)
+        }
+        if cellsOutdated {
+            cellsOutdated = false
+            refreshVisibleCells()
         }
         let deadline = ContinuousClock.now + .milliseconds(8)
         let hold = holdNow()
@@ -1078,7 +1091,7 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
         let id = row.id
         cell.controller.rootView = AnyView(
             content(row)
-                .id(id)
+                .id("\(id)#\(layoutEpoch)")
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak self] height in
                     self?.cellReported(id, height)

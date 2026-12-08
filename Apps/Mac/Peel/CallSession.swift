@@ -322,6 +322,10 @@ final class CallSession {
     private func claimAudioDevices() {
         Self.audioDevicesOwner = self
         route = CallAudioDeviceInfo.snapshot()
+        // What a bounce is told from: without it the first burst of the
+        // call (AirPods out and back in) finds nothing lost.
+        burstSeen = route
+        lostInBurst = []
         AudioManager.shared.onDeviceUpdate = { _ in
             Task { @MainActor in
                 let audio = AudioManager.shared

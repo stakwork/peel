@@ -136,12 +136,21 @@ public struct OrgPageRequest: Identifiable, Equatable, Sendable, CustomStringCon
 
 extension WorkspaceApp {
     /// Where it comes from, as the person reads it: a linked Stadeum server's
-    /// short name (`BoxLink.title`, no `@`), Yours, or Built-in for one strut seeds.
+    /// short name (`BoxLink.title`, no `@`), a peer's `@<peer>`, or This Mac
+    /// for one on Peel's own strut, the person's or one strut seeds.
     public var source: String {
-        peer.map { "@\($0)" } ?? box.map { BoxLink.title(of: $0) } ?? (builtIn ? Self.builtInSource : Self.yours)
+        peer.map { "@\($0)" } ?? box.map { BoxLink.title(of: $0) } ?? Self.thisMac
     }
+    /// What the person's own apps' place reads as: where they keep their
+    /// wallet (`StrutWalletBridge`).
     public static let yours = String(localized: "Yours", table: "Shared")
-    public static let builtInSource = String(localized: "Built-in", table: "Shared")
+    public static let thisMac = String(localized: "This Mac", table: "Shared")
+
+    /// The tag after its name wherever it is listed or open (Apps' column,
+    /// All apps, its header): where it comes from, for one that is not on
+    /// this Mac; nil for one that is. Two apps of one name, one here and one
+    /// on a server, tell apart by it.
+    public var serverTag: String? { isOwn ? nil : source }
 
     /// Under its title and at its card's foot: `server · v14`, the
     /// source when asked (several sources listed).
@@ -156,12 +165,12 @@ extension WorkspaceApp {
         [title, about ?? "", source].contains { ChatSections.matches($0, query: query) }
     }
 
-    /// The sources `apps` come from, as the person reads them: Yours first
-    /// when any is the person's own, then Built-in when strut seeds any,
-    /// then each linked server's name A–Z.
+    /// The sources `apps` come from, as the person reads them: This Mac
+    /// first when any is on Peel's own strut, then each peer's, then each
+    /// linked server's name A–Z.
     public static func sources(of apps: [WorkspaceApp]) -> [String] {
         let peers = Set(apps.compactMap(\.peer)).sorted().map { "@\($0)" }
-        let own = [yours, builtInSource].filter { name in apps.contains { $0.isOwn && $0.source == name } }
+        let own = apps.contains(where: \.isOwn) ? [thisMac] : []
         let servers = Set(apps.filter { $0.box != nil }.map(\.source)).sorted()
         return own + peers + servers
     }

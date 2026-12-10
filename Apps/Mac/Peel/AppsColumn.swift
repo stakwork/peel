@@ -7,6 +7,7 @@ import SwiftUI
 /// going from one app to another is one click. All apps (the store,
 /// `AppsView`), then the favorites A–Z, then the apps
 /// opened last that are not favorites. ⌃⌘S puts it away (`ColumnToggle`).
+/// An app from another server has its tag after its name (`AppName`).
 struct AppsColumn: View {
     @Environment(AppModel.self) private var model
 
@@ -95,7 +96,7 @@ private struct AppsColumnRow: View {
                 .foregroundStyle(Theme.secondaryText)
                 .frame(width: 20)
         } title: {
-            Text(app.title).lineLimit(1)
+            AppName(app: app)
         } detail: {
             EmptyView()
         } trailing: {
@@ -107,6 +108,35 @@ private struct AppsColumnRow: View {
         }
         .onHover { hovering = $0 }
         .help(app.about ?? app.title)
+    }
+}
+
+/// An app's title, then where it comes from as a muted tag when that is not
+/// this Mac (`Jamie · stadeum`): Apps' column, All apps' cards and an open
+/// app's header alike. A narrow one shortens the title, never the tag.
+struct AppName: View {
+    let app: WorkspaceApp
+    var font: Font = Theme.font(13)
+    var tagFont: Font = Theme.font(12)
+    var lineLimit = 1
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(app.title)
+                .font(font)
+                .lineLimit(lineLimit)
+                .truncationMode(.tail)
+            if let tag = app.serverTag {
+                Text(verbatim: "· \(tag)")
+                    .font(tagFont)
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .layoutPriority(1)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(app.serverTag.map { "\(app.title), \($0)" } ?? app.title)
     }
 }
 

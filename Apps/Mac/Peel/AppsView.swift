@@ -6,8 +6,9 @@ import SwiftUI
 /// All apps, the store (Tom, 2026-11-27): what Apps' column's All apps
 /// opens (`AppsColumn`, which holds Favorites and Recent). The search has
 /// the keyboard as it opens; every app listed, grouped by where it comes
-/// from (Yours, Built-in, then each server, as `WorkspaceApp.sources`),
-/// as cards to open (`WorkspaceAppView`) and star. Typing drops the groups
+/// from (This Mac, then each server, as `WorkspaceApp.sources`), as cards
+/// to open (`WorkspaceAppView`) and star, another server's tagged with it
+/// (`AppName`). Typing drops the groups
 /// for one list of matches and lights the first: Down and Up move it,
 /// Return opens it, Escape clears the search. A search covers names, what
 /// they are for and where they come from, beside which source to show when
@@ -136,9 +137,7 @@ struct AppsView: View {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: Theme.Space.md, alignment: .top)],
                                       spacing: Theme.Space.md) {
                                 ForEach(group.apps) { app in
-                                    // A group says where they come from; one list of matches, each card.
-                                    AppCard(app: app, showsSource: group.source == nil && model.showsAppSources,
-                                            lit: app.id == lit).id(app.id)
+                                    AppCard(app: app, lit: app.id == lit).id(app.id)
                                 }
                             }
                         }
@@ -187,15 +186,13 @@ struct AppsView: View {
     }
 }
 
-/// One app in the store: its icon, title and what it is for; at its foot
-/// its source (in a search's one list, when the apps come from several) and
-/// version, and its status (`AppStatus`, without the release). A click opens
+/// One app in the store: its icon, title (tagged with its server when not
+/// this Mac's) and what it is for; at its foot its version and its status (`AppStatus`, without the release). A click opens
 /// it; its star shows while it is a favorite or under the pointer, its link
 /// to share under the pointer. `lit` is the card the keyboard is on.
 private struct AppCard: View {
     @Environment(AppModel.self) private var model
     let app: WorkspaceApp
-    let showsSource: Bool
     let lit: Bool
     @State private var hovering = false
 
@@ -211,9 +208,7 @@ private struct AppCard: View {
                         .foregroundStyle(Theme.secondaryText)
                         .frame(width: Theme.AvatarSize.md, height: Theme.AvatarSize.md)
                         .background(Theme.input, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-                    Text(app.title)
-                        .font(Theme.font(14, .semibold))
-                        .lineLimit(2)
+                    AppName(app: app, font: Theme.font(14, .semibold), lineLimit: 2)
                         .frame(minHeight: Theme.AvatarSize.md)
                 }
                 .padding(.trailing, 56)
@@ -221,10 +216,10 @@ private struct AppCard: View {
                     .font(Theme.font(13))
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(2, reservesSpace: true)
-                // The source at the foot of every card, whatever is above it.
+                // The foot of every card on one line, whatever is above it.
                 Spacer(minLength: 0)
                 HStack(spacing: Theme.Space.sm) {
-                    if let caption = app.caption(showsSource: showsSource) {
+                    if let caption = app.caption(showsSource: false) {
                         Text(caption)
                             .font(Theme.font(12))
                             .foregroundStyle(Theme.tertiaryText)

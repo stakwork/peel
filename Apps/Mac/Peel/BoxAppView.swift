@@ -22,7 +22,7 @@ struct BoxAppView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            DetailHeader(title: app.title, subtitle: app.caption(showsSource: model.showsAppSources)) {
+            DetailHeader(title: app.title, subtitle: app.version, tag: app.serverTag) {
                 WorkspaceApp.headerIcon(app.icon)
             } trailing: {
                 FavoriteButton(app: app)

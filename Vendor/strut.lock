@@ -1,2 +1,2 @@
-# stakwork/strut main at the merge of #1161 (9d05bad), 2026-12-08: after #1153, 4 merged PRs: #1156 (a package commit's author), #1158 (stakgraph 0.4.426), #1157 (docs) and #1161 (a job on a coding agent runs in auto, so Jamie's jobs on Claude Code can run commands).
-9d05badeccf962ead266d39c1d9159bc1ec551d2
+# stakwork/strut main at the merge of #1210 (867c98c), 2026-12-10: after #1161, 40 merged PRs, among them #1197 (a job on a coding agent over ACP shows its checklist), #1209 (a job run's own details line in its Jamie card), #1129 (a Stop button on Jamie's job cards), #1194 (a job offers to fix something broken it found outside its work), #1198 (job claims checked by machine only), #1206 (a package answers the human step) and #1210 (the pay door).
+867c98c23c1d829f40c7c90aa9f6aeb2d525d142

@@ -26,7 +26,7 @@ struct WorkspaceAppView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            DetailHeader(title: app.title, subtitle: subtitle) {
+            DetailHeader(title: app.title, subtitle: subtitle, tag: app.serverTag) {
                 WorkspaceApp.headerIcon(app.icon)
             } trailing: {
                 // The chip says what the status would, but problems.
@@ -76,9 +76,9 @@ struct WorkspaceAppView: View {
                                     model: model, openApp: { [model] in model.open($0) })
     }
 
-    /// The source when several are listed; the version is the chip's to show.
+    /// The version, when the chip does not show it; the source is the tag's.
     private var subtitle: String? {
-        versions == nil ? app.caption(showsSource: model.showsAppSources) : model.showsAppSources ? app.source : nil
+        versions == nil ? app.version : nil
     }
 
     private func readVersions() async {

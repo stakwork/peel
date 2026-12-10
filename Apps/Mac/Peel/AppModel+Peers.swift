@@ -260,10 +260,4 @@ extension AppModel {
     /// Where the listed apps come from, as the person reads them
     /// (`WorkspaceApp.sources`).
     var appSources: [String] { WorkspaceApp.sources(of: apps) }
-
-    /// Whether an app's source shows (a card in a search's list, an app's header):
-    /// only when the apps come from several (Tom, 2026-10-26).
-    var showsAppSources: Bool {
-        appSources.count > 1
-    }
 }

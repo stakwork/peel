@@ -79,14 +79,15 @@ struct OrgPageRulesTests {
         WorkspaceApp(peer: "acme", name: "notes", title: "Notes", about: nil),
     ]
 
-    @Test func sourcesListYoursThenWorkspacesAToZ() throws {
-        #expect(WorkspaceApp.sources(of: apps) == ["Yours", "@acme", "@globex"])
-        // One strut seeds is Built-in, after Yours, and found by that word.
+    @Test func sourcesListThisMacThenWorkspacesAToZ() throws {
+        #expect(WorkspaceApp.sources(of: apps) == ["This Mac", "@acme", "@globex"])
+        // One strut seeds is on this Mac too, untagged, and found by that word.
         let knowledge = try #require(WorkspaceApp(peer: nil, entry: Data(#"{"name":"strut/knowledge","title":"Knowledge","publisher":"strut"}"#.utf8)))
-        #expect(knowledge.source == "Built-in")
-        #expect(WorkspaceApp.sources(of: [knowledge] + apps) == ["Yours", "Built-in", "@acme", "@globex"])
-        #expect(WorkspaceApp.sources(of: [knowledge]) == ["Built-in"])
-        #expect(WorkspaceApp.filter([knowledge] + apps, query: "built", source: nil).map(\.name) == ["strut/knowledge"])
+        #expect(knowledge.source == "This Mac" && knowledge.serverTag == nil)
+        #expect(WorkspaceApp.sources(of: [knowledge] + apps) == ["This Mac", "@acme", "@globex"])
+        #expect(WorkspaceApp.sources(of: [knowledge]) == ["This Mac"])
+        #expect(WorkspaceApp.filter([knowledge], query: "mac", source: nil).map(\.name) == ["strut/knowledge"])
+        #expect(apps.map(\.serverTag) == ["@globex", nil, "@acme", "@acme"])
         #expect(WorkspaceApp.sources(of: apps.filter { $0.peer != nil }) == ["@acme", "@globex"])
         #expect(WorkspaceApp.sources(of: []) == [])
     }
@@ -102,12 +103,12 @@ struct OrgPageRulesTests {
         let theirs = try #require(try WorkspaceApp.listing(Data(listing.utf8), box: server).first)
         #expect(try WorkspaceApp.listing(Data(listing.utf8), box: server).count == 1)
         #expect(!theirs.isOwn && !theirs.builtIn && !theirs.hasVersions && theirs.waiting == nil)
-        #expect(theirs.source == "peel")
+        #expect(theirs.source == "peel" && theirs.serverTag == "peel")
         let hives = WorkspaceApp(peer: "hive", name: "board", title: "Board", about: nil)
         let mine = WorkspaceApp(peer: nil, name: "board", title: "Board", about: nil)
         #expect(Set([theirs.id, hives.id, mine.id]).count == 3)
-        #expect(WorkspaceApp.ownFirst([theirs, hives, mine]).map(\.source) == ["Yours", "@hive", "peel"])
-        #expect(WorkspaceApp.sources(of: [theirs, hives, mine]) == ["Yours", "@hive", "peel"])
+        #expect(WorkspaceApp.ownFirst([theirs, hives, mine]).map(\.source) == ["This Mac", "@hive", "peel"])
+        #expect(WorkspaceApp.sources(of: [theirs, hives, mine]) == ["This Mac", "@hive", "peel"])
         #expect(AppModel.Destination.showing(theirs) == .boxApp(box: server, name: "board"))
         #expect(AppModel.Destination.showing(hives) == .app(peer: "hive", name: "board"))
     }
@@ -127,7 +128,7 @@ struct OrgPageRulesTests {
         #expect(WorkspaceApp.filter(apps, query: "acme", source: nil).map(\.name) == ["ledger", "notes"])
         #expect(WorkspaceApp.filter(apps, query: "", source: "@acme").map(\.name) == ["ledger", "notes"])
         #expect(WorkspaceApp.filter(apps, query: "not", source: "@acme").map(\.name) == ["notes"])
-        #expect(WorkspaceApp.filter(apps, query: "", source: "Yours").map(\.name) == ["mine"])
+        #expect(WorkspaceApp.filter(apps, query: "", source: "This Mac").map(\.name) == ["mine"])
         #expect(WorkspaceApp.filter(apps, query: "board", source: "@acme").isEmpty)
         #expect(WorkspaceApp.filter(apps, query: "zzz", source: nil).isEmpty)
     }

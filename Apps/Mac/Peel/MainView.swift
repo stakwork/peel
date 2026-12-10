@@ -470,6 +470,9 @@ struct DetailHeader<Leading: View, Trailing: View>: View {
     var onTitle: (() -> Void)?
     /// Beside the title: the agent chat's AGENT.
     var showsAgentTag = false
+    /// After the title, muted: an open app's server when not this Mac
+    /// (`WorkspaceApp.serverTag`), kept whole while the title shortens.
+    var tag: String? = nil
     /// The subtitle on the title's line, after it, rather than under it: a
     /// page's own header (Payments, All apps), so its title sits where a
     /// column's does and does not move up for a second line.
@@ -505,6 +508,14 @@ struct DetailHeader<Leading: View, Trailing: View>: View {
                     Text(title)
                         .font(Theme.font(16, .bold))
                         .lineLimit(1)
+                    if let tag {
+                        Text(verbatim: "· \(tag)")
+                            .font(Theme.font(14))
+                            .foregroundStyle(Theme.secondaryText)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .layoutPriority(1)
+                    }
                     if showsAgentTag { AgentTag() }
                     if subtitleInline, let subtitle { subtitleText(subtitle) }
                 }

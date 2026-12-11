@@ -33,6 +33,22 @@ https://peel-home:8443, https://:8443 {
 		}
 		reverse_proxy 127.0.0.1:3000
 	}
+
+	# Signal relay routes (HTTP + WebSocket /signal/stream): authenticated with
+	# Peel Home's HomePeer / BoxLink person token (verified cryptographically
+	# by signal-relay; missing Bearer header is rejected here with 401).
+	@signal_routes expression `({method} == "POST" && {http.request.uri.path}.matches("^/signal/(link/start|unlink|send|react|edit|delete|receipt|attachments)$")) || (({method} == "GET" || {method} == "HEAD") && {http.request.uri.path}.matches("^/signal/(link/status|chats|events|stream|attachments/[A-Za-z0-9_-]+)$"))`
+	@signal_no_auth expression `(({method} == "POST" && {http.request.uri.path}.matches("^/signal/(link/start|unlink|send|react|edit|delete|receipt|attachments)$")) || (({method} == "GET" || {method} == "HEAD") && {http.request.uri.path}.matches("^/signal/(link/status|chats|events|stream|attachments/[A-Za-z0-9_-]+)$"))) && !{http.request.header.Authorization}.matches("^Bearer\\s+\\S+$")`
+	handle @signal_no_auth {
+		respond `{"error":"unauthorized"}` 401
+	}
+	handle @signal_routes {
+		request_body {
+			max_size 100MB
+		}
+		reverse_proxy 127.0.0.1:8095
+	}
+
 	handle {
 		respond 403
 	}

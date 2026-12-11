@@ -74,6 +74,9 @@ public struct HomeParts: Sendable {
     public var strut: URL
     /// The bridge's folder: the agent's account and its inbox.
     public var bridge: URL
+    /// Optional local Signal sidecar folder (`Peel/Signal`), moved as the
+    /// `signal` sidecar when present.
+    public var signal: URL?
     /// strut's secret key (`Profile.strutKey`): its secret store is encrypted with it.
     public var secretKey: any SecretItem
     /// The bridge's settings that make it this agent (`BundledBridge.identity`).
@@ -86,10 +89,11 @@ public struct HomeParts: Sendable {
     /// The Mac's strut while Peel Home is on the box (`HomeClient`).
     public var client: URL { HomeClient.folder(for: strut) }
 
-    public init(strut: URL, bridge: URL, secretKey: any SecretItem, identity: [String: String] = [:],
+    public init(strut: URL, bridge: URL, signal: URL? = nil, secretKey: any SecretItem, identity: [String: String] = [:],
                 peerActor: String? = nil, homePeer: (any SecretItem)? = nil) {
         self.strut = strut
         self.bridge = bridge
+        self.signal = signal
         self.secretKey = secretKey
         self.identity = identity
         self.peerActor = peerActor

@@ -54,6 +54,7 @@ ready=$gate/strut.ready
 case $name in
 strut) gated=1 follow= moved=$env/home.env keys="STRUT_SECRET_KEY|STRUT_API_KEY" ;;
 bridge) gated=1 follow=$ready moved=$env/bridge.env keys="BROKER_URL|BRIDGE_DEVICE|RUNNER_ALIAS|BRIDGE_WORKFLOW|BRIDGE_ACTOR|RUNNER_ADMIN_TOKEN|BRIDGE_TOKEN|BRIDGE_STRUT_KEY" ;;
+signal) gated=1 follow=$gate/strut.box moved=$env/signal.env keys="STRUT_API_KEY|SIGNAL_STORAGE_KEY|SIGNAL_PUSH_URL|SIGNAL_PUSH_TOKEN" ;;
 peer) gated= follow=$gate/strut.box ;;
 *) echo "gate: unknown program $name" >&2; exit 2 ;;
 esac

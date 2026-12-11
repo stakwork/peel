@@ -71,16 +71,19 @@ Record, "Recording…").
   hosted memes server takes), about 8 minutes of a typical segment. A recording over it says "Too large to send in Peel" in
   Account › Segments, and is shared from Finder (Drive, Dropbox): it
   still drags out, to a browser's upload or Finder.
-- **The mic** is macOS's default input at Record, for the whole
-  recording. With `SCRecordingOutput`, any `updateConfiguration`
+- **The mic** is macOS's default input at Record. With `SCRecordingOutput`, any `updateConfiguration`
   mid-recording, another mic or the same one reopened, finished its file
   there (AirPods connecting, Tom, 2026-10-29); Peel's own writer has no
-  such rule, but following the default mid-recording is not built yet.
+  such rule, so a deaf mic is now reopened (below). Following the default
+  mid-recording otherwise is not built yet.
   The mic's first sample time is logged beside the first frame's, to
   check they are on one clock. A mic
   that sends only zeros for 2 s is deaf (a Bluetooth headset dropped its
   voice link, Tom's recording of 2026-10-28: silence from 0:03 to the
-  end); the bar says "No sound from your mic" until it is back.
+  end); the bar says "No sound from your mic" until it is back, and the
+  mic is opened again (`updateConfiguration`, on the default input as it
+  is then), one try at a time, 3 s apart, 5 a recording (AirPods, Tom,
+  2026-12-04).
 - **Peel's windows** are recorded as they are. The control bar is never
   captured (`sharingType = .none`). A call's screen share still hides
   Peel's windows (`WindowCloak`, a `Hold` per share) from every capture

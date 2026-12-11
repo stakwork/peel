@@ -142,6 +142,20 @@ private struct MenuItems: View {
         if actions.canBoost {
             Button(model.quickBoostLabel, systemImage: "bolt.fill", action: actions.boost)
         }
+        if !forVoiceOver, message.isSignal, !message.deleted, message.signalTimestamp != nil {
+            Menu("React", systemImage: "face.smiling") {
+                ForEach(SignalQuickReactions.defaults, id: \.self) { emoji in
+                    Button(emoji) {
+                        Task { await model.sendSignalReaction(emoji: emoji, to: message) }
+                    }
+                }
+            }
+            if message.fromMe, message.content != nil {
+                Button("Edit", systemImage: "pencil") {
+                    model.startEditingSignalMessage(message, in: actions.composer)
+                }
+            }
+        }
         if let text = actions.text {
             Button("Copy", systemImage: "doc.on.doc") { actions.copy(text) }
         }

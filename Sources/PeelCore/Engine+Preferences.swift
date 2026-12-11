@@ -135,6 +135,13 @@ extension Engine {
         schedulePreferencesSync(after: Self.preferencesDebounce)
     }
 
+    /// Merged Sphinx + Signal contact links changed on this device (linked,
+    /// unlinked, or default transport changed): schedule the debounced
+    /// preferences sync so the change goes up to the account's file.
+    public func signalLinksChanged() {
+        schedulePreferencesSync(after: Self.preferencesDebounce)
+    }
+
     /// A sync after `delay`, replacing one already waiting. Every sync
     /// retries what failed before, so a failure is reported once (as a core
     /// error), and again only once a sync has worked since. A server that

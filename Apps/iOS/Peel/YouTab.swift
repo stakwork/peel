@@ -89,6 +89,25 @@ struct YouTab: View {
                 .environment(\.surface, .raised)
                 BoxesSection()
                 Section {
+                    NavigationLink(value: YouRoute.signal) {
+                        LabeledContent {
+                            Text(model.signal.isLinked
+                                 ? (model.signal.status.account ?? String(localized: "Linked"))
+                                 : String(localized: "Not linked"))
+                                .foregroundStyle(model.signal.isLinked ? SignalBrand.blue : Theme.quietText(on: .raised))
+                        } label: {
+                            HStack(spacing: 8) {
+                                SignalLogo(size: 18)
+                                Text("Signal")
+                            }
+                        }
+                    }
+                } header: {
+                    PhoneSectionHeader(String(localized: "Connections"))
+                }
+                .phoneRows(.grouped)
+                .environment(\.surface, .raised)
+                Section {
                     NavigationLink(value: YouRoute.boostAmount) {
                         LabeledContent("Boost amount", value: Sats.format(msat: model.boostAmountMsat))
                     }
@@ -165,6 +184,7 @@ struct YouTab: View {
                 case .boostAmount: BoostAmountScreen()
                 case .connectedApps: ConnectedAppsScreen()
                 case .sitePermissions: SitePermissionsScreen()
+                case .signal: SignalSettingsScreen()
                 case .diagnostics: DiagnosticsScreen()
                 case .agent, .server: EmptyView()
                 }

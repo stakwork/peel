@@ -14,13 +14,15 @@ events=$state/events
 request=$state/send-back
 strut_env=/data/env/strut
 bridge_env=/data/env/bridge
+signal_env=/data/env/signal
 
 # Run in the background (`serve … &`): exec, so the pid a cancel kills is
 # node's. The link prefix comes from STRUT_MOVE_LINK.
 move() {
     exec node build/move/cli.js "$@" \
         --data /data/strut/workspace --host-config /data/strut/host-config.json \
-        --sidecar bridge=/data/bridge/store --env "$strut_env/home.env" --sidecar-env "bridge=$bridge_env/bridge.env" \
+        --sidecar bridge=/data/bridge/store --sidecar signal=/data/signal/store \
+        --env "$strut_env/home.env" --sidecar-env "bridge=$bridge_env/bridge.env" --sidecar-env "signal=$signal_env/signal.env" \
         --state /data/.move --name "Peel Home" >>"$events"
 }
 nap() { sleep "$1" & wait $!; }
@@ -125,7 +127,10 @@ run() {
             write_host_env
             serve & child=$!
             wait "$child"
-            if saw received; then :
+            if saw received; then
+                # Ensure signal starts even when the Mac moved before linking Signal.
+                mkdir -p /data/signal/store "$signal_env"
+                [ -f "$signal_env/signal.env" ] || : >"$signal_env/signal.env"
             elif saw already-here; then
                 # Folders but no home.env: strut move writes the env files last, so a move cut short.
                 echo "setup: /data/strut has a move that did not finish; move /data/strut/workspace aside to start again" >&2

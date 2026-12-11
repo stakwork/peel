@@ -134,3 +134,27 @@ services:
       - ./data/gate:/data/gate:ro
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./gate.sh:/gate.sh:ro
+
+  signal:
+    # Signal linked-device service: signal-cli JSON-RPC daemon + signal-relay
+    # on 127.0.0.1:8095 in strut's network, reached by Mac/iPhone/Android over
+    # the TLS peer port's /signal/* routes (Caddyfile). Signal keys, event log,
+    # and cached media stay exclusively in ./data/signal/.
+    build: ./signal
+    image: ${SIGNAL_IMAGE:-ghcr.io/stakwork/peel-signal:latest}
+    restart: unless-stopped
+    network_mode: service:strut
+    entrypoint: ["sh", "/gate.sh", "signal", "/app/entrypoint.sh"]
+    environment:
+      SIGNAL_DATA_DIR: /data/signal/store
+      SIGNAL_CLI_PORT: "7583"
+      SIGNAL_RELAY_PORT: "8095"
+      SIGNAL_DEVICE_NAME: ${SIGNAL_DEVICE_NAME:-Peel Home}
+      SIGNAL_PUSH_URL: ${SIGNAL_PUSH_URL:-}
+      SIGNAL_PUSH_TOKEN: ${SIGNAL_PUSH_TOKEN:-}
+    stop_grace_period: 30s
+    volumes:
+      - ./data/signal:/data/signal
+      - ./data/env/signal:/data/env/signal:ro
+      - ./data/gate:/data/gate
+      - ./gate.sh:/gate.sh:ro

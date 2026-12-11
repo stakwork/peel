@@ -11,12 +11,16 @@
 		B20000000000000000000102 /* PeelCore in Frameworks */ = {isa = PBXBuildFile; productRef = B20000000000000000000902 /* PeelCore */; };
 		B20000000000000000000103 /* AgentKit in Frameworks */ = {isa = PBXBuildFile; productRef = B20000000000000000000903 /* AgentKit */; };
 		B20000000000000000000104 /* LiveKit in Frameworks */ = {isa = PBXBuildFile; productRef = B20000000000000000000904 /* LiveKit */; };
+		B20000000000000000000105 /* PeelSignal in Frameworks */ = {isa = PBXBuildFile; productRef = B20000000000000000000905 /* PeelSignal */; };
+		B20000000000000000000106 /* PeelNostr in Frameworks */ = {isa = PBXBuildFile; productRef = B20000000000000000000906 /* PeelNostr */; };
 		B20000000000000000000121 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000221 /* AppIcon.icon */; };
 		B30000000000000000000101 /* PeelUI in Frameworks */ = {isa = PBXBuildFile; productRef = B30000000000000000000901 /* PeelUI */; };
 		B30000000000000000000102 /* PeelCore in Frameworks */ = {isa = PBXBuildFile; productRef = B30000000000000000000902 /* PeelCore */; };
 		B30000000000000000000103 /* AgentKit in Frameworks */ = {isa = PBXBuildFile; productRef = B30000000000000000000903 /* AgentKit */; };
 		B30000000000000000000104 /* PeelAgent in Frameworks */ = {isa = PBXBuildFile; productRef = B30000000000000000000904 /* PeelAgent */; };
 		B30000000000000000000105 /* LiveKit in Frameworks */ = {isa = PBXBuildFile; productRef = B30000000000000000000905 /* LiveKit */; };
+		B30000000000000000000106 /* PeelSignal in Frameworks */ = {isa = PBXBuildFile; productRef = B30000000000000000000906 /* PeelSignal */; };
+		B30000000000000000000107 /* PeelNostr in Frameworks */ = {isa = PBXBuildFile; productRef = B30000000000000000000907 /* PeelNostr */; };
 		B30000000000000000000121 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = B40000000000000000000221 /* AppIcon.icon */; };
 		B50000000000000000000101 /* PeelPush in Frameworks */ = {isa = PBXBuildFile; productRef = B50000000000000000000901 /* PeelPush */; };
 		B50000000000000000000102 /* PeelPushCrypto in Frameworks */ = {isa = PBXBuildFile; productRef = B50000000000000000000902 /* PeelPushCrypto */; };
@@ -94,6 +98,8 @@
 			files = (
 				B20000000000000000000101 /* PeelUI in Frameworks */,
 				B20000000000000000000102 /* PeelCore in Frameworks */,
+				B20000000000000000000105 /* PeelSignal in Frameworks */,
+				B20000000000000000000106 /* PeelNostr in Frameworks */,
 				B20000000000000000000103 /* AgentKit in Frameworks */,
 				B50000000000000000000103 /* PeelPush in Frameworks */,
 				B20000000000000000000104 /* LiveKit in Frameworks */,
@@ -106,6 +112,8 @@
 			files = (
 				B30000000000000000000101 /* PeelUI in Frameworks */,
 				B30000000000000000000102 /* PeelCore in Frameworks */,
+				B30000000000000000000106 /* PeelSignal in Frameworks */,
+				B30000000000000000000107 /* PeelNostr in Frameworks */,
 				B30000000000000000000103 /* AgentKit in Frameworks */,
 				B30000000000000000000104 /* PeelAgent in Frameworks */,
 				B30000000000000000000105 /* LiveKit in Frameworks */,
@@ -212,6 +220,8 @@
 			packageProductDependencies = (
 				B20000000000000000000901 /* PeelUI */,
 				B20000000000000000000902 /* PeelCore */,
+				B20000000000000000000905 /* PeelSignal */,
+				B20000000000000000000906 /* PeelNostr */,
 				B20000000000000000000903 /* AgentKit */,
 				B50000000000000000000903 /* PeelPush */,
 				B20000000000000000000904 /* LiveKit */,
@@ -241,6 +251,8 @@
 			packageProductDependencies = (
 				B30000000000000000000901 /* PeelUI */,
 				B30000000000000000000902 /* PeelCore */,
+				B30000000000000000000906 /* PeelSignal */,
+				B30000000000000000000907 /* PeelNostr */,
 				B30000000000000000000903 /* AgentKit */,
 				B30000000000000000000904 /* PeelAgent */,
 				B30000000000000000000905 /* LiveKit */,
@@ -717,6 +729,16 @@
 			package = B40000000000000000000952 /* XCRemoteSwiftPackageReference "client-sdk-swift" */;
 			productName = LiveKit;
 		};
+		B20000000000000000000905 /* PeelSignal */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B20000000000000000000951 /* XCLocalSwiftPackageReference ".." */;
+			productName = PeelSignal;
+		};
+		B20000000000000000000906 /* PeelNostr */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B20000000000000000000951 /* XCLocalSwiftPackageReference ".." */;
+			productName = PeelNostr;
+		};
 		B30000000000000000000901 /* PeelUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = B20000000000000000000951 /* XCLocalSwiftPackageReference ".." */;
@@ -741,6 +763,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = B40000000000000000000952 /* XCRemoteSwiftPackageReference "client-sdk-swift" */;
 			productName = LiveKit;
+		};
+		B30000000000000000000906 /* PeelSignal */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B20000000000000000000951 /* XCLocalSwiftPackageReference ".." */;
+			productName = PeelSignal;
+		};
+		B30000000000000000000907 /* PeelNostr */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B20000000000000000000951 /* XCLocalSwiftPackageReference ".." */;
+			productName = PeelNostr;
 		};
 		B50000000000000000000901 /* PeelPush */ = {
 			isa = XCSwiftPackageProductDependency;

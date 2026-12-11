@@ -6,6 +6,8 @@ let package = Package(
     platforms: [.macOS(.v15), .iOS("26.0")],
     products: [
         .library(name: "PeelCore", targets: ["PeelCore"]),
+        .library(name: "PeelSignal", targets: ["PeelSignal"]),
+        .library(name: "PeelNostr", targets: ["PeelNostr"]),
         .library(name: "AgentKit", targets: ["AgentKit"]),
         .library(name: "PeelUI", targets: ["PeelUI"]),
         .library(name: "PeelAgent", targets: ["PeelAgent"]),
@@ -62,6 +64,23 @@ let package = Package(
                 .product(name: "NIOTransportServices", package: "swift-nio-transport-services"),
             ]
         ),
+        // Optional modular messaging plugins: unloaded until added in Profile.
+        .target(
+            name: "PeelSignal",
+            dependencies: [
+                "PeelCore",
+                "PeelDiagnostics",
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ]
+        ),
+        .target(
+            name: "PeelNostr",
+            dependencies: [
+                "PeelCore",
+                "PeelDiagnostics",
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ]
+        ),
         // The agent's client side: its records and event log, the approval
         // gate and its rules, the connected model's key and the chat Peel's
         // own loop kept before strut was the agent (docs/agent-architecture.md);
@@ -97,8 +116,16 @@ let package = Package(
             dependencies: ["PeelCore", "PeelPush", "PeelTestSupport", .product(name: "GRDB", package: "GRDB.swift")],
             resources: [.copy("WalletVectors/vectors.json")]
         ),
+        .testTarget(
+            name: "PeelSignalTests",
+            dependencies: ["PeelSignal", "PeelCore", "PeelTestSupport", .product(name: "GRDB", package: "GRDB.swift")]
+        ),
+        .testTarget(
+            name: "PeelNostrTests",
+            dependencies: ["PeelNostr", "PeelCore", "PeelTestSupport", .product(name: "GRDB", package: "GRDB.swift")]
+        ),
         // The app's model, on a real engine and profile; no window, no server.
-        .testTarget(name: "PeelUITests", dependencies: ["PeelUI", "PeelCore", "AgentKit", "PeelTestSupport"]),
+        .testTarget(name: "PeelUITests", dependencies: ["PeelUI", "PeelCore", "PeelSignal", "PeelNostr", "AgentKit", "PeelTestSupport"]),
         // Pure logic: runs on Linux too (`swift test --filter PeelPushTests`).
         .testTarget(name: "PeelPushTests", dependencies: ["PeelPush"]),
         // Pure logic: runs on Linux too (`swift test --filter PeelDiagnosticsTests`).

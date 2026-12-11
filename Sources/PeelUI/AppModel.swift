@@ -443,6 +443,13 @@ public final class AppModel {
     public let localApps = LocalApps()
     /// The strut boxes this account is linked to (`Boxes`).
     public let boxes = Boxes()
+    /// Shared multi-transport UI state (merged contacts, composer overrides, editing).
+    public let transports = TransportStore()
+    /// Lazy registry of optional messaging protocol plugins (`PeelSignal`, `PeelNostr`).
+    /// No plugin is instantiated until its ID is present in `enabledProtocols`.
+    @ObservationIgnored public let protocols = ProtocolRegistry()
+    /// Account-synced enabled optional messaging protocols (`peel.enabled_protocols`).
+    public internal(set) var enabledProtocols: EnabledProtocols = .empty
     /// The proposals shown as cards: in the agent chat, Peel's own strut's
     /// and the person's on each linked box; in a tribe, under Jamie's
     /// post; as last read (`ProposalWatch`).
@@ -548,6 +555,7 @@ public final class AppModel {
     /// What was open in Apps last, the store or an app, for the Mac rail's Apps (`openApps`).
     private var appsReturn: Destination?
     private var messagesTask: Task<Void, Never>?
+    private var conversationsTask: Task<Void, Never>?
     private var threadTask: Task<Void, Never>?
     private var pinTask: Task<Void, Never>?
     /// The open account's observations and event loop, cancelled when it closes.
@@ -1411,6 +1419,10 @@ public final class AppModel {
 
     /// Deletes a message for everyone; a refusal shows in its chat.
     public func delete(_ message: Message) async {
+        if let protocolID = MessagingProtocolID(transport: message.messageTransport) {
+            await deleteProtocolMessage(message, via: protocolID)
+            return
+        }
         guard let id = message.id else { return }
         await attempt(String(localized: "delete", table: "Shared"), in: message.chat) { try await $0.deleteMessage(id: id) }
     }
@@ -1766,6 +1778,8 @@ public final class AppModel {
         guard self.engine === engine else { return }
         if colours != syncedColours { syncedColours = colours }
         agentKeyAvailable = adoptable
+        await reconcileEnabledProtocols(engine)
+        guard self.engine === engine else { return }
         guard let biometrics = profile?.biometrics, let wish else {
             biometricsOffered = false
             return
@@ -1822,10 +1836,16 @@ public final class AppModel {
     private func resetAccountState() {
         accountTasks.forEach { $0.cancel() }
         accountTasks = []
+        conversationsTask?.cancel()
+        conversationsTask = nil
         localApps.close()
         closeWallet()
         boxes.close()
         boxes.sign = nil
+        transports.close()
+        enabledProtocols = .empty
+        let registry = protocols
+        Task { await registry.deactivateAll() }
         siteLocations = []
         sitePermissions = []
         agentHost?.close(in: self)
@@ -1973,10 +1993,11 @@ public final class AppModel {
         // A notification clicked on the lock screen chose the chat before there was an engine.
         if selectedChat != nil { observeMessages() }
         let walletTasks = await openWallet(engine)
+        restartConversationsObservation(storage)
         accountTasks = walletTasks + [
             Task { await self.observeSiteLocations(storage) },
             Task { await self.observeSitePermissions(storage) },
-            Task { await self.observeConversations(storage) },
+            Task { await self.observeContactLinks(storage) },
             Task { await self.observeTribes(storage) },
             Task { await self.observeInvites(storage) },
             Task { await self.observeWaiting(storage) },
@@ -2112,9 +2133,15 @@ public final class AppModel {
         }
     }
 
-    private func observeConversations(_ storage: Storage) async {
+    func restartConversationsObservation(_ storage: Storage) {
+        conversationsTask?.cancel()
+        let allowed = enabledProtocols.allowedTransports
+        conversationsTask = Task { await self.observeConversations(storage, enabledTransports: allowed) }
+    }
+
+    private func observeConversations(_ storage: Storage, enabledTransports: Set<MessageTransport>) async {
         do {
-            for try await rows in storage.conversations() where !Task.isCancelled {
+            for try await rows in storage.conversations(enabledTransports: enabledTransports) where !Task.isCancelled {
                 // Rows carry the contact's name and photo, and whether it is a
                 // tribe; not its preview, which every new message moves (the
                 // timeline's own emission rebuilds for those).

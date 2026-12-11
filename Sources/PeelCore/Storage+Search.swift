@@ -86,34 +86,51 @@ extension Storage {
     /// the text as typed (Markdown marks included), ignoring case and, with
     /// SQLite 3.45 or later when the index was made, accents. In `chat`, or
     /// with nil in every chat.
-    public func searchMessages(_ query: MessageQuery, in chat: String?, limit: Int) async throws -> [Message] {
+    public func searchMessages(
+        _ query: MessageQuery,
+        in chat: String?,
+        limit: Int,
+        enabledTransports: Set<MessageTransport>? = nil
+    ) async throws -> [Message] {
         guard !query.isEmpty else { return [] }
-        var conditions = [
-            "m.type IN (\(MessageType.contentSQL))", "m.deleted = 0", "m.noWords = 0",
-        ]
-        var arguments: StatementArguments = []
-        if let match = query.ftsMatch {
-            conditions.append("m.id IN (SELECT rowid FROM messageText WHERE messageText MATCH ?)")
-            arguments += [match]
+        return try await pool.read { db in
+            var conditions = [
+                "m.type IN (\(MessageType.contentSQL))", "m.deleted = 0", "m.noWords = 0",
+            ]
+            var arguments: StatementArguments = []
+            if let enabledTransports {
+                let allowed = enabledTransports.union([.sphinx]).map(\.rawValue).sorted()
+                conditions.append("m.transport IN (\(databaseQuestionMarks(count: allowed.count)))")
+                arguments += StatementArguments(allowed)
+            }
+            if let match = query.ftsMatch {
+                conditions.append("m.id IN (SELECT rowid FROM messageText WHERE messageText MATCH ?)")
+                arguments += [match]
+            }
+            if let chat {
+                let chats = try Self.chatIDs(for: chat, in: db)
+                if chats.count == 1 {
+                    conditions.append("m.chat = ?")
+                    arguments += [chats[0]]
+                } else {
+                    conditions.append("m.chat IN (\(databaseQuestionMarks(count: chats.count)))")
+                    arguments += StatementArguments(chats)
+                }
+            }
+            if let from = query.from {
+                // The sender's own name, as it came with the message.
+                conditions.append(
+                    #"(CASE WHEN json_valid(m.sender) THEN json_extract(m.sender, '$.alias') END) LIKE ? ESCAPE '\'"#
+                )
+                arguments += ["%" + Self.likeEscaped(from) + "%"]
+            }
+            arguments += [limit]
+            let sql = """
+                SELECT m.* FROM message m WHERE \(conditions.joined(separator: " AND "))
+                ORDER BY m.timestamp DESC, m.id DESC LIMIT ?
+                """
+            return try Message.fetchAll(db, sql: sql, arguments: arguments)
         }
-        if let chat {
-            conditions.append("m.chat = ?")
-            arguments += [chat]
-        }
-        if let from = query.from {
-            // The sender's own name, as it came with the message.
-            conditions.append(
-                #"(CASE WHEN json_valid(m.sender) THEN json_extract(m.sender, '$.alias') END) LIKE ? ESCAPE '\'"#
-            )
-            arguments += ["%" + Self.likeEscaped(from) + "%"]
-        }
-        arguments += [limit]
-        let sql = """
-            SELECT m.* FROM message m WHERE \(conditions.joined(separator: " AND "))
-            ORDER BY m.timestamp DESC, m.id DESC LIMIT ?
-            """
-        let bound = arguments
-        return try await pool.read { db in try Message.fetchAll(db, sql: sql, arguments: bound) }
     }
 
     /// `text` with LIKE's wildcards and its escape character taken literally.

@@ -12,10 +12,10 @@ extension Storage {
         let senders = try pool.read { db in
             try String.fetchAll(db, sql: """
                 SELECT sender FROM message
-                WHERE fromMe = 1 AND sender IS NOT NULL AND serverIndex IS NOT NULL
+                WHERE transport = 'sphinx' AND fromMe = 1 AND sender IS NOT NULL AND serverIndex IS NOT NULL
                   AND type NOT IN (\(MessageType.directPayment), \(MessageType.boost))
                   AND chat NOT IN (\(Self.tribeChats))
-                  AND chat IN (SELECT pubkey FROM contact)
+                  AND chat IN (SELECT pubkey FROM contact WHERE transport = 'sphinx')
                 ORDER BY serverIndex DESC LIMIT 50
                 """)
         }
@@ -25,7 +25,7 @@ extension Storage {
         let tribeSenders = try pool.read { db in
             try String.fetchAll(db, sql: """
                 SELECT sender FROM message
-                WHERE fromMe = 1 AND sender IS NOT NULL AND serverIndex IS NOT NULL
+                WHERE transport = 'sphinx' AND fromMe = 1 AND sender IS NOT NULL AND serverIndex IS NOT NULL
                   AND chat IN (\(Self.tribeChats))
                 ORDER BY serverIndex DESC LIMIT 50
                 """)
@@ -45,9 +45,9 @@ extension Storage {
         let senders = try pool.read { db in
             try String.fetchAll(db, sql: """
                 SELECT sender FROM message
-                WHERE fromMe = 1 AND sender IS NOT NULL AND serverIndex IS NOT NULL
+                WHERE transport = 'sphinx' AND fromMe = 1 AND sender IS NOT NULL AND serverIndex IS NOT NULL
                   AND chat NOT IN (\(Self.tribeChats))
-                  AND chat IN (SELECT pubkey FROM contact)
+                  AND chat IN (SELECT pubkey FROM contact WHERE transport = 'sphinx')
                 ORDER BY serverIndex DESC LIMIT 50
                 """)
         }
@@ -124,9 +124,9 @@ extension Storage {
         }
     }
 
-    /// The newest server index stored.
+    /// The newest Sphinx message row id stored.
     func highestMessageID() throws -> Int64? {
-        try pool.read { db in try Int64.fetchOne(db, sql: "SELECT MAX(id) FROM message") }
+        try pool.read { db in try Int64.fetchOne(db, sql: "SELECT MAX(id) FROM message WHERE transport = 'sphinx'") }
     }
 
     /// When the oldest money send of ours still waiting on the server and
@@ -139,7 +139,7 @@ extension Storage {
                 sql: """
                     SELECT MIN(t) FROM (
                         SELECT MIN(timestamp) AS t FROM message
-                        WHERE type IN (\(MessageType.sqlList(MessageType.moneySends))) AND timestamp >= ?1
+                        WHERE transport = 'sphinx' AND type IN (\(MessageType.sqlList(MessageType.moneySends))) AND timestamp >= ?1
                             AND fromMe = 1 AND status IN ('PENDING', 'UNSETTLED') AND paymentHash IS NOT NULL
                         UNION ALL SELECT MIN(createdAt) FROM keysend
                         WHERE createdAt >= ?1 AND status IN ('PENDING', 'UNSETTLED'))
@@ -150,7 +150,7 @@ extension Storage {
     }
 
     func highestServerIndex() throws -> Int64? {
-        try pool.read { db in try Int64.fetchOne(db, sql: "SELECT MAX(serverIndex) FROM message") }
+        try pool.read { db in try Int64.fetchOne(db, sql: "SELECT MAX(serverIndex) FROM message WHERE transport = 'sphinx'") }
     }
 
     /// Whether a message other than `copy` carries its send tag. The same
@@ -167,7 +167,7 @@ extension Storage {
             try Bool.fetchOne(
                 db,
                 sql: """
-                    SELECT EXISTS (SELECT 1 FROM message WHERE tag = ?1
+                    SELECT EXISTS (SELECT 1 FROM message WHERE transport = 'sphinx' AND tag = ?1
                         AND NOT (uuid IS ?2 AND (serverIndex IS ?3
                             OR (serverIndex IS NULL AND type = ?6 AND content IS ?7 AND ?6 NOT IN (?8, ?9))))
                         AND NOT (?4 IS NOT NULL AND uuid = ?4 AND chat = ?5 AND fromMe = 1 AND serverIndex IS NULL
@@ -182,13 +182,45 @@ extension Storage {
     /// Every stored tribe, joined or left: the subquery for "is this chat a tribe".
     static let tribeChats = "SELECT pubkey FROM tribe"
 
-    /// Every conversation: ready contacts and joined tribes. A tribe is a core
-    /// contact with no contact key, so it is never a ready contact.
-    static let chatsSQL = """
-        SELECT pubkey AS chat, alias, photoURL, 0 AS isTribe, isNew, addedAt FROM contact WHERE ready = 1
-        UNION ALL
-        SELECT pubkey, name, photoURL, 1, 0, createdAt FROM tribe WHERE left = 0
-        """
+    /// Every conversation: ready contacts (Sphinx, plus enabled optional transports) and joined tribes.
+    /// Secondary endpoints merged into a primary contact via `contact_link` are folded into the
+    /// primary row (`linkedSignalChatId`, `linkedNostrChatId`) and hidden as standalone rows.
+    static let chatsSQL = chatsSQL(allowedTransports: nil)
+
+    static func chatsSQL(allowedTransports: Set<MessageTransport>?) -> String {
+        let allowed: Set<MessageTransport>? = allowedTransports.map { $0.union([.sphinx]) }
+        let allowSignal = allowed?.contains(.signal) ?? true
+        let allowNostr = allowed?.contains(.nostr) ?? true
+        let transportFilter: String
+        if let allowed {
+            let list = allowed.map(\.rawValue).sorted().map { "'\($0)'" }.joined(separator: ", ")
+            transportFilter = " AND ct.transport IN (\(list))"
+        } else {
+            transportFilter = ""
+        }
+        let signalLinkExpr = allowSignal
+            ? "CASE WHEN cl.signalChatId IS NOT NULL AND cl.signalChatId != ct.pubkey THEN cl.signalChatId ELSE NULL END AS linkedSignalChatId"
+            : "NULL AS linkedSignalChatId"
+        let nostrLinkExpr = allowNostr
+            ? "CASE WHEN cl.nostrChatId IS NOT NULL AND cl.nostrChatId != ct.pubkey THEN cl.nostrChatId ELSE NULL END AS linkedNostrChatId"
+            : "NULL AS linkedNostrChatId"
+        return """
+            SELECT ct.pubkey AS chat, ct.alias, ct.photoURL, 0 AS isTribe, ct.isNew, ct.addedAt,
+                   ct.transport AS transport,
+                   \(signalLinkExpr),
+                   \(nostrLinkExpr)
+            FROM contact ct
+            LEFT JOIN contact_link cl ON cl.unifiedId = ct.pubkey
+            WHERE ct.ready = 1\(transportFilter)
+              AND NOT EXISTS (
+                  SELECT 1 FROM contact_link l
+                  WHERE l.unifiedId != ct.pubkey
+                    AND (l.sphinxPubkey = ct.pubkey OR l.signalChatId = ct.pubkey OR l.nostrChatId = ct.pubkey)
+              )
+            UNION ALL
+            SELECT pubkey, name, photoURL, 1, 0, createdAt, 'sphinx', NULL, NULL FROM tribe WHERE left = 0
+            """
+    }
 
     /// The newest text, attachment, direct payment, tribe join request, call or
     /// boost (all but text and attachments only while not deleted; none with no
@@ -201,22 +233,47 @@ extension Storage {
     /// whether the boosted message is ours. `message_preview` (v45) holds
     /// those types, so the joins after one are not stepped over; its terms
     /// are this query's, and it must keep them.
-    private static let conversationsSQL = """
-        SELECT c.*, m.content AS lastContent, m.timestamp AS lastTimestamp, m.fromMe AS lastFromMe,
-               m.type AS lastType, m.mediaType AS lastMediaType, m.deleted AS lastDeleted, COALESCE(m.msat, m.amountMsat) AS lastMsat,
-               CASE WHEN json_valid(m.sender) THEN json_extract(m.sender, '$.alias') END AS lastSenderAlias,
-               CASE WHEN m.type = \(MessageType.boost) THEN EXISTS (
-                   SELECT 1 FROM message b WHERE b.uuid = m.replyUUID AND b.chat = m.chat AND b.fromMe = 1) END AS lastBoostOnMine
-        FROM (\(chatsSQL)) c
-        LEFT JOIN message m ON m.id = (
-            SELECT id FROM message INDEXED BY message_preview
-            WHERE chat = c.chat AND noWords = 0 AND (type IN (\(MessageType.contentSQL))
-                OR (type IN (\(MessageType.directPayment), \(MessageType.memberRequest), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
-            ORDER BY timestamp DESC, id DESC LIMIT 1
-        )
-        ORDER BY COALESCE(lastTimestamp, c.addedAt) IS NULL, COALESCE(lastTimestamp, c.addedAt) DESC,
-                 alias COLLATE NOCASE, alias
-        """
+    private static func conversationsSQL(allowedTransports: Set<MessageTransport>?) -> String {
+        let chats = chatsSQL(allowedTransports: allowedTransports)
+        return """
+            SELECT c.*, m.content AS lastContent, m.timestamp AS lastTimestamp, m.fromMe AS lastFromMe,
+                   m.type AS lastType, m.mediaType AS lastMediaType, m.deleted AS lastDeleted, COALESCE(m.msat, m.amountMsat) AS lastMsat,
+                   m.transport AS lastTransport,
+                   CASE WHEN json_valid(m.sender) THEN json_extract(m.sender, '$.alias') END AS lastSenderAlias,
+                   CASE WHEN m.type = \(MessageType.boost) THEN EXISTS (
+                       SELECT 1 FROM message b WHERE b.uuid = m.replyUUID AND b.chat = m.chat AND b.fromMe = 1) END AS lastBoostOnMine
+            FROM (\(chats)) c
+            LEFT JOIN message m ON m.id = (
+                SELECT id FROM (
+                    SELECT * FROM (
+                        SELECT id, timestamp FROM message INDEXED BY message_preview
+                        WHERE chat = c.chat AND noWords = 0 AND (type IN (\(MessageType.contentSQL))
+                            OR (type IN (\(MessageType.directPayment), \(MessageType.memberRequest), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
+                        ORDER BY timestamp DESC, id DESC LIMIT 1
+                    )
+                    UNION ALL
+                    SELECT * FROM (
+                        SELECT id, timestamp FROM message INDEXED BY message_preview
+                        WHERE c.linkedSignalChatId IS NOT NULL AND chat = c.linkedSignalChatId
+                            AND noWords = 0 AND (type IN (\(MessageType.contentSQL))
+                            OR (type IN (\(MessageType.directPayment), \(MessageType.memberRequest), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
+                        ORDER BY timestamp DESC, id DESC LIMIT 1
+                    )
+                    UNION ALL
+                    SELECT * FROM (
+                        SELECT id, timestamp FROM message INDEXED BY message_preview
+                        WHERE c.linkedNostrChatId IS NOT NULL AND chat = c.linkedNostrChatId
+                            AND noWords = 0 AND (type IN (\(MessageType.contentSQL))
+                            OR (type IN (\(MessageType.directPayment), \(MessageType.memberRequest), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
+                        ORDER BY timestamp DESC, id DESC LIMIT 1
+                    )
+                )
+                ORDER BY timestamp DESC, id DESC LIMIT 1
+            )
+            ORDER BY COALESCE(lastTimestamp, c.addedAt) IS NULL, COALESCE(lastTimestamp, c.addedAt) DESC,
+                     alias COLLATE NOCASE, alias
+            """
+    }
 
     // A chat with no message yet sorts by `contact.addedAt` in its place (never shown as a time), so clearing NEW
     // leaves its position alone.
@@ -226,19 +283,21 @@ extension Storage {
 
     /// Where a timeline showing `message` starts: `before` stored rows older
     /// than it (hidden types too), or the chat's first; nil for a message
-    /// never stored.
+    /// never stored. For a merged contact, walks across both transports.
     public func timelineStart(reaching message: Message, before: Int = 50) throws -> TimelineStart? {
         guard let timestamp = message.timestamp, let id = message.id else { return nil }
         return try pool.read { db in
+            let chats = try Self.chatIDs(for: message.chat, in: db)
+            let placeholders = databaseQuestionMarks(count: chats.count)
             let row = try Row.fetchOne(
                 db, sql: """
-                    SELECT timestamp, id FROM message WHERE chat = ? AND (timestamp, id) < (?, ?)
+                    SELECT timestamp, id FROM message WHERE chat IN (\(placeholders)) AND (timestamp, id) < (?, ?)
                     ORDER BY timestamp DESC, id DESC LIMIT 1 OFFSET ?
                     """,
-                arguments: [message.chat, timestamp, id, before - 1]
+                arguments: StatementArguments(chats) + [timestamp, id, before - 1]
             ) ?? Row.fetchOne(
-                db, sql: "SELECT timestamp, id FROM message WHERE chat = ? ORDER BY timestamp, id LIMIT 1",
-                arguments: [message.chat]
+                db, sql: "SELECT timestamp, id FROM message WHERE chat IN (\(placeholders)) ORDER BY timestamp, id LIMIT 1",
+                arguments: StatementArguments(chats)
             )
             return row.map { TimelineStart(timestamp: $0["timestamp"], id: $0["id"]) }
         }
@@ -250,9 +309,11 @@ extension Storage {
     public func timelineLimit(reaching message: Message) throws -> Int {
         guard let timestamp = message.timestamp, let id = message.id else { return Self.pageSize }
         let since = try pool.read { db in
-            try Int.fetchOne(
-                db, sql: "SELECT COUNT(*) FROM message WHERE chat = ? AND (timestamp, id) >= (?, ?)",
-                arguments: [message.chat, timestamp, id]
+            let chats = try Self.chatIDs(for: message.chat, in: db)
+            let placeholders = databaseQuestionMarks(count: chats.count)
+            return try Int.fetchOne(
+                db, sql: "SELECT COUNT(*) FROM message WHERE chat IN (\(placeholders)) AND (timestamp, id) >= (?, ?)",
+                arguments: StatementArguments(chats) + [timestamp, id]
             ) ?? 0
         }
         return max(Self.pageSize, since + 20)
@@ -277,17 +338,34 @@ extension Storage {
     /// counts, as before payments (it was news when it came).
     private static let readStatesSQL = """
         SELECT c.chat, COALESCE(s.muteLevel, 0) AS muteLevel, s.lastRead, c.isNew,
-            EXISTS (SELECT 1 FROM message m WHERE m.chat = c.chat
-                AND m.serverIndex > COALESCE(s.lastRead, -1) AND m.fromMe = 0) AS isBehind, (
-            SELECT COUNT(*) FROM message m
-            WHERE m.chat = c.chat AND \(countsAsUnreadSQL)
-                AND m.serverIndex > COALESCE(s.lastRead, -1)
-        ) AS unread, (
-            SELECT COUNT(*) FROM message m
-            WHERE m.chat = c.chat AND m.mentionsMe = 1 AND m.serverIndex > COALESCE(s.lastRead, -1)
-        ) AS mentions
+            (EXISTS (SELECT 1 FROM message m WHERE m.chat = c.chat
+                AND m.serverIndex > COALESCE(s.lastRead, -1) AND m.fromMe = 0)
+             OR (c.linkedSignalChatId IS NOT NULL AND EXISTS (SELECT 1 FROM message m
+                WHERE m.chat = c.linkedSignalChatId
+                AND m.serverIndex > COALESCE(s2.lastRead, -1) AND m.fromMe = 0))
+             OR (c.linkedNostrChatId IS NOT NULL AND EXISTS (SELECT 1 FROM message m
+                WHERE m.chat = c.linkedNostrChatId
+                AND m.serverIndex > COALESCE(s3.lastRead, -1) AND m.fromMe = 0))) AS isBehind,
+            ((SELECT COUNT(*) FROM message m
+                WHERE m.chat = c.chat AND \(countsAsUnreadSQL)
+                    AND m.serverIndex > COALESCE(s.lastRead, -1))
+             + CASE WHEN c.linkedSignalChatId IS NOT NULL THEN (
+                SELECT COUNT(*) FROM message m
+                WHERE m.chat = c.linkedSignalChatId AND \(countsAsUnreadSQL)
+                    AND m.serverIndex > COALESCE(s2.lastRead, -1))
+               ELSE 0 END
+             + CASE WHEN c.linkedNostrChatId IS NOT NULL THEN (
+                SELECT COUNT(*) FROM message m
+                WHERE m.chat = c.linkedNostrChatId AND \(countsAsUnreadSQL)
+                    AND m.serverIndex > COALESCE(s3.lastRead, -1))
+               ELSE 0 END) AS unread,
+            (SELECT COUNT(*) FROM message m
+                WHERE m.chat = c.chat AND m.mentionsMe = 1 AND m.serverIndex > COALESCE(s.lastRead, -1)
+            ) AS mentions
         FROM (\(chatsSQL)) c
         LEFT JOIN chatState s ON s.chat = c.chat
+        LEFT JOIN chatState s2 ON c.linkedSignalChatId IS NOT NULL AND s2.chat = c.linkedSignalChatId
+        LEFT JOIN chatState s3 ON c.linkedNostrChatId IS NOT NULL AND s3.chat = c.linkedNostrChatId
         """
 
     /// Unread counts and mute levels by chat, re-emitted whenever they change.
@@ -324,11 +402,12 @@ extension Storage {
         }
     }
 
-    /// Read markers moved here and not yet sent to the server.
+    /// Read markers moved here and not yet sent to the Sphinx server.
+    /// Strictly filtered to `transport = 'sphinx'` so Signal read markers never leak to `sphinxrs`.
     func pendingReads() throws -> [String: Int64] {
         try pool.read { db in
             var reads: [String: Int64] = [:]
-            let sql = "SELECT chat, lastRead FROM chatState WHERE readPending != 0 AND lastRead IS NOT NULL"
+            let sql = "SELECT chat, lastRead FROM chatState WHERE transport = 'sphinx' AND readPending != 0 AND lastRead IS NOT NULL"
             for row in try Row.fetchAll(db, sql: sql) {
                 reads[row["chat"]] = row["lastRead"]
             }
@@ -336,13 +415,13 @@ extension Storage {
         }
     }
 
-    /// The newest server index in one chat, which is what a read marker points at.
+    /// The newest Sphinx server index in one chat, which is what a Sphinx read marker points at.
     func highestServerIndex(in chat: String) throws -> Int64? {
         try pool.read { db in try Self.highestServerIndex(in: chat, db) }
     }
 
     static func highestServerIndex(in chat: String, _ db: Database) throws -> Int64? {
-        try Int64.fetchOne(db, sql: "SELECT MAX(serverIndex) FROM message WHERE chat = ?", arguments: [chat])
+        try Int64.fetchOne(db, sql: "SELECT MAX(serverIndex) FROM message WHERE chat = ? AND transport = 'sphinx'", arguments: [chat])
     }
 
     public func message(id: Int64) throws -> Message? {
@@ -369,7 +448,7 @@ extension Storage {
         let since = Date.now.addingTimeInterval(-Message.waitingLimit).millisecondsSince1970
         let msat = try Int64.fetchOne(db, sql: """
             SELECT IFNULL(SUM(amountMsat), 0) FROM message INDEXED BY message_pending
-            WHERE fromMe = 1 AND status = 'PENDING' AND tag IS NOT NULL AND deleted = 0 AND timestamp >= ?
+            WHERE transport = 'sphinx' AND fromMe = 1 AND status = 'PENDING' AND tag IS NOT NULL AND deleted = 0 AND timestamp >= ?
                 AND type IN (\(MessageType.sqlList(MessageType.moneySends))) AND chat NOT IN (\(tribeChats))
             """, arguments: [since])
         // An app's keysend sent the asynchronous way waits the same way.
@@ -435,12 +514,12 @@ extension Storage {
                 sql: """
                     SELECT * FROM (
                         SELECT tag, COALESCE(timestamp, 0) AS createdAt, \(Self.mayHavePaidSQL) AS movesMoney
-                        FROM message WHERE fromMe = 1 AND status = 'PENDING' AND tag IS NOT NULL
+                        FROM message WHERE transport = 'sphinx' AND fromMe = 1 AND status = 'PENDING' AND tag IS NOT NULL
                             AND (\(Self.mayHavePaidSQL) OR timestamp < ?)
                         ORDER BY id DESC LIMIT 200)
                     UNION ALL SELECT * FROM (
                         SELECT tag, COALESCE(timestamp, 0), 0
-                        FROM message WHERE fromMe = 1 AND status IS NULL AND tag IS NOT NULL
+                        FROM message WHERE transport = 'sphinx' AND fromMe = 1 AND status IS NULL AND tag IS NOT NULL
                         ORDER BY id DESC LIMIT 200)
                     UNION ALL SELECT * FROM (
                         SELECT tag, createdAt, 1 FROM invoice WHERE incoming = 0 AND status = 'PENDING' AND tag IS NOT NULL
@@ -463,7 +542,7 @@ extension Storage {
             try String.fetchAll(
                 db,
                 sql: """
-                    SELECT tag FROM message WHERE chat = ? AND fromMe = 1 AND deleted = 0 AND tag IS NOT NULL
+                    SELECT tag FROM message WHERE transport = 'sphinx' AND chat = ? AND fromMe = 1 AND deleted = 0 AND tag IS NOT NULL
                         AND (status IS NULL OR status = 'PENDING')
                     ORDER BY id DESC LIMIT 200
                     """,
@@ -481,7 +560,7 @@ extension Storage {
             try Message.fetchAll(
                 db,
                 sql: """
-                    SELECT * FROM message WHERE fromMe = 1 AND deleted = 0 AND status IN ('PENDING', 'FAILED')
+                    SELECT * FROM message WHERE transport = 'sphinx' AND fromMe = 1 AND deleted = 0 AND status IN ('PENDING', 'FAILED')
                         AND type IN (\(MessageType.sqlList(MessageType.resendable))) AND COALESCE(msat, 0) = 0
                         AND autoResentAt IS NULL AND COALESCE(firstSentAt, timestamp) >= ?
                         AND chat NOT IN (SELECT pubkey FROM tribe)
@@ -500,7 +579,7 @@ extension Storage {
             try Bool.fetchOne(
                 db,
                 sql: """
-                    SELECT EXISTS (SELECT 1 FROM message WHERE chat = ?1 AND fromMe = 1 AND status = ?2
+                    SELECT EXISTS (SELECT 1 FROM message WHERE transport = 'sphinx' AND chat = ?1 AND fromMe = 1 AND status = ?2
                         AND type IN (\(MessageType.sqlList(MessageType.moneySends))))
                     OR EXISTS (SELECT 1 FROM invoice WHERE chat = ?1 AND incoming = 0 AND status = ?2)
                     """,
@@ -509,13 +588,13 @@ extension Storage {
         }
     }
 
-    /// The server indexes of a chat's messages of these types.
+    /// The server indexes of a chat's Sphinx messages of these types.
     func serverIndexes(in chat: String, types: [Int]) throws -> [UInt64] {
         try pool.read { db in
             try Int64.fetchAll(
                 db,
                 sql: """
-                    SELECT serverIndex FROM message WHERE chat = ? AND serverIndex IS NOT NULL
+                    SELECT serverIndex FROM message WHERE transport = 'sphinx' AND chat = ? AND serverIndex IS NOT NULL
                         AND type IN (\(MessageType.sqlList(types)))
                     """,
                 arguments: [chat]
@@ -536,7 +615,7 @@ extension Storage {
             try String.fetchOne(
                 db,
                 sql: """
-                    SELECT chat FROM message WHERE tag = ?1
+                    SELECT chat FROM message WHERE transport = 'sphinx' AND tag = ?1
                     UNION ALL SELECT chat FROM invoice WHERE tag = ?1 AND chat IS NOT NULL
                     LIMIT 1
                     """,
@@ -715,9 +794,12 @@ extension Storage {
     }
 
     /// Every conversation, newest first, re-emitted whenever one changes.
-    public func conversations() -> some AsyncSequence<[Conversation], any Error> {
-        ValueObservation
-            .trackingConstantRegion { db in try Conversation.fetchAll(db, sql: Self.conversationsSQL) }
+    /// Pass `enabledTransports` to omit contacts and merged endpoints belonging to disabled
+    /// optional protocols (`.sphinx` is always included).
+    public func conversations(enabledTransports: Set<MessageTransport>? = nil) -> some AsyncSequence<[Conversation], any Error> {
+        let sql = Self.conversationsSQL(allowedTransports: enabledTransports)
+        return ValueObservation
+            .trackingConstantRegion { db in try Conversation.fetchAll(db, sql: sql) }
             .removeDuplicates()
             .values(in: pool)
     }

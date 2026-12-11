@@ -3,6 +3,13 @@
 #
 #   docker compose up -d       then open http://<this box>:8090 and move Peel Home from the Mac
 #
+# Optional messaging protocol sidecars (signal, nostr) are off by default via
+# Docker Compose profiles so core Peel Home stays pure-Sphinx. Enable on demand:
+#
+#   docker compose --profile signal up -d
+#   docker compose --profile nostr up -d
+#   # or set COMPOSE_PROFILES=signal,nostr in .env
+#
 # setup's port answers only while a move is under way. strut and the bridge
 # listen on 127.0.0.1 in strut's network, and need only outbound internet:
 # devices reach the agent over Sphinx. The one other port is the peer port,
@@ -134,3 +141,56 @@ services:
       - ./data/gate:/data/gate:ro
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./gate.sh:/gate.sh:ro
+
+  signal:
+    # Signal linked-device service: signal-cli JSON-RPC daemon + signal-relay
+    # on 127.0.0.1:8095 in strut's network, reached by Mac/iPhone/Android over
+    # the TLS peer port's /signal/* routes (Caddyfile). Signal keys, event log,
+    # and cached media stay exclusively in ./data/signal/.
+    # Opt-in only: excluded from default `docker compose up -d`.
+    profiles: ["signal"]
+    build: ./signal
+    image: ${SIGNAL_IMAGE:-ghcr.io/stakwork/peel-signal:latest}
+    restart: unless-stopped
+    network_mode: service:strut
+    entrypoint: ["sh", "/gate.sh", "signal", "/app/entrypoint.sh"]
+    environment:
+      SIGNAL_DATA_DIR: /data/signal/store
+      SIGNAL_CLI_PORT: "7583"
+      SIGNAL_RELAY_PORT: "8095"
+      SIGNAL_DEVICE_NAME: ${SIGNAL_DEVICE_NAME:-Peel Home}
+      SIGNAL_PUSH_URL: ${SIGNAL_PUSH_URL:-}
+      SIGNAL_PUSH_TOKEN: ${SIGNAL_PUSH_TOKEN:-}
+      SIGNAL_ENABLED: ${SIGNAL_ENABLED:-}
+    stop_grace_period: 30s
+    volumes:
+      - ./data/signal:/data/signal
+      - ./data/env/signal:/data/env/signal:ro
+      - ./data/gate:/data/gate
+      - ./gate.sh:/gate.sh:ro
+
+  nostr:
+    # Nostr relay service: nostr-relay on 127.0.0.1:8096 in strut's network,
+    # reached by Mac/iPhone/Android over the TLS peer port's /nostr/* routes
+    # (Caddyfile). Nostr keys, event log, and cached media stay exclusively in
+    # ./data/nostr/.
+    # Opt-in only: excluded from default `docker compose up -d`.
+    profiles: ["nostr"]
+    build: ./nostr
+    image: ${NOSTR_IMAGE:-ghcr.io/stakwork/peel-nostr:latest}
+    restart: unless-stopped
+    network_mode: service:strut
+    entrypoint: ["sh", "/gate.sh", "nostr", "/app/entrypoint.sh"]
+    environment:
+      NOSTR_DATA_DIR: /data/nostr/store
+      NOSTR_RELAY_PORT: "8096"
+      NOSTR_PUSH_URL: ${NOSTR_PUSH_URL:-}
+      NOSTR_PUSH_TOKEN: ${NOSTR_PUSH_TOKEN:-}
+      NOSTR_ENABLED: ${NOSTR_ENABLED:-}
+    stop_grace_period: 30s
+    volumes:
+      - ./data/nostr:/data/nostr
+      - ./data/env/nostr:/data/env/nostr:ro
+      - ./data/gate:/data/gate
+      - ./gate.sh:/gate.sh:ro
+

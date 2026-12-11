@@ -104,8 +104,9 @@ extension AppModel {
             sidebarSearch.clear()
             return
         }
+        let allowed = enabledProtocols.allowedTransports
         sidebarSearch.update(searchQuery) { query, limit in
-            try await storage.searchMessages(query, in: nil, limit: limit)
+            try await storage.searchMessages(query, in: nil, limit: limit, enabledTransports: allowed)
         }
     }
 

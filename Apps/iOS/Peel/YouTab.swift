@@ -89,6 +89,49 @@ struct YouTab: View {
                 .environment(\.surface, .raised)
                 BoxesSection()
                 Section {
+                    NavigationLink(value: YouRoute.messagingProtocols) {
+                        LabeledContent("Messaging Protocols", value: model.enabledProtocolsSummary)
+                    }
+                } header: {
+                    PhoneSectionHeader(String(localized: "Messaging"))
+                }
+                .phoneRows(.grouped)
+                .environment(\.surface, .raised)
+                if !model.enabledProtocols.isEmpty {
+                    Section {
+                        if model.enabledProtocols.contains(.signal) {
+                            NavigationLink(value: YouRoute.signal) {
+                                LabeledContent {
+                                    Text(String(localized: "Enabled"))
+                                        .foregroundStyle(SignalBrand.blue)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        SignalLogo(size: 18)
+                                        Text("Signal")
+                                    }
+                                }
+                            }
+                        }
+                        if model.enabledProtocols.contains(.nostr) {
+                            NavigationLink(value: YouRoute.nostr) {
+                                LabeledContent {
+                                    Text(String(localized: "Enabled"))
+                                        .foregroundStyle(NostrBrand.purple)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        NostrLogo(size: 18)
+                                        Text("Nostr")
+                                    }
+                                }
+                            }
+                        }
+                    } header: {
+                        PhoneSectionHeader(String(localized: "Connections"))
+                    }
+                    .phoneRows(.grouped)
+                    .environment(\.surface, .raised)
+                }
+                Section {
                     NavigationLink(value: YouRoute.boostAmount) {
                         LabeledContent("Boost amount", value: Sats.format(msat: model.boostAmountMsat))
                     }
@@ -165,6 +208,9 @@ struct YouTab: View {
                 case .boostAmount: BoostAmountScreen()
                 case .connectedApps: ConnectedAppsScreen()
                 case .sitePermissions: SitePermissionsScreen()
+                case .messagingProtocols: MessagingProtocolsScreen()
+                case .signal: SignalSettingsScreen()
+                case .nostr: NostrSettingsScreen()
                 case .diagnostics: DiagnosticsScreen()
                 case .agent, .server: EmptyView()
                 }

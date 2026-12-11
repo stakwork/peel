@@ -282,7 +282,8 @@ struct ProtocolGatingUITests {
         ))
         #expect(!TransportStore.showsContactTransportControls(for: nip29Conv, enabled: none, agentChat: nil))
 
-        let remainingChats = try storage.conversations(enabledTransports: none.allowedTransports)
+        var remainingIterator = storage.conversations(enabledTransports: none.allowedTransports).makeAsyncIterator()
+        let remainingChats = try await remainingIterator.next() ?? []
         #expect(remainingChats.allSatisfy { !$0.isSignal && !$0.isNostr })
     }
 }

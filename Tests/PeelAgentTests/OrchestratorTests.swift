@@ -134,7 +134,7 @@ struct OrchestratorTests {
     /// `peel-automation-run` grants `strut/list-peers` and `strut/run-workflow`
     /// behind the existing Mac `workflowCall` approval card and its one-time
     /// "Always allow" rule scoped to `(caller, peer, workflow)`.
-    @Test func automationRunToolsGrantPeerCallsBehindTheMacWorkflowCard() async throws {
+    @Test nonisolated func automationRunToolsGrantPeerCallsBehindTheMacWorkflowCard() async throws {
         #expect(Orchestrator.automationRunTools.contains("strut/list-peers"))
         #expect(Orchestrator.automationRunTools.contains(DeviceActions.peerTool))
         #expect(Orchestrator.unattended.contains("strut/list-peers"))

@@ -219,6 +219,9 @@ extension AppModel {
         if message.isSignal {
             return message.fromMe && !message.deleted && message.signalTimestamp != nil
         }
+        if message.isNostr {
+            return message.fromMe && !message.deleted && message.nostrEventId != nil
+        }
         guard let uuid = message.uuid, let storage = engine?.storage else { return false }
         let owns = tribes[message.chat]?.canManage ?? false
         let count = (try? storage.threadCount(uuid, in: message.chat)) ?? 0
@@ -296,14 +299,27 @@ extension AppModel {
 
     /// Marks a chat read up to its newest message; thread unread clears with it.
     public func markRead(_ chat: String) async {
+        if let link = contactLink(for: chat) {
+            if let sphinx = link.sphinxPubkey {
+                await attempt(String(localized: "mark as read", table: "Shared"), in: sphinx) { try await $0.markRead(sphinx) }
+            }
+            if let signalChatId = link.signalChatId {
+                await markSignalRead(signalChatId)
+            }
+            if let nostrChatId = link.nostrChatId {
+                await markNostrRead(nostrChatId)
+            }
+            return
+        }
         if SignalChatID.isSignal(chat) {
             await markSignalRead(chat)
             return
         }
-        await attempt(String(localized: "mark as read", table: "Shared"), in: chat) { try await $0.markRead(chat) }
-        if let link = contactLink(for: chat), let signalChatId = link.signalChatId {
-            await markSignalRead(signalChatId)
+        if NostrChatID.isNostr(chat) {
+            await markNostrRead(chat)
+            return
         }
+        await attempt(String(localized: "mark as read", table: "Shared"), in: chat) { try await $0.markRead(chat) }
     }
 
     /// Mark as read or Mark as unread for a chat's menu (`ReadToggle`):
@@ -390,8 +406,8 @@ extension AppModel {
         Diagnostics.setAction(.send)
         defer { Diagnostics.setAction(.other) }
         let files = pendingFiles[composer] ?? []
-        // Nothing is sold to the agent, even by a price left over from another chat.
-        let priceText = (isAgentChat(composer) || targetTransport == .signal) ? nil : attachmentPrices[composer]
+        // Nothing is sold to the agent, or on non-Sphinx transports, even by a price left over from another chat.
+        let priceText = (isAgentChat(composer) || targetTransport != .sphinx) ? nil : attachmentPrices[composer]
         let seen = modelSight.take(files, from: composer)
         let priceSats = priceText.flatMap { UInt64($0) }
         let reply = replyTargets[composer]
@@ -403,6 +419,9 @@ extension AppModel {
         conversationNotices[chat] = nil
         if targetTransport == .signal {
             return await sendSignal(text: text, files: files, reply: reply, chat: chat, composer: composer)
+        }
+        if targetTransport == .nostr {
+            return await sendNostr(text: text, files: files, reply: reply, chat: chat, composer: composer)
         }
         if files.isEmpty {
             do {
@@ -564,6 +583,8 @@ extension AppModel {
             do {
                 if message.isSignal {
                     handle.state = .ready(try await self.downloadSignalAttachment(message))
+                } else if message.isNostr {
+                    handle.state = .ready(try await self.downloadNostrAttachment(message))
                 } else {
                     handle.state = .ready(try await engine.downloadAttachment(messageID: id, upTo: upTo, cachedOnly: cachedOnly))
                 }

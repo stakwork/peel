@@ -39,12 +39,13 @@ extension AppModel {
         signal.isMerged(chat)
     }
 
-    /// Merges a Sphinx contact and a Signal 1:1 contact into one unified chat
-    /// and syncs `peel.signal_links` across devices.
+    /// Merges any 2 or 3 endpoints across Peel (Sphinx), Signal, and Nostr into
+    /// one unified chat and syncs `peel.contact_links` across devices.
     @discardableResult
     public func mergeContact(
-        sphinxPubkey: String,
-        signalChatId: String,
+        sphinxPubkey: String? = nil,
+        signalChatId: String? = nil,
+        nostrChatId: String? = nil,
         defaultTransport: DefaultTransport = .lastUsed
     ) async throws -> ContactLink {
         guard let engine else {
@@ -53,13 +54,15 @@ extension AppModel {
         let link = try engine.storage.linkContact(
             sphinxPubkey: sphinxPubkey,
             signalChatId: signalChatId,
+            nostrChatId: nostrChatId,
             defaultTransport: defaultTransport
         )
         signal.contactLinks = (try? engine.storage.contactLinks()) ?? signal.contactLinks
-        if selectedChat == signalChatId {
+        let secondaryIDs = Set(link.chatIDs).subtracting([link.unifiedId])
+        if let selectedChat, secondaryIDs.contains(selectedChat) {
             destination = .chat(link.unifiedId)
         }
-        if detailsChat == signalChatId {
+        if let detailsChat, secondaryIDs.contains(detailsChat) {
             detailsChat = link.unifiedId
         }
         Task { _ = try? await engine.syncPreferences() }

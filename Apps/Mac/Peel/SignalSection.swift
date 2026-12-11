@@ -102,30 +102,50 @@ struct SignalSection: View {
     }
 }
 
-/// Contact Details section for merging a Peel (Sphinx) contact with a Signal
-/// contact, unmerging, and choosing the Default app (*Peel*, *Signal*, or
-/// *Reply via last app*).
+/// Contact Details section for merging contacts across Peel (Sphinx), Nostr,
+/// and Signal, unmerging, choosing the Default app (*Peel*, *Nostr*, *Signal*
+/// when linked, or *Reply via last app*), and leaving NIP-29 relay groups.
 struct SignalContactSection: View {
     @Environment(AppModel.self) private var model
     let conversation: Conversation
 
     @State private var problem: String?
     @State private var unmerging = false
+    @State private var leavingGroup = false
 
     private var link: ContactLink? {
         model.contactLink(for: conversation.chat)
     }
 
     var body: some View {
-        if !conversation.isTribe, !conversation.isSignalGroup, conversation.chat != model.agentChat {
+        if conversation.isNostrNip29 {
             VStack(alignment: .leading, spacing: Theme.Space.sm) {
-                SectionHeader(String(localized: "Signal"))
+                SectionHeader(String(localized: "Nostr Group"))
+                if let parts = NostrChatID.nip29Parts(from: conversation.chat) {
+                    Text("\(parts.relayHost)/\(parts.groupId)")
+                        .font(Theme.font(11).monospaced())
+                        .foregroundStyle(Theme.tertiaryText)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                InlineConfirm(
+                    trigger: String(localized: "Leave group"),
+                    prompt: String(localized: "Leave \(conversation.name)?"),
+                    explanation: String(localized: "Peel will publish a NIP-29 leave request for this relay group."),
+                    confirm: String(localized: "Leave"),
+                    alignment: .leading,
+                    confirming: $leavingGroup
+                ) {
+                    _ = await model.leaveNostrGroup(conversation.chat)
+                }
+            }
+        } else if !conversation.isTribe, !conversation.isSignalGroup, !conversation.isNostrGroup, conversation.chat != model.agentChat {
+            VStack(alignment: .leading, spacing: Theme.Space.sm) {
+                SectionHeader(String(localized: "Linked apps"))
                 if let link {
                     mergedBody(link: link)
-                } else if conversation.isSignal {
-                    unmergedSignalBody
                 } else {
-                    unmergedSphinxBody
+                    unmergedBody
                 }
                 if let problem {
                     Text(problem)
@@ -139,18 +159,19 @@ struct SignalContactSection: View {
 
     @ViewBuilder
     private func mergedBody(link: ContactLink) -> some View {
+        let modes = model.availableDefaultTransports(for: link)
+        let moreCandidates = model.availableContactsToMerge(for: conversation.chat)
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                SignalLogo(size: 16)
-                Text("Merged with Signal")
-                    .font(Theme.font(13, .medium))
-            }
-            if let signalChatId = link.signalChatId {
-                Text(SignalChatID.identifier(from: signalChatId) ?? signalChatId)
-                    .font(Theme.font(11).monospaced())
-                    .foregroundStyle(Theme.tertiaryText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 6) {
+                if let sphinx = link.sphinxPubkey {
+                    linkedRow(transport: .sphinx, detail: sphinx)
+                }
+                if let nostrChatId = link.nostrChatId {
+                    linkedRow(transport: .nostr, detail: NostrChatID.pubkey(from: nostrChatId) ?? nostrChatId)
+                }
+                if let signalChatId = link.signalChatId {
+                    linkedRow(transport: .signal, detail: SignalChatID.identifier(from: signalChatId) ?? signalChatId)
+                }
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -158,7 +179,7 @@ struct SignalContactSection: View {
                     .font(Theme.font(12, .medium))
                     .foregroundStyle(Theme.secondaryText)
                 Picker("Default app", selection: Binding(
-                    get: { link.defaultTransport },
+                    get: { modes.contains(link.defaultTransport) ? link.defaultTransport : .lastUsed },
                     set: { next in
                         problem = nil
                         Task {
@@ -170,7 +191,7 @@ struct SignalContactSection: View {
                         }
                     }
                 )) {
-                    ForEach(DefaultTransport.allCases, id: \.self) { mode in
+                    ForEach(modes, id: \.self) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
@@ -178,10 +199,14 @@ struct SignalContactSection: View {
                 .pickerStyle(.menu)
             }
 
+            if !moreCandidates.isEmpty {
+                mergeMenu(candidates: moreCandidates, label: String(localized: "Merge with another app…"))
+            }
+
             InlineConfirm(
                 trigger: String(localized: "Unmerge"),
-                prompt: String(localized: "Unmerge Signal contact?"),
-                explanation: String(localized: "Peel and Signal messages will appear in separate chats again."),
+                prompt: String(localized: "Unmerge linked contacts?"),
+                explanation: String(localized: "Messages from each app will appear in separate chats again."),
                 confirm: String(localized: "Unmerge"),
                 alignment: .leading,
                 confirming: $unmerging
@@ -197,71 +222,77 @@ struct SignalContactSection: View {
     }
 
     @ViewBuilder
-    private var unmergedSphinxBody: some View {
-        let candidates = model.signal.availableSignalContactsToMerge(in: model.conversations)
-        if candidates.isEmpty {
-            Text("No unmerged Signal contacts available to merge.")
-                .font(Theme.font(12))
-                .foregroundStyle(Theme.tertiaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        } else {
-            Menu {
-                ForEach(candidates) { candidate in
-                    Button(candidate.name) {
-                        problem = nil
-                        Task {
-                            do {
-                                _ = try await model.mergeContact(
-                                    sphinxPubkey: conversation.chat,
-                                    signalChatId: candidate.chat
-                                )
-                            } catch {
-                                problem = PeelError.problem(error)
-                            }
-                        }
-                    }
-                }
-            } label: {
-                Label("Merge with Signal contact…", systemImage: "arrow.triangle.merge")
+    private var unmergedBody: some View {
+        let candidates = model.availableContactsToMerge(for: conversation.chat)
+        VStack(alignment: .leading, spacing: 8) {
+            if conversation.isSignal {
+                linkedRow(transport: .signal, detail: SignalChatID.identifier(from: conversation.chat) ?? conversation.chat)
+            } else if conversation.isNostr {
+                linkedRow(transport: .nostr, detail: NostrChatID.pubkey(from: conversation.chat) ?? conversation.chat)
             }
-            .buttonStyle(.peel(.outline))
+            if candidates.isEmpty {
+                Text("No unmerged contacts on other apps available to merge.")
+                    .font(Theme.font(12))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                mergeMenu(candidates: candidates, label: String(localized: "Merge with another app…"))
+            }
         }
     }
 
     @ViewBuilder
-    private var unmergedSignalBody: some View {
-        let candidates = model.signal.availableSphinxContactsToMerge(
-            in: model.conversations,
-            excludingAgent: model.agentChat
-        )
-        VStack(alignment: .leading, spacing: 8) {
-            Text(SignalChatID.identifier(from: conversation.chat) ?? conversation.chat)
-                .font(Theme.font(11).monospaced())
-                .foregroundStyle(Theme.tertiaryText)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            if !candidates.isEmpty {
-                Menu {
-                    ForEach(candidates) { candidate in
-                        Button(candidate.name) {
-                            problem = nil
-                            Task {
-                                do {
-                                    _ = try await model.mergeContact(
-                                        sphinxPubkey: candidate.chat,
-                                        signalChatId: conversation.chat
-                                    )
-                                } catch {
-                                    problem = PeelError.problem(error)
-                                }
-                            }
+    private func linkedRow(transport: MessageTransport, detail: String) -> some View {
+        HStack(spacing: 6) {
+            switch transport {
+            case .sphinx:
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 16, height: 16)
+            case .signal:
+                SignalLogo(size: 16)
+            case .nostr:
+                NostrLogo(size: 16)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(transportName(transport))
+                    .font(Theme.font(12, .medium))
+                Text(detail)
+                    .font(Theme.font(11).monospaced())
+                    .foregroundStyle(Theme.tertiaryText)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func mergeMenu(candidates: [Conversation], label: String) -> some View {
+        Menu {
+            ForEach(candidates) { candidate in
+                Button("\(candidate.name) (\(transportName(candidate.messageTransport)))") {
+                    problem = nil
+                    Task {
+                        do {
+                            _ = try await model.mergeContacts(conversation.chat, with: candidate.chat)
+                        } catch {
+                            problem = PeelError.problem(error)
                         }
                     }
-                } label: {
-                    Label("Merge with Peel contact…", systemImage: "arrow.triangle.merge")
                 }
-                .buttonStyle(.peel(.outline))
             }
+        } label: {
+            Label(label, systemImage: "arrow.triangle.merge")
+        }
+        .buttonStyle(.peel(.outline))
+    }
+
+    private func transportName(_ transport: MessageTransport) -> String {
+        switch transport {
+        case .sphinx: return String(localized: "Peel")
+        case .signal: return String(localized: "Signal")
+        case .nostr: return String(localized: "Nostr")
         }
     }
 }

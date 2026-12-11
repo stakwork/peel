@@ -10,7 +10,7 @@ struct ConversationIcon: View {
 
     var body: some View {
         Group {
-            if conversation.isTribe || conversation.isSignalGroup {
+            if conversation.isTribe || conversation.isSignalGroup || conversation.isNostrGroup {
                 TribeIcon(name: conversation.name, url: conversation.photoURL, pubkey: conversation.chat, size: size)
             } else {
                 Avatar(name: conversation.name, url: conversation.photoURL, size: size,
@@ -21,6 +21,11 @@ struct ConversationIcon: View {
             if conversation.isSignal {
                 let badgeSize = max(11, round(size * 0.44))
                 SignalLogo(size: badgeSize)
+                    .overlay(Circle().strokeBorder(Theme.background, lineWidth: 1.5))
+                    .offset(x: 2, y: 2)
+            } else if conversation.isNostr {
+                let badgeSize = max(11, round(size * 0.44))
+                NostrLogo(size: badgeSize)
                     .overlay(Circle().strokeBorder(Theme.background, lineWidth: 1.5))
                     .offset(x: 2, y: 2)
             }

@@ -181,13 +181,13 @@ struct ChatInfoPanel: View {
                     }
                 }
             }
-            if !conversation.isSignal {
+            if !conversation.isSignal && !conversation.isNostr {
                 ContactKeyCard(pubkey: conversation.chat)
                     .padding(.top, 14)
             }
             SignalContactSection(conversation: conversation)
                 .padding(.top, 18)
-            if !conversation.isSignal {
+            if !conversation.isSignal && !conversation.isNostr {
                 ChatTimeZoneSection(conversation: conversation, tribe: nil)
                     .padding(.top, 18)
             }

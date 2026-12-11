@@ -87,7 +87,7 @@ private struct ContactDetailsView: View {
                         }
                     }
                 }
-                if !conversation.isSignal {
+                if !conversation.isSignal && !conversation.isNostr {
                     VStack(alignment: .leading, spacing: Theme.Space.md) {
                         PhoneSectionHeader(String(localized: "Public key"), centered: true)
                         ShareableCode(text: conversation.chat, label: String(localized: "QR code of their public key"),
@@ -95,7 +95,7 @@ private struct ContactDetailsView: View {
                     }
                 }
                 SignalContactDetailsSection(conversation: conversation)
-                if !conversation.isSignal {
+                if !conversation.isSignal && !conversation.isNostr {
                     TimeZoneSwitch(conversation: conversation, tribe: nil)
                 }
                 VStack(alignment: .leading, spacing: Theme.Space.sm) {

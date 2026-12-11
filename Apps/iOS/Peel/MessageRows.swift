@@ -122,10 +122,12 @@ struct MessageRowView: View {
                             .foregroundStyle(Theme.tertiaryText)
                     }
                 }
+            } else if message.isNostr {
+                NostrMessageBadge(compact: true)
             }
             MessageBodyView(row: row)
                 .opacity(message.isSending(now: now) ? 0.6 : 1)
-            if message.isSignal, !message.deleted {
+            if (message.isSignal || message.isNostr), !message.deleted {
                 SignalReactionsBar(message: message)
             }
             if let boosts = row.boosts {
@@ -220,13 +222,15 @@ struct RunHeaderLine: View {
                 .fixedSize()
             if row.message.isSignal {
                 SignalMessageBadge()
+            } else if row.message.isNostr {
+                NostrMessageBadge()
             }
             if row.isEdited {
                 Text("(edited)")
                     .phoneFont(.time)
                     .foregroundStyle(Theme.quietText(on: surface))
             }
-            if row.message.fromMe && !row.message.isSignal {
+            if row.message.fromMe && !row.message.isSignal && !row.message.isNostr {
                 DeliveredBolt(delivered: row.message.delivery == .delivered)
             }
         }
@@ -277,6 +281,7 @@ struct MessageBodyView: View {
                 if let quote = row.quote { QuoteBox(quote: quote) }
                 if let giphy = row.giphy { GiphyPicture(giphy: giphy) }
                 if let sticker = message.signalSticker { SignalStickerCard(sticker: sticker) }
+                if !message.nostrCustomEmojis.isEmpty { NostrCustomEmojiBar(emojis: message.nostrCustomEmojis) }
                 if message.attachmentKind != nil { AttachmentBlock(row: row) }
                 if let call = row.call {
                     CallBlock(link: call, message: message)

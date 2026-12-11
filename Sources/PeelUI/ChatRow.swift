@@ -76,9 +76,11 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     /// boosted yet (Tom, 2026-10-07; the official apps offer it again). Our
     /// failed boost on it offers Retry and Discard under it instead; the
     /// engine's `quickBoost` holds the same rule.
-    public var canBoost: Bool { message.isBoostable && !message.isSignal && boosts?.hasOwnBoost != true }
+    public var canBoost: Bool { message.isBoostable && !message.isSignal && !message.isNostr && boosts?.hasOwnBoost != true }
     /// Whether this row's message arrived from or was sent via Signal.
     public var isSignal: Bool { message.isSignal }
+    /// Whether this row's message arrived from or was sent via Nostr.
+    public var isNostr: Bool { message.isNostr }
     /// Whether this row's message was edited (Signal edit).
     public var isEdited: Bool { message.editedAt != nil }
     public var quote: Quote?

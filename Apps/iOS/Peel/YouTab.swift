@@ -102,6 +102,19 @@ struct YouTab: View {
                             }
                         }
                     }
+                    NavigationLink(value: YouRoute.nostr) {
+                        LabeledContent {
+                            Text(model.nostr.isConnected
+                                 ? String(localized: "Signed in")
+                                 : String(localized: "Not signed in"))
+                                .foregroundStyle(model.nostr.isConnected ? NostrBrand.purple : Theme.quietText(on: .raised))
+                        } label: {
+                            HStack(spacing: 8) {
+                                NostrLogo(size: 18)
+                                Text("Nostr")
+                            }
+                        }
+                    }
                 } header: {
                     PhoneSectionHeader(String(localized: "Connections"))
                 }
@@ -185,6 +198,7 @@ struct YouTab: View {
                 case .connectedApps: ConnectedAppsScreen()
                 case .sitePermissions: SitePermissionsScreen()
                 case .signal: SignalSettingsScreen()
+                case .nostr: NostrSettingsScreen()
                 case .diagnostics: DiagnosticsScreen()
                 case .agent, .server: EmptyView()
                 }

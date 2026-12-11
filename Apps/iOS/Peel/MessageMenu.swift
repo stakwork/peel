@@ -155,6 +155,14 @@ private struct MenuItems: View {
                     model.startEditingSignalMessage(message, in: actions.composer)
                 }
             }
+        } else if !forVoiceOver, message.isNostr, !message.deleted, message.nostrEventId != nil {
+            Menu("React", systemImage: "face.smiling") {
+                ForEach(SignalQuickReactions.defaults, id: \.self) { emoji in
+                    Button(emoji) {
+                        Task { await model.sendNostrReaction(emoji: emoji, to: message) }
+                    }
+                }
+            }
         }
         if let text = actions.text {
             Button("Copy", systemImage: "doc.on.doc") { actions.copy(text) }

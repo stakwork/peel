@@ -296,6 +296,8 @@ struct MessageRow: View, Equatable {
                                 .foregroundStyle(Theme.tertiaryText)
                         }
                     }
+                } else if message.isNostr {
+                    NostrMessageBadge(compact: true)
                 }
                 MessageContent(
                     row: row,
@@ -308,7 +310,7 @@ struct MessageRow: View, Equatable {
                     }
                 )
                 .opacity(message.isSending(now: now) ? 0.6 : 1)
-                if message.isSignal, !message.deleted {
+                if (message.isSignal || message.isNostr), !message.deleted {
                     SignalReactionsBar(message: message)
                 }
                 if let boosts = row.boosts {
@@ -428,13 +430,15 @@ struct RunHeader: View {
             local()
             if message.isSignal {
                 SignalMessageBadge()
+            } else if message.isNostr {
+                NostrMessageBadge()
             }
             if row.isEdited {
                 Text("(edited)")
                     .font(Theme.font(11))
                     .foregroundStyle(Theme.tertiaryText)
             }
-            if message.fromMe && !message.isSignal {
+            if message.fromMe && !message.isSignal && !message.isNostr {
                 DeliveredBolt(delivered: message.delivery == .delivered)
             }
         }
@@ -568,6 +572,12 @@ enum MessageMenu {
                     model.startEditingSignalMessage(message, in: composer)
                 })
             }
+        } else if oneMessage, message.isNostr, !message.deleted, message.nostrEventId != nil {
+            for emoji in SignalQuickReactions.defaults {
+                signalActions.append(.button("React \(emoji)", systemImage: "face.smiling") {
+                    Task { await model.sendNostrReaction(emoji: emoji, to: message) }
+                })
+            }
         }
         var pin: [MenuEntry] = []
         if let tribe = model.tribes[message.chat], tribe.canManage, message.isPinnable {
@@ -628,6 +638,10 @@ struct MessageContent: View {
                 }
                 if let sticker = message.signalSticker {
                     SignalStickerCard(sticker: sticker)
+                        .rowMenu(row.id, menu)
+                }
+                if !message.nostrCustomEmojis.isEmpty {
+                    NostrCustomEmojiBar(emojis: message.nostrCustomEmojis)
                         .rowMenu(row.id, menu)
                 }
                 if message.attachmentKind != nil {

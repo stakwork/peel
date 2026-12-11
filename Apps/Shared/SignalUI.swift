@@ -82,8 +82,17 @@ struct SignalReactionsBar: View {
         var id: String { emoji }
     }
 
+    private var accentColor: Color {
+        message.isNostr ? NostrBrand.purple : SignalBrand.blue
+    }
+
     private var groups: [Group] {
-        let myIds = Set([model.signal.status.aci, model.signal.status.account, "me"].compactMap { $0 })
+        let myIds: Set<String>
+        if message.isNostr {
+            myIds = Set([model.nostr.status.pubkey, "me"].compactMap { $0 })
+        } else {
+            myIds = Set([model.signal.status.aci, model.signal.status.account, "me"].compactMap { $0 })
+        }
         var order: [String] = []
         var counts: [String: (count: Int, mine: Bool)] = [:]
         for r in message.signalReactions {
@@ -104,7 +113,11 @@ struct SignalReactionsBar: View {
                 ForEach(items) { item in
                     Button {
                         Task {
-                            await model.sendSignalReaction(emoji: item.emoji, to: message, remove: item.includesMe)
+                            if message.isNostr {
+                                await model.sendNostrReaction(emoji: item.emoji, to: message)
+                            } else {
+                                await model.sendSignalReaction(emoji: item.emoji, to: message, remove: item.includesMe)
+                            }
                         }
                     } label: {
                         HStack(spacing: 3) {
@@ -114,13 +127,13 @@ struct SignalReactionsBar: View {
                                 Text("\(item.count)")
                                     .font(Theme.font(11, .medium))
                                     .monospacedDigit()
-                                    .foregroundStyle(item.includesMe ? SignalBrand.blue : Theme.secondaryText)
+                                    .foregroundStyle(item.includesMe ? accentColor : Theme.secondaryText)
                             }
                         }
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(
-                            (item.includesMe ? SignalBrand.blue.opacity(0.16) : Theme.hover.opacity(0.7)),
+                            (item.includesMe ? accentColor.opacity(0.16) : Theme.hover.opacity(0.7)),
                             in: Capsule()
                         )
                     }
@@ -159,9 +172,10 @@ struct SignalStickerCard: View {
     }
 }
 
-/// Composer pill showing the active send transport (`Peel` or `Signal`).
-/// For merged contacts, tapping toggles a per-message override between Peel and
-/// Signal; for Signal-only chats, it indicates Signal delivery.
+/// Composer pill showing the active send transport (`Peel`, `Nostr`, or `Signal`).
+/// For merged contacts, lets the user override the transport for this message
+/// (toggle for 2 linked apps, menu for 3 linked apps); for Signal-only or
+/// Nostr-only chats, indicates delivery transport.
 struct SignalTransportPill: View {
     @Environment(AppModel.self) private var model
     let chat: String
@@ -170,39 +184,85 @@ struct SignalTransportPill: View {
     private var link: ContactLink? { model.contactLink(for: chat) }
     private var isMerged: Bool { link != nil }
     private var isSignalOnly: Bool { SignalChatID.isSignal(chat) && !isMerged }
+    private var isNostrOnly: Bool { NostrChatID.isNostr(chat) && !isMerged }
     private var active: MessageTransport { model.activeTransport(for: chat, in: composer) }
     private var overridden: Bool { model.signal.composerOverrides[composer] != nil }
 
+    private var activeColor: Color {
+        switch active {
+        case .sphinx: return Theme.accent
+        case .signal: return SignalBrand.blue
+        case .nostr: return NostrBrand.purple
+        }
+    }
+
+    private func transportLabel(_ transport: MessageTransport) -> String {
+        switch transport {
+        case .sphinx: return String(localized: "Peel")
+        case .signal: return String(localized: "Signal")
+        case .nostr: return String(localized: "Nostr")
+        }
+    }
+
     var body: some View {
-        if isMerged || isSignalOnly {
-            if isMerged {
+        if let link {
+            let transports = link.linkedTransports
+            if transports.count > 2 {
+                Menu {
+                    ForEach(transports, id: \.self) { transport in
+                        Button {
+                            model.signal.setComposerOverride(transport, for: composer)
+                        } label: {
+                            HStack {
+                                Text(transportLabel(transport))
+                                if transport == active {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    pillLabel(interactive: true)
+                }
+                #if os(macOS)
+                .menuStyle(.borderlessButton)
+                #endif
+                .fixedSize()
+                .help(String(localized: "Sending via \(transportLabel(active)) — choose another app for this message"))
+                .accessibilityLabel("Send via \(transportLabel(active))")
+                .accessibilityHint("Tap to pick transport for this message")
+            } else if transports.count == 2 {
+                let next = transports.first(where: { $0 != active }) ?? active
                 Button {
-                    let next: MessageTransport = active == .signal ? .sphinx : .signal
                     model.signal.setComposerOverride(next, for: composer)
                 } label: {
                     pillLabel(interactive: true)
                 }
                 .buttonStyle(.plain)
-                .help(active == .signal
-                      ? String(localized: "Sending via Signal — click to send this message via Peel instead")
-                      : String(localized: "Sending via Peel — click to send this message via Signal instead"))
-                .accessibilityLabel(active == .signal ? "Send via Signal" : "Send via Peel")
+                .help(String(localized: "Sending via \(transportLabel(active)) — click to send this message via \(transportLabel(next)) instead"))
+                .accessibilityLabel("Send via \(transportLabel(active))")
                 .accessibilityHint("Tap to switch transport for this message")
-            } else {
-                pillLabel(interactive: false)
-                    .accessibilityLabel("Sending via Signal")
             }
+        } else if isSignalOnly || isNostrOnly {
+            pillLabel(interactive: false)
+                .accessibilityLabel("Sending via \(transportLabel(active))")
         }
     }
 
     private func pillLabel(interactive: Bool) -> some View {
         HStack(spacing: 4) {
-            if active == .signal {
+            switch active {
+            case .signal:
                 SignalLogo(size: 13)
                 Text("Signal")
                     .font(Theme.font(11, .semibold))
                     .foregroundStyle(SignalBrand.blue)
-            } else {
+            case .nostr:
+                NostrLogo(size: 13)
+                Text("Nostr")
+                    .font(Theme.font(11, .semibold))
+                    .foregroundStyle(NostrBrand.purple)
+            case .sphinx:
                 Image(systemName: "bolt.fill")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Theme.accent)
@@ -213,13 +273,13 @@ struct SignalTransportPill: View {
             if interactive {
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle((active == .signal ? SignalBrand.blue : Theme.accent).opacity(0.75))
+                    .foregroundStyle(activeColor.opacity(0.75))
             }
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
         .background(
-            (active == .signal ? SignalBrand.blue : Theme.accent).opacity(overridden ? 0.20 : 0.12),
+            activeColor.opacity(overridden ? 0.20 : 0.12),
             in: Capsule()
         )
     }

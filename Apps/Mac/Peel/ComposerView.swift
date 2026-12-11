@@ -47,7 +47,7 @@ struct Composer: View {
     }
 
     private var canSend: Bool {
-        stop == nil && (hasName || activeTransport == .signal) && (!(model.drafts[composer] ?? "").trimmed.isEmpty || !files.isEmpty)
+        stop == nil && (hasName || activeTransport != .sphinx) && (!(model.drafts[composer] ?? "").trimmed.isEmpty || !files.isEmpty)
     }
 
     private func send() {
@@ -224,7 +224,7 @@ struct Composer: View {
 
     private var showsTransportPill: Bool {
         guard let chat = composer.chat, composer.thread == nil else { return false }
-        return model.isMergedContact(chat) || SignalChatID.isSignal(chat)
+        return model.isMergedContact(chat) || SignalChatID.isSignal(chat) || NostrChatID.isNostr(chat)
     }
 
     private var hasLeadingButtons: Bool { acceptsFiles || showsSatsButton || showsTransportPill }

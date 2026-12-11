@@ -124,7 +124,7 @@ struct PhoneComposer<Accessory: View>: View {
             }
             HStack(alignment: .bottom, spacing: 0) {
                 if let chat = composer.chat, composer.thread == nil,
-                   model.isMergedContact(chat) || SignalChatID.isSignal(chat),
+                   model.isMergedContact(chat) || SignalChatID.isSignal(chat) || NostrChatID.isNostr(chat),
                    !recorder.state.isRecording {
                     SignalTransportPill(chat: chat, composer: composer)
                         .padding(.leading, 10)
@@ -153,7 +153,7 @@ struct PhoneComposer<Accessory: View>: View {
                     // this empty until it is set (onboarding asks for one
                     // then; this is the backstop).
                     let active = composer.chat.map { model.activeTransport(for: $0, in: composer) } ?? .sphinx
-                    let hasName = model.myAlias?.nilIfEmpty != nil || active == .signal
+                    let hasName = model.myAlias?.nilIfEmpty != nil || active != .sphinx
                     SendButton(enabled: hasName) { Task { await model.sendDraft(from: composer) } }
                 } else {
                     // Hidden while the mic is held, as the bolt is.

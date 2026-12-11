@@ -137,7 +137,7 @@ struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let editing = model.signal.editingMessages[composer] {
+            if let editing = model.transports.editingMessages[composer] {
                 HStack(spacing: 8) {
                     Image(systemName: "pencil")
                         .font(.system(size: 11, weight: .semibold))
@@ -153,7 +153,7 @@ struct Composer: View {
                     }
                     Spacer(minLength: 4)
                     IconButton("xmark", help: "Cancel editing", size: .sm) {
-                        model.cancelEditingSignalMessage(in: composer)
+                        model.cancelEditingMessage(in: composer)
                     }
                 }
                 .padding(.horizontal, 10)

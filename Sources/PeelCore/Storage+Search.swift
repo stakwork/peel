@@ -86,13 +86,23 @@ extension Storage {
     /// the text as typed (Markdown marks included), ignoring case and, with
     /// SQLite 3.45 or later when the index was made, accents. In `chat`, or
     /// with nil in every chat.
-    public func searchMessages(_ query: MessageQuery, in chat: String?, limit: Int) async throws -> [Message] {
+    public func searchMessages(
+        _ query: MessageQuery,
+        in chat: String?,
+        limit: Int,
+        enabledTransports: Set<MessageTransport>? = nil
+    ) async throws -> [Message] {
         guard !query.isEmpty else { return [] }
         return try await pool.read { db in
             var conditions = [
                 "m.type IN (\(MessageType.contentSQL))", "m.deleted = 0", "m.noWords = 0",
             ]
             var arguments: StatementArguments = []
+            if let enabledTransports {
+                let allowed = enabledTransports.union([.sphinx]).map(\.rawValue).sorted()
+                conditions.append("m.transport IN (\(databaseQuestionMarks(count: allowed.count)))")
+                arguments += StatementArguments(allowed)
+            }
             if let match = query.ftsMatch {
                 conditions.append("m.id IN (SELECT rowid FROM messageText WHERE messageText MATCH ?)")
                 arguments += [match]

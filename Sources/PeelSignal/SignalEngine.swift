@@ -1,4 +1,6 @@
 import Foundation
+import GRDB
+import PeelCore
 
 /// Connection details for a Peel Signal relay: either the Mac local `SignalSidecar`
 /// (`http://127.0.0.1:<port>`) or Peel Home's `/signal/*` peer port (`https://<host>:<port>`).
@@ -22,14 +24,7 @@ public struct SignalRelayEndpoint: Sendable, Equatable, CustomStringConvertible,
     }
 
     public static func isAllowedURL(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased(), !host.isEmpty else {
-            return false
-        }
-        if scheme == "https" { return true }
-        if scheme == "http" {
-            return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
-        }
-        return false
+        MessagingPluginContext.isAllowedRelayURL(url)
     }
 
     public var description: String { baseURL.absoluteString }
@@ -592,7 +587,7 @@ public actor SignalEngine {
     public init(storage: Storage, client: any SignalRelayTransport) {
         self.storage = storage
         self.client = client
-        self.mediaDirectory = storage.directory.appending(path: "signal_media")
+        self.mediaDirectory = storage.storageDirectory.appending(path: "signal_media")
         var continuation: AsyncStream<Event>.Continuation!
         self.eventsStream = AsyncStream { continuation = $0 }
         self.emit = continuation
@@ -600,11 +595,7 @@ public actor SignalEngine {
 
     /// Validates an attachment ID against the relay's safe character set (no path traversal).
     public static func isValidAttachmentID(_ id: String) -> Bool {
-        guard (8...128).contains(id.count) else { return false }
-        return id.unicodeScalars.allSatisfy { scalar in
-            let v = scalar.value
-            return (48...57).contains(v) || (65...90).contains(v) || (97...122).contains(v) || v == 95 || v == 45
-        }
+        MessagingPluginContext.isValidAttachmentID(id)
     }
 
     // MARK: - Lifecycle & Streaming
@@ -955,7 +946,7 @@ public actor SignalEngine {
 
 private extension Storage {
     func latestMessage(in chatId: String, signalTimestamp: Int64) throws -> Message? {
-        try pool.read { db in
+        try readDatabase { db in
             try Message.fetchOne(
                 db,
                 sql: "SELECT * FROM message WHERE chat = ? AND transport = 'signal' AND signalTimestamp = ? LIMIT 1",

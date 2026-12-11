@@ -182,25 +182,45 @@ extension Storage {
     /// Every stored tribe, joined or left: the subquery for "is this chat a tribe".
     static let tribeChats = "SELECT pubkey FROM tribe"
 
-    /// Every conversation: ready contacts (Sphinx, unmerged Signal, unmerged Nostr) and joined tribes.
+    /// Every conversation: ready contacts (Sphinx, plus enabled optional transports) and joined tribes.
     /// Secondary endpoints merged into a primary contact via `contact_link` are folded into the
     /// primary row (`linkedSignalChatId`, `linkedNostrChatId`) and hidden as standalone rows.
-    static let chatsSQL = """
-        SELECT ct.pubkey AS chat, ct.alias, ct.photoURL, 0 AS isTribe, ct.isNew, ct.addedAt,
-               ct.transport AS transport,
-               CASE WHEN cl.signalChatId IS NOT NULL AND cl.signalChatId != ct.pubkey THEN cl.signalChatId ELSE NULL END AS linkedSignalChatId,
-               CASE WHEN cl.nostrChatId IS NOT NULL AND cl.nostrChatId != ct.pubkey THEN cl.nostrChatId ELSE NULL END AS linkedNostrChatId
-        FROM contact ct
-        LEFT JOIN contact_link cl ON cl.unifiedId = ct.pubkey
-        WHERE ct.ready = 1
-          AND NOT EXISTS (
-              SELECT 1 FROM contact_link l
-              WHERE l.unifiedId != ct.pubkey
-                AND (l.sphinxPubkey = ct.pubkey OR l.signalChatId = ct.pubkey OR l.nostrChatId = ct.pubkey)
-          )
-        UNION ALL
-        SELECT pubkey, name, photoURL, 1, 0, createdAt, 'sphinx', NULL, NULL FROM tribe WHERE left = 0
-        """
+    static let chatsSQL = chatsSQL(allowedTransports: nil)
+
+    static func chatsSQL(allowedTransports: Set<MessageTransport>?) -> String {
+        let allowed: Set<MessageTransport>? = allowedTransports.map { $0.union([.sphinx]) }
+        let allowSignal = allowed?.contains(.signal) ?? true
+        let allowNostr = allowed?.contains(.nostr) ?? true
+        let transportFilter: String
+        if let allowed {
+            let list = allowed.map(\.rawValue).sorted().map { "'\($0)'" }.joined(separator: ", ")
+            transportFilter = " AND ct.transport IN (\(list))"
+        } else {
+            transportFilter = ""
+        }
+        let signalLinkExpr = allowSignal
+            ? "CASE WHEN cl.signalChatId IS NOT NULL AND cl.signalChatId != ct.pubkey THEN cl.signalChatId ELSE NULL END AS linkedSignalChatId"
+            : "NULL AS linkedSignalChatId"
+        let nostrLinkExpr = allowNostr
+            ? "CASE WHEN cl.nostrChatId IS NOT NULL AND cl.nostrChatId != ct.pubkey THEN cl.nostrChatId ELSE NULL END AS linkedNostrChatId"
+            : "NULL AS linkedNostrChatId"
+        return """
+            SELECT ct.pubkey AS chat, ct.alias, ct.photoURL, 0 AS isTribe, ct.isNew, ct.addedAt,
+                   ct.transport AS transport,
+                   \(signalLinkExpr),
+                   \(nostrLinkExpr)
+            FROM contact ct
+            LEFT JOIN contact_link cl ON cl.unifiedId = ct.pubkey
+            WHERE ct.ready = 1\(transportFilter)
+              AND NOT EXISTS (
+                  SELECT 1 FROM contact_link l
+                  WHERE l.unifiedId != ct.pubkey
+                    AND (l.sphinxPubkey = ct.pubkey OR l.signalChatId = ct.pubkey OR l.nostrChatId = ct.pubkey)
+              )
+            UNION ALL
+            SELECT pubkey, name, photoURL, 1, 0, createdAt, 'sphinx', NULL, NULL FROM tribe WHERE left = 0
+            """
+    }
 
     /// The newest text, attachment, direct payment, tribe join request, call or
     /// boost (all but text and attachments only while not deleted; none with no
@@ -213,44 +233,47 @@ extension Storage {
     /// whether the boosted message is ours. `message_preview` (v45) holds
     /// those types, so the joins after one are not stepped over; its terms
     /// are this query's, and it must keep them.
-    private static let conversationsSQL = """
-        SELECT c.*, m.content AS lastContent, m.timestamp AS lastTimestamp, m.fromMe AS lastFromMe,
-               m.type AS lastType, m.mediaType AS lastMediaType, m.deleted AS lastDeleted, COALESCE(m.msat, m.amountMsat) AS lastMsat,
-               m.transport AS lastTransport,
-               CASE WHEN json_valid(m.sender) THEN json_extract(m.sender, '$.alias') END AS lastSenderAlias,
-               CASE WHEN m.type = \(MessageType.boost) THEN EXISTS (
-                   SELECT 1 FROM message b WHERE b.uuid = m.replyUUID AND b.chat = m.chat AND b.fromMe = 1) END AS lastBoostOnMine
-        FROM (\(chatsSQL)) c
-        LEFT JOIN message m ON m.id = (
-            SELECT id FROM (
-                SELECT * FROM (
-                    SELECT id, timestamp FROM message INDEXED BY message_preview
-                    WHERE chat = c.chat AND noWords = 0 AND (type IN (\(MessageType.contentSQL))
-                        OR (type IN (\(MessageType.directPayment), \(MessageType.memberRequest), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
-                    ORDER BY timestamp DESC, id DESC LIMIT 1
+    private static func conversationsSQL(allowedTransports: Set<MessageTransport>?) -> String {
+        let chats = chatsSQL(allowedTransports: allowedTransports)
+        return """
+            SELECT c.*, m.content AS lastContent, m.timestamp AS lastTimestamp, m.fromMe AS lastFromMe,
+                   m.type AS lastType, m.mediaType AS lastMediaType, m.deleted AS lastDeleted, COALESCE(m.msat, m.amountMsat) AS lastMsat,
+                   m.transport AS lastTransport,
+                   CASE WHEN json_valid(m.sender) THEN json_extract(m.sender, '$.alias') END AS lastSenderAlias,
+                   CASE WHEN m.type = \(MessageType.boost) THEN EXISTS (
+                       SELECT 1 FROM message b WHERE b.uuid = m.replyUUID AND b.chat = m.chat AND b.fromMe = 1) END AS lastBoostOnMine
+            FROM (\(chats)) c
+            LEFT JOIN message m ON m.id = (
+                SELECT id FROM (
+                    SELECT * FROM (
+                        SELECT id, timestamp FROM message INDEXED BY message_preview
+                        WHERE chat = c.chat AND noWords = 0 AND (type IN (\(MessageType.contentSQL))
+                            OR (type IN (\(MessageType.directPayment), \(MessageType.memberRequest), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
+                        ORDER BY timestamp DESC, id DESC LIMIT 1
+                    )
+                    UNION ALL
+                    SELECT * FROM (
+                        SELECT id, timestamp FROM message INDEXED BY message_preview
+                        WHERE c.linkedSignalChatId IS NOT NULL AND chat = c.linkedSignalChatId
+                            AND noWords = 0 AND (type IN (\(MessageType.contentSQL))
+                            OR (type IN (\(MessageType.directPayment), \(MessageType.memberRequest), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
+                        ORDER BY timestamp DESC, id DESC LIMIT 1
+                    )
+                    UNION ALL
+                    SELECT * FROM (
+                        SELECT id, timestamp FROM message INDEXED BY message_preview
+                        WHERE c.linkedNostrChatId IS NOT NULL AND chat = c.linkedNostrChatId
+                            AND noWords = 0 AND (type IN (\(MessageType.contentSQL))
+                            OR (type IN (\(MessageType.directPayment), \(MessageType.memberRequest), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
+                        ORDER BY timestamp DESC, id DESC LIMIT 1
+                    )
                 )
-                UNION ALL
-                SELECT * FROM (
-                    SELECT id, timestamp FROM message INDEXED BY message_preview
-                    WHERE c.linkedSignalChatId IS NOT NULL AND chat = c.linkedSignalChatId
-                        AND noWords = 0 AND (type IN (\(MessageType.contentSQL))
-                        OR (type IN (\(MessageType.directPayment), \(MessageType.memberRequest), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
-                    ORDER BY timestamp DESC, id DESC LIMIT 1
-                )
-                UNION ALL
-                SELECT * FROM (
-                    SELECT id, timestamp FROM message INDEXED BY message_preview
-                    WHERE c.linkedNostrChatId IS NOT NULL AND chat = c.linkedNostrChatId
-                        AND noWords = 0 AND (type IN (\(MessageType.contentSQL))
-                        OR (type IN (\(MessageType.directPayment), \(MessageType.memberRequest), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
-                    ORDER BY timestamp DESC, id DESC LIMIT 1
-                )
+                ORDER BY timestamp DESC, id DESC LIMIT 1
             )
-            ORDER BY timestamp DESC, id DESC LIMIT 1
-        )
-        ORDER BY COALESCE(lastTimestamp, c.addedAt) IS NULL, COALESCE(lastTimestamp, c.addedAt) DESC,
-                 alias COLLATE NOCASE, alias
-        """
+            ORDER BY COALESCE(lastTimestamp, c.addedAt) IS NULL, COALESCE(lastTimestamp, c.addedAt) DESC,
+                     alias COLLATE NOCASE, alias
+            """
+    }
 
     // A chat with no message yet sorts by `contact.addedAt` in its place (never shown as a time), so clearing NEW
     // leaves its position alone.
@@ -771,9 +794,12 @@ extension Storage {
     }
 
     /// Every conversation, newest first, re-emitted whenever one changes.
-    public func conversations() -> some AsyncSequence<[Conversation], any Error> {
-        ValueObservation
-            .trackingConstantRegion { db in try Conversation.fetchAll(db, sql: Self.conversationsSQL) }
+    /// Pass `enabledTransports` to omit contacts and merged endpoints belonging to disabled
+    /// optional protocols (`.sphinx` is always included).
+    public func conversations(enabledTransports: Set<MessageTransport>? = nil) -> some AsyncSequence<[Conversation], any Error> {
+        let sql = Self.conversationsSQL(allowedTransports: enabledTransports)
+        return ValueObservation
+            .trackingConstantRegion { db in try Conversation.fetchAll(db, sql: sql) }
             .removeDuplicates()
             .values(in: pool)
     }

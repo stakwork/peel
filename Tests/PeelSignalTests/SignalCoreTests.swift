@@ -2,6 +2,7 @@ import Foundation
 import GRDB
 import Testing
 @testable import PeelCore
+@testable import PeelSignal
 @testable import PeelTestSupport
 
 struct SignalCoreTests {

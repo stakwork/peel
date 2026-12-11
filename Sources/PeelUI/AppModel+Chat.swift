@@ -192,8 +192,8 @@ extension AppModel {
     /// Returns whether it was taken.
     public func escape(in composer: ComposerID) -> Bool {
         if isAgentChat(composer), agentHost?.closeMemory(in: self) == true { return true }
-        if signal.editingMessages[composer] != nil {
-            cancelEditingSignalMessage(in: composer)
+        if transports.editingMessages[composer] != nil {
+            cancelEditingMessage(in: composer)
             return true
         }
         if replyTargets[composer] != nil {
@@ -303,20 +303,15 @@ extension AppModel {
             if let sphinx = link.sphinxPubkey {
                 await attempt(String(localized: "mark as read", table: "Shared"), in: sphinx) { try await $0.markRead(sphinx) }
             }
-            if let signalChatId = link.signalChatId {
-                await markSignalRead(signalChatId)
-            }
-            if let nostrChatId = link.nostrChatId {
-                await markNostrRead(nostrChatId)
+            for protocolID in MessagingProtocolID.allCases {
+                if let linkedChat = link.chatId(for: protocolID.transport) {
+                    await markProtocolRead(linkedChat, via: protocolID)
+                }
             }
             return
         }
-        if SignalChatID.isSignal(chat) {
-            await markSignalRead(chat)
-            return
-        }
-        if NostrChatID.isNostr(chat) {
-            await markNostrRead(chat)
+        if let protocolID = MessagingProtocolID(transport: TransportRouter.unmergedTransport(for: chat)) {
+            await markProtocolRead(chat, via: protocolID)
             return
         }
         await attempt(String(localized: "mark as read", table: "Shared"), in: chat) { try await $0.markRead(chat) }
@@ -392,8 +387,8 @@ extension AppModel {
     @discardableResult
     public func send(_ text: String, from composer: ComposerID) async -> Bool {
         guard let engine, let chat = composer.chat else { return false }
-        if let editing = signal.editingMessages[composer] {
-            return await submitSignalEdit(text, editing: editing, in: composer)
+        if let editing = transports.editingMessages[composer] {
+            return await submitProtocolEdit(text, editing: editing, in: composer)
         }
         let targetTransport = activeTransport(for: chat, in: composer)
         // A restore with no sent history to recover it from can settle with
@@ -417,11 +412,8 @@ extension AppModel {
         attachmentPrices[composer] = nil
         replyTargets[composer] = nil
         conversationNotices[chat] = nil
-        if targetTransport == .signal {
-            return await sendSignal(text: text, files: files, reply: reply, chat: chat, composer: composer)
-        }
-        if targetTransport == .nostr {
-            return await sendNostr(text: text, files: files, reply: reply, chat: chat, composer: composer)
+        if let protocolID = MessagingProtocolID(transport: targetTransport) {
+            return await sendViaProtocol(protocolID, text: text, files: files, reply: reply, chat: chat, composer: composer)
         }
         if files.isEmpty {
             do {
@@ -581,10 +573,8 @@ extension AppModel {
         // the download off (as it once did photos, see `ImageCache`).
         let download = Task {
             do {
-                if message.isSignal {
-                    handle.state = .ready(try await self.downloadSignalAttachment(message))
-                } else if message.isNostr {
-                    handle.state = .ready(try await self.downloadNostrAttachment(message))
+                if let protocolID = MessagingProtocolID(transport: message.messageTransport) {
+                    handle.state = .ready(try await self.downloadProtocolAttachment(message, via: protocolID))
                 } else {
                     handle.state = .ready(try await engine.downloadAttachment(messageID: id, upTo: upTo, cachedOnly: cachedOnly))
                 }

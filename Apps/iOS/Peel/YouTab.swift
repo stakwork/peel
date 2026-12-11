@@ -88,38 +88,40 @@ struct YouTab: View {
                 .phoneRows(.grouped)
                 .environment(\.surface, .raised)
                 BoxesSection()
-                Section {
-                    NavigationLink(value: YouRoute.signal) {
-                        LabeledContent {
-                            Text(model.signal.isLinked
-                                 ? (model.signal.status.account ?? String(localized: "Linked"))
-                                 : String(localized: "Not linked"))
-                                .foregroundStyle(model.signal.isLinked ? SignalBrand.blue : Theme.quietText(on: .raised))
-                        } label: {
-                            HStack(spacing: 8) {
-                                SignalLogo(size: 18)
-                                Text("Signal")
+                if !model.enabledProtocols.isEmpty {
+                    Section {
+                        if model.enabledProtocols.contains(.signal) {
+                            NavigationLink(value: YouRoute.signal) {
+                                LabeledContent {
+                                    Text(String(localized: "Enabled"))
+                                        .foregroundStyle(SignalBrand.blue)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        SignalLogo(size: 18)
+                                        Text("Signal")
+                                    }
+                                }
                             }
                         }
-                    }
-                    NavigationLink(value: YouRoute.nostr) {
-                        LabeledContent {
-                            Text(model.nostr.isConnected
-                                 ? String(localized: "Signed in")
-                                 : String(localized: "Not signed in"))
-                                .foregroundStyle(model.nostr.isConnected ? NostrBrand.purple : Theme.quietText(on: .raised))
-                        } label: {
-                            HStack(spacing: 8) {
-                                NostrLogo(size: 18)
-                                Text("Nostr")
+                        if model.enabledProtocols.contains(.nostr) {
+                            NavigationLink(value: YouRoute.nostr) {
+                                LabeledContent {
+                                    Text(String(localized: "Enabled"))
+                                        .foregroundStyle(NostrBrand.purple)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        NostrLogo(size: 18)
+                                        Text("Nostr")
+                                    }
+                                }
                             }
                         }
+                    } header: {
+                        PhoneSectionHeader(String(localized: "Connections"))
                     }
-                } header: {
-                    PhoneSectionHeader(String(localized: "Connections"))
+                    .phoneRows(.grouped)
+                    .environment(\.surface, .raised)
                 }
-                .phoneRows(.grouped)
-                .environment(\.surface, .raised)
                 Section {
                     NavigationLink(value: YouRoute.boostAmount) {
                         LabeledContent("Boost amount", value: Sats.format(msat: model.boostAmountMsat))

@@ -1,5 +1,6 @@
 import PeelAgent
 import PeelCore
+import PeelSignal
 import PeelUI
 import SwiftUI
 
@@ -8,11 +9,13 @@ import SwiftUI
 /// `QRCodeTile`), and Unlink confirmation.
 struct SignalSection: View {
     @Environment(AppModel.self) private var model
+    @State private var signal: SignalStore?
     @State private var unlinking = false
 
     var body: some View {
-        let signal = model.signal
-        SettingsSection(String(localized: "Signal")) {
+        Group {
+            if let signal {
+                SettingsSection(String(localized: "Signal")) {
             Fact(String(localized: "Status")) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
@@ -82,7 +85,7 @@ struct SignalSection: View {
                         } else {
                             Button("Link Signal") {
                                 Task {
-                                    model.connectSignalFromHomeBox()
+                                    await model.connectProtocolFromHomeBox(.signal)
                                     await signal.startLinking(deviceName: "Peel Mac")
                                 }
                             }
@@ -96,8 +99,15 @@ struct SignalSection: View {
                 EmptyView()
             }
         }
+            }
+        }
+        .task(id: model.enabledProtocols) {
+            signal = await model.activeSignalStore()
+            await model.connectProtocolFromHomeBox(.signal)
+        }
         .task(id: model.boxes.links.map(\.url)) {
-            model.connectSignalFromHomeBox()
+            await model.connectProtocolFromHomeBox(.signal)
+            signal = await model.activeSignalStore()
         }
     }
 }

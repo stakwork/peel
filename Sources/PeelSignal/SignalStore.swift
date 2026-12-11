@@ -4,8 +4,7 @@ import PeelCore
 import PeelDiagnostics
 
 /// Manages the Signal linked-device state, relay connection (Peel Home or local
-/// Mac `SignalSidecar`), merged-contact links, composer overrides, and editing
-/// state for both Mac and iPhone (`AppModel.signal`).
+/// Mac `SignalSidecar`), QR linking, and typing indicators.
 @MainActor @Observable
 public final class SignalStore {
     public enum EndpointSource: Equatable, Sendable {
@@ -33,15 +32,6 @@ public final class SignalStore {
     public private(set) var linking = false
     public private(set) var working = false
     public var problem: String?
-
-    /// Live-observed merged contacts (`contact_link` table).
-    public var contactLinks: [ContactLink] = []
-
-    /// Per-composer explicit transport override (cleared after each send).
-    public var composerOverrides: [ComposerID: MessageTransport] = [:]
-
-    /// Signal message currently being edited in a composer.
-    public var editingMessages: [ComposerID: Message] = [:]
 
     /// Active typing indicators by Signal chat ID.
     public private(set) var typingChats: Set<String> = []
@@ -96,9 +86,6 @@ public final class SignalStore {
     public func close() {
         disconnect()
         status = SignalLinkStatus(linked: false)
-        contactLinks = []
-        composerOverrides = [:]
-        editingMessages = [:]
         problem = nil
     }
 
@@ -220,69 +207,5 @@ public final class SignalStore {
         } catch {
             problem = PeelError.readable(error)
         }
-    }
-
-    // MARK: - Merged contacts & routing helpers
-
-    public func contactLink(for chat: String) -> ContactLink? {
-        contactLinks.first { $0.contains(chat) }
-    }
-
-    public func isMerged(_ chat: String) -> Bool {
-        contactLink(for: chat) != nil
-    }
-
-    /// Unmerged Signal 1:1 contacts available to merge with a Sphinx contact.
-    public func availableSignalContactsToMerge(in conversations: [Conversation]) -> [Conversation] {
-        let linkedSignalIDs = Set(contactLinks.compactMap(\.signalChatId))
-        return conversations.filter { conversation in
-            conversation.isSignal
-                && !conversation.isSignalGroup
-                && SignalChatID.isDM(conversation.chat)
-                && !linkedSignalIDs.contains(conversation.chat)
-        }
-    }
-
-    /// Unmerged Sphinx 1:1 contacts available to merge with a Signal 1:1 contact.
-    public func availableSphinxContactsToMerge(in conversations: [Conversation], excludingAgent agentChat: String?) -> [Conversation] {
-        let linkedSphinxIDs = Set(contactLinks.compactMap(\.sphinxPubkey))
-        return conversations.filter { conversation in
-            !conversation.isTribe
-                && !conversation.isSignal
-                && !conversation.isNostr
-                && conversation.chat != agentChat
-                && !linkedSphinxIDs.contains(conversation.chat)
-        }
-    }
-
-    /// Resolves the active send transport for `chat` in `composer`.
-    public func activeTransport(
-        for chat: String,
-        in composer: ComposerID,
-        messages: [Message]
-    ) -> MessageTransport {
-        TransportRouter.resolve(
-            chat: chat,
-            link: contactLink(for: chat),
-            messages: messages,
-            composerOverride: composerOverrides[composer]
-        )
-    }
-
-    public func setComposerOverride(_ transport: MessageTransport?, for composer: ComposerID) {
-        composerOverrides[composer] = transport
-    }
-
-    public func clearComposerOverride(for composer: ComposerID) {
-        composerOverrides[composer] = nil
-    }
-
-    public func startEditing(_ message: Message, in composer: ComposerID) {
-        guard message.isSignal, message.fromMe, !message.deleted, message.signalTimestamp != nil else { return }
-        editingMessages[composer] = message
-    }
-
-    public func cancelEditing(in composer: ComposerID) {
-        editingMessages[composer] = nil
     }
 }

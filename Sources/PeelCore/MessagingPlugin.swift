@@ -51,6 +51,16 @@ public struct EnabledProtocols: Sendable, Equatable, Codable {
         Set(protocols)
     }
 
+    /// Concrete `MessageTransport`s permitted in active chat lists and search:
+    /// always includes core `.sphinx` plus each enabled optional protocol.
+    public var allowedTransports: Set<MessageTransport> {
+        var result: Set<MessageTransport> = [.sphinx]
+        for id in protocols {
+            result.insert(id.transport)
+        }
+        return result
+    }
+
     public var isEmpty: Bool {
         protocols.isEmpty
     }
@@ -165,6 +175,32 @@ public struct MessagingPluginDescriptor: Sendable, Hashable, Identifiable {
     )
 }
 
+/// Summary of local data deleted when a messaging protocol is removed and wiped (`d3 = b`).
+public struct TransportWipeReport: Sendable, Equatable {
+    public var deletedMessages: Int
+    public var deletedContacts: Int
+    public var deletedChatStates: Int
+    public var removedLinks: Int
+    public var downgradedLinks: Int
+    public var removedMediaDirectory: Bool
+
+    public init(
+        deletedMessages: Int = 0,
+        deletedContacts: Int = 0,
+        deletedChatStates: Int = 0,
+        removedLinks: Int = 0,
+        downgradedLinks: Int = 0,
+        removedMediaDirectory: Bool = false
+    ) {
+        self.deletedMessages = deletedMessages
+        self.deletedContacts = deletedContacts
+        self.deletedChatStates = deletedChatStates
+        self.removedLinks = removedLinks
+        self.downgradedLinks = downgradedLinks
+        self.removedMediaDirectory = removedMediaDirectory
+    }
+}
+
 /// Runtime context passed when activating an enabled messaging plugin.
 public struct MessagingPluginContext: Sendable {
     public let storage: Storage
@@ -173,6 +209,28 @@ public struct MessagingPluginContext: Sendable {
     public init(storage: Storage, dataDirectory: URL? = nil) {
         self.storage = storage
         self.dataDirectory = dataDirectory
+    }
+
+    /// Returns true when `url` is `https://` or an exact loopback `http://` address
+    /// (`127.0.0.1`, `localhost`, `::1`). Shared by `PeelSignal` and `PeelNostr`.
+    public static func isAllowedRelayURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased(), !host.isEmpty else {
+            return false
+        }
+        if scheme == "https" { return true }
+        if scheme == "http" {
+            return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+        }
+        return false
+    }
+
+    /// Validates a relay attachment ID against the safe character set (no path traversal).
+    public static func isValidAttachmentID(_ id: String) -> Bool {
+        guard (8...128).contains(id.count) else { return false }
+        return id.unicodeScalars.allSatisfy { scalar in
+            let v = scalar.value
+            return (48...57).contains(v) || (65...90).contains(v) || (97...122).contains(v) || v == 95 || v == 45
+        }
     }
 }
 
@@ -192,29 +250,97 @@ public protocol MessagingPlugin: AnyObject, Sendable {
     /// and cached media (plan.md `d3 = b`).
     func deactivateAndWipe() async throws
 
+    /// Connects the plugin to a Peel Home box relay endpoint (no-op if already attached to a local sidecar).
+    func connectHomeBox(url: URL, token: String) async
+
+    /// Whether the plugin currently has a connected/linked transport engine ready to send.
+    var isConnected: Bool { get async }
+
+    /// Local sender identifiers representing "me" on this transport (used for reaction highlights).
+    var ownSenderIDs: Set<String> { get async }
+
     func send(chat: String, text: String, replyTo: String?) async throws
+    func send(chat: String, text: String, replyToMessage: Message?) async throws
+    func sendAttachment(
+        chat: String,
+        data: Data,
+        mimeType: String,
+        filename: String,
+        caption: String?,
+        replyToMessage: Message?
+    ) async throws
+    func edit(message: Message, text: String) async throws
     func react(chat: String, messageId: String, emoji: String, remove: Bool) async throws
+    func react(to message: Message, emoji: String, remove: Bool) async throws
     func delete(chat: String, messageId: String) async throws
+    func delete(message: Message) async throws
+    func markRead(chat: String) async throws
     func downloadMedia(chat: String, attachmentId: String) async throws -> Data
+    func downloadAttachment(for message: Message) async throws -> URL
 }
 
 public extension MessagingPlugin {
     func deactivate() async {}
 
+    func connectHomeBox(url: URL, token: String) async {}
+
+    var isConnected: Bool {
+        get async { false }
+    }
+
+    var ownSenderIDs: Set<String> {
+        get async { [] }
+    }
+
     func send(chat: String, text: String, replyTo: String?) async throws {
         throw PeelError("\(descriptor.displayName) does not support sending messages.")
+    }
+
+    func send(chat: String, text: String, replyToMessage: Message?) async throws {
+        try await send(chat: chat, text: text, replyTo: replyToMessage?.uuid)
+    }
+
+    func sendAttachment(
+        chat: String,
+        data: Data,
+        mimeType: String,
+        filename: String,
+        caption: String?,
+        replyToMessage: Message?
+    ) async throws {
+        throw PeelError("\(descriptor.displayName) does not support sending attachments.")
+    }
+
+    func edit(message: Message, text: String) async throws {
+        throw PeelError("\(descriptor.displayName) does not support editing messages.")
     }
 
     func react(chat: String, messageId: String, emoji: String, remove: Bool) async throws {
         throw PeelError("\(descriptor.displayName) does not support reactions.")
     }
 
+    func react(to message: Message, emoji: String, remove: Bool) async throws {
+        let messageId = message.nostrEventId ?? message.signalTimestamp.map(String.init) ?? message.uuid
+        try await react(chat: message.chat, messageId: messageId, emoji: emoji, remove: remove)
+    }
+
     func delete(chat: String, messageId: String) async throws {
         throw PeelError("\(descriptor.displayName) does not support deleting messages.")
     }
 
+    func delete(message: Message) async throws {
+        let messageId = message.nostrEventId ?? message.signalTimestamp.map(String.init) ?? message.uuid
+        try await delete(chat: message.chat, messageId: messageId)
+    }
+
+    func markRead(chat: String) async throws {}
+
     func downloadMedia(chat: String, attachmentId: String) async throws -> Data {
         throw PeelError("\(descriptor.displayName) does not support downloading media.")
+    }
+
+    func downloadAttachment(for message: Message) async throws -> URL {
+        throw PeelError("\(descriptor.displayName) does not support downloading attachments.")
     }
 }
 

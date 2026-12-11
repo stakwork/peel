@@ -2,6 +2,7 @@ import Foundation
 import GRDB
 import Testing
 @testable import PeelCore
+@testable import PeelNostr
 @testable import PeelTestSupport
 
 struct NostrCoreTests {
@@ -102,8 +103,19 @@ struct NostrCoreTests {
             messages: [(.fixture(uuid: uuid(1), serverIndex: 1, chat: sphinxAlice, fromMe: false, content: "from sphinx", timestamp: 1_000), false, nil)]
         ))
         try storage.upsertContact(pubkey: sphinxAlice, alias: "Alice")
-        try storage.upsertSignalContact(chatId: signalAlice, name: "Alice Signal")
-        _ = try storage.storeSignalMessage(seq: 1, chatId: signalAlice, sender: "alice-aci", fromMe: false, timestamp: 2_000, text: "from signal")
+        try storage.writeDatabase { db in
+            try db.execute(
+                sql: "INSERT INTO contact (pubkey, alias, ready, isNew, transport) VALUES (?, 'Alice Signal', 1, 0, 'signal')",
+                arguments: [signalAlice]
+            )
+            try db.execute(
+                sql: """
+                    INSERT INTO message (uuid, serverIndex, type, chat, fromMe, content, timestamp, noWords, isControl, transport, signalTimestamp)
+                    VALUES ('signal:test:2000', 1, ?, ?, 0, 'from signal', 2000, 0, 0, 'signal', 2000)
+                    """,
+                arguments: [MessageType.text, signalAlice]
+            )
+        }
         try storage.upsertNostrContact(chatId: nostrAlice, name: "Alice Nostr")
         _ = try storage.storeNostrMessage(
             seq: 1,

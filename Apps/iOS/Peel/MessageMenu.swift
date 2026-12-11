@@ -146,20 +146,20 @@ private struct MenuItems: View {
             Menu("React", systemImage: "face.smiling") {
                 ForEach(SignalQuickReactions.defaults, id: \.self) { emoji in
                     Button(emoji) {
-                        Task { await model.sendSignalReaction(emoji: emoji, to: message) }
+                        Task { await model.sendProtocolReaction(emoji: emoji, to: message) }
                     }
                 }
             }
             if message.fromMe, message.content != nil {
                 Button("Edit", systemImage: "pencil") {
-                    model.startEditingSignalMessage(message, in: actions.composer)
+                    model.startEditingMessage(message, in: actions.composer)
                 }
             }
         } else if !forVoiceOver, message.isNostr, !message.deleted, message.nostrEventId != nil {
             Menu("React", systemImage: "face.smiling") {
                 ForEach(SignalQuickReactions.defaults, id: \.self) { emoji in
                     Button(emoji) {
-                        Task { await model.sendNostrReaction(emoji: emoji, to: message) }
+                        Task { await model.sendProtocolReaction(emoji: emoji, to: message) }
                     }
                 }
             }

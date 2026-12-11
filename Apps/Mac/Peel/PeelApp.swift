@@ -42,6 +42,7 @@ struct PeelApp: App {
                     #if os(macOS)
                     delegate.model = model
                     #endif
+                    await model.registerMessagingPlugins()
                     await model.start()
                 }
                 .task { await model.lockWhenIdle() }

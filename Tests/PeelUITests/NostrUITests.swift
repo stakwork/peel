@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PeelCore
+@testable import PeelNostr
 @testable import PeelTestSupport
 @testable import PeelUI
 
@@ -272,7 +273,7 @@ struct NostrUITests {
     }
 
     @Test func lastUsedRoutingSwitchesAcrossThreeTransportsAndRespectsComposerOverride() {
-        let store = SignalStore()
+        let store = TransportStore()
         let signalChat = SignalChatID.dm("aci-alice")
         let nostrChat = NostrChatID.dm(Self.aliceHex)
         let link = ContactLink(

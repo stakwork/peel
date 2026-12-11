@@ -1,4 +1,5 @@
 import PeelCore
+import PeelSignal
 import PeelUI
 import SwiftUI
 
@@ -8,10 +9,12 @@ import SwiftUI
 struct SignalSettingsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
+    @State private var signal: SignalStore?
 
     var body: some View {
-        let signal = model.signal
-        List {
+        Group {
+            if let signal {
+                List {
             Section {
                 HStack(spacing: 12) {
                     SignalLogo(size: 28)
@@ -101,7 +104,7 @@ struct SignalSettingsScreen: View {
                 } else {
                     Button("Link Signal") {
                         Task {
-                            model.connectSignalFromHomeBox()
+                            await model.connectProtocolFromHomeBox(.signal)
                             await signal.startLinking(deviceName: "Peel")
                         }
                     }
@@ -113,10 +116,23 @@ struct SignalSettingsScreen: View {
         }
         .phoneList(.grouped)
         .phoneFont(.row)
+            } else {
+                ContentUnavailableView(
+                    String(localized: "Signal is not enabled"),
+                    systemImage: "bubble.left.and.text.bubble.right",
+                    description: Text("Add Signal in Profile to link your account.")
+                )
+            }
+        }
         .navigationTitle("Signal")
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: model.enabledProtocols) {
+            signal = await model.activeSignalStore()
+            await model.connectProtocolFromHomeBox(.signal)
+        }
         .task(id: model.boxes.links.map(\.url)) {
-            model.connectSignalFromHomeBox()
+            await model.connectProtocolFromHomeBox(.signal)
+            signal = await model.activeSignalStore()
         }
     }
 }

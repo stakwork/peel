@@ -564,18 +564,18 @@ enum MessageMenu {
         if oneMessage, message.isSignal, !message.deleted, message.signalTimestamp != nil {
             for emoji in SignalQuickReactions.defaults {
                 signalActions.append(.button("React \(emoji)", systemImage: "face.smiling") {
-                    Task { await model.sendSignalReaction(emoji: emoji, to: message) }
+                    Task { await model.sendProtocolReaction(emoji: emoji, to: message) }
                 })
             }
             if message.fromMe, message.content != nil {
                 signalActions.append(.button(String(localized: "Edit"), systemImage: "pencil") {
-                    model.startEditingSignalMessage(message, in: composer)
+                    model.startEditingMessage(message, in: composer)
                 })
             }
         } else if oneMessage, message.isNostr, !message.deleted, message.nostrEventId != nil {
             for emoji in SignalQuickReactions.defaults {
                 signalActions.append(.button("React \(emoji)", systemImage: "face.smiling") {
-                    Task { await model.sendNostrReaction(emoji: emoji, to: message) }
+                    Task { await model.sendProtocolReaction(emoji: emoji, to: message) }
                 })
             }
         }

@@ -88,10 +88,10 @@ struct SignalReactionsBar: View {
 
     private var groups: [Group] {
         let myIds: Set<String>
-        if message.isNostr {
-            myIds = Set([model.nostr.status.pubkey, "me"].compactMap { $0 })
+        if let protocolID = MessagingProtocolID(transport: message.messageTransport) {
+            myIds = model.transports.ownIDs(for: protocolID)
         } else {
-            myIds = Set([model.signal.status.aci, model.signal.status.account, "me"].compactMap { $0 })
+            myIds = ["me"]
         }
         var order: [String] = []
         var counts: [String: (count: Int, mine: Bool)] = [:]
@@ -113,11 +113,11 @@ struct SignalReactionsBar: View {
                 ForEach(items) { item in
                     Button {
                         Task {
-                            if message.isNostr {
-                                await model.sendNostrReaction(emoji: item.emoji, to: message)
-                            } else {
-                                await model.sendSignalReaction(emoji: item.emoji, to: message, remove: item.includesMe)
-                            }
+                            await model.sendProtocolReaction(
+                                emoji: item.emoji,
+                                to: message,
+                                remove: message.isSignal && item.includesMe
+                            )
                         }
                     } label: {
                         HStack(spacing: 3) {
@@ -186,7 +186,7 @@ struct SignalTransportPill: View {
     private var isSignalOnly: Bool { SignalChatID.isSignal(chat) && !isMerged }
     private var isNostrOnly: Bool { NostrChatID.isNostr(chat) && !isMerged }
     private var active: MessageTransport { model.activeTransport(for: chat, in: composer) }
-    private var overridden: Bool { model.signal.composerOverrides[composer] != nil }
+    private var overridden: Bool { model.transports.composerOverrides[composer] != nil }
 
     private var activeColor: Color {
         switch active {
@@ -211,7 +211,7 @@ struct SignalTransportPill: View {
                 Menu {
                     ForEach(transports, id: \.self) { transport in
                         Button {
-                            model.signal.setComposerOverride(transport, for: composer)
+                            model.transports.setComposerOverride(transport, for: composer)
                         } label: {
                             HStack {
                                 Text(transportLabel(transport))
@@ -234,7 +234,7 @@ struct SignalTransportPill: View {
             } else if transports.count == 2 {
                 let next = transports.first(where: { $0 != active }) ?? active
                 Button {
-                    model.signal.setComposerOverride(next, for: composer)
+                    model.transports.setComposerOverride(next, for: composer)
                 } label: {
                     pillLabel(interactive: true)
                 }

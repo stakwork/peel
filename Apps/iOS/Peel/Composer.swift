@@ -88,7 +88,7 @@ struct PhoneComposer<Accessory: View>: View {
 
     private var capsule: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let editing = model.signal.editingMessages[composer] {
+            if let editing = model.transports.editingMessages[composer] {
                 HStack(spacing: 8) {
                     Image(systemName: "pencil")
                         .font(.system(size: 12, weight: .semibold))
@@ -104,7 +104,7 @@ struct PhoneComposer<Accessory: View>: View {
                     }
                     Spacer(minLength: 4)
                     Button {
-                        model.cancelEditingSignalMessage(in: composer)
+                        model.cancelEditingMessage(in: composer)
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(Theme.tertiaryText)

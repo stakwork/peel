@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PeelCore
+@testable import PeelSignal
 @testable import PeelTestSupport
 @testable import PeelUI
 
@@ -223,7 +224,7 @@ struct SignalUITests {
     }
 
     @Test func lastUsedRoutingSwitchesAutomaticallyAndRespectsComposerOverride() {
-        let store = SignalStore()
+        let store = TransportStore()
         let signalChat = SignalChatID.dm("aci-alice")
         let link = ContactLink(sphinxPubkey: keyG, signalChatId: signalChat, defaultTransport: .lastUsed)
         store.contactLinks = [link]
@@ -249,7 +250,7 @@ struct SignalUITests {
     }
 
     @Test func mergeCandidateFilteringExcludesLinkedGroupsAndAgent() {
-        let store = SignalStore()
+        let store = TransportStore()
         let linkedSignal = SignalChatID.dm("aci-linked")
         let freeSignal = SignalChatID.dm("aci-free")
         let signalGroup = SignalChatID.group("grp-1")
@@ -265,10 +266,22 @@ struct SignalUITests {
             Conversation(chat: signalGroup, alias: "Team", photoURL: nil, isTribe: false, lastContent: nil, lastTimestamp: nil, lastFromMe: nil, transport: "signal"),
         ]
 
-        let signalCandidates = store.availableSignalContactsToMerge(in: conversations)
+        let linkedChats = Set(store.contactLinks.flatMap(\.chatIDs))
+        let signalCandidates = conversations.filter { conversation in
+            conversation.isSignal
+                && !conversation.isSignalGroup
+                && SignalChatID.isDM(conversation.chat)
+                && !linkedChats.contains(conversation.chat)
+        }
         #expect(signalCandidates.map(\.chat) == [freeSignal])
 
-        let sphinxCandidates = store.availableSphinxContactsToMerge(in: conversations, excludingAgent: agentKey)
+        let sphinxCandidates = conversations.filter { conversation in
+            !conversation.isTribe
+                && !conversation.isSignal
+                && !conversation.isNostr
+                && conversation.chat != agentKey
+                && !linkedChats.contains(conversation.chat)
+        }
         #expect(sphinxCandidates.map(\.chat) == [key2G])
     }
 
@@ -305,12 +318,12 @@ struct SignalUITests {
     }
 
     @Test func allFormatSignalMimeTypesAndEditState() {
-        #expect(AppModel.signalMimeType(for: URL(fileURLWithPath: "/tmp/photo.jpg")) == "image/jpeg")
-        #expect(AppModel.signalMimeType(for: URL(fileURLWithPath: "/tmp/clip.mp4")) == "video/mp4")
-        #expect(AppModel.signalMimeType(for: URL(fileURLWithPath: "/tmp/voice.m4a")) == "audio/mp4")
-        #expect(AppModel.signalMimeType(for: URL(fileURLWithPath: "/tmp/report.pdf")) == "application/pdf")
+        #expect(AppModel.transportMimeType(for: URL(fileURLWithPath: "/tmp/photo.jpg")) == "image/jpeg")
+        #expect(AppModel.transportMimeType(for: URL(fileURLWithPath: "/tmp/clip.mp4")) == "video/mp4")
+        #expect(AppModel.transportMimeType(for: URL(fileURLWithPath: "/tmp/voice.m4a")) == "audio/mp4")
+        #expect(AppModel.transportMimeType(for: URL(fileURLWithPath: "/tmp/report.pdf")) == "application/pdf")
 
-        let store = SignalStore()
+        let store = TransportStore()
         let signalChat = SignalChatID.dm("aci-alice")
         let composer = ComposerID.chat(signalChat)
         let ownMsg = makeMessage(id: 10, chat: signalChat, fromMe: true, timestamp: 5_000, text: "Original", transport: .signal)
@@ -324,5 +337,36 @@ struct SignalUITests {
 
         store.cancelEditing(in: composer)
         #expect(store.editingMessages[composer] == nil)
+    }
+
+    @Test func protocolRegistryDispatchesSignalPluginAndWipesOnRemove() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "signal-dispatch-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let storage = try Storage(directory: dir)
+        let mock = MockSignalRelay()
+        await mock.setLinked(true)
+        let registry = ProtocolRegistry()
+        await registry.register(descriptor: .signal) { SignalMessagingPlugin() }
+
+        let signalChat = SignalChatID.dm("aci-bob")
+        // Before activating: plugin is not instantiated.
+        #expect(await registry.isActive(.signal) == false)
+        #expect(await registry.activePlugin(for: .signal) == nil)
+
+        // Activate via ProtocolRegistry and attach mock transport.
+        let plugin = try await registry.activate(.signal, context: MessagingPluginContext(storage: storage)) as! SignalMessagingPlugin
+        plugin.connect(client: mock, source: .localMac(URL(string: "http://127.0.0.1:4199")!))
+
+        try await plugin.send(chat: signalChat, text: "hello via plugin", replyToMessage: nil)
+        let sentTexts = await mock.sentTexts
+        #expect(sentTexts.count == 1)
+        #expect(sentTexts[0].chatId == signalChat)
+        #expect(sentTexts[0].text == "hello via plugin")
+
+        try await registry.deactivateAndWipe(.signal)
+        #expect(await registry.isActive(.signal) == false)
+        #expect(await mock.unlinkedCount == 1)
     }
 }

@@ -232,4 +232,123 @@ struct ProtocolPluginTests {
         #expect(await registry.isActive(.signal) == false)
         #expect(await registry.activePlugin(for: .signal) == nil)
     }
+
+    @Test func conversationsAndSearchFilterDisabledTransports() async throws {
+        let storage = try profile.storage()
+        let sphinxAlice = "02" + String(repeating: "a", count: 64)
+        let signalAlice = "signal:dm:11111111-2222-3333-4444-555555555555"
+        let signalBob = "signal:dm:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        let nostrAlice = NostrChatID.dm(String(repeating: "b", count: 64))
+        let nostrCarol = NostrChatID.dm(String(repeating: "c", count: 64))
+
+        _ = try storage.apply(Storage.Commit(
+            contacts: [(sphinxAlice, true)],
+            messages: [(.fixture(uuid: "sp-1", serverIndex: 1, chat: sphinxAlice, fromMe: false, content: "aurora sphinx note", timestamp: 1_000), false, nil)]
+        ))
+        try storage.upsertContact(pubkey: sphinxAlice, alias: "Alice")
+
+        try storage.writeDatabase { db in
+            try db.execute(sql: "INSERT INTO contact (pubkey, alias, ready, isNew, transport) VALUES (?, 'Alice Signal', 1, 0, 'signal')", arguments: [signalAlice])
+            try db.execute(sql: "INSERT INTO contact (pubkey, alias, ready, isNew, transport) VALUES (?, 'Bob Signal', 1, 0, 'signal')", arguments: [signalBob])
+            try db.execute(sql: "INSERT INTO contact (pubkey, alias, ready, isNew, transport) VALUES (?, 'Alice Nostr', 1, 0, 'nostr')", arguments: [nostrAlice])
+            try db.execute(sql: "INSERT INTO contact (pubkey, alias, ready, isNew, transport) VALUES (?, 'Carol Nostr', 1, 0, 'nostr')", arguments: [nostrCarol])
+
+            try db.execute(
+                sql: "INSERT INTO message (uuid, serverIndex, type, chat, fromMe, content, timestamp, noWords, isControl, transport, signalTimestamp) VALUES ('sg-1', 1, ?, ?, 0, 'aurora signal note', 2000, 0, 0, 'signal', 2000)",
+                arguments: [MessageType.text, signalAlice]
+            )
+            try db.execute(
+                sql: "INSERT INTO message (uuid, serverIndex, type, chat, fromMe, content, timestamp, noWords, isControl, transport, signalTimestamp) VALUES ('sg-2', 2, ?, ?, 0, 'aurora bob signal', 2500, 0, 0, 'signal', 2500)",
+                arguments: [MessageType.text, signalBob]
+            )
+            try db.execute(
+                sql: "INSERT INTO message (uuid, serverIndex, type, chat, fromMe, content, timestamp, noWords, isControl, transport, nostrEventId) VALUES ('no-1', 1, ?, ?, 0, 'aurora nostr note', 3000, 0, 0, 'nostr', ?)",
+                arguments: [MessageType.text, nostrAlice, String(repeating: "1", count: 64)]
+            )
+            try db.execute(
+                sql: "INSERT INTO message (uuid, serverIndex, type, chat, fromMe, content, timestamp, noWords, isControl, transport, nostrEventId) VALUES ('no-2', 2, ?, ?, 0, 'aurora carol nostr', 3500, 0, 0, 'nostr', ?)",
+                arguments: [MessageType.text, nostrCarol, String(repeating: "2", count: 64)]
+            )
+        }
+        _ = try storage.linkContact(sphinxPubkey: sphinxAlice, signalChatId: signalAlice, nostrChatId: nostrAlice)
+
+        // Pure Sphinx (no optional protocols enabled): hides standalone Signal/Nostr chats and linked endpoints.
+        let sphinxOnly = try #require(try await first(storage.conversations(enabledTransports: EnabledProtocols.empty.allowedTransports)))
+        #expect(sphinxOnly.map(\.chat) == [sphinxAlice])
+        #expect(sphinxOnly[0].linkedSignalChatId == nil)
+        #expect(sphinxOnly[0].linkedNostrChatId == nil)
+        #expect(sphinxOnly[0].lastContent == "aurora sphinx note")
+
+        let sphinxSearch = try await storage.searchMessages(
+            MessageQuery("aurora"),
+            in: nil,
+            limit: 20,
+            enabledTransports: EnabledProtocols.empty.allowedTransports
+        )
+        #expect(sphinxSearch.map(\.uuid) == ["sp-1"])
+
+        // With Signal enabled (Nostr still disabled): shows Sphinx + Signal, omits Nostr.
+        let signalAllowed = EnabledProtocols(protocols: [.signal]).allowedTransports
+        let sphinxAndSignal = try #require(try await first(storage.conversations(enabledTransports: signalAllowed)))
+        #expect(Set(sphinxAndSignal.map(\.chat)) == [sphinxAlice, signalBob])
+        let mergedAlice = try #require(sphinxAndSignal.first { $0.chat == sphinxAlice })
+        #expect(mergedAlice.linkedSignalChatId == signalAlice)
+        #expect(mergedAlice.linkedNostrChatId == nil)
+
+        let signalSearch = try await storage.searchMessages(
+            MessageQuery("aurora"),
+            in: nil,
+            limit: 20,
+            enabledTransports: signalAllowed
+        )
+        #expect(Set(signalSearch.compactMap(\.uuid)) == ["sp-1", "sg-1", "sg-2"])
+    }
+
+    @Test func wipeTransportDataDowngradesThreeWayLinkAndRemovesCursorAndMedia() async throws {
+        let storage = try profile.storage()
+        let sphinxAlice = "02" + String(repeating: "a", count: 64)
+        let signalAlice = "signal:dm:11111111-2222-3333-4444-555555555555"
+        let nostrAlice = NostrChatID.dm(String(repeating: "b", count: 64))
+
+        try storage.upsertContact(pubkey: sphinxAlice, alias: "Alice")
+        try storage.writeDatabase { db in
+            try db.execute(sql: "INSERT INTO contact (pubkey, alias, ready, isNew, transport) VALUES (?, 'Alice Signal', 1, 0, 'signal')", arguments: [signalAlice])
+            try db.execute(sql: "INSERT INTO contact (pubkey, alias, ready, isNew, transport) VALUES (?, 'Alice Nostr', 1, 0, 'nostr')", arguments: [nostrAlice])
+            try db.execute(
+                sql: "INSERT INTO message (uuid, serverIndex, type, chat, fromMe, content, timestamp, noWords, isControl, transport, signalTimestamp) VALUES ('sg-wipe', 1, ?, ?, 0, 'wipe me', 2000, 0, 0, 'signal', 2000)",
+                arguments: [MessageType.text, signalAlice]
+            )
+            try db.execute(
+                sql: "INSERT INTO chatState (chat, lastRead, readPending, transport) VALUES (?, 1, 0, 'signal')",
+                arguments: [signalAlice]
+            )
+        }
+        try storage.set("99", for: .signalCursor)
+        _ = try storage.linkContact(
+            sphinxPubkey: sphinxAlice,
+            signalChatId: signalAlice,
+            nostrChatId: nostrAlice,
+            defaultTransport: .signal
+        )
+        let mediaDir = storage.storageDirectory.appending(path: "signal_media")
+        try FileManager.default.createDirectory(at: mediaDir, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: mediaDir.appending(path: "file1"))
+
+        let report = try storage.wipeTransportData(for: .signal)
+        #expect(report.deletedMessages == 1)
+        #expect(report.deletedContacts == 1)
+        #expect(report.deletedChatStates == 1)
+        #expect(report.downgradedLinks == 1)
+        #expect(report.removedLinks == 0)
+        #expect(report.removedMediaDirectory == true)
+        #expect(try storage.value(for: .signalCursor) == nil)
+        #expect(!FileManager.default.fileExists(atPath: mediaDir.path))
+
+        // The 3-way link was downgraded to Sphinx + Nostr and its default reset from .signal to .lastUsed.
+        let downgraded = try #require(try storage.contactLink(for: sphinxAlice))
+        #expect(downgraded.sphinxPubkey == sphinxAlice)
+        #expect(downgraded.signalChatId == nil)
+        #expect(downgraded.nostrChatId == nostrAlice)
+        #expect(downgraded.defaultTransport == .lastUsed)
+    }
 }

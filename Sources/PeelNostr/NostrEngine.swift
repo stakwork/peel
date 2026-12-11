@@ -1,4 +1,5 @@
 import Foundation
+import PeelCore
 
 /// Connection details for a Peel Nostr relay: either the Mac local `NostrSidecar`
 /// (`http://127.0.0.1:<port>`) or Peel Home's `/nostr/*` peer port (`https://<host>:<port>`).
@@ -11,7 +12,7 @@ public struct NostrRelayEndpoint: Sendable, Equatable, CustomStringConvertible, 
     /// (`127.0.0.1`, `localhost`, `::1`) and `token` is non-empty.
     public init?(baseURL: URL, token: String) {
         let trimmedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedToken.isEmpty, SignalRelayEndpoint.isAllowedURL(baseURL) else { return nil }
+        guard !trimmedToken.isEmpty, MessagingPluginContext.isAllowedRelayURL(baseURL) else { return nil }
         self.baseURL = baseURL
         self.token = trimmedToken
     }
@@ -808,7 +809,7 @@ public actor NostrEngine {
     public init(storage: Storage, client: any NostrRelayTransport) {
         self.storage = storage
         self.client = client
-        self.mediaDirectory = storage.directory.appending(path: "nostr_media")
+        self.mediaDirectory = storage.storageDirectory.appending(path: "nostr_media")
         var continuation: AsyncStream<Event>.Continuation!
         self.eventsStream = AsyncStream { continuation = $0 }
         self.emit = continuation
@@ -816,7 +817,7 @@ public actor NostrEngine {
 
     /// Validates an attachment ID against the relay's safe character set (no path traversal).
     public static func isValidAttachmentID(_ id: String) -> Bool {
-        SignalEngine.isValidAttachmentID(id)
+        MessagingPluginContext.isValidAttachmentID(id)
     }
 
     // MARK: - Lifecycle & Streaming

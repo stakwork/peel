@@ -1,4 +1,5 @@
 import PeelCore
+import PeelNostr
 import PeelUI
 import SwiftUI
 
@@ -10,6 +11,7 @@ struct NostrSettingsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
 
+    @State private var nostr: NostrStore?
     @State private var keyInput = ""
     @State private var bunkerURI = ""
     @State private var showQR = false
@@ -19,8 +21,9 @@ struct NostrSettingsScreen: View {
     @State private var inviteCode = ""
 
     var body: some View {
-        let nostr = model.nostr
-        List {
+        Group {
+            if let nostr {
+                List {
             Section {
                 HStack(spacing: 12) {
                     NostrLogo(size: 28)
@@ -97,11 +100,6 @@ struct NostrSettingsScreen: View {
         }
         .phoneList(.grouped)
         .phoneFont(.row)
-        .navigationTitle("Nostr")
-        .navigationBarTitleDisplayMode(.inline)
-        .task(id: model.boxes.links.map(\.url)) {
-            model.connectNostrFromHomeBox()
-        }
         .onChange(of: nostr.status.relays, initial: true) { _, relays in
             if relaysText.isEmpty || !relays.isEmpty {
                 relaysText = relays.joined(separator: "\n")
@@ -111,6 +109,24 @@ struct NostrSettingsScreen: View {
             if blossomText.isEmpty || !servers.isEmpty {
                 blossomText = servers.joined(separator: "\n")
             }
+        }
+            } else {
+                ContentUnavailableView(
+                    String(localized: "Nostr is not enabled"),
+                    systemImage: "bolt.horizontal.circle",
+                    description: Text("Add Nostr in Profile to sign in.")
+                )
+            }
+        }
+        .navigationTitle("Nostr")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: model.enabledProtocols) {
+            nostr = await model.activeNostrStore()
+            await model.connectProtocolFromHomeBox(.nostr)
+        }
+        .task(id: model.boxes.links.map(\.url)) {
+            await model.connectProtocolFromHomeBox(.nostr)
+            nostr = await model.activeNostrStore()
         }
     }
 
@@ -124,7 +140,7 @@ struct NostrSettingsScreen: View {
             Button("Sign in with key or seed") {
                 let raw = keyInput.trimmingCharacters(in: .whitespacesAndNewlines)
                 Task {
-                    model.connectNostrFromHomeBox()
+                    await model.connectProtocolFromHomeBox(.nostr)
                     let ok = await submitKey(raw, to: nostr)
                     if ok { keyInput = "" }
                 }
@@ -132,7 +148,7 @@ struct NostrSettingsScreen: View {
             .disabled(nostr.working || !nostr.source.isConnected || keyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Generate new Nostr key") {
                 Task {
-                    model.connectNostrFromHomeBox()
+                    await model.connectProtocolFromHomeBox(.nostr)
                     _ = await nostr.signInWithKey(generate: true)
                 }
             }
@@ -174,7 +190,7 @@ struct NostrSettingsScreen: View {
                 Button("Connect bunker URI") {
                     let uri = bunkerURI
                     Task {
-                        model.connectNostrFromHomeBox()
+                        await model.connectProtocolFromHomeBox(.nostr)
                         let ok = await nostr.signInWithBunker(uri: uri)
                         if ok { bunkerURI = "" }
                     }
@@ -182,7 +198,7 @@ struct NostrSettingsScreen: View {
                 .disabled(nostr.working || !nostr.source.isConnected || bunkerURI.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("Show NIP-46 QR code") {
                     Task {
-                        model.connectNostrFromHomeBox()
+                        await model.connectProtocolFromHomeBox(.nostr)
                         await nostr.startBunkerQR(name: "Peel")
                     }
                 }

@@ -3,7 +3,7 @@ import os
 import Testing
 import AgentKit
 @testable import PeelAgent
-import PeelCore
+@testable import PeelCore
 @testable import PeelTestSupport
 
 /// Peel's half of strut's orchestrator: the host delta strut seeds it with,

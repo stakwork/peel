@@ -148,10 +148,14 @@ public struct StrutMove: HomeMover {
 
     /// The folders a command names, the same for `send` and `fetch`.
     nonisolated static func folders(_ parts: HomeParts, envFile: URL) -> [String] {
-        ["--data", parts.strut.appending(path: "workspace").path,
-         "--host-config", parts.strut.appending(path: "host-config.json").path,
-         "--sidecar", "bridge=\(parts.bridge.path)",
-         "--env", envFile.path]
+        var args = ["--data", parts.strut.appending(path: "workspace").path,
+                    "--host-config", parts.strut.appending(path: "host-config.json").path,
+                    "--sidecar", "bridge=\(parts.bridge.path)"]
+        if let signal = parts.signal {
+            args += ["--sidecar", "signal=\(signal.path)"]
+        }
+        args += ["--env", envFile.path]
+        return args
     }
 
     /// The env file a send carries: strut's secret key, and the bridge's identity as `bridge.<KEY>`.

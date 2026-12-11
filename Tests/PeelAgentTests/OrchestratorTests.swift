@@ -29,9 +29,13 @@ struct OrchestratorTests {
         #expect(config["orchestrator"]?["approve"] == ["strut/run-workflow"] && config["job"]?["approve"] == ["strut/run-workflow"])
         // The builder works with no card and no reach limit; no other strut may launch it.
         #expect(config["builder"] == ["peer": false])
-        // An automation's run reads, remembers and posts within its grant; it never sends on a card or schedules.
+        // An automation's run reads, remembers, calls linked peers behind the Mac card, and posts within its grant;
+        // it never sends on a card or schedules.
         #expect(!Orchestrator.automationRunTools.contains { $0.hasPrefix("automation/") || $0 == "sphinx/send" })
         #expect(Orchestrator.automationRunTools.contains("sphinx/post") && !tools.contains("sphinx/post"))
+        #expect(Orchestrator.automationRunTools.contains("strut/list-peers"))
+        #expect(Orchestrator.automationRunTools.contains(DeviceActions.peerTool))
+        #expect(Orchestrator.automationRunYAML().contains("strut/list-peers") && Orchestrator.automationRunYAML().contains(DeviceActions.peerTool))
     }
 
     @Test func peelsSectionNamesStrutsToolsAndTheMac() {
@@ -78,7 +82,7 @@ struct OrchestratorTests {
         let config = try AgentKit.JSONValue(parsing: String(decoding: try Orchestrator.hostConfig(), as: UTF8.self))
         #expect(config["memory"] == "graph" && config["concepts"] == ["personal": true])
         let readers = try #require(config["graphReaders"])
-        #expect(readers["assistant"]?["workflows"] == ["orchestrator", "peel-automation-run"])
+        #expect(readers["assistant"]?["workflows"] == ["orchestrator", "peel-automation-run", "track-commitments"])
         #expect(readers["assistant"]?["namespaces"] == ["private", "shared"] && readers["jobs"]?["namespaces"] == ["private", "shared"])
         for outside in ["apps", "peers"] { #expect(readers[outside]?["namespaces"] == ["shared"], "\(outside)") }
         let tools = config["orchestrator"]?["tools"]?.array?.compactMap(\.string) ?? []
@@ -127,6 +131,200 @@ struct OrchestratorTests {
         #expect(DeviceStep.all.allSatisfy { $0.wait <= 300 }, "the bridge waits 300 s at most")
     }
 
+    /// `peel-automation-run` grants `strut/list-peers` and `strut/run-workflow`
+    /// behind the existing Mac `workflowCall` approval card and its one-time
+    /// "Always allow" rule scoped to `(caller, peer, workflow)`.
+    @Test func automationRunToolsGrantPeerCallsBehindTheMacWorkflowCard() async throws {
+        #expect(Orchestrator.automationRunTools.contains("strut/list-peers"))
+        #expect(Orchestrator.automationRunTools.contains(DeviceActions.peerTool))
+        #expect(Orchestrator.unattended.contains("strut/list-peers"))
+        #expect(Orchestrator.unattended.contains(DeviceActions.peerTool))
+        #expect(Orchestrator.unattended.contains("Always allow"))
+
+        let profile = TempProfile()
+        let storage = try registeredStorage(profile, contact: keyG, Storage.Commit())
+        let rules = ApprovalRules(store: try SQLiteAgentStore.inMemory(device: "mac"))
+        let cards = DeviceActionsTests.Cards()
+        let stadeum = BoxLink(url: URL(string: "https://stadeum.example.com")!, actor: "alice", name: "Alice", token: "strut-person.t",
+                              exp: .distantFuture, linkedAt: Date(), renewedAt: Date())
+        let decided = OSAllocatedUnfairLock(initialState: [String]())
+        let calls: [String: (caller: String, input: AgentKit.JSONValue)] = [
+            "first": (Orchestrator.commitmentsWorkflow, ["since": "2026-12-10T00:00:00Z", "status": "all"]),
+            "second": (Orchestrator.commitmentsWorkflow, ["since": "2026-12-10T02:00:00Z", "status": "all"]),
+            "automation": (Orchestrator.automationWorkflow, ["status": "open"]),
+        ]
+        try await withTestEngine(storage, on: Transport(publishing: { _, _ in })) { engine in
+            let reader = ProposalReader(read: { id in
+                .record(ProposalRecord(id: id, step: ProposalRecord.handOffStep, title: "T", status: .pending,
+                                       by: .init(workflow: calls[id]!.caller, runId: "r-\(id)")))
+            }, peer: { record in
+                let call = calls[record.id]!
+                return PeerRequest(peer: "stadeum", name: "Stadeum", workflow: "stadeum/canvas/commitments",
+                                   prompt: nil, more: true, session: nil, server: stadeum, input: call.input)
+            }, keep: { _, _ in }, patience: 0, decide: { id, accept, reason in
+                decided.withLock { $0.append("\(id) \(accept ? "accept" : "reject")\(reason.map { ": \($0)" } ?? "")") }
+            })
+            let actions = DeviceActions(engine: engine, rules: rules, proposals: reader) { _, approval in await cards.ask(approval) }
+
+            cards.reply = .some(.alwaysAllow)
+            await actions.answerWaitingCall("first", agent: "02a", with: reader)
+            let card = try #require(cards.asked.first)
+            #expect(card.action == "Run \u{201C}stadeum/canvas/commitments\u{201D} on Stadeum?")
+            #expect(card.details.first == "Asked by your workflow \u{201C}track-commitments\u{201D}")
+            #expect(card.alwaysLabel == "Always allow for track-commitments \u{2192} stadeum/canvas/commitments on Stadeum")
+            let rule = try #require(try rules.all().first)
+            #expect(rule.tool == DeviceActions.workflowCallTool)
+            #expect(rule.target?.id == DeviceActions.workflowRuleTarget(caller: Orchestrator.commitmentsWorkflow,
+                                                                        peer: DeviceActions.serverRuleTarget(stadeum),
+                                                                        workflow: "stadeum/canvas/commitments"))
+
+            // Same (caller, peer, workflow) pair: accepted with no card on the next 2-hour run.
+            await actions.answerWaitingCall("second", agent: "02a", with: reader)
+            #expect(cards.asked.count == 1)
+
+            // A different calling workflow (`peel-automation-run`) still asks on its own card.
+            cards.reply = .some(.allowOnce)
+            await actions.answerWaitingCall("automation", agent: "02a", with: reader)
+            #expect(cards.asked.count == 2)
+            #expect(cards.asked.last?.details.first == "Asked by your workflow \u{201C}peel-automation-run\u{201D}")
+            #expect(decided.withLock { $0 } == ["first accept", "second accept", "automation accept"])
+        }
+    }
+
+    /// Built-in "Track commitments" system automation contract: 2-hour interval,
+    /// watched-chat scoping, bidirectional tracking, 24 h repeat-reminder cooldown,
+    /// `NOTHING_TO_REPORT` silence, and Peel agent DM reply handling.
+    @Test func trackCommitmentsSystemAutomationContractAndOrchestratorPrompt() throws {
+        #expect(Orchestrator.commitmentsWorkflow == "track-commitments")
+        #expect(Orchestrator.commitmentsAutomationName == "Track commitments")
+        #expect(Orchestrator.commitmentsTrigger == ["every": "interval", "minutes": 120])
+        #expect(Orchestrator.commitmentsCooldownHours == 24)
+
+        // Least privilege: graph + Sphinx chat reads + peer reads; never send, post, attachment, diagnostics, or job/start.
+        let tools = Orchestrator.commitmentsTools
+        #expect(Set(Orchestrator.memoryTools).isSubset(of: tools))
+        #expect(Set(["sphinx/chats", "sphinx/read", "sphinx/threads", "sphinx/unseen", "sphinx/search"]).isSubset(of: tools))
+        #expect(Set(["strut/list-peers", DeviceActions.peerTool]).isSubset(of: tools))
+        for forbidden in ["sphinx/post", "sphinx/send", "sphinx/attachment", "sphinx/diagnostics", "job/start", "automation/create"] {
+            #expect(!tools.contains(forbidden), "\(forbidden)")
+        }
+
+        let yaml = Orchestrator.commitmentsWorkflowYAML()
+        #expect(yaml.contains("name: track-commitments"))
+        #expect(yaml.contains("category: system"))
+        #expect(yaml.contains("sealed: true"))
+        #expect(yaml.contains(Orchestrator.nothingToReport))
+        for step in tools { #expect(yaml.contains(step), "\(step)") }
+
+        // Prompt contract: schema, Stadeum sync, watched-chat scoping, bidirectional tracking, 24 h cooldown, NOTHING_TO_REPORT.
+        let runPrompt = Orchestrator.commitmentsRunPrompt
+        for required in [
+            "graph/get-ontology-type", "graph/create-schema", "stadeum/canvas/commitments", "stadeum_ref",
+            "estimated_hours", "remind_after", "last_reminded_at", "completed_at", "completed_evidence",
+            Orchestrator.commitmentsChatsPage, "asked_once: true", "NEVER read any chat or tribe not in the user's watched list",
+            "direction: \"mine\"", "direction: \"theirs\"", "24-hour repeat-reminder cooldown", "at least 24 hours before `now`",
+            Orchestrator.nothingToReport,
+        ] {
+            #expect(runPrompt.contains(required), "\(required)")
+        }
+
+        // Orchestrator DM prompt handles user replies for commitments and watched chats.
+        let section = Orchestrator.section
+        for words in [
+            "Commitment", Orchestrator.commitmentsChatsPage, "done", "snooze until Friday",
+            "drop that", "watch the Engineering tribe", "what's open with Tom?",
+        ] {
+            #expect(section.contains(words), "\(words)")
+        }
+
+        // Blank text emitted by the NOTHING_TO_REPORT template records `nothing == true` and no message text.
+        let quiet: AgentKit.JSONValue = [
+            "runId": "r-quiet", "status": "success", "workflow": .string(Orchestrator.commitmentsWorkflow),
+            "output": ["text": "\n\n", "artifacts": [], "cost": 0.01],
+        ]
+        let record = try #require(AutomationRunRecord(quiet, workflow: Orchestrator.commitmentsWorkflow))
+        #expect(record.nothing && record.text == nil)
+    }
+
+    /// `installOrchestrator` publishes `track-commitments` as a `system` workflow
+    /// with its 2-hour automation created once (off by default), and `pointRunEnds`
+    /// updates the bridge callback on both `peel-automation-run` and `track-commitments`.
+    @Test func installOrchestratorPublishesTrackCommitmentsAndPointRunEndsCoversIt() async throws {
+        let state = OSAllocatedUnfairLock(initialState: (hasAutomation: false, created: [String](), patched: [String]()))
+        let stub = try await HTTPStub { _, request in
+            let firstLine = request.components(separatedBy: "\r\n").first ?? ""
+            let parts = firstLine.split(separator: " ")
+            let method = parts.first.map(String.init) ?? ""
+            let path = parts.dropFirst().first.map(String.init) ?? ""
+            let body = String(request[(request.range(of: "\r\n\r\n")?.upperBound ?? request.endIndex)...])
+
+            if method == "DELETE" && path.hasPrefix("/secrets/") { return (200, "{}") }
+            if method == "POST" && path == "/steps" { return (200, #"{"ok":true}"#) }
+            if method == "GET" && path == "/workflows/\(Orchestrator.automationWorkflow)" { return (404, "{}") }
+            if method == "GET" && path == "/workflows/\(Orchestrator.commitmentsWorkflow)" {
+                let exists = state.withLock { $0.hasAutomation }
+                return exists
+                    ? (200, #"{"active":"v1","versions":{"v1":{"description":"d"}}}"#)
+                    : (404, "{}")
+            }
+            if method == "POST" && path == "/workflows" {
+                let name = (try? AgentKit.JSONValue(parsing: body))?["name"]?.string ?? ""
+                return (200, #"{"workflow":"\#(name)"}"#)
+            }
+            if method == "POST" && path.hasPrefix("/workflows/") && !path.contains("/automations") {
+                return (200, #"{"ok":true}"#)
+            }
+            if method == "GET" && path == "/automations?workflow=\(Orchestrator.commitmentsWorkflow)" {
+                let exists = state.withLock { $0.hasAutomation }
+                return exists
+                    ? (200, #"{"automations":[{"id":"sys-commitments","name":"Track commitments","enabled":false,"workflow":"track-commitments","category":"system","trigger":{"every":"interval","minutes":120},"input":{"name":"Track commitments"}}]}"#)
+                    : (200, #"{"automations":[]}"#)
+            }
+            if method == "GET" && path == "/automations?workflow=\(Orchestrator.automationWorkflow)" {
+                return (200, #"{"automations":[{"id":"a-yours","name":"Morning","enabled":true,"workflow":"peel-automation-run","category":"peel","trigger":{"every":"day","at":["08:00"]},"input":{"name":"Morning","prompt":"Hi"}}]}"#)
+            }
+            if method == "POST" && path == "/workflows/\(Orchestrator.commitmentsWorkflow)/automations" {
+                state.withLock {
+                    $0.hasAutomation = true
+                    $0.created.append(body)
+                }
+                return (200, #"{"automation":{"id":"sys-commitments","name":"Track commitments","enabled":false,"workflow":"track-commitments","category":"system"}}"#)
+            }
+            if method == "PATCH" && path.contains("/automations/") {
+                state.withLock { $0.patched.append("\(path) \(body)") }
+                return (200, #"{"ok":true}"#)
+            }
+            return (200, "{}")
+        }
+        defer { stub.stop() }
+        let server = try #require(MemoryServer(base: URL(string: "http://127.0.0.1:\(stub.port)")!, key: "k"))
+        let client = AutomationsClient(server: server)
+
+        // First install creates the system workflow (category: system) and its 2-hour automation (enabled: false).
+        try await client.installOrchestrator()
+        let createWorkflow = try #require(stub.requests.first {
+            $0.hasPrefix("POST /workflows ") && $0.contains("\"name\":\"track-commitments\"")
+        })
+        #expect(createWorkflow.contains("\"category\":\"system\""))
+        let created = state.withLock { $0.created }
+        #expect(created.count == 1)
+        let createdJSON = try AgentKit.JSONValue(parsing: created[0])
+        #expect(createdJSON["name"] == "Track commitments" && createdJSON["enabled"] == false)
+        #expect(createdJSON["trigger"] == ["every": "interval", "minutes": 120])
+
+        // Re-installing once the automation exists never recreates or overwrites it.
+        try await client.installOrchestrator()
+        #expect(state.withLock { $0.created.count } == 1)
+
+        // pointRunEnds updates the bridge callback on both `peel-automation-run` and `track-commitments`.
+        let callback = try #require(URL(string: "http://127.0.0.1:4321/bridge/run-end?token=tok"))
+        try await client.pointRunEnds(at: callback)
+        let patched = state.withLock { $0.patched }
+        #expect(patched.count == 2)
+        #expect(patched.contains { $0.hasPrefix("/workflows/peel-automation-run/automations/a-yours ") && $0.contains("http://127.0.0.1:4321/bridge/run-end?token=tok") })
+        #expect(patched.contains { $0.hasPrefix("/workflows/track-commitments/automations/sys-commitments ") && $0.contains("http://127.0.0.1:4321/bridge/run-end?token=tok") })
+    }
+
     /// The staged strut, run as the app runs it, with Peel's delta: the
     /// orchestrator seeded with Peel's part, the steps asking a stand-in
     /// bridge, an automation made only once it is allowed.
@@ -168,6 +366,9 @@ struct OrchestratorTests {
         try await client.useBridge(BundledBridge.Server(base: URL(string: "http://127.0.0.1:\(bridge.port)")!, token: "bridge-token"))
         let run = try await call("GET", "workflows/\(Orchestrator.automationWorkflow)/flow", on: server)
         #expect(run["params"]?["tools"]?.array?.contains("sphinx/unseen") == true && run["steps"]?.array?.count == 3, "\(run)")
+        let commitments = try await client.list(workflow: Orchestrator.commitmentsWorkflow)
+        #expect(commitments.count == 1 && commitments[0].name == Orchestrator.commitmentsAutomationName)
+        #expect(commitments[0].isSystem && !commitments[0].enabled && commitments[0].trigger["minutes"] == 120)
 
         let read = try await runStep("sphinx/unseen", [:], on: server)
         #expect(read["status"] == "success" && read["output"] == "3 unseen in Hive", "\(read)")

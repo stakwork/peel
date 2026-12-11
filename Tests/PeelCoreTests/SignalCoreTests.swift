@@ -234,8 +234,14 @@ struct SignalCoreTests {
     // MARK: - 5. Preferences Sync Round-Trip (`peel.signal_links`)
 
     @Test func contactLinkSyncsAcrossDevicesViaPreferencesFile() throws {
-        let deviceA = try TempProfile().storage()
-        let deviceB = try TempProfile().storage()
+        let profileA = try TempProfile()
+        let profileB = try TempProfile()
+        let deviceA = try profileA.storage()
+        let deviceB = try profileB.storage()
+        defer {
+            _ = profileA
+            _ = profileB
+        }
 
         // Device A links Alice and sets defaultTransport = .signal.
         try deviceA.linkContact(sphinxPubkey: sphinxAlice, signalChatId: signalAlice, defaultTransport: .signal, updatedAt: 1_700_000_000_000)

@@ -305,6 +305,7 @@ extension AppModel {
     public static func signalMimeType(for url: URL) -> String {
         if let type = UTType(filenameExtension: url.pathExtension),
            let mime = type.preferredMIMEType {
+            if mime == "audio/x-m4a" { return "audio/mp4" }
             return mime
         }
         switch url.pathExtension.lowercased() {

@@ -13,10 +13,10 @@ import Testing
 /// - All-format rendering helpers (NIP-30 custom emojis, reactions, deletes, attachments)
 @MainActor
 struct NostrUITests {
-    private static let aliceHex = String(repeating: "a", count: 64)
-    private static let bobHex = String(repeating: "b", count: 64)
-    private static let carolHex = String(repeating: "c", count: 64)
-    private static let myHex = String(repeating: "f", count: 64)
+    nonisolated private static let aliceHex = String(repeating: "a", count: 64)
+    nonisolated private static let bobHex = String(repeating: "b", count: 64)
+    nonisolated private static let carolHex = String(repeating: "c", count: 64)
+    nonisolated private static let myHex = String(repeating: "f", count: 64)
 
     private actor MockNostrRelay: NostrRelayTransport {
         var connected = false

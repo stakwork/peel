@@ -122,7 +122,7 @@ struct StorageTests {
                     amountMsat = 14, arrived = 1, firstSentAt = 15, autoResentAt = 16, isControl = 1,
                     transport = 'transport', reactionsJSON = 'reactionsJSON', editedAt = 17,
                     stickerJSON = 'stickerJSON', signalAttachmentsJSON = 'signalAttachmentsJSON',
-                    signalLocalPath = 'signalLocalPath', signalTimestamp = 18
+                    signalLocalPath = 'signalLocalPath', signalTimestamp = 18, nostrEventId = 'nostrEventId'
                 """, arguments: [#"{"metadata":"{\"tz\":\"Europe/London\"}"}"#])
         }
         let message = try #require(try storage.message(uuid: "uuid", in: Message.fixture().chat))

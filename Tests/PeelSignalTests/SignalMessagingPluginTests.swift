@@ -145,15 +145,55 @@ private actor PluginStubSignalTransport: SignalRelayTransport {
     }
     func sendReaction(chatId: String, emoji: String, targetAuthor: String, targetTimestamp: Int64, remove: Bool) async throws -> SignalActionResult {
         nextSeq += 1
-        return SignalActionResult(timestamp: 10_000 + nextSeq, seq: nextSeq, event: nil)
+        let ts = 10_000 + nextSeq
+        let event = SignalEvent(
+            seq: nextSeq,
+            receivedAt: ts,
+            kind: "reaction",
+            account: "+15551234567",
+            chatId: chatId,
+            sender: "my-aci",
+            fromMe: true,
+            timestamp: ts,
+            emoji: emoji,
+            targetAuthor: targetAuthor,
+            targetTimestamp: targetTimestamp,
+            isRemove: remove
+        )
+        return SignalActionResult(timestamp: ts, seq: nextSeq, event: event)
     }
     func editMessage(chatId: String, targetTimestamp: Int64, text: String) async throws -> SignalActionResult {
         nextSeq += 1
-        return SignalActionResult(timestamp: 10_000 + nextSeq, seq: nextSeq, event: nil)
+        let ts = 10_000 + nextSeq
+        let event = SignalEvent(
+            seq: nextSeq,
+            receivedAt: ts,
+            kind: "edit",
+            account: "+15551234567",
+            chatId: chatId,
+            sender: "my-aci",
+            fromMe: true,
+            timestamp: ts,
+            text: text,
+            targetTimestamp: targetTimestamp
+        )
+        return SignalActionResult(timestamp: ts, seq: nextSeq, event: event)
     }
     func deleteMessage(chatId: String, targetTimestamp: Int64) async throws -> SignalActionResult {
         nextSeq += 1
-        return SignalActionResult(timestamp: 10_000 + nextSeq, seq: nextSeq, event: nil)
+        let ts = 10_000 + nextSeq
+        let event = SignalEvent(
+            seq: nextSeq,
+            receivedAt: ts,
+            kind: "delete",
+            account: "+15551234567",
+            chatId: chatId,
+            sender: "my-aci",
+            fromMe: true,
+            timestamp: ts,
+            targetTimestamp: targetTimestamp
+        )
+        return SignalActionResult(timestamp: ts, seq: nextSeq, event: event)
     }
     func sendReceipt(chatId: String, type: String, targetTimestamps: [Int64], stop: Bool) async throws {}
     func uploadAttachment(data: Data, mimeType: String, filename: String?) async throws -> SignalUploadedAttachment {

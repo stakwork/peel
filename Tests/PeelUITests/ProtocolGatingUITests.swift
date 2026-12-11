@@ -87,7 +87,7 @@ struct ProtocolGatingUITests {
         let sphinxConv = Conversation(chat: sphinxKey, alias: "Alice", photoURL: nil, isTribe: false)
         let signalConv = Conversation(chat: signalChat, alias: "Alice Signal", photoURL: nil, isTribe: false)
         let nostrConv = Conversation(chat: nostrChat, alias: "Alice Nostr", photoURL: nil, isTribe: false)
-        let nip29Conv = Conversation(chat: nip29Chat, alias: "Devs", photoURL: nil, isTribe: false)
+        let nip29Conv = Conversation(chat: nip29Chat, alias: "Devs", photoURL: nil, isTribe: false, lastContent: nil, lastTimestamp: nil, lastFromMe: nil, transport: "nostr")
         let agentConv = Conversation(chat: agentKey, alias: "Jamie", photoURL: nil, isTribe: false)
 
         // Contact Details hides Merge / Default-app / NIP-29 controls for every chat when no protocols are enabled.
@@ -150,10 +150,10 @@ struct ProtocolGatingUITests {
         let agentKey = String(repeating: "f", count: 66)
 
         let sphinxConv = Conversation(chat: sphinxKey, alias: "Bob", photoURL: nil, isTribe: false)
-        let signalConv = Conversation(chat: signalChat, alias: "Bob Signal", photoURL: nil, isTribe: false)
-        let signalGroupConv = Conversation(chat: signalGroup, alias: "Team", photoURL: nil, isTribe: false)
-        let nostrConv = Conversation(chat: nostrChat, alias: "Bob Nostr", photoURL: nil, isTribe: false)
-        let nip29Conv = Conversation(chat: nip29Chat, alias: "Devs", photoURL: nil, isTribe: false)
+        let signalConv = Conversation(chat: signalChat, alias: "Bob Signal", photoURL: nil, isTribe: false, lastContent: nil, lastTimestamp: nil, lastFromMe: nil, transport: "signal")
+        let signalGroupConv = Conversation(chat: signalGroup, alias: "Team", photoURL: nil, isTribe: false, lastContent: nil, lastTimestamp: nil, lastFromMe: nil, transport: "signal")
+        let nostrConv = Conversation(chat: nostrChat, alias: "Bob Nostr", photoURL: nil, isTribe: false, lastContent: nil, lastTimestamp: nil, lastFromMe: nil, transport: "nostr")
+        let nip29Conv = Conversation(chat: nip29Chat, alias: "Devs", photoURL: nil, isTribe: false, lastContent: nil, lastTimestamp: nil, lastFromMe: nil, transport: "nostr")
         let tribeConv = Conversation(chat: String(repeating: "b", count: 66), alias: "Tribe", photoURL: nil, isTribe: true)
         let agentConv = Conversation(chat: agentKey, alias: "Jamie", photoURL: nil, isTribe: false)
 
@@ -245,7 +245,7 @@ struct ProtocolGatingUITests {
         store.clearComposerOverride(for: composer)
         #expect(store.activeTransport(for: sphinxKey, in: composer, messages: messages) == .nostr)
 
-        let nip29Conv = Conversation(chat: nip29Chat, alias: "Core", photoURL: nil, isTribe: false)
+        let nip29Conv = Conversation(chat: nip29Chat, alias: "Core", photoURL: nil, isTribe: false, lastContent: nil, lastTimestamp: nil, lastFromMe: nil, transport: "nostr")
         #expect(TransportStore.showsContactTransportControls(for: nip29Conv, enabled: both, agentChat: nil))
 
         // Remove Signal (d3 = b): unlinks & wipes Signal data, downgrades 3-way link to 2-way Sphinx + Nostr.

@@ -252,10 +252,11 @@ struct NostrCoreTests {
             text: "nostr nebula"
         )
         // Even if chatState has readPending = 1 on Nostr, pendingReads() must ignore it.
-        try storage.pool.write { db in
+        let nostrAliceChat = nostrAlice
+        try await storage.pool.write { db in
             try db.execute(
                 sql: "INSERT INTO chatState (chat, lastRead, readPending, transport) VALUES (?, 9999, 1, 'nostr')",
-                arguments: [nostrAlice]
+                arguments: [nostrAliceChat]
             )
         }
         #expect(try storage.highestServerIndex() == 10)

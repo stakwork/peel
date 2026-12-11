@@ -158,7 +158,14 @@ private actor PluginStubNostrTransport: NostrRelayTransport {
         return NostrActionResult(ok: true, eventId: String(format: "%064llx", nextSeq), seq: nextSeq)
     }
     func uploadAttachment(data: Data, mimeType: String, filename: String?) async throws -> NostrUploadedAttachment {
-        NostrUploadedAttachment(id: "att_87654321", url: nil, mimeType: mimeType, filename: filename, size: Int64(data.count), sha256: nil)
+        NostrUploadedAttachment(
+            id: "att_87654321",
+            url: "https://blossom.primal.net/att_87654321",
+            mimeType: mimeType,
+            size: Int64(data.count),
+            sha256: String(repeating: "9", count: 64),
+            filename: filename
+        )
     }
     func downloadAttachment(id: String) async throws -> (data: Data, mimeType: String?, filename: String?) {
         (Data("file".utf8), "text/plain", "a.txt")

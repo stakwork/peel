@@ -145,11 +145,13 @@ struct SignalContactSection: View {
                 Text("Merged with Signal")
                     .font(Theme.font(13, .medium))
             }
-            Text(SignalChatID.identifier(from: link.signalChatId) ?? link.signalChatId)
-                .font(Theme.font(11).monospaced())
-                .foregroundStyle(Theme.tertiaryText)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            if let signalChatId = link.signalChatId {
+                Text(SignalChatID.identifier(from: signalChatId) ?? signalChatId)
+                    .font(Theme.font(11).monospaced())
+                    .foregroundStyle(Theme.tertiaryText)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Default app")

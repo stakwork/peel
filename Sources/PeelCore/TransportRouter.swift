@@ -1,17 +1,18 @@
 import Foundation
 
-/// Pure, side-effect-free send transport resolution for Sphinx, Signal, and
-/// merged contacts (plan.md Contracts §2).
+/// Pure, side-effect-free send transport resolution for Sphinx, Signal, Nostr,
+/// and multi-transport merged contacts (plan.md Contracts §2).
 public enum TransportRouter {
     /// Resolves which transport sends a message in `chat`:
-    /// 1. For an unmerged chat (`link == nil`): `.signal` if `chat` is a Signal
-    ///    chat ID, else `.sphinx`.
+    /// 1. For an unmerged chat (`link == nil`): `.signal` if `signal:*`,
+    ///    `.nostr` if `nostr:*`, else `.sphinx`.
     /// 2. For a merged contact (`link != nil`):
-    ///    a. Explicit per-message override in the composer → use that transport.
-    ///    b. `link.defaultTransport` is `.sphinx` or `.signal` → use that transport.
-    ///    c. `link.defaultTransport` is `.lastUsed` → use the transport of the
-    ///       newest non-control, non-deleted message in the merged timeline,
-    ///       falling back to `.sphinx` if none exists.
+    ///    a. Explicit per-message override in the composer (if linked) → use it.
+    ///    b. `link.defaultTransport` is a specific linked transport → use it.
+    ///    c. `link.defaultTransport` is `.lastUsed` (or unlinked) → use the transport
+    ///       of the newest non-control, non-deleted message in the merged timeline
+    ///       (if linked), falling back to `.sphinx` if linked, else the first linked
+    ///       transport.
     public static func resolve(
         chat: String,
         link: ContactLink?,
@@ -19,19 +20,29 @@ public enum TransportRouter {
         composerOverride: MessageTransport? = nil
     ) -> MessageTransport {
         guard let link else {
-            return SignalChatID.isSignal(chat) ? .signal : .sphinx
+            return unmergedTransport(for: chat)
         }
-        if let composerOverride {
+        let fallback = link.supports(.sphinx)
+            ? .sphinx
+            : (link.linkedTransports.first ?? unmergedTransport(for: chat))
+
+        if let composerOverride, link.supports(composerOverride) {
             return composerOverride
         }
-        switch link.defaultTransport {
-        case .sphinx:
-            return .sphinx
-        case .signal:
-            return .signal
-        case .lastUsed:
-            return latestMessageTransport ?? .sphinx
+        if let specific = link.defaultTransport.concreteTransport, link.supports(specific) {
+            return specific
         }
+        if let latestMessageTransport, link.supports(latestMessageTransport) {
+            return latestMessageTransport
+        }
+        return fallback
+    }
+
+    /// The transport implied by a standalone chat ID.
+    public static func unmergedTransport(for chat: String) -> MessageTransport {
+        if SignalChatID.isSignal(chat) { return .signal }
+        if NostrChatID.isNostr(chat) { return .nostr }
+        return .sphinx
     }
 
     /// Convenience overload that inspects `messages` (in any order) to find the
@@ -65,16 +76,13 @@ public enum TransportRouter {
     }
 
     /// Maps a unified chat ID and resolved transport to the concrete chat ID
-    /// that transport sends to (`sphinxPubkey` or `signalChatId`).
+    /// that transport sends to (`sphinxPubkey`, `signalChatId`, or `nostrChatId`).
     public static func targetChatId(
         for chat: String,
         link: ContactLink?,
         transport: MessageTransport
     ) -> String {
         guard let link else { return chat }
-        switch transport {
-        case .sphinx: return link.sphinxPubkey
-        case .signal: return link.signalChatId
-        }
+        return link.chatId(for: transport) ?? chat
     }
 }

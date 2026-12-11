@@ -182,20 +182,24 @@ extension Storage {
     /// Every stored tribe, joined or left: the subquery for "is this chat a tribe".
     static let tribeChats = "SELECT pubkey FROM tribe"
 
-    /// Every conversation: ready contacts (Sphinx and unmerged Signal) and joined tribes.
-    /// A Signal contact merged into a Sphinx contact via `contact_link` is folded into its
-    /// Sphinx row (`linkedSignalChatId`) and hidden as a standalone row.
+    /// Every conversation: ready contacts (Sphinx, unmerged Signal, unmerged Nostr) and joined tribes.
+    /// Secondary endpoints merged into a primary contact via `contact_link` are folded into the
+    /// primary row (`linkedSignalChatId`, `linkedNostrChatId`) and hidden as standalone rows.
     static let chatsSQL = """
         SELECT ct.pubkey AS chat, ct.alias, ct.photoURL, 0 AS isTribe, ct.isNew, ct.addedAt,
-               ct.transport AS transport, cl.signalChatId AS linkedSignalChatId
+               ct.transport AS transport,
+               CASE WHEN cl.signalChatId IS NOT NULL AND cl.signalChatId != ct.pubkey THEN cl.signalChatId ELSE NULL END AS linkedSignalChatId,
+               CASE WHEN cl.nostrChatId IS NOT NULL AND cl.nostrChatId != ct.pubkey THEN cl.nostrChatId ELSE NULL END AS linkedNostrChatId
         FROM contact ct
-        LEFT JOIN contact_link cl ON cl.sphinxPubkey = ct.pubkey
+        LEFT JOIN contact_link cl ON cl.unifiedId = ct.pubkey
         WHERE ct.ready = 1
-          AND NOT (ct.transport = 'signal' AND EXISTS (
-              SELECT 1 FROM contact_link l WHERE l.signalChatId = ct.pubkey
-          ))
+          AND NOT EXISTS (
+              SELECT 1 FROM contact_link l
+              WHERE l.unifiedId != ct.pubkey
+                AND (l.sphinxPubkey = ct.pubkey OR l.signalChatId = ct.pubkey OR l.nostrChatId = ct.pubkey)
+          )
         UNION ALL
-        SELECT pubkey, name, photoURL, 1, 0, createdAt, 'sphinx', NULL FROM tribe WHERE left = 0
+        SELECT pubkey, name, photoURL, 1, 0, createdAt, 'sphinx', NULL, NULL FROM tribe WHERE left = 0
         """
 
     /// The newest text, attachment, direct payment, tribe join request, call or
@@ -229,6 +233,14 @@ extension Storage {
                 SELECT * FROM (
                     SELECT id, timestamp FROM message INDEXED BY message_preview
                     WHERE c.linkedSignalChatId IS NOT NULL AND chat = c.linkedSignalChatId
+                        AND noWords = 0 AND (type IN (\(MessageType.contentSQL))
+                        OR (type IN (\(MessageType.directPayment), \(MessageType.memberRequest), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
+                    ORDER BY timestamp DESC, id DESC LIMIT 1
+                )
+                UNION ALL
+                SELECT * FROM (
+                    SELECT id, timestamp FROM message INDEXED BY message_preview
+                    WHERE c.linkedNostrChatId IS NOT NULL AND chat = c.linkedNostrChatId
                         AND noWords = 0 AND (type IN (\(MessageType.contentSQL))
                         OR (type IN (\(MessageType.directPayment), \(MessageType.memberRequest), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
                     ORDER BY timestamp DESC, id DESC LIMIT 1
@@ -307,7 +319,10 @@ extension Storage {
                 AND m.serverIndex > COALESCE(s.lastRead, -1) AND m.fromMe = 0)
              OR (c.linkedSignalChatId IS NOT NULL AND EXISTS (SELECT 1 FROM message m
                 WHERE m.chat = c.linkedSignalChatId
-                AND m.serverIndex > COALESCE(s2.lastRead, -1) AND m.fromMe = 0))) AS isBehind,
+                AND m.serverIndex > COALESCE(s2.lastRead, -1) AND m.fromMe = 0))
+             OR (c.linkedNostrChatId IS NOT NULL AND EXISTS (SELECT 1 FROM message m
+                WHERE m.chat = c.linkedNostrChatId
+                AND m.serverIndex > COALESCE(s3.lastRead, -1) AND m.fromMe = 0))) AS isBehind,
             ((SELECT COUNT(*) FROM message m
                 WHERE m.chat = c.chat AND \(countsAsUnreadSQL)
                     AND m.serverIndex > COALESCE(s.lastRead, -1))
@@ -315,6 +330,11 @@ extension Storage {
                 SELECT COUNT(*) FROM message m
                 WHERE m.chat = c.linkedSignalChatId AND \(countsAsUnreadSQL)
                     AND m.serverIndex > COALESCE(s2.lastRead, -1))
+               ELSE 0 END
+             + CASE WHEN c.linkedNostrChatId IS NOT NULL THEN (
+                SELECT COUNT(*) FROM message m
+                WHERE m.chat = c.linkedNostrChatId AND \(countsAsUnreadSQL)
+                    AND m.serverIndex > COALESCE(s3.lastRead, -1))
                ELSE 0 END) AS unread,
             (SELECT COUNT(*) FROM message m
                 WHERE m.chat = c.chat AND m.mentionsMe = 1 AND m.serverIndex > COALESCE(s.lastRead, -1)
@@ -322,6 +342,7 @@ extension Storage {
         FROM (\(chatsSQL)) c
         LEFT JOIN chatState s ON s.chat = c.chat
         LEFT JOIN chatState s2 ON c.linkedSignalChatId IS NOT NULL AND s2.chat = c.linkedSignalChatId
+        LEFT JOIN chatState s3 ON c.linkedNostrChatId IS NOT NULL AND s3.chat = c.linkedNostrChatId
         """
 
     /// Unread counts and mute levels by chat, re-emitted whenever they change.

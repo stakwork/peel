@@ -25,7 +25,7 @@ struct PreferencesTests {
         #expect(Preferences.registry["pin_timeout"]?.optIn == true)
         #expect(!Preferences.synced.contains("pin_timeout"))
         #expect(Preferences.syncedKeys(enabling: ["pin_timeout"]).contains("pin_timeout"))
-        #expect(Preferences.synced == ["tip_amount", "timezone", "chat_color", "peel.payment_confirmation_msat", "peel.auto_download_media", "peel.chats_recent_view", "peel.time_zone", "peel.public_app", "peel.signal_links"])
+        #expect(Preferences.synced == ["tip_amount", "timezone", "chat_color", "peel.payment_confirmation_msat", "peel.auto_download_media", "peel.chats_recent_view", "peel.time_zone", "peel.public_app", "peel.signal_links", "peel.contact_links"])
         #expect(Preferences.syncedKeys(enabling: ["biometric_enabled"]).contains("biometric_enabled"))
         #expect(!Preferences.syncedKeys(enabling: ["biometric_enabled"]).contains("ai_agent_config"))
         #expect(Preferences.syncedKeys(enabling: ["ai_agent_config"]).contains("ai_agent_config"))
@@ -77,6 +77,17 @@ struct PreferencesTests {
         ]
         for link in signalLinks {
             #expect(Preferences.isOfficialFixedPoint(try Preference.signalLinks.write(link)))
+        }
+        let nostrDM = NostrChatID.dm(String(repeating: "a", count: 64))
+        let contactLinks: [SyncedContactLink] = [
+            .linked(.init(sphinxPubkey: "02aabb", signalChatId: "signal:dm:aci-1234", defaultTransport: .lastUsed)),
+            .linked(.init(sphinxPubkey: "02ccdd", nostrChatId: nostrDM, defaultTransport: .nostr)),
+            .linked(.init(signalChatId: "signal:dm:aci-5678", nostrChatId: nostrDM, defaultTransport: .signal)),
+            .linked(.init(sphinxPubkey: "02eeff", signalChatId: "signal:dm:aci-9999", nostrChatId: nostrDM, defaultTransport: .lastUsed)),
+            .unlinked,
+        ]
+        for link in contactLinks {
+            #expect(Preferences.isOfficialFixedPoint(try Preference.contactLinks.write(link)))
         }
         // The fixed-point check refuses what the official apps would change or choke on.
         for value: JSONValue in [.string("007"), .string("nan"), .int(5), .bool(true), .null, .array([]),

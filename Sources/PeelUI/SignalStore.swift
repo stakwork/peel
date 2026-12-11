@@ -225,7 +225,7 @@ public final class SignalStore {
     // MARK: - Merged contacts & routing helpers
 
     public func contactLink(for chat: String) -> ContactLink? {
-        contactLinks.first { $0.unifiedId == chat || $0.sphinxPubkey == chat || $0.signalChatId == chat }
+        contactLinks.first { $0.contains(chat) }
     }
 
     public func isMerged(_ chat: String) -> Bool {
@@ -234,7 +234,7 @@ public final class SignalStore {
 
     /// Unmerged Signal 1:1 contacts available to merge with a Sphinx contact.
     public func availableSignalContactsToMerge(in conversations: [Conversation]) -> [Conversation] {
-        let linkedSignalIDs = Set(contactLinks.map(\.signalChatId))
+        let linkedSignalIDs = Set(contactLinks.compactMap(\.signalChatId))
         return conversations.filter { conversation in
             conversation.isSignal
                 && !conversation.isSignalGroup
@@ -245,10 +245,11 @@ public final class SignalStore {
 
     /// Unmerged Sphinx 1:1 contacts available to merge with a Signal 1:1 contact.
     public func availableSphinxContactsToMerge(in conversations: [Conversation], excludingAgent agentChat: String?) -> [Conversation] {
-        let linkedSphinxIDs = Set(contactLinks.map(\.sphinxPubkey))
+        let linkedSphinxIDs = Set(contactLinks.compactMap(\.sphinxPubkey))
         return conversations.filter { conversation in
             !conversation.isTribe
                 && !conversation.isSignal
+                && !conversation.isNostr
                 && conversation.chat != agentChat
                 && !linkedSphinxIDs.contains(conversation.chat)
         }

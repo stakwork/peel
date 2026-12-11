@@ -301,8 +301,8 @@ extension AppModel {
             return
         }
         await attempt(String(localized: "mark as read", table: "Shared"), in: chat) { try await $0.markRead(chat) }
-        if let link = contactLink(for: chat) {
-            await markSignalRead(link.signalChatId)
+        if let link = contactLink(for: chat), let signalChatId = link.signalChatId {
+            await markSignalRead(signalChatId)
         }
     }
 

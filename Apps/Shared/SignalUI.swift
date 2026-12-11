@@ -13,6 +13,7 @@ extension DefaultTransport {
         switch self {
         case .sphinx: return String(localized: "Peel")
         case .signal: return String(localized: "Signal")
+        case .nostr: return String(localized: "Nostr")
         case .lastUsed: return String(localized: "Reply via last app")
         }
     }

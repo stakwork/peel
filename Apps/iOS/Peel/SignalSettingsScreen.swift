@@ -160,11 +160,13 @@ struct SignalContactDetailsSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Merged with Signal")
                         .phoneFont(.row)
-                    Text(SignalChatID.identifier(from: link.signalChatId) ?? link.signalChatId)
-                        .phoneFont(.secondary)
-                        .foregroundStyle(Theme.tertiaryText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    if let signalChatId = link.signalChatId {
+                        Text(SignalChatID.identifier(from: signalChatId) ?? signalChatId)
+                            .phoneFont(.secondary)
+                            .foregroundStyle(Theme.tertiaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                 }
             }
             HStack {

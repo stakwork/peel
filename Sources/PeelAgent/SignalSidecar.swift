@@ -128,6 +128,13 @@ public final class SignalSidecar: CustomReflectable {
         clear(quietly: quietly)
     }
 
+    /// Stops the local Signal sidecar and wipes its on-disk data folder (keys,
+    /// event log, and cached media) when the Signal protocol is removed (plan.md `d3 = b`).
+    public func stopAndWipe(quietly: Bool = false) throws {
+        stop(quietly: quietly)
+        try Self.erase(data: data)
+    }
+
     private func clear(quietly: Bool) {
         relayProcess = nil
         relayStdin = nil

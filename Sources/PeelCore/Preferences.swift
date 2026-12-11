@@ -239,6 +239,17 @@ extension Preference where Value == SyncedContactLink {
     }
 }
 
+extension Preference where Value == EnabledProtocols {
+    /// Account-wide set of enabled optional messaging protocol plugins (`peel.enabled_protocols`,
+    /// plan.md Contracts §1). Defaults to empty (`[]`) so Peel stays pure-Sphinx until the user
+    /// adds Signal or Nostr from Profile. Stored as a compact JSON string so the official apps
+    /// keep and ignore it unchanged.
+    public static var enabledProtocols: Self {
+        Self(key: Preferences.enabledProtocolsKey, scope: .account, read: EnabledProtocols.init(item:),
+             write: { try $0.item() }, canonical: true)
+    }
+}
+
 extension Preference where Value == Int {
     /// How long before the app asks for the PIN again: the official
     /// `pin_timeout`, in the file's form, whole hours 0 to 25 (0 = every
@@ -338,6 +349,8 @@ public enum Preferences {
     static let signalLinksKey = "peel.signal_links"
     /// Peel-only key for merged multi-transport contacts across Sphinx, Signal, and Nostr (v47).
     static let contactLinksKey = "peel.contact_links"
+    /// Peel-only key for account-wide enabled optional messaging protocols (`EnabledProtocols`).
+    static let enabledProtocolsKey = "peel.enabled_protocols"
 
     /// A registered key: where it goes, and its apply policy
     /// (`Preference.takes`, false for a value that is not one of its) over
@@ -374,6 +387,7 @@ public enum Preferences {
         Preference<SyncedPublicApp>.publicApp.entry,
         Preference<SyncedSignalLink>.signalLinks.entry,
         Preference<SyncedContactLink>.contactLinks.entry,
+        Preference<EnabledProtocols>.enabledProtocols.entry,
         Preference<Int>.pinTimeout.entry,
         Preference<Bool>.notificationText.entry,
         Preference<NotificationPolicy.Style>.notificationStyle.entry,

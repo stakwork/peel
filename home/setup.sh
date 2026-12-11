@@ -6,16 +6,20 @@
 #   setup.sh send-back [HOST[:PORT]]  sends Peel Home back to the Mac; prints the link.
 #                                     HOST is this box's address (default HOME_SETUP_HOST)
 #   setup.sh cancel [--force]         keeps Peel Home here; strut and the bridge start again
+#   setup.sh enable <signal|nostr>    enables an optional messaging protocol on this box
+#   setup.sh disable <signal|nostr>   disables an optional messaging protocol on this box
 set -u
 umask 077
-state=/data/setup
-gate=/data/gate
+data_dir=${PEEL_DATA_DIR:-/data}
+gate_script=${PEEL_GATE_SCRIPT:-/gate.sh}
+state=$data_dir/setup
+gate=$data_dir/gate
 events=$state/events
 request=$state/send-back
-strut_env=/data/env/strut
-bridge_env=/data/env/bridge
-signal_env=/data/env/signal
-nostr_env=/data/env/nostr
+strut_env=$data_dir/env/strut
+bridge_env=$data_dir/env/bridge
+signal_env=$data_dir/env/signal
+nostr_env=$data_dir/env/nostr
 
 # Run in the background (`serve … &`): exec, so the pid a cancel kills is
 # node's. The link prefix comes from STRUT_MOVE_LINK.
@@ -33,7 +37,34 @@ fail() { echo "setup: $*" >&2; exit 1; }
 saw() { grep -q "^{\"event\":\"$1\"" "$events" 2>/dev/null; }
 field() { grep "^{\"event\":\"$1\"" "$events" 2>/dev/null | tail -n 1 | sed -n "s/.*\"$2\":\"\([^\"]*\)\".*/\1/p"; }
 # KEY from a KEY='value' file, read by gate.sh's parser, which runs nothing in it.
-value() { sh /gate.sh get "$2" "$1"; }
+value() { sh "$gate_script" get "$2" "$1"; }
+
+# Ensures an optional protocol (signal or nostr) has its store, env, host.env,
+# and enabled flag in $gate so its gated container can start.
+enable_protocol() {
+    proto=$1
+    case $proto in
+    signal) proto_env=$signal_env; proto_store=$data_dir/signal/store ;;
+    nostr) proto_env=$nostr_env; proto_store=$data_dir/nostr/store ;;
+    *) fail "unknown protocol $proto (expected signal or nostr)" ;;
+    esac
+    mkdir -p "$proto_store" "$proto_env" "$gate"
+    [ -f "$proto_env/$proto.env" ] || : >"$proto_env/$proto.env"
+    if [ -f "$strut_env/host.env" ]; then
+        strut_key=$(value STRUT_API_KEY "$strut_env/host.env") || fail "could not read STRUT_API_KEY"
+        printf "STRUT_API_KEY='%s'\n" "$strut_key" >"$proto_env/host.env"
+    fi
+    : >"$gate/$proto.enabled"
+}
+
+disable_protocol() {
+    proto=$1
+    case $proto in
+    signal | nostr) ;;
+    *) fail "unknown protocol $proto (expected signal or nostr)" ;;
+    esac
+    rm -f "$gate/$proto.enabled"
+}
 
 # This box's own secrets, never moved, new for each move in; split by
 # program, so the bridge never sees strut's keys.
@@ -82,7 +113,7 @@ put_away_sent() {
 # returns early on `setup.sh cancel`.
 send_back() {
     touch "$gate/stop"
-    until stopped strut && stopped bridge; do
+    until stopped strut && stopped bridge && stopped signal && stopped nostr; do
         [ -f "$request" ] || return
         nap 1
     done
@@ -129,10 +160,14 @@ run() {
             serve & child=$!
             wait "$child"
             if saw received; then
-                # Ensure signal and nostr start even when the Mac moved before linking them.
-                mkdir -p /data/signal/store "$signal_env" /data/nostr/store "$nostr_env"
-                [ -f "$signal_env/signal.env" ] || : >"$signal_env/signal.env"
-                [ -f "$nostr_env/nostr.env" ] || : >"$nostr_env/nostr.env"
+                # Enable signal/nostr only when the move actually brought their sidecar env.
+                # Otherwise both stay off by default until opted into via `setup.sh enable <protocol>`.
+                if [ -f "$signal_env/signal.env" ]; then
+                    enable_protocol signal
+                fi
+                if [ -f "$nostr_env/nostr.env" ]; then
+                    enable_protocol nostr
+                fi
             elif saw already-here; then
                 # Folders but no home.env: strut move writes the env files last, so a move cut short.
                 echo "setup: /data/strut has a move that did not finish; move /data/strut/workspace aside to start again" >&2
@@ -178,6 +213,16 @@ cancel)
         [ "${2:-}" = --force ] || fail "the Mac may already have Peel Home; if it doesn't, run: setup.sh cancel --force"
     fi
     rm -f "$request" "$gate/stop"
+    ;;
+enable)
+    [ -n "${2:-}" ] || fail "usage: setup.sh enable <signal|nostr>"
+    enable_protocol "$2"
+    echo "Protocol $2 enabled. Start its container with: docker compose --profile $2 up -d"
+    ;;
+disable)
+    [ -n "${2:-}" ] || fail "usage: setup.sh disable <signal|nostr>"
+    disable_protocol "$2"
+    echo "Protocol $2 disabled."
     ;;
 *) fail "unknown command ${1}" ;;
 esac

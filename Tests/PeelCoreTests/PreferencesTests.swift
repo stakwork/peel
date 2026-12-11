@@ -25,7 +25,7 @@ struct PreferencesTests {
         #expect(Preferences.registry["pin_timeout"]?.optIn == true)
         #expect(!Preferences.synced.contains("pin_timeout"))
         #expect(Preferences.syncedKeys(enabling: ["pin_timeout"]).contains("pin_timeout"))
-        #expect(Preferences.synced == ["tip_amount", "timezone", "chat_color", "peel.payment_confirmation_msat", "peel.auto_download_media", "peel.chats_recent_view", "peel.time_zone", "peel.public_app", "peel.signal_links", "peel.contact_links"])
+        #expect(Preferences.synced == ["tip_amount", "timezone", "chat_color", "peel.payment_confirmation_msat", "peel.auto_download_media", "peel.chats_recent_view", "peel.time_zone", "peel.public_app", "peel.signal_links", "peel.contact_links", "peel.enabled_protocols"])
         #expect(Preferences.syncedKeys(enabling: ["biometric_enabled"]).contains("biometric_enabled"))
         #expect(!Preferences.syncedKeys(enabling: ["biometric_enabled"]).contains("ai_agent_config"))
         #expect(Preferences.syncedKeys(enabling: ["ai_agent_config"]).contains("ai_agent_config"))
@@ -88,6 +88,14 @@ struct PreferencesTests {
         ]
         for link in contactLinks {
             #expect(Preferences.isOfficialFixedPoint(try Preference.contactLinks.write(link)))
+        }
+        let enabledProtocolSets: [EnabledProtocols] = [
+            .empty,
+            EnabledProtocols(protocols: [.signal], updatedAt: 1_796_999_000_000),
+            EnabledProtocols(protocols: [.nostr, .signal], updatedAt: 1_796_999_123_456),
+        ]
+        for enabled in enabledProtocolSets {
+            #expect(Preferences.isOfficialFixedPoint(try Preference.enabledProtocols.write(enabled)))
         }
         // The fixed-point check refuses what the official apps would change or choke on.
         for value: JSONValue in [.string("007"), .string("nan"), .int(5), .bool(true), .null, .array([]),

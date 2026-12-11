@@ -39,10 +39,18 @@ if [ "${1:-}" = get ]; then
     exit 0
 fi
 
+# gate.sh check NAME: exits 0 iff NAME is ready to start (for tests and scripts).
+check_only=0
+if [ "${1:-}" = check ]; then
+    check_only=1
+    shift
+fi
+
 name=$1
 shift
-env=/data/env/$name
-gate=/data/gate
+data_dir=${PEEL_DATA_DIR:-/data}
+env=$data_dir/env/$name
+gate=$data_dir/gate
 # strut's gate writes two marks, each a new value:
 # - strut.ready each time strut answers /health after a start. The bridge
 #   starts on one and follows it: its first turn needs strut.
@@ -50,13 +58,14 @@ gate=/data/gate
 #   peer follows that: strut starting again inside its container keeps it.
 ready=$gate/strut.ready
 # gated: runs only with Peel Home, with its values and a heartbeat for setup.sh.
+# optional: runs only when its protocol is enabled (gate/$name.enabled or *_ENABLED=1).
 # follow: the mark whose change restarts this container.
 case $name in
-strut) gated=1 follow= moved=$env/home.env keys="STRUT_SECRET_KEY|STRUT_API_KEY" ;;
-bridge) gated=1 follow=$ready moved=$env/bridge.env keys="BROKER_URL|BRIDGE_DEVICE|RUNNER_ALIAS|BRIDGE_WORKFLOW|BRIDGE_ACTOR|RUNNER_ADMIN_TOKEN|BRIDGE_TOKEN|BRIDGE_STRUT_KEY" ;;
-signal) gated=1 follow=$gate/strut.box moved=$env/signal.env keys="STRUT_API_KEY|SIGNAL_STORAGE_KEY|SIGNAL_PUSH_URL|SIGNAL_PUSH_TOKEN" ;;
-nostr) gated=1 follow=$gate/strut.box moved=$env/nostr.env keys="STRUT_API_KEY|NOSTR_STORAGE_KEY|NOSTR_PUSH_URL|NOSTR_PUSH_TOKEN" ;;
-peer) gated= follow=$gate/strut.box ;;
+strut) gated=1 optional= follow= moved=$env/home.env keys="STRUT_SECRET_KEY|STRUT_API_KEY" ;;
+bridge) gated=1 optional= follow=$ready moved=$env/bridge.env keys="BROKER_URL|BRIDGE_DEVICE|RUNNER_ALIAS|BRIDGE_WORKFLOW|BRIDGE_ACTOR|RUNNER_ADMIN_TOKEN|BRIDGE_TOKEN|BRIDGE_STRUT_KEY" ;;
+signal) gated=1 optional=1 follow=$gate/strut.box moved=$env/signal.env keys="STRUT_API_KEY|SIGNAL_STORAGE_KEY|SIGNAL_PUSH_URL|SIGNAL_PUSH_TOKEN" ;;
+nostr) gated=1 optional=1 follow=$gate/strut.box moved=$env/nostr.env keys="STRUT_API_KEY|NOSTR_STORAGE_KEY|NOSTR_PUSH_URL|NOSTR_PUSH_TOKEN" ;;
+peer) gated= optional= follow=$gate/strut.box ;;
 *) echo "gate: unknown program $name" >&2; exit 2 ;;
 esac
 
@@ -87,15 +96,35 @@ stop_child() {
 }
 trap 'stop_child; exit 0' TERM INT
 
+protocol_enabled() {
+    [ -z "$optional" ] && return 0
+    [ -f "$gate/$name.enabled" ] && return 0
+    case $name in
+    signal) [ "${SIGNAL_ENABLED:-}" = "1" ] && return 0 ;;
+    nostr) [ "${NOSTR_ENABLED:-}" = "1" ] && return 0 ;;
+    esac
+    return 1
+}
+
 has_home() {
     [ -z "$gated" ] && return 0
-    [ -f "$moved" ] && [ -f "$env/host.env" ] && [ ! -f "$gate/stop" ]
+    protocol_enabled && [ -f "$moved" ] && [ -f "$env/host.env" ] && [ ! -f "$gate/stop" ]
 }
 missing() {
     [ -f "$gate/stop" ] && { echo "a send-back (see the setup service)"; return; }
+    protocol_enabled || { echo "protocol $name is disabled (enable with: setup.sh enable $name)"; return; }
     [ -f "$moved" ] || { echo "$moved"; return; }
     echo "$env/host.env"
 }
+
+if [ "$check_only" = 1 ]; then
+    if has_home; then
+        exit 0
+    else
+        echo "gate: $name waits for Peel Home ($(missing))" >&2
+        exit 1
+    fi
+fi
 
 # Exports the keys this program takes; this box's host.env, read last, wins.
 export_keys() {

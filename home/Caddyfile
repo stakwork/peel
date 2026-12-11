@@ -67,4 +67,18 @@ https://peel-home:8443, https://:8443 {
 	handle {
 		respond 403
 	}
+
+	# Return a clear 503 when an optional protocol profile container is not running.
+	handle_errors {
+		@signal_unavailable expression `{http.request.uri.path}.matches("^/signal/") && ({err.status_code} == 502 || {err.status_code} == 503)`
+		handle @signal_unavailable {
+			header Content-Type application/json
+			respond `{"error":"protocol_not_enabled","protocol":"signal","message":"protocol not enabled on Peel Home"}` 503
+		}
+		@nostr_unavailable expression `{http.request.uri.path}.matches("^/nostr/") && ({err.status_code} == 502 || {err.status_code} == 503)`
+		handle @nostr_unavailable {
+			header Content-Type application/json
+			respond `{"error":"protocol_not_enabled","protocol":"nostr","message":"protocol not enabled on Peel Home"}` 503
+		}
+	}
 }

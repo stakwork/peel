@@ -89,6 +89,38 @@ struct YouTab: View {
                 .environment(\.surface, .raised)
                 BoxesSection()
                 Section {
+                    NavigationLink(value: YouRoute.signal) {
+                        LabeledContent {
+                            Text(model.signal.isLinked
+                                 ? (model.signal.status.account ?? String(localized: "Linked"))
+                                 : String(localized: "Not linked"))
+                                .foregroundStyle(model.signal.isLinked ? SignalBrand.blue : Theme.quietText(on: .raised))
+                        } label: {
+                            HStack(spacing: 8) {
+                                SignalLogo(size: 18)
+                                Text("Signal")
+                            }
+                        }
+                    }
+                    NavigationLink(value: YouRoute.nostr) {
+                        LabeledContent {
+                            Text(model.nostr.isConnected
+                                 ? String(localized: "Signed in")
+                                 : String(localized: "Not signed in"))
+                                .foregroundStyle(model.nostr.isConnected ? NostrBrand.purple : Theme.quietText(on: .raised))
+                        } label: {
+                            HStack(spacing: 8) {
+                                NostrLogo(size: 18)
+                                Text("Nostr")
+                            }
+                        }
+                    }
+                } header: {
+                    PhoneSectionHeader(String(localized: "Connections"))
+                }
+                .phoneRows(.grouped)
+                .environment(\.surface, .raised)
+                Section {
                     NavigationLink(value: YouRoute.boostAmount) {
                         LabeledContent("Boost amount", value: Sats.format(msat: model.boostAmountMsat))
                     }
@@ -165,6 +197,8 @@ struct YouTab: View {
                 case .boostAmount: BoostAmountScreen()
                 case .connectedApps: ConnectedAppsScreen()
                 case .sitePermissions: SitePermissionsScreen()
+                case .signal: SignalSettingsScreen()
+                case .nostr: NostrSettingsScreen()
                 case .diagnostics: DiagnosticsScreen()
                 case .agent, .server: EmptyView()
                 }

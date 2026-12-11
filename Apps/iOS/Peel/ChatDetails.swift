@@ -87,12 +87,17 @@ private struct ContactDetailsView: View {
                         }
                     }
                 }
-                VStack(alignment: .leading, spacing: Theme.Space.md) {
-                    PhoneSectionHeader(String(localized: "Public key"), centered: true)
-                    ShareableCode(text: conversation.chat, label: String(localized: "QR code of their public key"),
-                                  copyTitle: String(localized: "Copy key"), showsText: true)
+                if !conversation.isSignal && !conversation.isNostr {
+                    VStack(alignment: .leading, spacing: Theme.Space.md) {
+                        PhoneSectionHeader(String(localized: "Public key"), centered: true)
+                        ShareableCode(text: conversation.chat, label: String(localized: "QR code of their public key"),
+                                      copyTitle: String(localized: "Copy key"), showsText: true)
+                    }
                 }
-                TimeZoneSwitch(conversation: conversation, tribe: nil)
+                SignalContactDetailsSection(conversation: conversation)
+                if !conversation.isSignal && !conversation.isNostr {
+                    TimeZoneSwitch(conversation: conversation, tribe: nil)
+                }
                 VStack(alignment: .leading, spacing: Theme.Space.sm) {
                     ConfirmInPlace(
                         trigger: String(localized: "Remove contact"), explanation: String(localized: "Remove \(conversation.name) and delete your chat?"),

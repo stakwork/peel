@@ -43,6 +43,8 @@ struct ConnectionsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
             }
+            SignalSection()
+            NostrSection()
             BoxesSection()
         }
         // Read again whenever strut is (again) reachable.

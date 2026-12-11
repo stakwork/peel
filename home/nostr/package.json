@@ -1,0 +1,15 @@
+{
+  "name": "peel-nostr-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Peel Home Nostr relay service and Mac local sidecar",
+  "main": "relay.mjs",
+  "scripts": {
+    "start": "node relay.mjs",
+    "test": "node --test test/relay.integration.test.mjs"
+  },
+  "dependencies": {
+    "nostr-tools": "^2.26.1"
+  }
+}

@@ -287,6 +287,17 @@ struct MessageRow: View, Equatable {
             VStack(alignment: .leading, spacing: 3) {
                 if row.startsRun {
                     RunHeader(row: row)
+                } else if message.isSignal {
+                    HStack(spacing: 4) {
+                        SignalMessageBadge(compact: true)
+                        if row.isEdited {
+                            Text("(edited)")
+                                .font(Theme.font(10))
+                                .foregroundStyle(Theme.tertiaryText)
+                        }
+                    }
+                } else if message.isNostr {
+                    NostrMessageBadge(compact: true)
                 }
                 MessageContent(
                     row: row,
@@ -299,6 +310,9 @@ struct MessageRow: View, Equatable {
                     }
                 )
                 .opacity(message.isSending(now: now) ? 0.6 : 1)
+                if (message.isSignal || message.isNostr), !message.deleted {
+                    SignalReactionsBar(message: message)
+                }
                 if let boosts = row.boosts {
                     BoostLine(boosts: boosts, chat: message.chat, inTribe: row.inTribe,
                               source: AnyHashable(message.id), showsChip: !message.deleted)
@@ -414,7 +428,17 @@ struct RunHeader: View {
                 .muted()
                 .help(tooltip)
             local()
-            if message.fromMe {
+            if message.isSignal {
+                SignalMessageBadge()
+            } else if message.isNostr {
+                NostrMessageBadge()
+            }
+            if row.isEdited {
+                Text("(edited)")
+                    .font(Theme.font(11))
+                    .foregroundStyle(Theme.tertiaryText)
+            }
+            if message.fromMe && !message.isSignal && !message.isNostr {
                 DeliveredBolt(delivered: message.delivery == .delivered)
             }
         }
@@ -536,6 +560,25 @@ enum MessageMenu {
             reply.append(.button(model.quickBoostLabel, systemImage: "bolt.fill",
                                  shortcut: .key("b")) { Task { await model.quickBoost(message) } })
         }
+        var signalActions: [MenuEntry] = []
+        if oneMessage, message.isSignal, !message.deleted, message.signalTimestamp != nil {
+            for emoji in SignalQuickReactions.defaults {
+                signalActions.append(.button("React \(emoji)", systemImage: "face.smiling") {
+                    Task { await model.sendSignalReaction(emoji: emoji, to: message) }
+                })
+            }
+            if message.fromMe, message.content != nil {
+                signalActions.append(.button(String(localized: "Edit"), systemImage: "pencil") {
+                    model.startEditingSignalMessage(message, in: composer)
+                })
+            }
+        } else if oneMessage, message.isNostr, !message.deleted, message.nostrEventId != nil {
+            for emoji in SignalQuickReactions.defaults {
+                signalActions.append(.button("React \(emoji)", systemImage: "face.smiling") {
+                    Task { await model.sendNostrReaction(emoji: emoji, to: message) }
+                })
+            }
+        }
         var pin: [MenuEntry] = []
         if let tribe = model.tribes[message.chat], tribe.canManage, message.isPinnable {
             if tribe.pin == message.uuid {
@@ -562,7 +605,7 @@ enum MessageMenu {
                 Task { await model.delete(message) }
             })
         }
-        return .sections(reply, copy + file, unread, pin, delete)
+        return .sections(reply, signalActions, copy + file, unread, pin, delete)
     }
 }
 
@@ -592,6 +635,14 @@ struct MessageContent: View {
                 }
                 if let giphy = row.giphy {
                     GiphyTile(giphy: giphy).rowMenu(row.id, menu)
+                }
+                if let sticker = message.signalSticker {
+                    SignalStickerCard(sticker: sticker)
+                        .rowMenu(row.id, menu)
+                }
+                if !message.nostrCustomEmojis.isEmpty {
+                    NostrCustomEmojiBar(emojis: message.nostrCustomEmojis)
+                        .rowMenu(row.id, menu)
                 }
                 if message.attachmentKind != nil {
                     if row.images.count > 1 {

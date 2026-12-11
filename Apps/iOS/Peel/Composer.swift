@@ -88,6 +88,34 @@ struct PhoneComposer<Accessory: View>: View {
 
     private var capsule: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let editing = model.signal.editingMessages[composer] {
+                HStack(spacing: 8) {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(SignalBrand.blue)
+                    Text("Editing Signal message")
+                        .phoneFont(.secondary)
+                        .foregroundStyle(Theme.secondaryText)
+                    if let text = editing.content, !text.isEmpty {
+                        Text(text)
+                            .phoneFont(.secondary)
+                            .foregroundStyle(Theme.tertiaryText)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Button {
+                        model.cancelEditingSignalMessage(in: composer)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(Theme.tertiaryText)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Cancel editing")
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .padding(.bottom, 4)
+            }
             if let target = model.replyTargets[composer] {
                 ReplyingTo(message: target) { model.cancelReply(in: composer) }
             }
@@ -95,6 +123,13 @@ struct PhoneComposer<Accessory: View>: View {
                 FilesTray(files: files, composer: composer) { model.removeFile($0, from: composer) }
             }
             HStack(alignment: .bottom, spacing: 0) {
+                if let chat = composer.chat, composer.thread == nil,
+                   model.isMergedContact(chat) || SignalChatID.isSignal(chat) || NostrChatID.isNostr(chat),
+                   !recorder.state.isRecording {
+                    SignalTransportPill(chat: chat, composer: composer)
+                        .padding(.leading, 10)
+                        .padding(.bottom, 9)
+                }
                 if recorder.state.isRecording {
                     VoiceRecordingIndicator(state: recorder.state)
                 } else {
@@ -102,9 +137,9 @@ struct PhoneComposer<Accessory: View>: View {
                         text: draft, placeholder: placeholder, focusRequest: model.composerFocus[composer] ?? 0,
                         mention: $mention, insertion: insertion
                     )
-                    .padding(.leading, 16)
+                    .padding(.leading, 12)
                 }
-                if let paysTo, composer.chat != nil, composer.thread == nil {
+                if let paysTo, composer.chat != nil, composer.thread == nil, model.showsSphinxControls(for: composer) {
                     ComingButton(systemImage: "bolt", label: String(localized: "Send sats"),
                                  note: String(localized: "Sending sats to \(paysTo) from here is coming. Send from the Mac for now."))
                         // Hidden while the mic is held, keeping its space so
@@ -117,7 +152,8 @@ struct PhoneComposer<Accessory: View>: View {
                     // A restore that settled with no name to recover leaves
                     // this empty until it is set (onboarding asks for one
                     // then; this is the backstop).
-                    let hasName = model.myAlias?.nilIfEmpty != nil
+                    let active = composer.chat.map { model.activeTransport(for: $0, in: composer) } ?? .sphinx
+                    let hasName = model.myAlias?.nilIfEmpty != nil || active != .sphinx
                     SendButton(enabled: hasName) { Task { await model.sendDraft(from: composer) } }
                 } else {
                     // Hidden while the mic is held, as the bolt is.

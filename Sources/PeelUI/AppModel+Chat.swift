@@ -177,9 +177,10 @@ extension AppModel {
         modelSight.set(on, for: file, in: composer)
     }
 
-    /// Whether `composer` may sell files and take a price for them: not the agent's DM.
+    /// Whether `composer` may sell files and take a price for them: not the agent's DM
+    /// and never when sending via Signal.
     public func sellsFiles(_ composer: ComposerID) -> Bool {
-        takesFiles(composer) && !isAgentChat(composer)
+        takesFiles(composer) && !isAgentChat(composer) && showsSphinxControls(for: composer)
     }
 
     /// Whether `composer` is the agent chat's: its DM's.
@@ -187,10 +188,14 @@ extension AppModel {
         composer.chat != nil && composer.chat == agentChat
     }
 
-    /// Escape in a composer: stops replying, else closes its thread panel.
+    /// Escape in a composer: stops editing or replying, else closes its thread panel.
     /// Returns whether it was taken.
     public func escape(in composer: ComposerID) -> Bool {
         if isAgentChat(composer), agentHost?.closeMemory(in: self) == true { return true }
+        if signal.editingMessages[composer] != nil {
+            cancelEditingSignalMessage(in: composer)
+            return true
+        }
         if replyTargets[composer] != nil {
             replyTargets[composer] = nil
             return true
@@ -211,6 +216,12 @@ extension AppModel {
     /// Whether Delete is offered: the engine's rule (`Message.isDeletable`),
     /// with the thread's size read when the menu opens.
     public func canDelete(_ message: Message, inTribe: Bool) -> Bool {
+        if message.isSignal {
+            return message.fromMe && !message.deleted && message.signalTimestamp != nil
+        }
+        if message.isNostr {
+            return message.fromMe && !message.deleted && message.nostrEventId != nil
+        }
         guard let uuid = message.uuid, let storage = engine?.storage else { return false }
         let owns = tribes[message.chat]?.canManage ?? false
         let count = (try? storage.threadCount(uuid, in: message.chat)) ?? 0
@@ -288,6 +299,26 @@ extension AppModel {
 
     /// Marks a chat read up to its newest message; thread unread clears with it.
     public func markRead(_ chat: String) async {
+        if let link = contactLink(for: chat) {
+            if let sphinx = link.sphinxPubkey {
+                await attempt(String(localized: "mark as read", table: "Shared"), in: sphinx) { try await $0.markRead(sphinx) }
+            }
+            if let signalChatId = link.signalChatId {
+                await markSignalRead(signalChatId)
+            }
+            if let nostrChatId = link.nostrChatId {
+                await markNostrRead(nostrChatId)
+            }
+            return
+        }
+        if SignalChatID.isSignal(chat) {
+            await markSignalRead(chat)
+            return
+        }
+        if NostrChatID.isNostr(chat) {
+            await markNostrRead(chat)
+            return
+        }
         await attempt(String(localized: "mark as read", table: "Shared"), in: chat) { try await $0.markRead(chat) }
     }
 
@@ -361,18 +392,22 @@ extension AppModel {
     @discardableResult
     public func send(_ text: String, from composer: ComposerID) async -> Bool {
         guard let engine, let chat = composer.chat else { return false }
+        if let editing = signal.editingMessages[composer] {
+            return await submitSignalEdit(text, editing: editing, in: composer)
+        }
+        let targetTransport = activeTransport(for: chat, in: composer)
         // A restore with no sent history to recover it from can settle with
         // no name; nothing goes out under none (the composers also disable
         // Send for the same reason, this is the backstop).
-        guard myAlias?.nilIfEmpty != nil else {
+        if targetTransport == .sphinx, myAlias?.nilIfEmpty == nil {
             conversationNotices[chat] = String(localized: "Set your name before sending messages", table: "Shared")
             return false
         }
         Diagnostics.setAction(.send)
         defer { Diagnostics.setAction(.other) }
         let files = pendingFiles[composer] ?? []
-        // Nothing is sold to the agent, even by a price left over from another chat.
-        let priceText = isAgentChat(composer) ? nil : attachmentPrices[composer]
+        // Nothing is sold to the agent, or on non-Sphinx transports, even by a price left over from another chat.
+        let priceText = (isAgentChat(composer) || targetTransport != .sphinx) ? nil : attachmentPrices[composer]
         let seen = modelSight.take(files, from: composer)
         let priceSats = priceText.flatMap { UInt64($0) }
         let reply = replyTargets[composer]
@@ -382,6 +417,12 @@ extension AppModel {
         attachmentPrices[composer] = nil
         replyTargets[composer] = nil
         conversationNotices[chat] = nil
+        if targetTransport == .signal {
+            return await sendSignal(text: text, files: files, reply: reply, chat: chat, composer: composer)
+        }
+        if targetTransport == .nostr {
+            return await sendNostr(text: text, files: files, reply: reply, chat: chat, composer: composer)
+        }
         if files.isEmpty {
             do {
                 try await sendText(text, to: chat, replyTo: replyTo, inThread: inThread)
@@ -540,7 +581,13 @@ extension AppModel {
         // the download off (as it once did photos, see `ImageCache`).
         let download = Task {
             do {
-                handle.state = .ready(try await engine.downloadAttachment(messageID: id, upTo: upTo, cachedOnly: cachedOnly))
+                if message.isSignal {
+                    handle.state = .ready(try await self.downloadSignalAttachment(message))
+                } else if message.isNostr {
+                    handle.state = .ready(try await self.downloadNostrAttachment(message))
+                } else {
+                    handle.state = .ready(try await engine.downloadAttachment(messageID: id, upTo: upTo, cachedOnly: cachedOnly))
+                }
             } catch Engine.Failure.notDownloaded {
                 handle.state = .idle
             } catch Engine.Failure.largeAttachment(let size) {

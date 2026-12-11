@@ -190,7 +190,7 @@ extension Storage {
                 return ChatThread(
                     original: original,
                     messages: messages,
-                    parents: try Self.parents(of: messages, in: chat, db),
+                    parents: try Self.parents(of: messages, in: [chat], db),
                     boosts: try Self.boosts(on: messages + [original].compactMap { $0 }, in: chat, db),
                     purchases: try Self.purchases(in: messages + [original].compactMap { $0 }, db)
                 )

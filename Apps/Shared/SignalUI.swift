@@ -205,47 +205,50 @@ struct SignalTransportPill: View {
     }
 
     var body: some View {
-        if let link {
-            let transports = link.linkedTransports
-            if transports.count > 2 {
-                Menu {
-                    ForEach(transports, id: \.self) { transport in
-                        Button {
-                            model.transports.setComposerOverride(transport, for: composer)
-                        } label: {
-                            HStack {
-                                Text(transportLabel(transport))
-                                if transport == active {
-                                    Image(systemName: "checkmark")
+        if model.showsComposerTransportPill(for: chat) {
+            if let link {
+                let allowed = model.enabledProtocols.allowedTransports
+                let transports = link.linkedTransports.filter { allowed.contains($0) }
+                if transports.count > 2 {
+                    Menu {
+                        ForEach(transports, id: \.self) { transport in
+                            Button {
+                                model.transports.setComposerOverride(transport, for: composer)
+                            } label: {
+                                HStack {
+                                    Text(transportLabel(transport))
+                                    if transport == active {
+                                        Image(systemName: "checkmark")
+                                    }
                                 }
                             }
                         }
+                    } label: {
+                        pillLabel(interactive: true)
                     }
-                } label: {
-                    pillLabel(interactive: true)
+                    #if os(macOS)
+                    .menuStyle(.borderlessButton)
+                    #endif
+                    .fixedSize()
+                    .help(String(localized: "Sending via \(transportLabel(active)) — choose another app for this message"))
+                    .accessibilityLabel("Send via \(transportLabel(active))")
+                    .accessibilityHint("Tap to pick transport for this message")
+                } else if transports.count == 2 {
+                    let next = transports.first(where: { $0 != active }) ?? active
+                    Button {
+                        model.transports.setComposerOverride(next, for: composer)
+                    } label: {
+                        pillLabel(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "Sending via \(transportLabel(active)) — click to send this message via \(transportLabel(next)) instead"))
+                    .accessibilityLabel("Send via \(transportLabel(active))")
+                    .accessibilityHint("Tap to switch transport for this message")
                 }
-                #if os(macOS)
-                .menuStyle(.borderlessButton)
-                #endif
-                .fixedSize()
-                .help(String(localized: "Sending via \(transportLabel(active)) — choose another app for this message"))
-                .accessibilityLabel("Send via \(transportLabel(active))")
-                .accessibilityHint("Tap to pick transport for this message")
-            } else if transports.count == 2 {
-                let next = transports.first(where: { $0 != active }) ?? active
-                Button {
-                    model.transports.setComposerOverride(next, for: composer)
-                } label: {
-                    pillLabel(interactive: true)
-                }
-                .buttonStyle(.plain)
-                .help(String(localized: "Sending via \(transportLabel(active)) — click to send this message via \(transportLabel(next)) instead"))
-                .accessibilityLabel("Send via \(transportLabel(active))")
-                .accessibilityHint("Tap to switch transport for this message")
+            } else if isSignalOnly || isNostrOnly {
+                pillLabel(interactive: false)
+                    .accessibilityLabel("Sending via \(transportLabel(active))")
             }
-        } else if isSignalOnly || isNostrOnly {
-            pillLabel(interactive: false)
-                .accessibilityLabel("Sending via \(transportLabel(active))")
         }
     }
 

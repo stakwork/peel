@@ -236,44 +236,56 @@ extension AppModel {
         return updated
     }
 
-    /// Unmerged 1:1 contacts on transports not yet linked to `chat`.
-    public func availableContactsToMerge(for chat: String) -> [Conversation] {
-        let existing = contactLink(for: chat)
-        var present: Set<MessageTransport> = []
-        if let existing {
-            present = Set(existing.linkedTransports)
-        } else {
-            present.insert(TransportRouter.unmergedTransport(for: chat))
-        }
+    // MARK: - Messaging protocol catalog & zero-clutter UI gating
 
-        let linkedChats = Set(transports.contactLinks.flatMap(\.chatIDs))
-        return conversations.filter { conversation in
-            guard conversation.chat != chat,
-                  conversation.chat != agentChat,
-                  !conversation.isTribe,
-                  !conversation.isSignalGroup,
-                  !conversation.isNostrGroup,
-                  !linkedChats.contains(conversation.chat) else {
-                return false
-            }
-            let transport = conversation.messageTransport
-            guard !present.contains(transport) else { return false }
-            switch transport {
-            case .sphinx: return true
-            case .signal: return SignalChatID.isDM(conversation.chat)
-            case .nostr: return NostrChatID.isDM(conversation.chat)
-            }
-        }
+    /// Canonical static catalog of optional messaging protocol plugins shown in Profile.
+    /// Zero runtime cost: descriptors carry only static metadata.
+    public static let messagingProtocolCatalog: [MessagingPluginDescriptor] = TransportStore.protocolCatalog
+
+    /// True once the user has opted into at least one optional protocol (Signal or Nostr).
+    /// When false, Peel stays pure Sphinx with zero protocol UI clutter.
+    public var hasEnabledProtocols: Bool {
+        !enabledProtocols.isEmpty
     }
 
-    /// Default app choices valid for `link`: each linked transport plus `Reply via last app`.
+    /// Summary label for Profile › Messaging Protocols ("None" when disabled, or the active count).
+    public var enabledProtocolsSummary: String {
+        TransportStore.protocolsSummary(for: enabledProtocols)
+    }
+
+    public func isProtocolEnabled(_ id: MessagingProtocolID) -> Bool {
+        enabledProtocols.contains(id)
+    }
+
+    /// Whether Contact Details should show multi-transport merge / default-app / NIP-29 controls.
+    /// Hidden completely when no optional protocols are enabled (zero-clutter pure Sphinx).
+    public func showsContactTransportControls(for conversation: Conversation) -> Bool {
+        TransportStore.showsContactTransportControls(
+            for: conversation,
+            enabled: enabledProtocols,
+            agentChat: agentChat
+        )
+    }
+
+    /// Whether the composer should show the transport selector / indicator pill for `chat`.
+    /// Hidden completely when no optional protocols are enabled.
+    public func showsComposerTransportPill(for chat: String) -> Bool {
+        transports.showsComposerTransportPill(for: chat, enabled: enabledProtocols)
+    }
+
+    /// Unmerged 1:1 contacts on enabled transports not yet linked to `chat`.
+    public func availableContactsToMerge(for chat: String) -> [Conversation] {
+        transports.availableContactsToMerge(
+            for: chat,
+            conversations: conversations,
+            enabled: enabledProtocols,
+            agentChat: agentChat
+        )
+    }
+
+    /// Default app choices valid for `link`: each linked enabled transport plus `Reply via last app`.
     public func availableDefaultTransports(for link: ContactLink) -> [DefaultTransport] {
-        var modes: [DefaultTransport] = []
-        if link.supports(.sphinx) { modes.append(.sphinx) }
-        if link.supports(.nostr) { modes.append(.nostr) }
-        if link.supports(.signal) { modes.append(.signal) }
-        modes.append(.lastUsed)
-        return modes
+        TransportStore.availableDefaultTransports(for: link, enabled: enabledProtocols)
     }
 
     // MARK: - Active transport & composer state

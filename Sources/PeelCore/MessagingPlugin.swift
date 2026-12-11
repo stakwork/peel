@@ -320,7 +320,9 @@ public extension MessagingPlugin {
     }
 
     func react(to message: Message, emoji: String, remove: Bool) async throws {
-        let messageId = message.nostrEventId ?? message.signalTimestamp.map(String.init) ?? message.uuid
+        guard let messageId = message.nostrEventId ?? message.signalTimestamp.map(String.init) ?? message.uuid else {
+            throw PeelError("\(descriptor.displayName) message is missing an identifier.")
+        }
         try await react(chat: message.chat, messageId: messageId, emoji: emoji, remove: remove)
     }
 
@@ -329,7 +331,9 @@ public extension MessagingPlugin {
     }
 
     func delete(message: Message) async throws {
-        let messageId = message.nostrEventId ?? message.signalTimestamp.map(String.init) ?? message.uuid
+        guard let messageId = message.nostrEventId ?? message.signalTimestamp.map(String.init) ?? message.uuid else {
+            throw PeelError("\(descriptor.displayName) message is missing an identifier.")
+        }
         try await delete(chat: message.chat, messageId: messageId)
     }
 

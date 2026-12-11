@@ -94,7 +94,9 @@ private struct ContactDetailsView: View {
                                       copyTitle: String(localized: "Copy key"), showsText: true)
                     }
                 }
-                SignalContactDetailsSection(conversation: conversation)
+                if model.showsContactTransportControls(for: conversation) {
+                    SignalContactDetailsSection(conversation: conversation)
+                }
                 if !conversation.isSignal && !conversation.isNostr {
                     TimeZoneSwitch(conversation: conversation, tribe: nil)
                 }

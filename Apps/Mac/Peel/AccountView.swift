@@ -80,6 +80,7 @@ struct AccountView: View {
                     }
                 }
             }
+            MessagingProtocolsSection()
         case .payments:
             SettingsSection {
                 Fact(String(localized: "Balance")) {
@@ -169,7 +170,8 @@ extension AccountPage {
     /// What each category holds, for the search: the labels of its rows.
     private var keywords: [String] {
         switch self {
-        case .profile: ["name", "photo", "picture", "contact info", "QR code", "time zone", "server", "public key"]
+        case .profile: ["name", "photo", "picture", "contact info", "QR code", "time zone", "server", "public key",
+                        "messaging protocols", "protocols", "signal", "nostr"]
         case .payments: ["balance", "sats", "confirm payments", "boost amount"]
         case .assistant: ["agent", "provider", "API key", "model", "own account", "always allowed", "may post as you",
                           "revoke", "old assistant chats"]

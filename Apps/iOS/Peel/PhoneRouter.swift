@@ -82,7 +82,7 @@ enum AppsRoute: Hashable {
 
 /// What You can push.
 enum YouRoute: Hashable {
-    case agent, voice, words, changePIN, boostAmount, server, connectedApps, sitePermissions, signal, nostr, diagnostics
+    case agent, voice, words, changePIN, boostAmount, server, connectedApps, sitePermissions, messagingProtocols, signal, nostr, diagnostics
 }
 
 /// Which tab is shown and each tab's stack: the one place the phone's

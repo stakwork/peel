@@ -128,40 +128,42 @@ struct SignalContactSection: View {
     }
 
     var body: some View {
-        if conversation.isNostrNip29 {
-            VStack(alignment: .leading, spacing: Theme.Space.sm) {
-                SectionHeader(String(localized: "Nostr Group"))
-                if let parts = NostrChatID.nip29Parts(from: conversation.chat) {
-                    Text("\(parts.relayHost)/\(parts.groupId)")
-                        .font(Theme.font(11).monospaced())
-                        .foregroundStyle(Theme.tertiaryText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+        if model.showsContactTransportControls(for: conversation) {
+            if conversation.isNostrNip29 {
+                VStack(alignment: .leading, spacing: Theme.Space.sm) {
+                    SectionHeader(String(localized: "Nostr Group"))
+                    if let parts = NostrChatID.nip29Parts(from: conversation.chat) {
+                        Text("\(parts.relayHost)/\(parts.groupId)")
+                            .font(Theme.font(11).monospaced())
+                            .foregroundStyle(Theme.tertiaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    InlineConfirm(
+                        trigger: String(localized: "Leave group"),
+                        prompt: String(localized: "Leave \(conversation.name)?"),
+                        explanation: String(localized: "Peel will publish a NIP-29 leave request for this relay group."),
+                        confirm: String(localized: "Leave"),
+                        alignment: .leading,
+                        confirming: $leavingGroup
+                    ) {
+                        _ = await model.leaveNostrGroup(conversation.chat)
+                    }
                 }
-                InlineConfirm(
-                    trigger: String(localized: "Leave group"),
-                    prompt: String(localized: "Leave \(conversation.name)?"),
-                    explanation: String(localized: "Peel will publish a NIP-29 leave request for this relay group."),
-                    confirm: String(localized: "Leave"),
-                    alignment: .leading,
-                    confirming: $leavingGroup
-                ) {
-                    _ = await model.leaveNostrGroup(conversation.chat)
-                }
-            }
-        } else if !conversation.isTribe, !conversation.isSignalGroup, !conversation.isNostrGroup, conversation.chat != model.agentChat {
-            VStack(alignment: .leading, spacing: Theme.Space.sm) {
-                SectionHeader(String(localized: "Linked apps"))
-                if let link {
-                    mergedBody(link: link)
-                } else {
-                    unmergedBody
-                }
-                if let problem {
-                    Text(problem)
-                        .font(Theme.font(12))
-                        .foregroundStyle(Theme.attention)
-                        .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(alignment: .leading, spacing: Theme.Space.sm) {
+                    SectionHeader(String(localized: "Linked apps"))
+                    if let link {
+                        mergedBody(link: link)
+                    } else {
+                        unmergedBody
+                    }
+                    if let problem {
+                        Text(problem)
+                            .font(Theme.font(12))
+                            .foregroundStyle(Theme.attention)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }

@@ -124,7 +124,7 @@ struct PhoneComposer<Accessory: View>: View {
             }
             HStack(alignment: .bottom, spacing: 0) {
                 if let chat = composer.chat, composer.thread == nil,
-                   model.isMergedContact(chat) || SignalChatID.isSignal(chat) || NostrChatID.isNostr(chat),
+                   model.showsComposerTransportPill(for: chat),
                    !recorder.state.isRecording {
                     SignalTransportPill(chat: chat, composer: composer)
                         .padding(.leading, 10)

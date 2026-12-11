@@ -151,34 +151,36 @@ struct SignalContactDetailsSection: View {
     }
 
     var body: some View {
-        if conversation.isNostrNip29 {
-            VStack(alignment: .leading, spacing: Theme.Space.md) {
-                PhoneSectionHeader(String(localized: "Nostr Group"))
-                if let parts = NostrChatID.nip29Parts(from: conversation.chat) {
-                    Text("\(parts.relayHost)/\(parts.groupId)")
-                        .phoneFont(.secondary)
-                        .foregroundStyle(Theme.tertiaryText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+        if model.showsContactTransportControls(for: conversation) {
+            if conversation.isNostrNip29 {
+                VStack(alignment: .leading, spacing: Theme.Space.md) {
+                    PhoneSectionHeader(String(localized: "Nostr Group"))
+                    if let parts = NostrChatID.nip29Parts(from: conversation.chat) {
+                        Text("\(parts.relayHost)/\(parts.groupId)")
+                            .phoneFont(.secondary)
+                            .foregroundStyle(Theme.tertiaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    ConfirmInPlace(
+                        trigger: String(localized: "Leave group"),
+                        explanation: String(localized: "Peel will publish a NIP-29 leave request for this relay group."),
+                        confirm: String(localized: "Leave")
+                    ) {
+                        _ = await model.leaveNostrGroup(conversation.chat)
+                    }
                 }
-                ConfirmInPlace(
-                    trigger: String(localized: "Leave group"),
-                    explanation: String(localized: "Peel will publish a NIP-29 leave request for this relay group."),
-                    confirm: String(localized: "Leave")
-                ) {
-                    _ = await model.leaveNostrGroup(conversation.chat)
-                }
-            }
-        } else if !conversation.isTribe, !conversation.isSignalGroup, !conversation.isNostrGroup, conversation.chat != model.agentChat {
-            VStack(alignment: .leading, spacing: Theme.Space.md) {
-                PhoneSectionHeader(String(localized: "Linked apps"))
-                if let link {
-                    mergedControls(link: link)
-                } else {
-                    unmergedControls
-                }
-                if let problem {
-                    ProblemText(problem)
+            } else {
+                VStack(alignment: .leading, spacing: Theme.Space.md) {
+                    PhoneSectionHeader(String(localized: "Linked apps"))
+                    if let link {
+                        mergedControls(link: link)
+                    } else {
+                        unmergedControls
+                    }
+                    if let problem {
+                        ProblemText(problem)
+                    }
                 }
             }
         }

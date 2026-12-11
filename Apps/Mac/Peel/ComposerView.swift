@@ -224,7 +224,7 @@ struct Composer: View {
 
     private var showsTransportPill: Bool {
         guard let chat = composer.chat, composer.thread == nil else { return false }
-        return model.isMergedContact(chat) || SignalChatID.isSignal(chat) || NostrChatID.isNostr(chat)
+        return model.showsComposerTransportPill(for: chat)
     }
 
     private var hasLeadingButtons: Bool { acceptsFiles || showsSatsButton || showsTransportPill }

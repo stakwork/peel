@@ -88,6 +88,15 @@ struct YouTab: View {
                 .phoneRows(.grouped)
                 .environment(\.surface, .raised)
                 BoxesSection()
+                Section {
+                    NavigationLink(value: YouRoute.messagingProtocols) {
+                        LabeledContent("Messaging Protocols", value: model.enabledProtocolsSummary)
+                    }
+                } header: {
+                    PhoneSectionHeader(String(localized: "Messaging"))
+                }
+                .phoneRows(.grouped)
+                .environment(\.surface, .raised)
                 if !model.enabledProtocols.isEmpty {
                     Section {
                         if model.enabledProtocols.contains(.signal) {
@@ -199,6 +208,7 @@ struct YouTab: View {
                 case .boostAmount: BoostAmountScreen()
                 case .connectedApps: ConnectedAppsScreen()
                 case .sitePermissions: SitePermissionsScreen()
+                case .messagingProtocols: MessagingProtocolsScreen()
                 case .signal: SignalSettingsScreen()
                 case .nostr: NostrSettingsScreen()
                 case .diagnostics: DiagnosticsScreen()

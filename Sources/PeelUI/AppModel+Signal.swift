@@ -63,7 +63,7 @@ extension AppModel {
             destination = .chat(link.unifiedId)
         }
         if let detailsChat, secondaryIDs.contains(detailsChat) {
-            detailsChat = link.unifiedId
+            self.detailsChat = link.unifiedId
         }
         Task { _ = try? await engine.syncPreferences() }
         return link

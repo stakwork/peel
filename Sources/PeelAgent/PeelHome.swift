@@ -154,6 +154,9 @@ public struct StrutMove: HomeMover {
         if let signal = parts.signal {
             args += ["--sidecar", "signal=\(signal.path)"]
         }
+        if let nostr = parts.nostr {
+            args += ["--sidecar", "nostr=\(nostr.path)"]
+        }
         args += ["--env", envFile.path]
         return args
     }

@@ -49,6 +49,21 @@ https://peel-home:8443, https://:8443 {
 		reverse_proxy 127.0.0.1:8095
 	}
 
+	# Nostr relay routes (HTTP + WebSocket /nostr/stream): authenticated with
+	# Peel Home's HomePeer / BoxLink person token (verified cryptographically
+	# by nostr-relay; missing Bearer header is rejected here with 401).
+	@nostr_routes expression `({method} == "POST" && {http.request.uri.path}.matches("^/nostr/(auth/key|auth/bunker|auth/logout|groups/nip29/join|groups/nip29/leave|send|react|delete|attachments)$")) || ({method} == "PUT" && {http.request.uri.path} == "/nostr/config") || (({method} == "GET" || {method} == "HEAD") && {http.request.uri.path}.matches("^/nostr/(auth/status|chats|events|stream|groups/nip29|attachments/[A-Za-z0-9_-]+)$"))`
+	@nostr_no_auth expression `(({method} == "POST" && {http.request.uri.path}.matches("^/nostr/(auth/key|auth/bunker|auth/logout|groups/nip29/join|groups/nip29/leave|send|react|delete|attachments)$")) || ({method} == "PUT" && {http.request.uri.path} == "/nostr/config") || (({method} == "GET" || {method} == "HEAD") && {http.request.uri.path}.matches("^/nostr/(auth/status|chats|events|stream|groups/nip29|attachments/[A-Za-z0-9_-]+)$"))) && !{http.request.header.Authorization}.matches("^Bearer\\s+\\S+$")`
+	handle @nostr_no_auth {
+		respond `{"error":"unauthorized"}` 401
+	}
+	handle @nostr_routes {
+		request_body {
+			max_size 100MB
+		}
+		reverse_proxy 127.0.0.1:8096
+	}
+
 	handle {
 		respond 403
 	}

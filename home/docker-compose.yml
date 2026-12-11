@@ -158,3 +158,26 @@ services:
       - ./data/env/signal:/data/env/signal:ro
       - ./data/gate:/data/gate
       - ./gate.sh:/gate.sh:ro
+
+  nostr:
+    # Nostr relay service: nostr-relay on 127.0.0.1:8096 in strut's network,
+    # reached by Mac/iPhone/Android over the TLS peer port's /nostr/* routes
+    # (Caddyfile). Nostr keys, event log, and cached media stay exclusively in
+    # ./data/nostr/.
+    build: ./nostr
+    image: ${NOSTR_IMAGE:-ghcr.io/stakwork/peel-nostr:latest}
+    restart: unless-stopped
+    network_mode: service:strut
+    entrypoint: ["sh", "/gate.sh", "nostr", "/app/entrypoint.sh"]
+    environment:
+      NOSTR_DATA_DIR: /data/nostr/store
+      NOSTR_RELAY_PORT: "8096"
+      NOSTR_PUSH_URL: ${NOSTR_PUSH_URL:-}
+      NOSTR_PUSH_TOKEN: ${NOSTR_PUSH_TOKEN:-}
+    stop_grace_period: 30s
+    volumes:
+      - ./data/nostr:/data/nostr
+      - ./data/env/nostr:/data/env/nostr:ro
+      - ./data/gate:/data/gate
+      - ./gate.sh:/gate.sh:ro
+

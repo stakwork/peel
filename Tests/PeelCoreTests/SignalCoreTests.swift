@@ -394,7 +394,8 @@ struct SignalCoreTests {
         // Download attachment caches locally and updates signalLocalPath
         let cachedURL = try await engine.downloadAttachment(id: "att_12345678", forMessageID: attachmentMsg.id)
         #expect(try Data(contentsOf: cachedURL) == Data([0xFF, 0xD8, 0xFF, 0xE0]))
-        let reloadedAtt = try #require(try storage.message(id: try #require(attachmentMsg.id)))
+        let attachmentMsgID = try #require(attachmentMsg.id)
+        let reloadedAtt = try #require(try storage.message(id: attachmentMsgID))
         #expect(reloadedAtt.signalLocalPath == cachedURL.path)
 
         // Verify sticker in group

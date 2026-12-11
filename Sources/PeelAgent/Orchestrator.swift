@@ -18,8 +18,25 @@ public enum Orchestrator {
     /// step with no session and the unattended prompt.
     public static let automationWorkflow = "peel-automation-run"
 
+    /// Built-in system automation that tracks team commitments from linked
+    /// Stadeum calls and user-picked Peel chats (`docs/system-automations.md`).
+    public static let commitmentsWorkflow = "track-commitments"
+    public static let commitmentsAutomationName = "Track commitments"
+    static let commitmentsDescription =
+        "Tracks commitments from linked Stadeum calls and chosen Peel chats every 2 hours, marks completed items done, and sends overdue reminders to your agent DM."
+    static let commitmentsTrigger: AgentKit.JSONValue = ["every": "interval", "minutes": 120]
+    static let commitmentsCooldownHours = 24
+    static let commitmentsChatsPage = "Tracked Commitment Chats"
+    /// Built-in system workflows whose non-empty output is delivered to the
+    /// user's Peel agent DM through the bridge's run-end callback.
+    static let dmSystemWorkflows = [commitmentsWorkflow]
+
     /// strut's `automation/*` steps, which act on `automationWorkflow` only.
     static let automationTools = ["list", "preview", "create", "update", "delete", "run-now"].map { "automation/" + $0 }
+
+    /// Peer tools for listing and calling workflows on linked Stadeum servers
+    /// (`strut/run-workflow` is host-gated behind Peel's Mac `workflowCall` card).
+    static let peerTools = ["strut/list-peers", DeviceActions.peerTool]
 
     /// What the orchestrator is granted beside strut's own: the reads, the
     /// send, the automations. Never `approve`, which only the automation
@@ -38,16 +55,27 @@ public enum Orchestrator {
 
     /// What an automation's run is granted: memory, the reads, posting as
     /// the user (`DeviceStep.post`), which the Mac allows only to the chats
-    /// of the automation's send grant, and starting a job (strut's
-    /// `job/start`) for the web, files or a workflow; no schedules. Never
-    /// `sphinx/attachment`: the files of the user's DM are for the chat's agent.
+    /// of the automation's send grant, starting a job (strut's `job/start`)
+    /// for the web, files or a workflow, and calling linked Stadeum servers
+    /// (`peerTools`, host-gated behind the Mac `workflowCall` card and its
+    /// one-time "Always allow" rule); no schedules. Never `sphinx/attachment`:
+    /// the files of the user's DM are for the chat's agent.
     static let automationRunTools: [String] =
-        memoryTools + DeviceStep.reads.filter { $0.kind != DeviceStep.attachment.kind }.map(\.type) + [DeviceStep.post.type, "job/start"]
+        memoryTools + DeviceStep.reads.filter { $0.kind != DeviceStep.attachment.kind }.map(\.type)
+        + [DeviceStep.post.type, "job/start"] + peerTools
+
+    /// What the built-in `track-commitments` system automation is granted:
+    /// workspace graph memory, Sphinx chat reads, and linked Stadeum peer
+    /// reads; never `sphinx/post`, `sphinx/send`, `sphinx/attachment`, or
+    /// `job/start`.
+    static let commitmentsTools: [String] =
+        memoryTools + DeviceStep.reads.filter { $0.kind != DeviceStep.attachment.kind }.map(\.type) + peerTools
 
     /// The workflows that run as the person's assistant (strut's
     /// `graphReaders.assistant`), whose graph reads see `private`: the chat's
-    /// orchestrator and an automation's run. A job never does.
-    static let assistantWorkflows = [BundledBridge.workflow, automationWorkflow]
+    /// orchestrator, an automation's run, and Peel's built-in commitments
+    /// tracker. A job never does.
+    static let assistantWorkflows = [BundledBridge.workflow, automationWorkflow, commitmentsWorkflow]
 
     // MARK: The prompt
 
@@ -163,7 +191,7 @@ public enum Orchestrator {
 
     /// Peel's section of the orchestrator's prompt, after strut's: who it is,
     /// the chats on the Mac, what to do when it does not answer, sends,
-    /// memory and automations.
+    /// memory, automations and tracked commitments.
     static let section =
         [
             intro("""
@@ -172,8 +200,31 @@ public enum Orchestrator {
                 """),
             displayPrompt, AgentMessageLink.instruction, SphinxTools.systemPrompt, waiting,
             SphinxTools.sendPrompt(tool: DeviceStep.send.type), workspacesPrompt, memoryPrompt, automationsPrompt,
-            diagnosticsPrompt, attachmentsPrompt,
+            commitmentsPrompt, diagnosticsPrompt, attachmentsPrompt,
         ].joined(separator: " ")
+
+    /// How the chat agent handles DM replies about tracked commitments and
+    /// which Peel chats/tribes are watched (`track-commitments`).
+    static let commitmentsPrompt = """
+        You also help manage the user's tracked team commitments from calls and chats. Commitments are stored as \
+        Commitment nodes in the workspace graph (query them with graph/find using type "Commitment", and update them \
+        with graph/edit-node), and the specific Peel chats and tribes watched for commitments are kept on the \
+        "\(commitmentsChatsPage)" Concept page under the Personal root (open Personal with graph/graph-get and its \
+        children, then update that page with graph/edit-node or create it under Personal with graph/create-triplet). \
+        Handle natural replies in this DM cleanly without mentioning graph internals: \
+        - "done", "finished that", "sent it": find the matching open Commitment (most recently reminded or named), \
+        and set status to "done", completed_at to the current ISO-8601 time, and completed_evidence to a short note \
+        of what the user said. \
+        - "snooze until Friday", "remind me tomorrow", "push to next week": update remind_after on the matching \
+        Commitment to the requested ISO-8601 time (calculated from the time at the start of the message). \
+        - "drop that", "cancel", "never mind": set status to "dismissed" on the matching Commitment. \
+        - "watch the Engineering tribe", "stop watching Alice", "which chats are you watching?": resolve chat or \
+        tribe names with sphinx/chats so each saved entry has both its exact name and chat id, then update or list \
+        the "\(commitmentsChatsPage)" page under Personal. \
+        - "what's open with Tom?", "what do I owe?", "what am I waiting on?": list open Commitment nodes filtered by \
+        person (owner or requester) or direction ("mine" for what the user owes others, "theirs" or "mutual" for \
+        what others owe the user), grouped concisely.
+        """
 
     /// Files the user attaches to a message to you: the bridge puts one line
     /// first, and `\(DeviceStep.attachment.type)` reads the file on their Mac
@@ -223,18 +274,29 @@ public enum Orchestrator {
 
     /// `peel-automation-run`'s prompt: the same, unattended, with nothing
     /// about scheduling, whose tools a run is not offered; a post only as
-    /// the automation was allowed to.
+    /// the automation was allowed to, and peer workflow calls behind the
+    /// Mac's `workflowCall` approval card.
     static let unattended =
         [
             intro("Your result reaches the user in your direct message; the run's message says when it runs."),
             AgentMessageLink.instruction, SphinxTools.systemPrompt,
             "If their Mac does not answer a tool, say what you could not read.", memoryPrompt, jobsPrompt,
+            unattendedPeersPrompt,
             """
             \(DeviceStep.post.type) posts a message as the user, but only for an automation they allowed to post when \
             they made it, and only to the chats they allowed then; their Mac refuses anything else, and adds "[Agent] " \
             before each message. Post only what and where the task says to.
             """,
         ].joined(separator: " ")
+
+    /// What an unattended automation run is told about calling linked Stadeum
+    /// servers (`strut/list-peers` and `strut/run-workflow`).
+    static let unattendedPeersPrompt = """
+        To read from a linked Stadeum server, call strut/list-peers to find its peer id and then \(DeviceActions.peerTool) \
+        with only peer, workflow and input (never version, params or job, and never \(DeviceStep.post.type) for a server). \
+        \(DeviceActions.peerTool) pauses for an approval card on the user's Mac until they allow it or choose Always allow \
+        for that workflow pair.
+        """
 
     /// What an automation's run is told about jobs: the work its own tools
     /// cannot do. The job's result reaches the DM by itself (the bridge
@@ -386,6 +448,117 @@ public enum Orchestrator {
     static func yamlString(_ text: String) -> String {
         AgentKit.JSONValue.string(text).jsonString
     }
+
+    // MARK: track-commitments (built-in system automation)
+
+    /// Built-in system automation workflow (`docs/system-automations.md`):
+    /// syncs shared call commitments from linked Stadeum servers, scans only
+    /// user-picked Peel chats/tribes, detects completions, and delivers
+    /// concise overdue reminders (24 h cooldown) to the user's Peel agent DM,
+    /// staying silent on `NOTHING_TO_REPORT`.
+    static func commitmentsWorkflowYAML() -> String {
+        """
+        name: \(commitmentsWorkflow)
+        description: \(yamlString(commitmentsDescription))
+        category: system
+        # Sealed: a job's meta/run-workflow never runs it to read the chats.
+        sealed: true
+        input:
+          name: { type: string, required: false }
+          since: { type: json, required: false, description: "When the last successful run finished; null on the first" }
+          now: { type: string, required: false, description: "When this run fired" }
+        steps:
+          - id: dir
+            type: job/dir
+          - id: turn
+            type: agent
+            config:
+              cwd: "{{ dir.path }}"
+              system: "{{ params.system }}"
+              prompt: \(yamlString(commitmentsRunPrompt))
+              toolFilter: [none]
+              agentTools: "{{ params.tools }}"
+              maxSteps: 40
+              schema:
+                type: object
+                required: [text]
+                properties:
+                  text: { type: string, description: "Concise overdue reminders or one-time watched-chat setup question for the user; only \(nothingToReport) when there is nothing worth telling this time." }
+                  nothing: { type: boolean, description: "true when there is nothing worth telling the user this time." }
+          - id: result
+            type: pack
+            config:
+              text: \(yamlString(commitmentsReportTemplate))
+              artifacts: []
+              cost: "{{ turn.cost }}"
+        params:
+          tools: \(AgentKit.JSONValue.array(commitmentsTools.map(AgentKit.JSONValue.string)).jsonString)
+          system: \(yamlString(commitmentsSystemPrompt))
+
+        """
+    }
+
+    /// Output template for `track-commitments`: identical DM formatting to
+    /// `peel-automation-run`, emitting blank lines (silent in the bridge) on
+    /// `NOTHING_TO_REPORT`.
+    static let commitmentsReportTemplate = {
+        let nothing = "turn.object.nothing === true || turn.object.text === '\(nothingToReport)' || turn.object.text === ''"
+        return "{{ \(nothing) ? '' : '**' + (input.name || '\(commitmentsAutomationName)') + '**' }}\n\n{{ \(nothing) ? '' : turn.object.text }}"
+    }()
+
+    /// System prompt for `track-commitments`: unattended assistant with
+    /// workspace graph, Sphinx chat reads, and linked Stadeum peer calls.
+    static let commitmentsSystemPrompt =
+        [
+            intro("You are running the built-in Track commitments automation; your non-empty reply goes directly to the user's Peel agent DM."),
+            AgentMessageLink.instruction, SphinxTools.systemPrompt,
+            "If their Mac does not answer a tool, say what you could not read.",
+            memoryPrompt, unattendedPeersPrompt,
+        ].joined(separator: " ")
+
+    /// Task prompt for each 2-hour `track-commitments` run.
+    static let commitmentsRunPrompt = """
+        This is the built-in "\(commitmentsAutomationName)" system automation, running at {{ input.now || 'a time not given' }} (UTC). \
+        The last run finished at {{ input.since || 'no time yet (first run: treat "new" as the last 7 days)' }}; after a run, "new" means since then. \
+        Follow these steps in order:
+
+        1. Ensure the `Commitment` graph type exists in Peel's workspace graph: check with `graph/get-ontology-type` for `Commitment`. \
+        If missing, create it with `graph/create-schema` (`type: "Commitment"`, `key_spec: "name-source_ref"`, `title_key: "name"`, `description_key: "summary"`) \
+        with attributes: `name` (`string`), `summary` (`string`), `owner` (`string`), `requester` (`?string`), \
+        `direction` (`?string`: `"mine" | "theirs" | "mutual"`), `status` (`string`: `"open" | "done" | "dismissed"`), \
+        `source_kind` (`string`: `"call" | "chat"`), `source_ref` (`string`), `source_quote` (`?string`), \
+        `stadeum_ref` (`?string`), `created_at` (`string`), `estimated_hours` (`float`), `remind_after` (`string`), \
+        `last_reminded_at` (`?string`), `completed_at` (`?string`), `completed_evidence` (`?string`).
+
+        2. Identify the user with `graph/graph-get` (`owner: true`) so you know their name and aliases (`alt_names`), and read all existing `Commitment` nodes with `graph/find` (`type: "Commitment"`). \
+        Track commitments in BOTH directions involving the user: what the user owes others (`direction: "mine"`) and what others owe the user (`direction: "theirs"` or `"mutual"`).
+
+        3. Sync shared call commitments and recent call updates from linked Stadeum servers: call `strut/list-peers`. \
+        For each linked Stadeum server, call `\(DeviceActions.peerTool)` with `{ peer: <id>, workflow: "stadeum/canvas/commitments", input: { since: <input.since if present>, status: "all" } }` \
+        (never pass `version`, `params` or `job`). If a peer call fails or is refused, skip that peer and continue. \
+        For each returned commitment involving the user in either direction, match locally by `stadeum_ref == commitment.ref_id`: \
+        create a local `Commitment` node (`graph/create-node`) when missing (setting `stadeum_ref`, `source_kind: "call"`, and `direction`), \
+        or sync completion from Stadeum (`status: "done"`, `completed_at`, `completed_evidence`) when still `open` locally — never overwrite a local `done`, `dismissed`, or snoozed `remind_after`. \
+        Also check returned `calls` summaries: if a call shows an existing open chat commitment was completed, mark it `done` with `completed_at` and `completed_evidence` (quote + call job id).
+
+        4. Scan ONLY the specific team Peel chats and tribes the user picked: open the `Personal` Concept root with `graph/graph-get` (`children: "PARENT_OF"`) and look for the `\(commitmentsChatsPage)` page. \
+        - If no watched chats are configured yet: check whether `\(commitmentsChatsPage)` already records `asked_once: true`. \
+        If NOT asked yet, list available contacts and tribes with `sphinx/chats` (do NOT read any chat messages), save `\(commitmentsChatsPage)` under `Personal` (`graph/create-triplet` or `graph/edit-node`) noting `asked_once: true` and no watched chats yet, and prepare a brief one-time question asking the user which specific team chats or tribes they want watched (e.g. "watch the Engineering tribe"). \
+        If ALREADY asked and still none configured, do not read any chats and do not ask again. \
+        - If watched chats ARE configured: read ONLY those exact chats/tribes using `sphinx/read` (and `sphinx/threads` + `sphinx/read` with `thread` for active tribe threads) or `sphinx/unseen` with `chat` set to each watched chat. NEVER read any chat or tribe not in the user's watched list.
+
+        5. Extract new commitments and detect completions from new messages in the watched chats: \
+        - Extract concrete commitments involving the user in BOTH directions (`"mine"` and `"theirs"` / `"mutual"`), skipping casual chat and vague ideas. \
+        - Estimate turnaround time in hours (`estimated_hours`, e.g. 2–4 for quick replies/sends, 24 for next-day tasks, 48–72 for multi-day items, or the explicit deadline) and set `remind_after` (ISO-8601 = `created_at + estimated_hours` or explicit deadline). \
+        - Deduplicate against existing open `Commitment` nodes before creating new ones (`source_kind: "chat"`, `source_ref: "<chat_id>/<uuid>"`, `source_quote`, `status: "open"`). \
+        - Check ALL open `Commitment` nodes (both `call` and `chat`) against the new messages in watched chats: when messages show a commitment is completed or resolved, update it with `graph/edit-node` (`status: "done"`, `completed_at`, `completed_evidence` with short quote + `<chat_id>/<uuid>`).
+
+        6. Deliver overdue reminders with a \(commitmentsCooldownHours)-hour repeat-reminder cooldown: \
+        - Find every `Commitment` with `status == "open"` where `remind_after <= now` AND (`last_reminded_at` is absent OR at least \(commitmentsCooldownHours) hours before `now`). \
+        - For each commitment you remind about, update `last_reminded_at` to `now` via `graph/edit-node`. \
+        - If there are NO overdue commitments to remind about AND no one-time watched-chat setup question to ask, return `nothing: true` and `text: "\(nothingToReport)"` so nothing is posted to the DM. \
+        - Otherwise, return `nothing: false` with a concise Markdown summary grouped into **You owe** and **Waiting on others** (plus the one-time watched-chat question if needed), noting they can reply "done", "snooze until …", or "drop".
+        """
 }
 
 /// A device request as a strut step (docs/agent-on-strut.md, "Request
@@ -620,9 +793,10 @@ struct DeviceStep: Sendable {
 extension AutomationsClient {
     /// What the orchestrator's turns need from strut beyond its seed, before
     /// the bridge starts: the `sphinx/*` steps (one version per content, so
-    /// the same source is a no-op) and `peel-automation-run`, and no port or
-    /// token from a bridge that is gone (`useBridge` sets the new ones), so a
-    /// turn the bridge runs at once never posts to an old one.
+    /// the same source is a no-op), `peel-automation-run`, Peel's built-in
+    /// `track-commitments` system automation, and no port or token from a
+    /// bridge that is gone (`useBridge` sets the new ones), so a turn the
+    /// bridge runs at once never posts to an old one.
     public func installOrchestrator() async throws {
         try await forgetBridge()
         for step in DeviceStep.all {
@@ -632,6 +806,29 @@ extension AutomationsClient {
         }
         try await publish(Orchestrator.automationWorkflow, yaml: Orchestrator.automationRunYAML(),
                           description: "One of Peel's automations, run in strut with nobody watching: memory and the reads on the Mac.")
+        try await publish(Orchestrator.commitmentsWorkflow, yaml: Orchestrator.commitmentsWorkflowYAML(),
+                          description: Orchestrator.commitmentsDescription, category: "system")
+        try await ensureSystemAutomation(
+            workflow: Orchestrator.commitmentsWorkflow,
+            name: Orchestrator.commitmentsAutomationName,
+            trigger: Orchestrator.commitmentsTrigger,
+            input: [
+                "name": .string(Orchestrator.commitmentsAutomationName),
+                "since": "{{ last.finishedAt }}",
+                "now": "{{ now }}",
+            ])
+    }
+
+    /// Creates a built-in system automation on `workflow` (initially off,
+    /// matching `docs/system-automations.md`) if none exists yet; leaves an
+    /// existing automation's `enabled` state and schedule untouched.
+    func ensureSystemAutomation(
+        workflow: String, name: String, trigger: AgentKit.JSONValue, input: AgentKit.JSONValue
+    ) async throws {
+        guard try await list(workflow: workflow).isEmpty else { return }
+        _ = try await call("POST", "workflows/\(Self.escaped(path: workflow))/automations", [
+            "name": .string(name), "trigger": trigger, "enabled": false, "input": input,
+        ], what: "the \(name) automation")
     }
 
     /// Where the steps reach `bridge`, now running: its port and token in
@@ -693,12 +890,15 @@ extension AutomationsClient {
     }
 
     /// Points the run ends of every automation on `Orchestrator.automationWorkflow`
+    /// and Peel's DM-reporting built-in system automations (`Orchestrator.dmSystemWorkflows`)
     /// at `callback`, the bridge running now: its token and port are new on
     /// each launch, so the one an automation was made with goes stale.
     public func pointRunEnds(at callback: URL) async throws {
-        for automation in try await list(workflow: Orchestrator.automationWorkflow) where automation.isYours {
-            _ = try await call("PATCH", path(automation), ["callback": Self.callback(callback)],
-                               what: "\u{201C}\(automation.name)\u{201D}")
+        for workflow in [Orchestrator.automationWorkflow] + Orchestrator.dmSystemWorkflows {
+            for automation in try await list(workflow: workflow) where automation.isYours || automation.isSystem {
+                _ = try await call("PATCH", path(automation), ["callback": Self.callback(callback)],
+                                   what: "\u{201C}\(automation.name)\u{201D}")
+            }
         }
     }
 }

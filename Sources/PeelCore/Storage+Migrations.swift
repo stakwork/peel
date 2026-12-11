@@ -766,6 +766,38 @@ extension Storage {
                 WHERE noWords = 0 AND (type IN (0, 6) OR (type IN (5, 19, 29, 32) AND deleted = 0));
                 """)
         }
+        migrator.registerMigration("v46") { db in
+            // Multi-transport messaging (Signal alongside Sphinx):
+            // - `transport` column ('sphinx' default, 'signal' for Signal) on `contact`, `message`, `chatState`.
+            // - `contact_link` table for merged Sphinx + Signal contacts, synced via `peel.signal_links`.
+            // - All-format Signal message fields on `message`: reactions, edit timestamp, sticker,
+            //   Signal attachments JSON, local cached attachment path, and Signal protocol timestamp.
+            try db.execute(sql: """
+                ALTER TABLE contact ADD COLUMN transport TEXT NOT NULL DEFAULT 'sphinx';
+                ALTER TABLE message ADD COLUMN transport TEXT NOT NULL DEFAULT 'sphinx';
+                ALTER TABLE chatState ADD COLUMN transport TEXT NOT NULL DEFAULT 'sphinx';
+
+                ALTER TABLE message ADD COLUMN reactionsJSON TEXT;
+                ALTER TABLE message ADD COLUMN editedAt INTEGER;
+                ALTER TABLE message ADD COLUMN stickerJSON TEXT;
+                ALTER TABLE message ADD COLUMN signalAttachmentsJSON TEXT;
+                ALTER TABLE message ADD COLUMN signalLocalPath TEXT;
+                ALTER TABLE message ADD COLUMN signalTimestamp INTEGER;
+
+                CREATE INDEX message_transport_chat_ts ON message (transport, chat, timestamp);
+                CREATE INDEX message_signal_ts ON message (chat, signalTimestamp)
+                    WHERE transport = 'signal' AND signalTimestamp IS NOT NULL;
+                CREATE INDEX contact_transport ON contact (transport, ready);
+
+                CREATE TABLE contact_link (
+                    unifiedId TEXT PRIMARY KEY NOT NULL,
+                    sphinxPubkey TEXT NOT NULL UNIQUE,
+                    signalChatId TEXT NOT NULL UNIQUE,
+                    defaultTransport TEXT NOT NULL DEFAULT 'last_used',
+                    updatedAt INTEGER NOT NULL
+                );
+                """)
+        }
         return migrator
     }
 }

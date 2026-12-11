@@ -220,6 +220,16 @@ extension Preference where Value == SyncedPublicApp {
     }
 }
 
+extension Preference where Value == SyncedSignalLink {
+    /// One merged Sphinx + Signal contact link (or an unlink tombstone):
+    /// Peel-only (`peel.signal_links`), identifier = `unifiedId` (`sphinxPubkey`).
+    /// Stored as a compact JSON string so the official apps keep and ignore it unchanged.
+    public static var signalLinks: Self {
+        Self(key: Preferences.signalLinksKey, scope: .account, read: SyncedSignalLink.init(item:),
+             write: { try $0.item() }, canonical: true)
+    }
+}
+
 extension Preference where Value == Int {
     /// How long before the app asks for the PIN again: the official
     /// `pin_timeout`, in the file's form, whole hours 0 to 25 (0 = every
@@ -315,6 +325,8 @@ public enum Preferences {
     static let agentConfigKey = "ai_agent_config"
     /// Peel-only key for opened public apps (one item per `(seller, app)`).
     static let publicAppKey = "peel.public_app"
+    /// Peel-only key for merged Sphinx + Signal contacts (one item per `unifiedId`).
+    static let signalLinksKey = "peel.signal_links"
 
     /// A registered key: where it goes, and its apply policy
     /// (`Preference.takes`, false for a value that is not one of its) over
@@ -349,6 +361,7 @@ public enum Preferences {
         Preference<AgentConfig>.agentConfig.entry,
         Preference<TimeZoneSharing>.timeZoneSharing.entry,
         Preference<SyncedPublicApp>.publicApp.entry,
+        Preference<SyncedSignalLink>.signalLinks.entry,
         Preference<Int>.pinTimeout.entry,
         Preference<Bool>.notificationText.entry,
         Preference<NotificationPolicy.Style>.notificationStyle.entry,

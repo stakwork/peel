@@ -78,6 +78,43 @@ public struct Message: Codable, Sendable, Identifiable, Equatable, FetchableReco
     /// A control message in a direct message (`control`, v27), as stored:
     /// drawn as a line or not at all, so never unread and never notified.
     public var isControl: Bool?
+    /// Transport owning this message: `"sphinx"` (default) or `"signal"` (v46).
+    public var transport: String = MessageTransport.sphinx.rawValue
+    /// JSON array of `SignalReaction` on this message (v46).
+    public var reactionsJSON: String? = nil
+    /// Epoch milliseconds when this message was edited (v46).
+    public var editedAt: Int64? = nil
+    /// JSON object of `SignalSticker` when this message is a sticker (v46).
+    public var stickerJSON: String? = nil
+    /// JSON array of `SignalAttachmentRef` for Signal attachments (v46).
+    public var signalAttachmentsJSON: String? = nil
+    /// Local cached file path for a downloaded Signal attachment (v46).
+    public var signalLocalPath: String? = nil
+    /// Signal protocol timestamp (ms) used to match quotes, reactions, edits and deletes (v46).
+    public var signalTimestamp: Int64? = nil
+
+    public var messageTransport: MessageTransport {
+        MessageTransport(rawValue: transport) ?? .sphinx
+    }
+
+    public var isSignal: Bool { messageTransport == .signal }
+
+    public var signalReactions: [SignalReaction] {
+        guard let reactionsJSON, let data = reactionsJSON.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([SignalReaction].self, from: data) else { return [] }
+        return decoded
+    }
+
+    public var signalSticker: SignalSticker? {
+        guard let stickerJSON, let data = stickerJSON.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(SignalSticker.self, from: data)
+    }
+
+    public var signalAttachments: [SignalAttachmentRef] {
+        guard let signalAttachmentsJSON, let data = signalAttachmentsJSON.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([SignalAttachmentRef].self, from: data) else { return [] }
+        return decoded
+    }
 
     public var date: Date { Date(millisecondsSince1970: timestamp ?? 0) }
 
@@ -398,6 +435,13 @@ extension Message {
         firstSentAt = row["firstSentAt"]
         autoResentAt = row["autoResentAt"]
         isControl = row["isControl"]
+        transport = row["transport"] ?? MessageTransport.sphinx.rawValue
+        reactionsJSON = row["reactionsJSON"]
+        editedAt = row["editedAt"]
+        stickerJSON = row["stickerJSON"]
+        signalAttachmentsJSON = row["signalAttachmentsJSON"]
+        signalLocalPath = row["signalLocalPath"]
+        signalTimestamp = row["signalTimestamp"]
     }
 }
 

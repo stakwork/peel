@@ -101,9 +101,23 @@ extension Storage {
         }
     }
 
+    /// The newest messages across one or more chats (for a merged contact),
+    /// or with `from` those from a time and row id on, oldest first.
+    private static func mergedMessagesSQL(chatCount: Int, from: Bool = false) -> String {
+        let placeholders = databaseQuestionMarks(count: chatCount)
+        let shown = """
+            SELECT * FROM message m
+            WHERE chat IN (\(placeholders)) AND type IN (\(MessageType.sqlList(MessageType.shownInChats)))
+                AND NOT (fromMe = 1 AND type = \(MessageType.groupKick))
+            """
+        if from { return shown + "\nAND (timestamp, id) >= (?, ?) ORDER BY timestamp, id LIMIT ?" }
+        return "SELECT * FROM (\(shown)\nORDER BY timestamp DESC, id DESC LIMIT ?) ORDER BY timestamp, id"
+    }
+
     /// A chat's main conversation, re-emitted whenever it changes: in a tribe
     /// with threads collapsed as the Mac app shows them, in a DM every
-    /// message; plus the parents quoted and the collapsed threads.
+    /// message (merging Sphinx + Signal chronologically when linked via
+    /// `contact_link`); plus the parents quoted and the collapsed threads.
     ///
     /// `limit` (at least the newest 200) reaches further back for a message
     /// older than those; see `timelineLimit(reaching:)`. With `start`, the
@@ -119,13 +133,27 @@ extension Storage {
                 let isTribe = try Bool.fetchOne(
                     db, sql: "SELECT EXISTS (SELECT 1 FROM tribe WHERE pubkey = ?)", arguments: [chat]
                 ) ?? false
-                let messages = if let start {
-                    try Message.fetchAll(
+                let chats = isTribe ? [chat] : try Self.chatIDs(for: chat, in: db)
+                let messages: [Message]
+                if chats.count > 1 {
+                    if let start {
+                        messages = try Message.fetchAll(
+                            db, sql: Self.mergedMessagesSQL(chatCount: chats.count, from: true),
+                            arguments: StatementArguments(chats) + [start.timestamp, start.id, limit]
+                        )
+                    } else {
+                        messages = try Message.fetchAll(
+                            db, sql: Self.mergedMessagesSQL(chatCount: chats.count, from: false),
+                            arguments: StatementArguments(chats) + [limit]
+                        )
+                    }
+                } else if let start {
+                    messages = try Message.fetchAll(
                         db, sql: isTribe ? Self.tribeWindowSQL : Self.windowSQL,
                         arguments: [chat, start.timestamp, start.id, limit]
                     )
                 } else {
-                    try Message.fetchAll(
+                    messages = try Message.fetchAll(
                         db, sql: isTribe ? Self.tribeTimelineSQL : Self.messagesSQL, arguments: [chat, limit]
                     )
                 }
@@ -140,7 +168,7 @@ extension Storage {
                     for summary in summaries { threads[summary.uuid] = summary }
                 }
                 return Timeline(
-                    messages: messages, parents: try Self.parents(of: messages, in: chat, db), threads: threads,
+                    messages: messages, parents: try Self.parents(of: messages, in: chats, db), threads: threads,
                     boosts: try Self.boosts(on: messages + threads.values.map(\.original), in: chat, db),
                     requests: try Self.requests(in: messages, requesterNodes: requesterNodes, db),
                     purchases: try Self.purchases(in: messages + threads.values.map(\.original), db)
@@ -243,15 +271,24 @@ extension Storage {
         try Message.fetchOne(db, sql: "SELECT * FROM message WHERE uuid = ? AND chat = ?", arguments: [uuid, chat])
     }
 
-    private static func parents(of messages: [Message], in chat: String, _ db: Database) throws -> [String: Message] {
+    private static func parents(of messages: [Message], in chats: [String], _ db: Database) throws -> [String: Message] {
         let uuids = Set(messages.compactMap(\.replyUUID))
         guard !uuids.isEmpty else { return [:] }
-        let parents = try Message.fetchAll(
-            db,
+        let chatFilter: String
+        let chatArgs: StatementArguments
+        if chats.count == 1, let single = chats.first {
             // `+chat`: by uuid, not by walking the whole chat, as the planner
             // otherwise does for a page of uuids.
-            sql: "SELECT * FROM message WHERE +chat = ? AND uuid IN (\(databaseQuestionMarks(count: uuids.count)))",
-            arguments: StatementArguments([chat] + Array(uuids))
+            chatFilter = "+chat = ?"
+            chatArgs = [single]
+        } else {
+            chatFilter = "+chat IN (\(databaseQuestionMarks(count: chats.count)))"
+            chatArgs = StatementArguments(chats)
+        }
+        let parents = try Message.fetchAll(
+            db,
+            sql: "SELECT * FROM message WHERE \(chatFilter) AND uuid IN (\(databaseQuestionMarks(count: uuids.count)))",
+            arguments: chatArgs + StatementArguments(Array(uuids))
         )
         return Dictionary(parents.compactMap { parent in parent.uuid.map { ($0, parent) } }, uniquingKeysWith: { $1 })
     }

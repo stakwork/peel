@@ -219,6 +219,14 @@ public struct DownloadedAttachment: Sendable {
     public let size: Int
     /// True when it came from the cache without a download.
     public let cached: Bool
+
+    public init(file: URL, kind: AttachmentKind, fileName: String?, size: Int, cached: Bool) {
+        self.file = file
+        self.kind = kind
+        self.fileName = fileName
+        self.size = size
+        self.cached = cached
+    }
 }
 
 /// What a message's JSON says about its attachment.

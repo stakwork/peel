@@ -9,11 +9,21 @@ struct ConversationIcon: View {
     let size: CGFloat
 
     var body: some View {
-        if conversation.isTribe {
-            TribeIcon(name: conversation.name, url: conversation.photoURL, pubkey: conversation.chat, size: size)
-        } else {
-            Avatar(name: conversation.name, url: conversation.photoURL, size: size,
-                   hue: model.hue(pubkey: conversation.chat, alias: nil, inTribe: false))
+        Group {
+            if conversation.isTribe || conversation.isSignalGroup {
+                TribeIcon(name: conversation.name, url: conversation.photoURL, pubkey: conversation.chat, size: size)
+            } else {
+                Avatar(name: conversation.name, url: conversation.photoURL, size: size,
+                       hue: model.hue(pubkey: conversation.chat, alias: nil, inTribe: false))
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if conversation.isSignal {
+                let badgeSize = max(11, round(size * 0.44))
+                SignalLogo(size: badgeSize)
+                    .overlay(Circle().strokeBorder(Theme.background, lineWidth: 1.5))
+                    .offset(x: 2, y: 2)
+            }
         }
     }
 }

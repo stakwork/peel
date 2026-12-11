@@ -443,6 +443,8 @@ public final class AppModel {
     public let localApps = LocalApps()
     /// The strut boxes this account is linked to (`Boxes`).
     public let boxes = Boxes()
+    /// Signal linked-device state, merged contacts, and send transport overrides (`SignalStore`).
+    public let signal = SignalStore()
     /// The proposals shown as cards: in the agent chat, Peel's own strut's
     /// and the person's on each linked box; in a tribe, under Jamie's
     /// post; as last read (`ProposalWatch`).
@@ -1411,6 +1413,10 @@ public final class AppModel {
 
     /// Deletes a message for everyone; a refusal shows in its chat.
     public func delete(_ message: Message) async {
+        if message.isSignal {
+            await deleteSignalMessage(message)
+            return
+        }
         guard let id = message.id else { return }
         await attempt(String(localized: "delete", table: "Shared"), in: message.chat) { try await $0.deleteMessage(id: id) }
     }
@@ -1826,6 +1832,7 @@ public final class AppModel {
         closeWallet()
         boxes.close()
         boxes.sign = nil
+        signal.close()
         siteLocations = []
         sitePermissions = []
         agentHost?.close(in: self)
@@ -1929,6 +1936,7 @@ public final class AppModel {
         boxes.sign = { try await engine.signBoxLink($0) }
         boxes.accountName = { [weak self] in self?.myAlias }
         if let profile { boxes.open(profile) }
+        connectSignalFromHomeBox()
         pinTimeoutHours = settings.pinTimeoutHours ?? UserDefaults.standard.object(forKey: "pinTimeoutHours") as? Int
             ?? PINTimeout.unsetDefault
         balanceMsat = settings.balanceMsat
@@ -1977,6 +1985,7 @@ public final class AppModel {
             Task { await self.observeSiteLocations(storage) },
             Task { await self.observeSitePermissions(storage) },
             Task { await self.observeConversations(storage) },
+            Task { await self.observeContactLinks(storage) },
             Task { await self.observeTribes(storage) },
             Task { await self.observeInvites(storage) },
             Task { await self.observeWaiting(storage) },

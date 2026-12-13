@@ -12837,37 +12837,72 @@
         }
       }
     },
-    "Needs %@ plus up to %@ in fees. You have %@." : {
+    "Needs %@ plus up to %@ in fees. You can pay up to %@." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Benötigt %1$@ plus bis zu %2$@ Gebühren. Du hast %3$@."
+            "value" : "Benötigt %1$@ plus bis zu %2$@ Gebühren. Du kannst bis zu %3$@ zahlen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Needs %1$@ plus up to %2$@ in fees. You have %3$@."
+            "value" : "Needs %1$@ plus up to %2$@ in fees. You can pay up to %3$@."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Necesitas %1$@ más hasta %2$@ en comisiones. Tienes %3$@."
+            "value" : "Necesitas %1$@ más hasta %2$@ en comisiones. Puedes pagar hasta %3$@."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "需要 %1$@ 外加最高 %2$@ 手续费。你当前有 %3$@。"
+            "value" : "需要 %1$@ 外加最高 %2$@ 手续费。你最多可以支付 %3$@。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "需要 %1$@ 外加最高 %2$@ 手續費。你目前有 %3$@。"
+            "value" : "需要 %1$@ 外加最高 %2$@ 手續費。你最多可以支付 %3$@。"
+          }
+        }
+      }
+    },
+    "Up to %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis zu %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最多 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最多 %@"
           }
         }
       }

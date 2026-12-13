@@ -89,6 +89,11 @@ struct SendSheet: View {
                 .fieldBox(focused: false)
                 if unreadable {
                     ProblemText(String(localized: "That isn't an invoice."))
+                } else if let upTo = model.payUpToText {
+                    Text(upTo)
+                        .phoneFont(.secondary)
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.tertiaryText)
                 }
             }
             if !contacts.isEmpty {

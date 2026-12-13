@@ -27,7 +27,7 @@ struct PayInvoicePane: View {
     var body: some View {
         PaymentCard(title: String(localized: "Withdraw")) {
             let unreadable = !text.trimmed.isEmpty && invoice == nil
-            FormItem(label: String(localized: "Invoice"), problem: unreadable ? String(localized: "That isn't an invoice.") : nil) {
+            FormItem(label: String(localized: "Invoice"), helper: model.payUpToText, problem: unreadable ? String(localized: "That isn't an invoice.") : nil) {
                 FormTextField(label: String(localized: "Invoice"), prompt: "lnbc…", text: $text, axis: .vertical, problem: unreadable, monospaced: true)
             }
             if let invoice {

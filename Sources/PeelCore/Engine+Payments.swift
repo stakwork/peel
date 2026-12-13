@@ -189,6 +189,22 @@ extension Engine {
         max(amountMsat / 100, 10_000)
     }
 
+    /// The largest invoice `spendableMsat` pays with its fee reserve beside
+    /// it, in whole sats (an invoice is made for whole sats): the "up to"
+    /// Send shows before someone makes an invoice elsewhere, such as at an
+    /// exchange. 0 when it pays none.
+    public static func maxInvoiceMsat(spendableMsat: UInt64) -> UInt64 {
+        var low: UInt64 = 0
+        var high = spendableMsat
+        while low < high {
+            let gap = high - low
+            let mid = low + gap / 2 + gap % 2
+            let (needed, overflow) = mid.addingReportingOverflow(feeReserveMsat(for: mid))
+            if !overflow && needed <= spendableMsat { low = mid } else { high = mid - 1 }
+        }
+        return low / Sats.msatPerSat * Sats.msatPerSat
+    }
+
     /// Fetches a page of the server's payment history, newest first, older
     /// than `before` (milliseconds; nil for the newest), and stores it.
     /// Returns how many rows came: fewer than a page means the end.

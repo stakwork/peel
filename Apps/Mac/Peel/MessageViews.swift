@@ -503,6 +503,11 @@ enum MessageMenu {
             copy.append(.copyText(text))
             if !message.deleted, let link = MessageMarkup.firstLink(in: text) {
                 copy.append(.copy(String(localized: "Copy link"), text: link.absoluteString, systemImage: "link"))
+                if let webLink = WebPage.address(link) {
+                    copy.append(.button(String(localized: "Open in default browser"), systemImage: "arrow.up.right.square") {
+                        model.web.openInBrowser(webLink)
+                    })
+                }
             }
         }
         // A run of images: what acts on one image is on that tile's own menu.

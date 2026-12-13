@@ -22,6 +22,43 @@ public enum WebPage {
         return address(url)
     }
 
+    /// Internal scheme for links in message text that open in the default
+    /// browser instead of the sidebar web pane.
+    private static let externalScheme = "peel-external"
+
+    /// Wraps a web address (`address(_:)`) so the Mac link router opens it in
+    /// the default browser instead of the sidebar web pane. Nil for anything
+    /// `address(_:)` refuses.
+    public static func externalLink(for url: URL) -> URL? {
+        guard let web = address(url) else { return nil }
+        var parts = URLComponents()
+        parts.scheme = externalScheme
+        parts.host = "open"
+        parts.queryItems = [URLQueryItem(name: "url", value: web.absoluteString)]
+        return parts.url
+    }
+
+    /// Whether `url` uses the internal external-browser scheme.
+    public static func isExternalLink(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == externalScheme
+    }
+
+    /// Unwraps an address made by `externalLink(for:)`, re-checking it with
+    /// `address(_:)` so no non-web scheme or `user@host` can ever slip through.
+    public static func externalTarget(from url: URL) -> URL? {
+        guard isExternalLink(url),
+              url.host?.lowercased() == "open",
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.path.isEmpty,
+              let items = parts.queryItems,
+              items.count == 1,
+              items[0].name == "url",
+              let value = items[0].value,
+              let target = URL(string: value)
+        else { return nil }
+        return address(target)
+    }
+
     /// An attachment the pane shows as a page rather than only a file to
     /// save: HTML, by its name or, before a download names it, its declared
     /// type. Shown offline, with no script (`WebPane.openDocument`).

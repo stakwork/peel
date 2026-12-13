@@ -62,15 +62,29 @@ final class WebPane: NSObject, Identifiable {
     }
 
     /// Every link SwiftUI opens in the main window (`opensLinksInWebPane`):
-    /// an http or https page comes here, or goes to the default browser with
-    /// ⌘ held; any other scheme keeps the system's handling. Made once, so
-    /// the views that read it are not invalidated by a new closure.
+    /// an external-browser link (`WebPage.externalLink(for:)`) opens in the
+    /// default browser; an http or https page comes here, or goes to the
+    /// default browser with ⌘ held; any other scheme keeps the system's
+    /// handling. Made once, so the views that read it are not invalidated by
+    /// a new closure.
     @ObservationIgnored private(set) lazy var linkAction = OpenURLAction { [weak self] url in
+        if WebPage.isExternalLink(url) {
+            if let external = WebPage.externalTarget(from: url) {
+                self?.openInBrowser(external)
+            }
+            return .handled
+        }
         guard let self, let page = WebPage.address(url), !NSEvent.modifierFlags.contains(.command) else {
             return .systemAction
         }
         open(page)
         return .handled
+    }
+
+    /// Opens `url` in the system's default browser (only what `WebPage.address` accepts).
+    func openInBrowser(_ url: URL) {
+        guard let page = WebPage.address(url) else { return }
+        NSWorkspace.shared.open(page)
     }
 
     @ObservationIgnored private let profile: Profile?
@@ -810,7 +824,7 @@ private struct WebToolbar: View {
             AddressField(pane: pane)
                 .padding(.horizontal, 6)
             IconButton("arrow.up.right.square", help: String(localized: "Open in default browser")) {
-                if let url = page.url { NSWorkspace.shared.open(url) }
+                if let url = page.url { pane.openInBrowser(url) }
             }
             .disabled(page.url == nil)
             if pane.canOpenInNewWindow {

@@ -143,4 +143,28 @@ struct WebPageTests {
         #expect(!WebPage.isHTML(fileName: "notes.txt", mediaType: "text/plain"))
         #expect(!WebPage.isHTML(fileName: nil, mediaType: nil))
     }
+
+    @Test func externalLinkRoundTripsWebAddressesOnly() throws {
+        let session = try #require(URL(string: "https://stakwork.stadeum.ai/?input=session%3Dtomsmith-90428fbf9afa824f3c28%252F0ef67fb3e8f4"))
+        let wrapped = try #require(WebPage.externalLink(for: session))
+        #expect(WebPage.isExternalLink(wrapped))
+        #expect(WebPage.externalTarget(from: wrapped) == session)
+
+        // Non-web schemes and user@host are refused both ways.
+        for bad in ["javascript:alert(1)", "file:///etc/passwd", "peel://open?url=https%3A%2F%2Fa.co", "https://user@a.co/x"] {
+            let url = try #require(URL(string: bad))
+            #expect(WebPage.externalLink(for: url) == nil)
+            var tampered = URLComponents()
+            tampered.scheme = "peel-external"
+            tampered.host = "open"
+            tampered.queryItems = [URLQueryItem(name: "url", value: bad)]
+            let tamperedURL = try #require(tampered.url)
+            #expect(WebPage.externalTarget(from: tamperedURL) == nil)
+        }
+
+        // Extra query parameters or paths on peel-external are refused.
+        #expect(WebPage.externalTarget(from: try #require(URL(string: "peel-external://open?url=https%3A%2F%2Fa.co&extra=1"))) == nil)
+        #expect(WebPage.externalTarget(from: try #require(URL(string: "peel-external://open/path?url=https%3A%2F%2Fa.co"))) == nil)
+        #expect(WebPage.externalTarget(from: session) == nil)
+    }
 }

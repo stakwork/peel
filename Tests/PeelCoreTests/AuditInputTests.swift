@@ -193,13 +193,16 @@ struct AuditLinkLabelTests {
     @Test func aLookAlikeHostShowsAsTheAddressNamesIt() throws {
         // A Cyrillic "а" in place of the Latin one.
         #expect(try label("https://\u{0430}pple.com/login") == "https://xn--pple-43d.com/login")
+        #expect(try label("https://\u{0430}pple.com/a/very/long/path/that/exceeds/the/fifty/character/limit/123456")
+            == "xn--pple-43d.com/…123456")
     }
 
     @Test func aLongHostIsNeverCut() throws {
         let host = "accounts.google.com.verify-session-and-sign-in.attacker.example"
         let shown = try label("https://\(host)/a/very/long/path/that/goes/on/and/on/for/a/while/yet")
-        #expect(shown == "https://\(host)/a/very/long/path/that/goes/on/and/on/for/a/while/yet")
-        #expect(!shown.contains("…"))
+        #expect(shown == "\(host)/…le/yet")
+        let shortPath = try label("https://\(host)/login")
+        #expect(shortPath == "https://\(host)/login")
     }
 
     @Test func aShortLinkShowsWhole() throws {
@@ -207,11 +210,13 @@ struct AuditLinkLabelTests {
         #expect(try label("https://a.co:8443/p?q=1#f") == "https://a.co:8443/p?q=1#f")
     }
 
-    @Test func aLongLinkShowsWholeAsWritten() throws {
-        let text = "https://hive.sphinx.chat/org/stakwork?chat=cmve5abcdefghijklmnopqrstuvwxyz001jp075fx5brk7"
-        #expect(try label(text) == text)
+    @Test func aLongLinkShortensToHostAndTail() throws {
+        let session = "https://stakwork.stadeum.ai/?input=session%3Dtomsmith-90428fbf9afa824f3c28%252F0ef67fb3e8f4"
+        #expect(try label(session) == "stakwork.stadeum.ai/…b3e8f4")
+        let chat = "https://hive.sphinx.chat/org/stakwork?chat=cmve5abcdefghijklmnopqrstuvwxyz001jp075fx5brk7"
+        #expect(try label(chat) == "hive.sphinx.chat/…x5brk7")
         let path = "https://github.com/stakwork/sphinx-broker/blob/main/docs/notes/0.9.3-reconnect-backoff.md"
-        #expect(try label(path) == path)
+        #expect(try label(path) == "github.com/…off.md")
     }
 
     @Test func theFirstLinkIsFound() {

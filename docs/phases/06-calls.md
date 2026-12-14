@@ -2257,3 +2257,29 @@ mute while connecting kept.
   the track ourselves beside a plain connect would avoid that, for a rare
   path. Sharing the connect with the iPhone waits for the iPhone to take it
   up (its microphone waits on CallKit's audio session).
+
+## AirPods taken out mid-call crashed the Mac app (2026-12-14)
+
+Reported by Gonza (Sphinx & Stak): taking AirPods out during a call
+crashed Peel on macOS. No crash log yet. The likely cause is in WebRTC,
+not Peel: when the default device moves (AirPods in call profile at
+16/24 kHz → the Mac's own at 48 kHz), the audio device module rebuilds its
+AVAudioEngine itself (`AudioEngineDevice`, a 500 ms debounce on the
+default-device listener) and connects its nodes with a format read while
+the route is changing. AVFAudio throws on a 0 Hz format
+(`IsFormatSampleRateAndChannelCountValid`, client-sdk-swift#577), and the
+WebRTC we pinned (137.7151.10, LiveKit 2.10.2) had no `@try` around
+`connect:to:format:` and released the engine without stopping its audio
+units first (the use-after-free noted at `scheduleAudioDevicesChanged`).
+Peel's own handling is already no-op here: with no device picked, setting
+the default entry again does not change the engine's state.
+
+Fixed upstream in webrtc-sdk/webrtc#228 (m144: `@try` around every
+connect, `AudioOutputUnitStop` before release, no `CurrentDevice` set for
+default routing), first shipped with LiveKit 2.13 and, with the m144
+teardown fixes, 2.15. LiveKit is now 2.16.0 (WebRTC 144.7559.11), the
+last release before the m150 jump. To confirm: a crash report whose
+crashed thread is in `AVAudioEngineGraph` / `AudioEngineDevice`
+(`IsFormatSampleRateAndChannelCountValid`, `-[AVAudioEngine dealloc]`).
+Verify on a Mac: join a call with AirPods, take them out, put them back,
+and again; the call stays up and audio moves to the Mac and back.

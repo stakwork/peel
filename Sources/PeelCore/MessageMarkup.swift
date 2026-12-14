@@ -538,7 +538,7 @@ public enum MessageMarkup {
         let lead = rest.first == "/" ? "/…" : "…"
         let suffixCount = max(tail, 0)
         guard rest.count > suffixCount + lead.count else { return normalized }
-        return shownHost + lead + rest.suffix(suffixCount)
+        return shownHost + lead + String(rest.suffix(suffixCount))
     }
 
     /// The first link in a message's text, bare or named.

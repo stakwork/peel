@@ -335,19 +335,21 @@ final class CallSession {
         }
     }
 
-    /// Route changes arrive in bursts (AirPods back in), and each was answered
+    /// Route changes arrive in bursts (AirPods in or out), and each was answered
     /// by re-pointing the AudioManager, which rebuilt WebRTC's voice-processing
-    /// AVAudioEngine while AVFAudio's AVAudioIOUnit format-change listener
-    /// still fires on the old one: a use-after-free inside AVFAudio
-    /// (EXC_BAD_ACCESS in IsFormatSampleRateAndChannelCountValid beside
-    /// -[AVAudioEngine dealloc]). We cannot fix AVFAudio, so the burst is
-    /// settled and handled once. Best-effort.
+    /// AVAudioEngine while AVFAudio's AVAudioIOUnit property listeners still
+    /// fire on the old one: a use-after-free inside AVFAudio (EXC_BAD_ACCESS in
+    /// IOUnitPropertyListener's block beside -[AVAudioEngine dealloc]). We
+    /// cannot fix AVFAudio, so the burst is settled and handled once, and the
+    /// engine is re-pointed only when WebRTC would not do it by itself: its
+    /// audio device follows the system default (rebuilding once, debounced)
+    /// and drops a device that vanishes back to the default. Best-effort.
     private func scheduleAudioDevicesChanged() {
         // A device that vanished and came back inside one burst looks
         // unchanged once settled, yet the engine is bound to the instance
         // that went away (AirPods out and back in): note what was lost.
         let seen = CallAudioDeviceInfo.snapshot()
-        lostInBurst.formUnion(burstSeen.inputs.union(burstSeen.outputs).subtracting(seen.inputs.union(seen.outputs)).map(AudioRoute.physicalKey))
+        lostInBurst.formUnion(AudioRoute.lost(from: burstSeen, to: seen))
         burstSeen = seen
         audioSettleTask?.cancel()
         audioSettleTask = Task { @MainActor [weak self] in
@@ -914,13 +916,13 @@ final class CallSession {
         burstSeen = after
 
         var micMoved = false, speakerMoved = false
-        // The device in use went away and came back: its engine binding is
-        // stale, so it is bound again as if the default had moved to it.
-        // Only then is the engine pointed at a named device: every rebuild
-        // risks the AVFAudio use-after-free above, so a plain unplug keeps
-        // the default entry, which is often a no-op.
-        var micBounced = AudioRoute.bounced(picked: pickedMic, current: after.defaultInput, lost: lost)
-        var speakerBounced = AudioRoute.bounced(picked: pickedSpeaker, current: after.defaultOutput, lost: lost)
+        // A picked device went away and came back: WebRTC dropped it to the
+        // default when it went, so it is bound again. Only then is the engine
+        // pointed at a named device: every rebuild risks the AVFAudio
+        // use-after-free above. Following the system default, WebRTC rebinds
+        // by itself, and setting the default entry it already holds is a no-op.
+        var micBounced = AudioRoute.bounced(picked: pickedMic, lost: lost)
+        var speakerBounced = AudioRoute.bounced(picked: pickedSpeaker, lost: lost)
         switch micAction {
         case .keep: micMoved = micBounced
         case .follow:
@@ -1007,16 +1009,12 @@ final class CallSession {
         }
     }
 
-    /// Points the engine at a device again. Setting the same "system
-    /// default" entry it already holds can be a no-op that leaves the engine
-    /// on a device that went away, so the real device behind the default (or
-    /// the pick, if it is listed) is named; the pick, if gone, falls to the default.
+    /// Points the engine at the picked device again, once it is listed;
+    /// one not listed falls to the default entry.
     private static func rebind(input: Bool, picked: String?, in audio: AudioManager) {
         let list = input ? audio.inputDevices : audio.outputDevices
         let fallback = input ? audio.defaultInputDevice : audio.defaultOutputDevice
-        let snapshot = CallAudioDeviceInfo.snapshot()
-        let uid = picked ?? (input ? snapshot.defaultInput : snapshot.defaultOutput)
-        let target = list.first { !$0.isDefault && $0.deviceId == uid } ?? fallback
+        let target = list.first { !$0.isDefault && $0.deviceId == picked } ?? fallback
         if input { audio.inputDevice = target } else { audio.outputDevice = target }
     }
 

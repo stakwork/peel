@@ -364,7 +364,7 @@ extension Engine {
             failure = Failure.notConnected
         case .unknown(let error) where sats > 0:
             let what = amountMsat == nil ? "message" : "payment"
-            emit.yield(.conversationError(chat: pubkey, message: Self.mayHaveGone(error, what: what)))
+            emit.yield(.conversationError(chat: pubkey, message: Self.mayHaveGone(error, what: what), transient: true))
             if request != nil { throw SendUnconfirmed(error: error) }
             return sent?.tag
         case .unknown(let error):
@@ -376,7 +376,11 @@ extension Engine {
             }
             emit.yield(.sendStatus(tag: sent?.tag, status: Message.Delivery.failed.rawValue))
             if !auto {
-                emit.yield(.conversationError(chat: pubkey, message: String(localized: "Not delivered: \(PeelError.readable(failure))", table: "Shared")))
+                emit.yield(.conversationError(
+                    chat: pubkey,
+                    message: String(localized: "Not delivered: \(PeelError.readable(failure))", table: "Shared"),
+                    transient: PeelError.isConnectionFailure(failure)
+                ))
             }
             // Stored, so a retry or a reconnect's resend may still send it.
             if request != nil { throw SendUnconfirmed(error: failure) }

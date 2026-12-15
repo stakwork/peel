@@ -194,14 +194,18 @@ extension Engine {
             do {
                 try await fetchReadsAndMutes()
             } catch {
-                emit.yield(.coreError("reading restored read markers: \(PeelError.readable(error))"))
+                if !Task.isCancelled, !(error is CancellationError), transport != nil {
+                    emit.yield(.serverCheckError("reading restored read markers: \(PeelError.readable(error))"))
+                }
             }
             // Our restored sends carry no status (payments review F4): the
             // server's record of each, by its tag, says how it went.
             do {
                 try await checkPendingSends()
             } catch {
-                emit.yield(.coreError("checking restored payments: \(PeelError.readable(error))"))
+                if !Task.isCancelled, !(error is CancellationError), transport != nil {
+                    emit.yield(.serverCheckError("checking restored payments: \(PeelError.readable(error))"))
+                }
             }
         }
         // After a restore the name and photo are recovered from the messages it replayed.
@@ -214,6 +218,10 @@ extension Engine {
         // Caught up: whatever failed is past.
         catchUpRetries = 0
         noteCoreSuccess()
+        if cameOnlineFailed {
+            cameOnlineFailed = false
+            emit.yield(.serverCheckRecovered)
+        }
         // Caught up: nothing is left for the syncing watchdog to bound.
         syncWatchdog?.cancel()
         syncWatchdog = nil

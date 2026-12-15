@@ -364,9 +364,12 @@ public final class AppModel {
     public var diagnosticsNotice = Diagnostics.previousRun().isProblem
     /// The record's text while its sheet is open.
     public var diagnosticsRecord: DiagnosticRecord?
-    /// The notice a failed background check with the server put up
-    /// (`Engine.Event.serverCheckError`): dismissed by itself once connected.
+    /// The notice a failed background check or online sync with the server put up
+    /// (`Engine.Event.serverCheckError`): dismissed by itself once connected or recovered.
     @ObservationIgnored private var serverCheckNotice: String?
+    /// A global notice about a connection failing while sending
+    /// (`Engine.connectionFailedNotice`): dismissed once history is caught up.
+    @ObservationIgnored private var syncedNotice: String?
     /// The latest error that belongs to a conversation, shown inside it.
     public var conversationNotices: [String: String] = [:]
     /// Unread counts and mute levels by chat.
@@ -1122,6 +1125,13 @@ public final class AppModel {
         }
     }
 
+    /// Drops every chat's stale connection notice once the connection is synced.
+    func dropStaleConnectionNotices(at now: Date = .now) {
+        for chat in connectionNotices.staleChats(in: conversationNotices, synced: connectionHealth == .synced, at: now) {
+            conversationNotices[chat] = nil
+        }
+    }
+
     /// Asks the server, in the background, what became of the open chat's own
     /// messages it has not confirmed, so their bolts settle (rate-limited by the engine).
     private func checkOwnMessageStatus() {
@@ -1420,6 +1430,14 @@ public final class AppModel {
         await attempt(String(localized: "discard", table: "Shared"), in: message.chat) { try await $0.discard(messageID: id) }
     }
 
+    /// Records `error` as `chat`'s notice, marking transient connection failures
+    /// so they clear automatically once Peel is synced again.
+    func showConversationError(_ error: any Error, couldNot action: String, in chat: String) {
+        let shown = PeelError.noted(error, couldNot: action)
+        conversationNotices[chat] = shown
+        connectionNotices.noted(shown: shown, in: chat, transient: PeelError.isConnectionFailure(error))
+    }
+
     /// Runs an action on one chat; a failure shows above that chat's
     /// composer. Returns whether it succeeded.
     @discardableResult
@@ -1430,7 +1448,7 @@ public final class AppModel {
             try await action(engine)
             return true
         } catch {
-            conversationNotices[chat] = PeelError.noted(error, couldNot: what)
+            showConversationError(error, couldNot: what, in: chat)
             return false
         }
     }
@@ -1491,7 +1509,7 @@ public final class AppModel {
             do {
                 try await engine.markRead(chat)
             } catch {
-                conversationNotices[chat] = PeelError.noted(error, couldNot: String(localized: "mark as read", table: "Shared"))
+                showConversationError(error, couldNot: String(localized: "mark as read", table: "Shared"), in: chat)
             }
         }
     }
@@ -1664,8 +1682,9 @@ public final class AppModel {
             return true
         } catch {
             if case Engine.Failure.alreadyAnswered = error, self.engine === engine, joinAnswers[uuid] != nil { return false }
-            conversationNotices[message.chat] = PeelError.noted(
-                error, couldNot: approve ? String(localized: "approve", table: "Shared") : String(localized: "decline", table: "Shared"))
+            showConversationError(
+                error, couldNot: approve ? String(localized: "approve", table: "Shared") : String(localized: "decline", table: "Shared"),
+                in: message.chat)
             return false
         }
     }
@@ -1872,6 +1891,8 @@ public final class AppModel {
         conversationNotices = [:]
         connectionNotices = ConnectionNotices()
         notice = nil
+        serverCheckNotice = nil
+        syncedNotice = nil
         caughtUpHere = false
         syncFailing = false
         connection = .offline(retryIn: nil)
@@ -1912,6 +1933,8 @@ public final class AppModel {
     private func attach(_ engine: Engine) async {
         // An error from before this account opened no longer applies.
         notice = nil
+        serverCheckNotice = nil
+        syncedNotice = nil
         self.engine = engine
         let storage = engine.storage
         let settings = await engine.settings()
@@ -2009,11 +2032,11 @@ public final class AppModel {
                 } else {
                     reconnectAt = nil
                 }
-            case .conversationError(let chat, let message):
+            case .conversationError(let chat, let message, let transient):
                 Diagnostics.note(errorKind: .engine, detail: message)
                 let shown = PeelError.problem(message)
                 conversationNotices[chat] = shown
-                connectionNotices.noted(message, shown: shown, in: chat)
+                connectionNotices.noted(message, shown: shown, in: chat, transient: transient)
             case .connectionError(let message):
                 Diagnostics.note(errorKind: .connection, detail: message)
                 connectionError = PeelError.problem(message)
@@ -2025,7 +2048,11 @@ public final class AppModel {
                 balanceMsat = msat
             case .coreError(let message):
                 Diagnostics.note(errorKind: .core, detail: message)
-                notice = PeelError.problem(message)
+                let shown = PeelError.problem(message)
+                notice = shown
+                if message.hasPrefix(Engine.connectionFailedNotice) {
+                    syncedNotice = shown
+                }
             case .coreRecovered:
                 coreRecoveries += 1
             case .syncFailing(let failing):
@@ -2050,6 +2077,9 @@ public final class AppModel {
             case .caughtUp:
                 caughtUpHere = true
                 syncFailing = false
+                if notice != nil, notice == syncedNotice { notice = nil }
+                syncedNotice = nil
+                dropStaleConnectionNotices()
                 markEverythingReadIfClear()
             case .historyDone:
                 restoreProgress.restoring = false

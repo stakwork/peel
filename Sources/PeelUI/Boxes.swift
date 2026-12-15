@@ -295,15 +295,25 @@ public final class Boxes {
 
     /// The app `name` alone on `box`'s own strut UI, as its member
     /// (`?app=<name>&solo=1`), named `title`, for Apps (docs/box-apps.md):
-    /// the token checked first as Open checks it (`home(of:)`). Throws why it
-    /// does not open, in words; `CancellationError` when Peel closed or let
-    /// the box go meanwhile, whose token is then not handed on.
-    public func page(of box: BoxLink, app name: String, title: String) async throws -> OrgPageRequest {
-        guard AgentArtifact.Handle.isAppName(name) else { throw PeelError(String(localized: "That app's name can't be opened.", table: "Shared")) }
+    /// the token checked first as Open checks it (`home(of:)`). With
+    /// `version`, that version rather than the live one (`?app=<name>@vN`,
+    /// strut's specs/API.md §14.3), which strut opens to its members alone;
+    /// the page then says it is a preview of it, everyone else opening
+    /// `live`. Throws why it does not open, in words; `CancellationError`
+    /// when Peel closed or let the box go meanwhile, whose token is then not
+    /// handed on.
+    public func page(of box: BoxLink, app name: String, title: String, version: String? = nil, live: String? = nil) async throws -> OrgPageRequest {
+        guard AgentArtifact.Handle.isAppName(name), version.map(AppVersions.isLabel) ?? true else {
+            throw PeelError(String(localized: "That app's name can't be opened.", table: "Shared"))
+        }
         let generation = generation
         let home = try await home(of: box)
         guard generation == self.generation, links.contains(where: { $0.url == box.url }) else { throw CancellationError() }
-        guard let page = home.showing(.app(name), title: title) else { throw PeelError(String(localized: "\(box.title)'s address can't be read.", table: "Shared")) }
+        // `name@vN`: checked above as a name and a version, each.
+        guard var page = home.showing(.app(version.map { "\(name)@\($0)" } ?? name), title: title) else {
+            throw PeelError(String(localized: "\(box.title)'s address can't be read.", table: "Shared"))
+        }
+        if let version { page.preview = OrgPageRequest.Preview(shown: version, live: live) }
         return page
     }
 

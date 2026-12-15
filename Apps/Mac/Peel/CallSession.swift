@@ -239,7 +239,7 @@ final class CallSession {
     /// How long joining took: connecting, and the microphone coming on.
     private static let joinLog = Logger(subsystem: "dev.peel.mac", category: "call-join")
 
-    init(ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool) {
+    init(ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool, includePeelWindows: Bool = false) {
         room = Room(roomOptions: CallRoom.options(for: link))
         self.link = link
         self.chat = chat
@@ -248,6 +248,7 @@ final class CallSession {
         participantName = ticket.participantName
         handoff = ticket.handoff
         self.stay = stay
+        self.includePeelWindows = includePeelWindows
         wantsCamera = camera
         refreshAccess()
         wantsMic = micAccess != .refused

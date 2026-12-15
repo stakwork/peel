@@ -171,8 +171,10 @@ public protocol CallProvider {
     var unavailable: String? { get }
     /// Throws where this device cannot join calls (see `unavailable`). With
     /// `stay`, the person chose to keep another device of theirs on the call
-    /// too: it is announced as staying, so that device does not leave.
-    func join(_ ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool) throws -> any OngoingCall
+    /// too: it is announced as staying, so that device does not leave. With
+    /// `includePeelWindows`, screen sharing starts with Peel's own windows
+    /// included.
+    func join(_ ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool, includePeelWindows: Bool) throws -> any OngoingCall
     /// Joins a Talk call: the room `home` named for a call with its agent
     /// (`TalkStore`, docs/talk.md).
     func talk(_ ticket: TalkTicket, home: TalkHome) throws -> any TalkMedia

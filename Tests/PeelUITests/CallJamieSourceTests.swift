@@ -29,4 +29,16 @@ struct CallJamieSourceTests {
         #expect(AppModel.callSource(pick: "acme", answersFrom: .box("https://lab.example/")) == "box:https://lab.example/")
         #expect(AppModel.callSource(pick: "acme", answersFrom: .noJamie) == nil)
     }
+
+    /// With no chat pick and no tribe Jamie, the last started call's Stadeum is restored.
+    @Test func lastUsedRestoresWhenChatHasNoPickOrTribeJamie() {
+        #expect(AppModel.callSource(pick: nil, answersFrom: nil, lastUsed: "box:https://lab.example/") == "box:https://lab.example/")
+        #expect(AppModel.callSource(pick: nil, answersFrom: .noJamie, lastUsed: "box:https://lab.example/") == "box:https://lab.example/")
+        #expect(AppModel.callSource(pick: nil, answersFrom: nil, lastUsed: "") == "")
+        // A chat pick or tribe "Answers from" still wins over lastUsed.
+        #expect(AppModel.callSource(pick: "", answersFrom: nil, lastUsed: "box:https://lab.example/") == "")
+        #expect(AppModel.callSource(pick: nil, answersFrom: .box("https://shop.example/"), lastUsed: "box:https://lab.example/") == "box:https://shop.example/")
+        // A legacy Hive peer id in lastUsed is ignored.
+        #expect(AppModel.callSource(pick: nil, answersFrom: nil, lastUsed: "acme") == nil)
+    }
 }

@@ -87,6 +87,30 @@ public enum Setting: String, Sendable {
     /// docs/jamie-calls.md). This device's; a chat with no pick takes its
     /// tribe's (`AppModel.callJamie(in:)`).
     case callJamie
+
+    /// The call-start options remembered from the last call started on this
+    /// device (`CallStartSettings` as JSON): selected Stadeum/Jamie, whether
+    /// screen sharing includes Peel's windows, and whether to record on the
+    /// canvas.
+    case callStartSettings
+}
+
+/// The start-call pulldown options remembered from the last call started on
+/// this device (`Setting.callStartSettings`).
+public struct CallStartSettings: Codable, Equatable, Sendable {
+    /// `JamieSource.id` (`box:<address>` or `""` for no Jamie); `nil` before
+    /// any call has been started with this setting saved.
+    public var jamie: String?
+    /// Whether screen sharing includes Peel's own windows.
+    public var includePeelWindows: Bool
+    /// Whether a call with a box's Jamie records on the canvas.
+    public var recordOnCanvas: Bool
+
+    public init(jamie: String? = nil, includePeelWindows: Bool = false, recordOnCanvas: Bool = false) {
+        self.jamie = jamie
+        self.includePeelWindows = includePeelWindows
+        self.recordOnCanvas = recordOnCanvas
+    }
 }
 
 /// One chat in the sidebar: a contact or a tribe, plus the newest text message or attachment.

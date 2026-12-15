@@ -65,8 +65,8 @@ extension WebPane: WebPresenting {}
 
 /// Calls over LiveKit, each a `CallSession`.
 struct LiveKitCalls: CallProvider {
-    func join(_ ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool) -> any OngoingCall {
-        CallSession(ticket: ticket, link: link, chat: chat, title: title, camera: camera, stay: stay)
+    func join(_ ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool, includePeelWindows: Bool) -> any OngoingCall {
+        CallSession(ticket: ticket, link: link, chat: chat, title: title, camera: camera, stay: stay, includePeelWindows: includePeelWindows)
     }
 
     func talk(_ ticket: TalkTicket, home: TalkHome) -> any TalkMedia {

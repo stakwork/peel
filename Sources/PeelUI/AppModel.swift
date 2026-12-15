@@ -1925,7 +1925,10 @@ public final class AppModel {
         echoedAliases = settings.echoedAliases
         refreshMentionAliases()
         myServer = settings.server
-        calls.attach(engine, server: settings.callServer, jamiePicks: settings.callJamie ?? [:])
+        calls.attach(
+            engine, server: settings.callServer, jamiePicks: settings.callJamie ?? [:],
+            startSettings: settings.callStartSettings ?? CallStartSettings()
+        )
         boxes.sign = { try await engine.signBoxLink($0) }
         boxes.accountName = { [weak self] in self?.myAlias }
         if let profile { boxes.open(profile) }

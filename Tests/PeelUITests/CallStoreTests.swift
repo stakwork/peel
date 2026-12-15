@@ -288,6 +288,50 @@ extension CallStoreTests {
         #expect(content.contains(call.link.url.absoluteString) && call.link.url.fragment != nil)
         #expect(CallLink(message: content, server: server) == call.link)
     }
+
+    /// Starting a call persists the selected Stadeum, Include Peel windows, and
+    /// Record on the canvas, and a fresh CallStore restores them on attach.
+    @Test func startingACallPersistsAndRestoresCallStartSettings() async throws {
+        let storage = try registeredStorage(profile, contact: key2G)
+        try storage.set(server, for: .callServer)
+        let engine = try testEngine(storage)
+        await engine.useTransportForTesting(Transport(publishing: { _, _ in }))
+        let calls = CallStore(provider: NoCalls())
+        calls.attach(engine, server: server)
+        calls.boxCall = { _, _, _ in }
+        let jamie = CallJamie.box(BoxFixture.box("https://lab.example.com"))
+
+        calls.setIncludePeelWindows(true)
+        calls.setRecordsOnCanvas(true, in: key2G)
+        _ = await calls.start(in: key2G, audioOnly: true, jamie: jamie)
+
+        let saved = try await engine.callStartSettings()
+        #expect(saved == CallStartSettings(
+            jamie: jamie.source.id,
+            includePeelWindows: true,
+            recordOnCanvas: true
+        ))
+
+        let restored = CallStore(provider: NoCalls())
+        let settings = await engine.settings()
+        restored.attach(engine, server: server, startSettings: settings.callStartSettings ?? CallStartSettings())
+        #expect(restored.startSettings == saved)
+        #expect(restored.includePeelWindows)
+        #expect(restored.recordsOnCanvas(in: "another-chat"))
+
+        // Starting a plain call (No Jamie) updates jamie and includePeelWindows,
+        // without overwriting recordOnCanvas since no Jamie was used.
+        restored.setIncludePeelWindows(false)
+        _ = await restored.start(in: key2G, audioOnly: true, jamie: nil)
+        let afterPlain = try await engine.callStartSettings()
+        await engine.disconnect()
+
+        #expect(afterPlain == CallStartSettings(
+            jamie: "",
+            includePeelWindows: false,
+            recordOnCanvas: true
+        ))
+    }
 }
 
 private func people(_ count: Int) -> [CallParticipant] {
@@ -306,7 +350,7 @@ private func until(_ condition: () -> Bool) async throws {
 
 /// Joins nothing: these tests never join.
 private struct NoCalls: CallProvider {
-    func join(_ ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool) throws -> any OngoingCall {
+    func join(_ ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool, includePeelWindows: Bool) throws -> any OngoingCall {
         throw PeelError("no calls here")
     }
 }
@@ -339,7 +383,7 @@ private final class OnCall: OngoingCall {
 private final class Joins: CallProvider {
     var joined: [(link: CallLink, stay: Bool)] = []
 
-    func join(_ ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool) throws -> any OngoingCall {
+    func join(_ ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool, includePeelWindows: Bool) throws -> any OngoingCall {
         joined.append((link, stay))
         return OnCall(link: link, chat: chat, people: [])
     }

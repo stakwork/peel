@@ -282,12 +282,14 @@ struct CallHeaderButton: View {
                 .button(model.name(of: choice), checked: choice == jamie, keepOpen: true) { model.calls.pickJamie(choice.source, in: chat) }
             }
             + [.button("No Jamie", checked: jamie == nil, keepOpen: true) { model.calls.pickJamie(.noJamie, in: chat) }]
-        // A box's Jamie may keep what is said on its canvas.
-        let records = model.calls.recordsOnCanvas.contains(chat)
-        let canvas: [MenuEntry] = model.offersRecording(in: chat)
+        // A box's Jamie may keep what is said on its canvas; screen sharing can include Peel windows.
+        let records = model.calls.recordsOnCanvas(in: chat)
+        let includePeel = model.calls.includePeelWindows
+        let options: [MenuEntry] = (model.offersRecording(in: chat)
             ? [.button("Record on the canvas", checked: records, keepOpen: true) { model.calls.setRecordsOnCanvas(!records, in: chat) }]
-            : []
-        return .sections((header ? [.header("Start a new call")] : []) + items, picks, canvas)
+            : [])
+            + [.button("Include Peel windows", checked: includePeel, keepOpen: true) { model.calls.setIncludePeelWindows(!includePeel) }]
+        return .sections((header ? [.header("Start a new call")] : []) + items, picks, options)
     }
 
     private func showMenu(header: Bool) {

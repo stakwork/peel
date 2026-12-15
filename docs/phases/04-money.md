@@ -835,7 +835,9 @@ The shared pieces, each in one place:
   elsewhere, such as at an exchange: "Up to 68,961 sats" under the invoice
   field (`Engine.maxInvoiceMsat`, the largest whole-sat amount whose reserve
   fits in the balance less what waits; `AppModel.payUpToText`), and the same
-  figure in "Not enough sats" (2026-12-13).
+  figure in "Not enough balance" (`AppModel.insufficientBalanceBlocker`,
+  plain-language wording across sweep, over-balance, waiting sats and
+  under-minimum cases, with no "Receive sats" link; updated 2026-12-15).
 - **One in-flight tracker and status model:** a send's tag, `PENDING` until
   the server says `COMPLETE` or `FAILED`, statuses only moving forward
   (`Storage.setStatus`, now for messages and invoices we pay alike), and the

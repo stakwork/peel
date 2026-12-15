@@ -10,7 +10,6 @@ struct SendSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// The payment history, to find our payment of an invoice already paid.
     let history: [PaymentItem]
-    let receive: () -> Void
 
     @State private var text = ""
     @State private var scanning = false
@@ -23,7 +22,7 @@ struct SendSheet: View {
         NavigationStack {
             Group {
                 if let invoice {
-                    PayInvoiceForm(invoice: invoice, history: history, clear: { text = "" }, receive: receive)
+                    PayInvoiceForm(invoice: invoice, history: history, clear: { text = "" })
                         // Another invoice is another payment: nothing armed carries over.
                         .id(invoice.paymentHash)
                 } else {
@@ -135,7 +134,6 @@ private struct PayInvoiceForm: View {
     let invoice: Invoice
     let history: [PaymentItem]
     let clear: () -> Void
-    let receive: () -> Void
 
     @State private var attempt = PaymentAttempt()
     /// Our payment of this invoice, once there is one.
@@ -178,7 +176,7 @@ private struct PayInvoiceForm: View {
                 outcome(payment, sent: sent)
                     .animation(.arrive(0.2), value: payment.status)
             } else if let checked, let problem = checked.problem {
-                blocker(problem, paidAt: checked.paidAt, sent: sent)
+                blocker(problem, paidAt: checked.paidAt)
             } else {
                 BalanceLine()
                 if let failed = payment?.error {
@@ -190,16 +188,20 @@ private struct PayInvoiceForm: View {
                 Button { dismiss() } label: { Text("Done").frame(maxWidth: .infinity) }
                     .buttonStyle(.peel(.outline, size: .touch))
             } else if payment == nil || payment?.status == .failed {
-                if checked?.problem == nil {
+                let blocked = checked?.problem != nil
+                if !blocked {
                     TouchPayButton(verb: String(localized: "Pay"), totalMsat: invoice.amountMsat, attempt: attempt) { confirmed in
                         await model.payInvoice(invoice, confirmedMsat: confirmed)
                     }
                     // Off until the engine's rules are checked for what is shown now.
                     .disabled(checked?.allowsPaying(check) != true)
                 }
-                Button { clear() } label: { Text("Another invoice").frame(maxWidth: .infinity) }
-                    .buttonStyle(.peel(.ghost, size: .touch))
-                    .disabled(attempt.working)
+                Button { clear() } label: {
+                    Text(blocked ? String(localized: "Try another invoice") : String(localized: "Use a different invoice"))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.peel(blocked ? .outline : .ghost, size: .touch))
+                .disabled(attempt.working)
             }
         }
         // Pay waits until the engine's rules are checked for what is shown now.
@@ -230,13 +232,9 @@ private struct PayInvoiceForm: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func blocker(_ problem: Engine.Failure, paidAt: Date?, sent: PaymentItem?) -> some View {
+    private func blocker(_ problem: Engine.Failure, paidAt: Date?) -> some View {
         let words = model.invoiceBlocker(problem, invoice: invoice, paidAt: paidAt)
-        return Callout(.attention, words.title, detail: words.detail) {
-            if problem == .insufficientBalance {
-                Button("Receive sats", action: receive).buttonStyle(.peel(.link))
-            }
-        }
+        return Callout(.attention, words.title, detail: words.detail)
     }
 
     @ViewBuilder private func outcome(_ payment: InvoiceRecord, sent item: PaymentItem?) -> some View {

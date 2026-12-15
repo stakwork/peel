@@ -49,7 +49,7 @@ struct Card<Content: View>: View {
 /// in, a download.
 ///
 /// ```swift
-/// Callout(.attention, "Not enough sats", detail: "…") { Button("Receive sats", action: receive).buttonStyle(.peel(.link)) }
+/// Callout(.attention, "Not enough balance", detail: "…")
 /// Callout(detail: notice, icon: .problem, dismiss: dismiss)
 /// ```
 struct Callout<Actions: View>: View {

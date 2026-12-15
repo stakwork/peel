@@ -53,7 +53,7 @@ struct PaymentsTab: View {
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .receive: ReceiveSheet()
-            case .send: SendSheet(history: items, receive: { self.sheet = .receive })
+            case .send: SendSheet(history: items)
             }
         }
         .task(id: feed.paging.limit) { await feed.follow() }

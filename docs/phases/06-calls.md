@@ -911,6 +911,8 @@ the build, so it lands before any UI depends on it.
   - **Long-term fix**: upgrade the core bindings' UniFFI (sphinx-rs,
     `scripts/build-ffi.sh`, a new `Vendor/sphinxrs.lock`) so the
     `RustBuffer` layouts match, then move LiveKit to latest. Not in this PR.
+    (2026-12-14: `scripts/build-ffi.sh` renames the core's types instead;
+    see "AirPods taken out mid-call" below.)
 - **Bundle** (`scripts/bundle-app.sh`): every framework the executable
   loads through `@rpath` (read from `otool -L`; today only
   `LiveKitWebRTC.framework`) goes into `Contents/Frameworks` with `ditto
@@ -2283,3 +2285,14 @@ crashed thread is in `AVAudioEngineGraph` / `AudioEngineDevice`
 (`IsFormatSampleRateAndChannelCountValid`, `-[AVAudioEngine dealloc]`).
 Verify on a Mac: join a call with AirPods, take them out, put them back,
 and again; the call stays up and audio moves to the Mac and back.
+
+Moving past 2.10.2 brings back the `RustBuffer` header clash from the PR 3
+journal: LiveKit 2.16 links `RustLiveKitUniFFI`, and the Mac app failed to
+compile wherever it saw both that and `sphinxrsFFI`. Rather than wait for
+the core to move to a newer UniFFI, `scripts/build-ffi.sh` now renames the
+core's copies of the shared UniFFI types (`RustBuffer`, `ForeignBytes`,
+`RustCallStatus` and the `UNIFFI_SHARED_H` guard get a `Sphinxrs` prefix)
+in the header and the generated bindings as it stages them. C type names
+are not part of any symbol, so `libsphinxrs.a` is untouched and the lock
+still checks the files as downloaded. The two headers now define distinct
+types and both modules load in one file.

@@ -161,8 +161,8 @@ public protocol WebPresenting: AnyObject {
     func forgetWebsiteData() async
 }
 
-/// Joins a call's room. The media (LiveKit) stays in the app: a target that
-/// imports both it and PeelCore inherits the `RustBuffer` header clash.
+/// Joins a call's room. The media (LiveKit) stays in the app, so PeelUI and
+/// PeelCore build without it.
 @MainActor
 public protocol CallProvider {
     /// Why this device cannot join calls at all; nil where it can (the Mac

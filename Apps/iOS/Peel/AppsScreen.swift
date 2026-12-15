@@ -81,6 +81,14 @@ struct AppsScreen: View {
                             AppRow(app: app, showsSource: several)
                         }
                         .buttonStyle(.plain)
+                        // A version not live yet, to try before everyone gets it: a server's members only.
+                        .contextMenu {
+                            if app.box != nil {
+                                ForEach(app.newer.prefix(5), id: \.self) { version in
+                                    Button("Open \(version)", systemImage: "eye") { open(app, version: version) }
+                                }
+                            }
+                        }
                     case .opened(let app):
                         if let link = app.link {
                             Button { router.open(link) } label: { OpenedAppRow(app: app) }
@@ -187,14 +195,15 @@ struct AppsScreen: View {
         .navigationTitle("Apps")
     }
 
-    /// Opens a linked server's app in Apps, kept for Recent.
-    private func open(_ app: WorkspaceApp) {
+    /// Opens a linked server's app in Apps, kept for Recent; with `version`,
+    /// that version rather than the live one, as its member.
+    private func open(_ app: WorkspaceApp, version: String? = nil) {
         guard let box = app.box, opening == nil, let link = model.boxes.links.first(where: { $0.url == box }) else { return }
         opening = app.id
         Task {
             defer { opening = nil }
             do {
-                let page = try await model.boxes.page(of: link, app: app.name, title: app.title)
+                let page = try await model.boxes.page(of: link, app: app.name, title: app.title, version: version, live: app.version)
                 model.noteOpenedApp(app.id)
                 router.openInApps(page)
             } catch is CancellationError {
@@ -276,7 +285,14 @@ private struct AppRow: View {
                         .foregroundStyle(Theme.tertiaryText)
                         .lineLimit(1)
                 }
-                AppStatus(app: app)
+                AppStatus(app: app, showsRelease: app.box == nil || app.newer.isEmpty)
+                // A newer version than everyone opens: long-press to open it.
+                if app.box != nil, app.problems == 0, let newest = app.newer.first {
+                    Text("\(newest) waiting")
+                        .phoneFont(.secondary)
+                        .foregroundStyle(Theme.attention)
+                        .accessibilityHint("Touch and hold to open it")
+                }
             }
             Spacer(minLength: 0)
         }

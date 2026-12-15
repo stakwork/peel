@@ -37,6 +37,8 @@ public struct WorkspaceApp: Sendable, Hashable, Identifiable {
     /// Its newest version (`v9`), which is newer than `version` while a
     /// held app has one waiting to be made live.
     public internal(set) var newest: String? = nil
+    /// Every version its strut keeps, newest first (`v9`, `v8`, …).
+    public internal(set) var versions: [String] = []
     /// The warnings strut's monitor raised on its live version, about how
     /// its page uses the workspace (strut's `src/apps/monitor.ts`); 0 from
     /// a strut that does not count them.
@@ -103,7 +105,8 @@ extension WorkspaceApp {
         version = text(json["activeVersion"])
         release = text(json["live"])
         if case .array(let versions)? = json["versions"] {
-            newest = AppVersions.newestFirst(versions.compactMap(\.string)).first
+            self.versions = AppVersions.newestFirst(versions.compactMap(\.string))
+            newest = self.versions.first
         }
         if case .int(let count)? = json["warnings"] { problems = Int(clamping: max(count, 0)) }
     }
@@ -114,6 +117,15 @@ extension WorkspaceApp {
     public var waiting: String? {
         guard isOwn, !builtIn, release != nil, let newest, let version, AppVersions.isNewer(newest, than: version) else { return nil }
         return newest
+    }
+
+    /// The versions newer than the live one, newest first: built, and not
+    /// what everyone opens. A member may open one to try it before it is
+    /// made live (`Boxes.page(of:app:title:version:)`); everyone else still
+    /// opens `version`.
+    public var newer: [String] {
+        guard let version else { return [] }
+        return versions.filter { AppVersions.isNewer($0, than: version) }
     }
 
     /// strut's apps that are no page but components other apps import, left

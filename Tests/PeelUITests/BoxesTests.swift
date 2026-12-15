@@ -179,6 +179,14 @@ struct BoxesTests {
         #expect(page.url.absoluteString == base + "/?app=canvas&solo=1")
         #expect(page.request.value(forHTTPHeaderField: "Authorization") == "Bearer strut-person.renewed")
         #expect(!page.url.absoluteString.contains("strut-person") && boxes.shows(page))
+        #expect(page.preview == nil)
+
+        // A version not live yet: `name@vN`, said to be a preview; never one strut would not give.
+        let preview = try await boxes.page(of: box, app: "canvas", title: "Infinite Canvas", version: "v5", live: "v4")
+        #expect(preview.url.absoluteString == base + "/?app=canvas%40v5&solo=1")
+        #expect(preview.preview == OrgPageRequest.Preview(shown: "v5", live: "v4"))
+        #expect(preview.request.value(forHTTPHeaderField: "Authorization") == "Bearer strut-person.renewed")
+        await #expect(throws: PeelError.self) { try await boxes.page(of: box, app: "canvas", title: "Infinite Canvas", version: "v5&public=1") }
 
         answer.withLock { $0 = 503 }
         await boxes.readApps().value

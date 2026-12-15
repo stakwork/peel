@@ -266,23 +266,27 @@ final class PhoneRouter {
     /// A worker's invite (`InviteLink`), tapped as `peel://join?…` or taken
     /// off the clipboard: for a new account it is held for onboarding, which
     /// fills in its invite step, and the app it names (`a=`) waits to open
-    /// once the account is ready; an account already here ignores the invite
-    /// (saying so in a notice) and only opens the app (now if unlocked, else after the PIN), as Android
-    /// does. A tapped link wins over the clipboard, which is then not read.
+    /// once the account is ready with sign-in pre-granted; an account already
+    /// here ignores the invite (saying so in a notice) and opens the app as an
+    /// ordinary public app (consent sheet required, now if unlocked, else
+    /// after the PIN), matching the Mac. A tapped link wins over the
+    /// clipboard, which is then not read.
     func take(invite link: String) {
         clipboardChecked = true
         let hasAccount = model.profile?.hasAccount == true
+        let invited = !hasAccount
         pendingInvite = hasAccount ? nil : link
         if hasAccount {
-            // Said, not dropped silently: the invite only sets up a new account, and the app it names still opens below.
+            // Said, not dropped silently: the invite only sets up a new account, and the app it names still opens below
+            // as an ordinary public app (consent sheet required).
             model.notice = String(localized: "This invite is for setting up a new account. Peel already has an account on this iPhone. To use the invite, go to You → Forget this account first.")
         }
         guard let app = InviteLink.appOf(link) else { return }
         if model.phase == .ready {
-            show(app, invited: true)
+            show(app, invited: invited)
         } else {
             waitingLink = app
-            waitingLinkInvited = true
+            waitingLinkInvited = invited
         }
     }
 

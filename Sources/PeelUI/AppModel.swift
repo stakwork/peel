@@ -341,6 +341,10 @@ public final class AppModel {
     /// for onboarding to fill in (`takePendingInvite`). In memory only and never logged: an invite is a
     /// secret until it is used.
     public private(set) var pendingInvite: String?
+    /// The origin of the app named (`a=`) by the invite that just created this
+    /// account during onboarding: consumed once by `openingPublicApp(_:invited:)`
+    /// so `WalletHost.grantInvitePage` is only reachable from new-account onboarding.
+    @ObservationIgnored var onboardingInviteOrigin: String?
 
     /// Holds `link` for onboarding, or says why not when this Peel already has an account.
     public func take(invite link: String) {
@@ -1207,6 +1211,7 @@ public final class AppModel {
         profile.rememberedPIN?.forget()
         let created = try await Account.signup(profile, invite: invite, alias: name, pin: pin)
         await attach(created.engine)
+        onboardingInviteOrigin = InviteLink.appOf(input)?.origin
         rememberPIN(pin)
         return Engine.words(in: created.mnemonic)
     }
@@ -1906,6 +1911,7 @@ public final class AppModel {
         lastActiveAt = nil
         leftForegroundAt = nil
         lockOffersBiometrics = false
+        onboardingInviteOrigin = nil
         notifier.reset()
     }
 

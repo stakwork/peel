@@ -379,7 +379,7 @@ struct VisitorSignInTests {
 
     // MARK: An invite's page
 
-    /// The page a worker's invite names signs the account in as you before it
+    /// The page a worker's invite names signs a new account in as you before it
     /// loads: its first sign-in goes through with only the toast, with no
     /// sheet, and not even a tap (docs/phases/13-worker-invite-iphone.md).
     @Test func theInvitePageSignsInWithNoSheet() async throws {
@@ -387,7 +387,7 @@ struct VisitorSignInTests {
         let host = try host(wallet)
         let address = try #require(URL(string: "https://shop.example.com/public/?app=strut/worker"))
         let page = try #require(PublicAppLink(address))
-        #expect(try WalletHost.grantInvitePage(page, storage: storage, now: Self.now))
+        #expect(try WalletHost.grantInvitePage(page, forNewAccount: true, storage: storage, now: Self.now))
         let kept = try #require(try storage.walletConnection(key: Self.origin.key))
         #expect(kept.signIn == .root && kept.methods.isEmpty && kept.app == "/strut/worker")
         #expect(kept.title == "shop.example.com" && kept.place == "shop.example.com" && kept.createdAt == Self.now)
@@ -396,6 +396,24 @@ struct VisitorSignInTests {
         #expect(reply.objectValue["result"]?.objectValue["key"] == .string(keyG))
         #expect(person.takeShown() == ["signed in to shop.example.com as root"])
         #expect(wallet.calls == ["sign_in root"])
+    }
+
+    /// An invite link on a phone that already has an account must not
+    /// pre-grant sign-in: the page requesting sign-in with no user tap is
+    /// refused (`RESTRICTED`) and returns no key.
+    @Test func anInviteLinkWithAnExistingAccountDoesNotPreGrantSignIn() async throws {
+        let wallet = ScriptedWallet(), person = ScriptedPerson()
+        let host = try host(wallet)
+        let address = try #require(URL(string: "https://shop.example.com/public/?app=strut/worker"))
+        let page = try #require(PublicAppLink(address))
+        #expect(try !WalletHost.grantInvitePage(page, forNewAccount: false, storage: storage, now: Self.now))
+        #expect(try storage.walletConnection(key: Self.origin.key) == nil)
+
+        let reply = await host.handle(signIn(challenge("shop.example.com")), from: caller(person, acted: false))
+        #expect(code(reply) == "RESTRICTED")
+        #expect(reply.objectValue["result"] == nil)
+        #expect(person.takeShown().isEmpty)
+        #expect(wallet.calls.isEmpty)
     }
 
     /// A connection already there keeps its grant and gains the sign-in; one
@@ -409,21 +427,21 @@ struct VisitorSignInTests {
             notificationTypes: [], maxAmountMsat: 5_000, renewal: .daily, expiresAt: nil, overBudget: .refuse, createdAt: Self.now - 10
         )
         try storage.saveWalletConnection(held)
-        #expect(try WalletHost.grantInvitePage(page, storage: storage, now: Self.now))
+        #expect(try WalletHost.grantInvitePage(page, forNewAccount: true, storage: storage, now: Self.now))
         held.signIn = .root
         #expect(try storage.walletConnection(key: Self.origin.key) == held)
 
         // The person's own choice stays.
         held.signIn = .domain
         try storage.saveWalletConnection(held)
-        #expect(try !WalletHost.grantInvitePage(page, storage: storage, now: Self.now))
+        #expect(try !WalletHost.grantInvitePage(page, forNewAccount: true, storage: storage, now: Self.now))
         #expect(try storage.walletConnection(key: Self.origin.key)?.signIn == .domain)
 
         // An expired connection is replaced by a fresh one.
         held.signIn = nil
         held.expiresAt = Self.now - 1
         try storage.saveWalletConnection(held)
-        #expect(try WalletHost.grantInvitePage(page, storage: storage, now: Self.now))
+        #expect(try WalletHost.grantInvitePage(page, forNewAccount: true, storage: storage, now: Self.now))
         let fresh = try #require(try storage.walletConnection(key: Self.origin.key))
         #expect(fresh.signIn == .root && fresh.methods.isEmpty && fresh.expiresAt == nil && fresh.createdAt == Self.now)
     }
@@ -436,7 +454,7 @@ struct VisitorSignInTests {
         let host = try host(wallet)
         let address = try #require(URL(string: "https://shop.example.com/public/?app=strut/worker"))
         let page = try #require(PublicAppLink(address))
-        try WalletHost.grantInvitePage(page, storage: storage, now: Self.now)
+        try WalletHost.grantInvitePage(page, forNewAccount: true, storage: storage, now: Self.now)
         try storage.rememberPublicApp(page, at: Self.now)
         let reply = await host.handle(signIn(challenge("shop.example.com"), title: "Tasks"), from: caller(person, acted: false))
         #expect(reply.objectValue["result"]?.objectValue["key"] == .string(keyG))

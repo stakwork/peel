@@ -135,4 +135,36 @@ struct OrgPageRequestTests {
         #expect(rootBox.appLink(from: URL(string: "https://strut.peel.stadeum.ai/?app=board&public=1&from=https%3A%2F%2Fa.co")!) == nil)
         #expect(rootBox.appLink(from: URL(string: "https://example.com/docs")!) == nil)
     }
+
+    /// When `boxes.links` is empty, a `?app=<name>&input=...` URL targeting an
+    /// app installed in `LocalApps` (on Peel's own strut) still matches and
+    /// forwards `version` and `input`.
+    @Test func localAppsMatchesInstalledAppURLsWhenNoBoxIsLinked() throws {
+        let local = LocalApps()
+        let devops = WorkspaceApp(peer: nil, name: "stadeum/devops/app", title: "DevOps", about: nil, version: "v28")
+        local.apps = [devops]
+
+        let encodedURL = URL(
+            string: "https://strut.peel.stadeum.ai/?app=stadeum%2Fdevops%2Fapp&input=page%3Dinventory%26kind%3DDevOpsStorage%26open_id%3Dvol-0219a207e359c3d66%26jamie%3D1"
+        )!
+        let matched = try #require(local.appLink(for: encodedURL))
+        #expect(matched.app == devops)
+        #expect(matched.link == StrutAppLink(
+            app: .app("stadeum/devops/app"),
+            input: "page=inventory&kind=DevOpsStorage&open_id=vol-0219a207e359c3d66&jamie=1"
+        ))
+
+        let versionedURL = URL(
+            string: "https://strut.peel.stadeum.ai/lab/?app=stadeum/devops/app&version=v28&input=jamie%3D1"
+        )!
+        let versioned = try #require(local.appLink(for: versionedURL))
+        #expect(versioned.app == devops)
+        #expect(versioned.link == StrutAppLink(app: .app("stadeum/devops/app@v28"), input: "jamie=1"))
+
+        // Uninstalled app, deep non-mount path, remote public app, or non-app query: nil.
+        #expect(local.appLink(for: URL(string: "https://strut.peel.stadeum.ai/?app=other/app")!) == nil)
+        #expect(local.appLink(for: URL(string: "https://strut.peel.stadeum.ai/apps/stadeum/devops/app/v28/files/dist/index.html?app=stadeum/devops/app")!) == nil)
+        #expect(local.appLink(for: URL(string: "https://strut.peel.stadeum.ai/?app=stadeum/devops/app&public=1&from=https%3A%2F%2Fa.co")!) == nil)
+        #expect(local.appLink(for: URL(string: "https://strut.peel.stadeum.ai/?wf=infra-health-check&run=123")!) == nil)
+    }
 }

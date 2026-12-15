@@ -30,7 +30,9 @@ final class StrutAppWindows {
     }
 
     func show(_ page: StrutPage, link: OpenURLAction, model: AppModel?, openApp: @escaping (StrutAppLink) -> Void) {
-        let key = page.shownApp.map { "\($0.peer ?? "")/\($0.app?.name ?? page.name)" } ?? page.name
+        let baseKey = page.shownApp.map { "\($0.peer ?? "")/\($0.app?.name ?? page.name)" } ?? page.name
+        let input = page.server.appLink(page.url, from: nil)?.input
+        let key = input.map { "\(baseKey)?\($0)" } ?? baseKey
         if let existing = open[key] {
             existing.window.makeKeyAndOrderFront(nil)
             return

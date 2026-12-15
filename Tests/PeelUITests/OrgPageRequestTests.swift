@@ -48,4 +48,48 @@ struct OrgPageRequestTests {
         #expect(request.request(at: URL(string: "https://acme.sphinx.chat/lab/jobs/j/files/a.pdf?t=1")!) == nil)
         #expect(request.request(at: URL(string: "https://evil.example/lab/?app=x")!) == nil)
     }
+
+    /// A message URL matching a linked box's strut UI and carrying `?app=`
+    /// (with optional `&version=` and `&input=`) resolves to a `StrutAppLink`
+    /// and forwards its `input` into the authenticated `OrgPageRequest`.
+    @Test func aLinkedBoxMatchesItsOwnAppURLsAndForwardsInput() throws {
+        let now = Date()
+        let rootBox = BoxLink(
+            url: URL(string: "https://strut.peel.stadeum.ai")!, actor: "ada", name: "Ada",
+            token: "tok-1", exp: now.addingTimeInterval(3600), linkedAt: now, renewedAt: now
+        )
+        let mountedBox = BoxLink(
+            url: URL(string: "https://swarm.example.com/lab")!, actor: "ada", name: "Ada",
+            token: "tok-2", exp: now.addingTimeInterval(3600), linkedAt: now, renewedAt: now
+        )
+
+        let devopsURL = URL(
+            string: "https://strut.peel.stadeum.ai/?app=stadeum%2Fdevops%2Fapp&input=page%3Dinventory%26kind%3DDevOpsStorage%26open_id%3Dvol-0219a207e359c3d66%26jamie%3D1%26prompt%3DVolume%2Bpeel."
+        )!
+        let link = try #require(rootBox.appLink(from: devopsURL))
+        #expect(link.app == .app("stadeum/devops/app"))
+        #expect(link.input == "page=inventory&kind=DevOpsStorage&open_id=vol-0219a207e359c3d66&jamie=1&prompt=Volume+peel.")
+
+        let page = try #require(rootBox.home.showing(link))
+        #expect(page.request.value(forHTTPHeaderField: "Authorization") == "Bearer tok-1")
+        let roundTripped = try #require(StrutAppLink(page.url, folder: "/", from: .org))
+        #expect(roundTripped == link)
+
+        // Works without trailing slash and with &version=.
+        let noSlash = URL(string: "https://strut.peel.stadeum.ai?app=stadeum/devops/app&version=v28&input=page%3Dalerts")!
+        #expect(rootBox.appLink(from: noSlash) == StrutAppLink(app: .app("stadeum/devops/app@v28"), input: "page=alerts"))
+
+        // Mounted box (/lab) matches with or without trailing slash, rejects sibling paths.
+        let labWithSlash = URL(string: "https://swarm.example.com/lab/?app=board&input=v%3D1")!
+        let labNoSlash = URL(string: "https://swarm.example.com/lab?app=board&input=v%3D1")!
+        #expect(mountedBox.appLink(from: labWithSlash) == StrutAppLink(app: .app("board"), input: "v=1"))
+        #expect(mountedBox.appLink(from: labNoSlash) == StrutAppLink(app: .app("board"), input: "v=1"))
+        #expect(mountedBox.appLink(from: URL(string: "https://swarm.example.com/other/?app=board")!) == nil)
+
+        // Non-matching host, non-app query, remote public app, or external URL: nil.
+        #expect(rootBox.appLink(from: URL(string: "https://other.stadeum.ai/?app=stadeum/devops/app")!) == nil)
+        #expect(rootBox.appLink(from: URL(string: "https://strut.peel.stadeum.ai/?wf=infra-health-check&run=123")!) == nil)
+        #expect(rootBox.appLink(from: URL(string: "https://strut.peel.stadeum.ai/?app=board&public=1&from=https%3A%2F%2Fa.co")!) == nil)
+        #expect(rootBox.appLink(from: URL(string: "https://example.com/docs")!) == nil)
+    }
 }

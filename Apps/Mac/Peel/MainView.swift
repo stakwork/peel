@@ -81,12 +81,17 @@ struct MainView: View {
         }
         .background(WindowButtonsInBand())
         // A box's page goes with its link.
-        .onChange(of: model.boxes.links) { model.web.boxesChanged(model.boxes) }
+        .onChange(of: model.boxes.links) {
+            model.web.boxesChanged(model.boxes)
+            StrutAppWindows.shared.boxesChanged(model.boxes)
+        }
         .environment(\.openURL, OpenURLAction { url in
             // A tribe link opens in Peel: its chat, or the Join form; never the system's.
             if model.openTribeLink(url.absoluteString) { return .handled }
             // A public app's link opens in Peel's web pane, as an external peel:// link does.
             if PublicAppLink(peelLink: url) != nil, model.openPeelLink(url) { return .handled }
+            // A linked box's app link (?app=...) opens authenticated in a new Peel window.
+            if model.openBoxAppLink(url) { return .handled }
             model.web.linkAction(url)
             return .handled
         })

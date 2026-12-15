@@ -307,6 +307,29 @@ public final class Boxes {
         return page
     }
 
+    /// The linked box and app link that `url` targets, when `url` is one of
+    /// this account's linked boxes' strut UI pages carrying `?app=<name>`
+    /// (with optional `&version=` and `&input=`). Nil for any other URL.
+    public func appLink(for url: URL) -> (box: BoxLink, link: StrutAppLink)? {
+        for box in links {
+            if let link = box.appLink(from: url) {
+                return (box, link)
+            }
+        }
+        return nil
+    }
+
+    /// Opens `link`'s app on `box`'s own strut UI, as its member, forwarding
+    /// `link.input`, with the token checked first (`page(of:)`). Nil with why
+    /// in `problem` (or `notice`), or when Peel closed or unlinked the box.
+    public func page(of box: BoxLink, link: StrutAppLink, title: String? = nil) async -> OrgPageRequest? {
+        guard let home = await page(of: box), var page = home.showing(link) else { return nil }
+        page.title = title
+            ?? apps[box.url]?.first(where: { $0.name == link.app.app?.name })?.title
+            ?? link.app.app?.name
+        return page
+    }
+
     /// Whether `page` is a box's this account is linked to: it stays open
     /// while the box does.
     public func shows(_ page: OrgPageRequest) -> Bool {
@@ -768,6 +791,16 @@ extension BoxLink {
     public var home: OrgPageRequest {
         let folder = URL(string: url.absoluteString + "/") ?? url
         return OrgPageRequest(url: folder, token: token, peer: peer, workspace: title, title: title)
+    }
+
+    /// The app link `url` names on this box's strut UI (`?app=<name>` with
+    /// optional `&version=` and `&input=`), when `url` is this box's own
+    /// strut UI page. Nil for any other host, path, or query (a run, a job,
+    /// a file, or another server's public app).
+    public func appLink(from url: URL) -> StrutAppLink? {
+        let home = home
+        guard OrgPageRequest.origin(of: url) == home.origin else { return nil }
+        return StrutAppLink(url, folder: home.folder, from: .org)
     }
 }
 

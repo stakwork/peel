@@ -1,4 +1,5 @@
 import AgentKit
+import AppKit
 import Foundation
 import PeelAgent
 import PeelCore
@@ -229,6 +230,22 @@ extension AppModel {
     func openOnBox(_ handle: AgentArtifact.Handle, title: String) -> Bool {
         guard handle.link(in: boxes.links) != nil else { return false }
         Task { if let page = await boxes.page(showing: handle, title: title) { web.open(box: page) } }
+        return true
+    }
+
+    /// Opens a linked box's app URL (`https://<box>/?app=<name>&input=…`)
+    /// authenticated as that box's member in a new Peel window (`StrutAppWindows`),
+    /// unless ⌘ is held (which lets the default browser open it, as other links do).
+    /// Returns false if `url` does not match any linked box's app URL.
+    @discardableResult
+    func openBoxAppLink(_ url: URL) -> Bool {
+        guard !NSEvent.modifierFlags.contains(.command),
+              let (box, link) = boxes.appLink(for: url) else { return false }
+        Task {
+            if let page = await boxes.page(of: box, link: link) {
+                StrutAppWindows.shared.show(page, link: web.linkAction)
+            }
+        }
         return true
     }
 

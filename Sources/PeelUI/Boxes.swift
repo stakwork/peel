@@ -789,18 +789,36 @@ extension BoxLink {
     /// the first request's bearer and in the page's storage, never in an
     /// address. strut's UI lists the box's apps and opens them in place.
     public var home: OrgPageRequest {
-        let folder = URL(string: url.absoluteString + "/") ?? url
+        let base = url.absoluteString.hasSuffix("/") ? url.absoluteString : url.absoluteString + "/"
+        let folder = URL(string: base) ?? url
         return OrgPageRequest(url: folder, token: token, peer: peer, workspace: title, title: title)
     }
 
     /// The app link `url` names on this box's strut UI (`?app=<name>` with
-    /// optional `&version=` and `&input=`), when `url` is this box's own
-    /// strut UI page. Nil for any other host, path, or query (a run, a job,
-    /// a file, or another server's public app).
+    /// optional `&version=` and `&input=`), when `url` targets this box's
+    /// strut UI (exact origin match, or its `strut.<host>` / bare `<host>`
+    /// counterpart on the same scheme and port). Nil for any other host,
+    /// path, or query (a run, a job, a file, or another server's public app).
     public func appLink(from url: URL) -> StrutAppLink? {
         let home = home
-        guard OrgPageRequest.origin(of: url) == home.origin else { return nil }
+        guard Self.matchesOrigin(url, homeURL: home.url) else { return nil }
         return StrutAppLink(url, folder: home.folder, from: .org)
+    }
+
+    /// Whether `url` has the same scheme and port as `homeURL`, and either
+    /// the exact same host or its `strut.` subdomain counterpart
+    /// (e.g. `strut.peel.stadeum.ai` <-> `peel.stadeum.ai`).
+    private static func matchesOrigin(_ url: URL, homeURL: URL) -> Bool {
+        if OrgPageRequest.origin(of: url) == OrgPageRequest.origin(of: homeURL) { return true }
+        guard let urlScheme = url.scheme?.lowercased(),
+              let homeScheme = homeURL.scheme?.lowercased(),
+              urlScheme == homeScheme,
+              let urlHost = url.host()?.lowercased(),
+              let homeHost = homeURL.host()?.lowercased() else { return false }
+        let urlPort = url.port.flatMap { ($0 == 443 && urlScheme == "https") || ($0 == 80 && urlScheme == "http") ? nil : $0 }
+        let homePort = homeURL.port.flatMap { ($0 == 443 && homeScheme == "https") || ($0 == 80 && homeScheme == "http") ? nil : $0 }
+        guard urlPort == homePort else { return false }
+        return urlHost == "strut.\(homeHost)" || homeHost == "strut.\(urlHost)"
     }
 }
 

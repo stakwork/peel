@@ -70,10 +70,37 @@ struct OrgPageRequestTests {
         #expect(link.app == .app("stadeum/devops/app"))
         #expect(link.input == "page=inventory&kind=DevOpsStorage&open_id=vol-0219a207e359c3d66&jamie=1&prompt=Volume+peel.")
 
+        // Exact unencoded app= path from tribe report also parses cleanly and round-trips.
+        let unencodedDevopsURL = URL(
+            string: "https://strut.peel.stadeum.ai/?app=stadeum/devops/app&input=page%3Dinventory%26kind%3DDevOpsStorage%26open_id%3Dvol-0219a207e359c3d66%26jamie%3D1"
+        )!
+        let unencodedLink = try #require(rootBox.appLink(from: unencodedDevopsURL))
+        #expect(unencodedLink.app == .app("stadeum/devops/app"))
+        #expect(unencodedLink.input == "page=inventory&kind=DevOpsStorage&open_id=vol-0219a207e359c3d66&jamie=1")
+
         let page = try #require(rootBox.home.showing(link))
         #expect(page.request.value(forHTTPHeaderField: "Authorization") == "Bearer tok-1")
         let roundTripped = try #require(StrutAppLink(page.url, folder: "/", from: .org))
         #expect(roundTripped == link)
+
+        // Box linked without `strut.` prefix (e.g. https://peel.stadeum.ai) matches https://strut.peel.stadeum.ai/?app=...
+        // and vice versa; token is still sent only to the box's own URL.
+        let bareHostBox = BoxLink(
+            url: URL(string: "https://peel.stadeum.ai")!, actor: "ada", name: "Ada",
+            token: "tok-3", exp: now.addingTimeInterval(3600), linkedAt: now, renewedAt: now
+        )
+        #expect(bareHostBox.appLink(from: unencodedDevopsURL) == unencodedLink)
+        let bareHostPage = try #require(bareHostBox.home.showing(unencodedLink))
+        #expect(bareHostPage.url.host() == "peel.stadeum.ai")
+        #expect(rootBox.appLink(from: URL(string: "https://peel.stadeum.ai/?app=stadeum/devops/app&input=jamie%3D1")!)
+            == StrutAppLink(app: .app("stadeum/devops/app"), input: "jamie=1"))
+
+        // Box stored with a trailing slash still normalizes its folder to "/".
+        let trailingSlashBox = BoxLink(
+            url: URL(string: "https://strut.peel.stadeum.ai/")!, actor: "ada", name: "Ada",
+            token: "tok-4", exp: now.addingTimeInterval(3600), linkedAt: now, renewedAt: now
+        )
+        #expect(trailingSlashBox.appLink(from: unencodedDevopsURL) == unencodedLink)
 
         // Works without trailing slash and with &version=.
         let noSlash = URL(string: "https://strut.peel.stadeum.ai?app=stadeum/devops/app&version=v28&input=page%3Dalerts")!
@@ -86,8 +113,10 @@ struct OrgPageRequestTests {
         #expect(mountedBox.appLink(from: labNoSlash) == StrutAppLink(app: .app("board"), input: "v=1"))
         #expect(mountedBox.appLink(from: URL(string: "https://swarm.example.com/other/?app=board")!) == nil)
 
-        // Non-matching host, non-app query, remote public app, or external URL: nil.
+        // Non-matching host, unrelated subdomain, wrong scheme, non-app query, remote public app, or external URL: nil.
         #expect(rootBox.appLink(from: URL(string: "https://other.stadeum.ai/?app=stadeum/devops/app")!) == nil)
+        #expect(rootBox.appLink(from: URL(string: "https://evil.strut.peel.stadeum.ai/?app=stadeum/devops/app")!) == nil)
+        #expect(bareHostBox.appLink(from: URL(string: "http://strut.peel.stadeum.ai/?app=stadeum/devops/app")!) == nil)
         #expect(rootBox.appLink(from: URL(string: "https://strut.peel.stadeum.ai/?wf=infra-health-check&run=123")!) == nil)
         #expect(rootBox.appLink(from: URL(string: "https://strut.peel.stadeum.ai/?app=board&public=1&from=https%3A%2F%2Fa.co")!) == nil)
         #expect(rootBox.appLink(from: URL(string: "https://example.com/docs")!) == nil)

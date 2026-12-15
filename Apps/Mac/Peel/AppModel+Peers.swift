@@ -27,12 +27,14 @@ extension AppModel {
     /// builds.
     func openPeers(_ profile: Profile) {
         boxes.linksChanged = { [weak self] in self?.serversChanged() }
+        web.openBoxApp = { [weak self] url in self?.openBoxAppLink(url) ?? false }
         try? revokeLegacyWorkspaceRules()
         revokeServerRules()
     }
 
     func closePeers() {
         boxes.linksChanged = nil
+        web.openBoxApp = nil
         let host = macAgent.peerHost
         // What strut took is the closed account's.
         host.syncedServers = []

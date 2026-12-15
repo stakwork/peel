@@ -70,11 +70,20 @@ public enum AudioRoute {
         return carried
     }
 
-    /// Whether the device in use (the pick, else the default) vanished and
-    /// returned within one burst of changes, leaving the engine on a stale binding.
-    public static func bounced(picked: String?, current: String?, lost: Set<String>) -> Bool {
-        guard let uid = picked ?? current else { return false }
-        return lost.contains(physicalKey(uid))
+    /// The physical devices listed before and not after. A headset dropping
+    /// its call-profile input while its output stays is not lost.
+    public static func lost(from before: AudioRouteSnapshot, to after: AudioRouteSnapshot) -> Set<String> {
+        let keys = { (snapshot: AudioRouteSnapshot) in Set(snapshot.inputs.union(snapshot.outputs).map(physicalKey)) }
+        return keys(before).subtracting(keys(after))
+    }
+
+    /// Whether the device the person picked vanished and returned within one
+    /// burst of changes. WebRTC's audio device drops a device that vanishes
+    /// back to the system default, so the pick must be bound again. Without
+    /// a pick nothing is: WebRTC follows the system default by itself.
+    public static func bounced(picked: String?, lost: Set<String>) -> Bool {
+        guard let picked else { return false }
+        return lost.contains(physicalKey(picked))
     }
 
     private static func decide(picked: String?, before: String?, after: String?, present: AudioRouteSnapshot) -> MicAction {

@@ -82,8 +82,7 @@ struct PaymentsView: View {
                     case .receive:
                         ReceivePane { pane = nil }
                     case .pay:
-                        PayInvoicePane(text: $invoiceText, history: items, show: { pane = .detail($0) },
-                                       receive: { pane = .receive }) { pane = nil }
+                        PayInvoicePane(text: $invoiceText, history: items, show: { pane = .detail($0) }) { pane = nil }
                     default:
                         EmptyView()
                     }

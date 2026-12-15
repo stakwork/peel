@@ -217,13 +217,17 @@ extension AppModel {
         return InvoiceVerdict(check: check, problem: problem, paidAt: paidAt)
     }
 
-    /// Why an invoice cannot be paid from here (`invoiceProblem`), in words:
-    /// a title and a line under it, for the Pay screens' amber note.
+    /// The balance available to spend now: `balanceMsat` less what waits for
+    /// people to come online.
+    static func spendableMsat(balanceMsat: UInt64, waitingMsat: UInt64) -> UInt64 {
+        balanceMsat > waitingMsat ? balanceMsat - waitingMsat : 0
+    }
+
     /// The largest invoice the balance pays now, less what waits for people
     /// to come online (`Engine.maxInvoiceMsat`); nil until the server
     /// reports a balance.
     public var maxInvoiceMsat: UInt64? {
-        balanceMsat.map { Engine.maxInvoiceMsat(spendableMsat: $0 > waitingMsat ? $0 - waitingMsat : 0) }
+        balanceMsat.map { Engine.maxInvoiceMsat(spendableMsat: Self.spendableMsat(balanceMsat: $0, waitingMsat: waitingMsat)) }
     }
 
     /// "Up to 68,961 sats", under the invoice field: how big an invoice to
@@ -232,6 +236,49 @@ extension AppModel {
         maxInvoiceMsat.map { String(localized: "Up to \(Sats.format(msat: $0))", table: "Shared") }
     }
 
+    /// Plain-language copy for `.insufficientBalance`: names the balance,
+    /// explains why routing fees or waiting sats block it, and gives the
+    /// largest invoice that will go through when one exists.
+    static func insufficientBalanceBlocker(
+        invoiceMsat: UInt64, balanceMsat: UInt64?, waitingMsat: UInt64 = 0
+    ) -> (title: String, detail: String) {
+        let spendable = balanceMsat.map { spendableMsat(balanceMsat: $0, waitingMsat: waitingMsat) } ?? 0
+        let maxInvoice = Engine.maxInvoiceMsat(spendableMsat: spendable)
+        let hasWaiting = waitingMsat >= Sats.msatPerSat
+        let detail: String
+        if maxInvoice == 0 {
+            if hasWaiting {
+                detail = String(
+                    localized: "\(Sats.format(msat: spendable)) available (\(Sats.number(msat: waitingMsat)) waiting), which isn't enough for this invoice.",
+                    table: "Shared"
+                )
+            } else {
+                detail = String(
+                    localized: "Your balance is \(Sats.format(msat: spendable)), which isn't enough for this invoice.",
+                    table: "Shared"
+                )
+            }
+        } else if hasWaiting {
+            detail = String(
+                localized: "\(Sats.format(msat: spendable)) available (\(Sats.number(msat: waitingMsat)) waiting). Try an invoice for \(Sats.format(msat: maxInvoice)) or less.",
+                table: "Shared"
+            )
+        } else if invoiceMsat <= spendable {
+            detail = String(
+                localized: "Your \(Sats.number(msat: spendable)) sat balance doesn't cover routing fees too. Try an invoice for \(Sats.format(msat: maxInvoice)) or less.",
+                table: "Shared"
+            )
+        } else {
+            detail = String(
+                localized: "Your balance is \(Sats.format(msat: spendable)). Try an invoice for \(Sats.format(msat: maxInvoice)) or less.",
+                table: "Shared"
+            )
+        }
+        return (String(localized: "Not enough balance", table: "Shared"), detail)
+    }
+
+    /// Why an invoice cannot be paid from here (`invoiceProblem`), in words:
+    /// a title and a line under it, for the Pay screens' amber note.
     public func invoiceBlocker(_ problem: Engine.Failure, invoice: Invoice, paidAt: Date?) -> (title: String, detail: String) {
         switch problem {
         case .invoiceWithoutAmount:
@@ -245,8 +292,7 @@ extension AppModel {
         case .invoicePending:
             (String(localized: "A payment of this invoice is on its way", table: "Shared"), String(localized: "It may have paid already.", table: "Shared"))
         case .insufficientBalance:
-            (String(localized: "Not enough sats", table: "Shared"),
-             String(localized: "Needs \(Sats.format(msat: invoice.amountMsat)) plus up to \(Sats.format(msat: Engine.feeReserveMsat(for: invoice.amountMsat))) in fees. You can pay up to \(Sats.format(msat: maxInvoiceMsat ?? 0)).", table: "Shared"))
+            Self.insufficientBalanceBlocker(invoiceMsat: invoice.amountMsat, balanceMsat: balanceMsat, waitingMsat: waitingMsat)
         default:
             (String(localized: "This invoice cannot be paid now", table: "Shared"), problem.description)
         }

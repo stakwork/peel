@@ -70,13 +70,20 @@ struct OrgPageRequestTests {
         #expect(link.app == .app("stadeum/devops/app"))
         #expect(link.input == "page=inventory&kind=DevOpsStorage&open_id=vol-0219a207e359c3d66&jamie=1&prompt=Volume+peel.")
 
-        // Exact unencoded app= path from tribe report also parses cleanly and round-trips.
+        // Exact percent-encoded app= and unencoded app= URLs from tribe report both parse cleanly.
+        let encodedDevopsURL = URL(
+            string: "https://strut.peel.stadeum.ai/?app=stadeum%2Fdevops%2Fapp&input=page%3Dinventory%26kind%3DDevOpsStorage%26open_id%3Dvol-0219a207e359c3d66%26jamie%3D1"
+        )!
         let unencodedDevopsURL = URL(
             string: "https://strut.peel.stadeum.ai/?app=stadeum/devops/app&input=page%3Dinventory%26kind%3DDevOpsStorage%26open_id%3Dvol-0219a207e359c3d66%26jamie%3D1"
         )!
+        let expectedDevopsLink = StrutAppLink(
+            app: .app("stadeum/devops/app"),
+            input: "page=inventory&kind=DevOpsStorage&open_id=vol-0219a207e359c3d66&jamie=1"
+        )
+        #expect(rootBox.appLink(from: encodedDevopsURL) == expectedDevopsLink)
         let unencodedLink = try #require(rootBox.appLink(from: unencodedDevopsURL))
-        #expect(unencodedLink.app == .app("stadeum/devops/app"))
-        #expect(unencodedLink.input == "page=inventory&kind=DevOpsStorage&open_id=vol-0219a207e359c3d66&jamie=1")
+        #expect(unencodedLink == expectedDevopsLink)
 
         let page = try #require(rootBox.home.showing(link))
         #expect(page.request.value(forHTTPHeaderField: "Authorization") == "Bearer tok-1")

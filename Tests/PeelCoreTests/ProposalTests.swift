@@ -602,4 +602,30 @@ extension ProposalTests {
         #expect(back.source == box && back.post?.conversation == "host/sphinx/3f9a0c21b7e4" && back.record.onlyAdminAccepts)
         #expect(back.record.by.conversation == "host/sphinx/3f9a0c21b7e4")
     }
+
+    /// Dismissing a finished proposal persists `dismissedAt`; updating it with a final record
+    /// keeps it dismissed, while reopening it clears `dismissedAt` along with `ending`.
+    @Test func aDismissedProposalRoundTripsAndReopensCleanly() throws {
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let t1 = t0.addingTimeInterval(30)
+        let rejected = try ProposalRecord(strut: Data(#"""
+            {"id":"p-dismiss-1","step":"app/grant","title":"Grant access","status":"rejected",
+             "by":{"workflow":"orchestrator","runId":"r1","actor":"ada-3f9a"}}
+            """#.utf8))
+        let kept = KeptProposal(source: Self.acmeBox, record: rejected, readAt: t0, ending: .final(t0), dismissedAt: t1)
+        #expect(kept.isOver && kept.isDismissed)
+
+        let profile = TempProfile()
+        try profile.storage().keepProposal(kept)
+        let back = try #require(try profile.storage().proposals().first)
+        #expect(back.dismissedAt == t1 && back.isDismissed)
+
+        let stillRejected = back.updated(with: rejected, at: t1.addingTimeInterval(10))
+        #expect(stillRejected.dismissedAt == t1 && stillRejected.isDismissed)
+
+        var reopened = rejected
+        reopened.status = .pending
+        let open = back.updated(with: reopened, at: t1.addingTimeInterval(20))
+        #expect(!open.isOver && !open.isDismissed && open.dismissedAt == nil)
+    }
 }

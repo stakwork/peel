@@ -81,6 +81,9 @@ struct MainView: View {
         }
         .background(WindowButtonsInBand())
         // A box's page goes with its link.
+        .onAppear {
+            model.web.openBoxApp = { [weak model] url in model?.openBoxAppLink(url) ?? false }
+        }
         .onChange(of: model.boxes.links) {
             model.web.boxesChanged(model.boxes)
             StrutAppWindows.shared.boxesChanged(model.boxes)

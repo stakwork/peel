@@ -95,6 +95,13 @@ struct OrgPageRequestTests {
         #expect(rootBox.appLink(from: URL(string: "https://peel.stadeum.ai/?app=stadeum/devops/app&input=jamie%3D1")!)
             == StrutAppLink(app: .app("stadeum/devops/app"), input: "jamie=1"))
 
+        // Mounted bare host (e.g. https://peel.stadeum.ai/strut) still matches https://strut.peel.stadeum.ai/?app=...
+        let mountedBareBox = BoxLink(
+            url: URL(string: "https://peel.stadeum.ai/strut")!, actor: "ada", name: "Ada",
+            token: "tok-5", exp: now.addingTimeInterval(3600), linkedAt: now, renewedAt: now
+        )
+        #expect(mountedBareBox.appLink(from: unencodedDevopsURL) == unencodedLink)
+
         // Box stored with a trailing slash still normalizes its folder to "/".
         let trailingSlashBox = BoxLink(
             url: URL(string: "https://strut.peel.stadeum.ai/")!, actor: "ada", name: "Ada",

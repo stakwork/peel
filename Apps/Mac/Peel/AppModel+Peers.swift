@@ -1,6 +1,7 @@
 import AgentKit
 import AppKit
 import Foundation
+import os
 import PeelAgent
 import PeelCore
 import PeelUI
@@ -235,17 +236,30 @@ extension AppModel {
         return true
     }
 
+    private static let boxLinkLog = Logger(subsystem: "dev.peel.mac", category: "box-link")
+
     /// Opens a linked box's app URL (`https://<box>/?app=<name>&input=…`)
     /// authenticated as that box's member in a new Peel window (`StrutAppWindows`),
     /// unless ⌘ is held (which lets the default browser open it, as other links do).
     /// Returns false if `url` does not match any linked box's app URL.
     @discardableResult
     func openBoxAppLink(_ url: URL) -> Bool {
-        guard !NSEvent.modifierFlags.contains(.command),
-              let (box, link) = boxes.appLink(for: url) else { return false }
+        guard !NSEvent.modifierFlags.contains(.command) else { return false }
+        guard let (box, link) = boxes.appLink(for: url) else {
+            if URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(where: { $0.name == "app" }) == true {
+                let host = url.host() ?? "-"
+                let linked = boxes.links.map(\.url.absoluteString).joined(separator: ", ")
+                Self.boxLinkLog.info("unmatched ?app= link host=\(host, privacy: .public) path=\(url.path, privacy: .public) linkedBoxes=[\(linked, privacy: .public)]")
+            }
+            return false
+        }
+        let appName = link.app.app?.name ?? "-"
+        Self.boxLinkLog.info("matched box=\(box.url.absoluteString, privacy: .public) app=\(appName, privacy: .public) hasInput=\(link.input != nil)")
         Task {
             if let page = await boxes.page(of: box, link: link) {
                 StrutAppWindows.shared.show(page, link: web.linkAction)
+            } else if let problem = boxes.problem ?? boxes.notice {
+                notice = problem
             }
         }
         return true

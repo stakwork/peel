@@ -801,24 +801,28 @@ extension BoxLink {
     /// path, or query (a run, a job, a file, or another server's public app).
     public func appLink(from url: URL) -> StrutAppLink? {
         let home = home
-        guard Self.matchesOrigin(url, homeURL: home.url) else { return nil }
-        return StrutAppLink(url, folder: home.folder, from: .org)
+        guard let folder = Self.matchedFolder(for: url, homeURL: home.url, homeFolder: home.folder) else { return nil }
+        return StrutAppLink(url, folder: folder, from: .org)
     }
 
-    /// Whether `url` has the same scheme and port as `homeURL`, and either
-    /// the exact same host or its `strut.` subdomain counterpart
-    /// (e.g. `strut.peel.stadeum.ai` <-> `peel.stadeum.ai`).
-    private static func matchesOrigin(_ url: URL, homeURL: URL) -> Bool {
-        if OrgPageRequest.origin(of: url) == OrgPageRequest.origin(of: homeURL) { return true }
+    /// Returns the Strut UI folder to match `url` against when `url` has the
+    /// same scheme and port as `homeURL` and either the exact same host or its
+    /// `strut.` subdomain counterpart (`strut.peel.stadeum.ai` <-> `peel.stadeum.ai`).
+    /// When `url` uses the `strut.` subdomain of a mounted bare host, Strut's UI
+    /// lives at `"/"` on the `strut.` host.
+    private static func matchedFolder(for url: URL, homeURL: URL, homeFolder: String) -> String? {
+        if OrgPageRequest.origin(of: url) == OrgPageRequest.origin(of: homeURL) { return homeFolder }
         guard let urlScheme = url.scheme?.lowercased(),
               let homeScheme = homeURL.scheme?.lowercased(),
               urlScheme == homeScheme,
               let urlHost = url.host()?.lowercased(),
-              let homeHost = homeURL.host()?.lowercased() else { return false }
+              let homeHost = homeURL.host()?.lowercased() else { return nil }
         let urlPort = url.port.flatMap { ($0 == 443 && urlScheme == "https") || ($0 == 80 && urlScheme == "http") ? nil : $0 }
         let homePort = homeURL.port.flatMap { ($0 == 443 && homeScheme == "https") || ($0 == 80 && homeScheme == "http") ? nil : $0 }
-        guard urlPort == homePort else { return false }
-        return urlHost == "strut.\(homeHost)" || homeHost == "strut.\(urlHost)"
+        guard urlPort == homePort else { return nil }
+        if urlHost == "strut.\(homeHost)" { return "/" }
+        if homeHost == "strut.\(urlHost)" { return homeFolder }
+        return nil
     }
 }
 

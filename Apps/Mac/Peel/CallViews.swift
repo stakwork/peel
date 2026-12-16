@@ -279,15 +279,17 @@ struct CallHeaderButton: View {
         let jamies = model.callJamies(in: chat)
         let picks: [MenuEntry] = jamies.isEmpty ? [] : [.header("Jamie")]
             + jamies.map { choice in
-                .button(model.name(of: choice), checked: choice == jamie, keepOpen: true) { model.calls.pickJamie(choice.source, in: chat) }
+                .button(model.name(of: choice), checked: choice == jamie, keepOpen: true) { model.calls.pickJamie(choice.source) }
             }
-            + [.button("No Jamie", checked: jamie == nil, keepOpen: true) { model.calls.pickJamie(.noJamie, in: chat) }]
-        // A box's Jamie may keep what is said on its canvas.
-        let records = model.calls.recordsOnCanvas.contains(chat)
-        let canvas: [MenuEntry] = model.offersRecording(in: chat)
-            ? [.button("Record on the canvas", checked: records, keepOpen: true) { model.calls.setRecordsOnCanvas(!records, in: chat) }]
-            : []
-        return .sections((header ? [.header("Start a new call")] : []) + items, picks, canvas)
+            + [.button("No Jamie", checked: jamie == nil, keepOpen: true) { model.calls.pickJamie(.noJamie) }]
+        // A box's Jamie may keep what is said on its canvas; screen sharing can include Peel windows.
+        let records = model.calls.recordsOnCanvas
+        let includePeel = model.calls.includePeelWindows
+        let options: [MenuEntry] = (model.offersRecording(in: chat)
+            ? [.button("Record on the canvas", checked: records, keepOpen: true) { model.calls.setRecordsOnCanvas(!records) }]
+            : [])
+            + [.button("Include Peel windows", checked: includePeel, keepOpen: true) { model.calls.setIncludePeelWindows(!includePeel) }]
+        return .sections((header ? [.header("Start a new call")] : []) + items, picks, options)
     }
 
     private func showMenu(header: Bool) {
@@ -465,7 +467,7 @@ struct JamiePickCard: View {
                         Task { await call.removeJamie() }
                     } else if !call.jamieInCall {
                         // Not in the call: only what the next call brings.
-                        model.calls.pickJamie(JamieSource(id: id), in: call.chat)
+                        model.calls.pickJamie(JamieSource(id: id))
                     }
                 }
             }

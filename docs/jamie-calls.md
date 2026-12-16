@@ -285,10 +285,11 @@ box's strut as the person, with the token it keeps for the box
   (`BoxCalls.joins`, `CallServer.mediaURL`): a box on another LiveKit
   would sit in a room nobody on the call is in. A box picked earlier stays
   listed while Peel is linked to it, so the menu says what is true. The
-  pick is kept per chat with the org picks (`Setting.callJamie`, the box
-  as `box:<address>`, as a tribe's Jamie row names it; `CallJamie`).
-- **Record on the canvas.** Beside a box pick, off unless chosen, per
-  chat and for this run of Peel: everything said then reaches the box's
+  pick is one for every chat since 2026-12-16 (below, "One choice for
+  every chat"), the box as `box:<address>`, as a tribe's Jamie row names
+  it; `CallJamie`.
+- **Record on the canvas.** Beside a box pick, kept on or off for every
+  chat since 2026-12-16 (below): everything said then reaches the box's
   model (call-canvas.md §7). Sent as `record: true`. Offered only while
   the box's `GET /voice/calls` does not answer `record: false`, its voice
   service having no package that says what to record onto (call-canvas.md
@@ -427,11 +428,28 @@ that Jamie in that call only (`BoxesTests.jamiesScreenOpensOnTheBoxInTheCallAsIt
 an impostor and a keyless repost included, and the ticket's box),
 `record` (`aBoxSaysWhetherItRecords`, `aBoxThatCantRecordIsNeverAskedTo`).
 
+## One choice for every chat (2026-12-16)
+
+The start-call pulldown's options are one set for every chat, kept as the
+last call left them (`CallStartSettings`, `Setting.callStartSettings`, on
+this device): the Jamie it brought, No Jamie included, "Record on the
+canvas" on or off, and the Mac's "Include Peel windows". A change in the
+pulldown is kept at once, and starting a call keeps the Jamie it used
+(`CallStore.pickJamie`, `setRecordsOnCanvas`, `setIncludePeelWindows`,
+`start`); writes go in order, so the last change is the one kept.
+
+`AppModel.callJamie(in:)`: the chosen Jamie in every chat, while Peel is
+linked to its box. Before any was chosen, a tribe's "Answers from" decides,
+as before; once one is, it wins there too (`callSource(chosen:answersFrom:)`).
+The per-chat picks (`CallStore.jamiePicks`, `Setting.callJamie`,
+`Engine.callJamie`) are gone; a pick an earlier build kept is no longer read,
+so the first call after updating starts as a tribe's "Answers from" says.
+
 ## Jamie leaves (in-call picker)
 
 The Jamie card in the Mac call chat shows what the room has, not the
-start preference (`calls.jamiePicks`, the tribe's org): Jamie's source
-(the chat's pick, else the first option) while Jamie is in the call
+start preference (`calls.startSettings`): Jamie's source (the one
+chosen, else the first option) while Jamie is in the call
 (`CallSession.jamieInCall`), No Jamie while it is not. Choosing a Jamie with
 none in the call only sets the preference for the next call; Peel does not
 bring Jamie into a running call. The iPhone's picker is the start-call

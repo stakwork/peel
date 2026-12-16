@@ -2,31 +2,32 @@ import Testing
 @testable import PeelCore
 @testable import PeelUI
 
-/// Where a call's Jamie comes from in a tribe: the call menu's pick, else
-/// the tribe's "Answers from".
+/// Where a call's Jamie comes from: the one chosen for every chat (the last
+/// call's, or changed since), else, before any was chosen, a tribe's
+/// "Answers from".
 @MainActor
 struct CallJamieSourceTests {
-    @Test func theCallPickWinsOverAnswersFrom() {
-        #expect(AppModel.callSource(pick: "box:https://shop.example/", answersFrom: .box("https://lab.example/")) == "box:https://shop.example/")
-        // "No Jamie" picked for calls stays no Jamie, whatever the tribe's Jamie answers from.
-        #expect(AppModel.callSource(pick: "", answersFrom: .box("https://lab.example/")) == "")
+    @Test func theChosenJamieWinsOverAnswersFrom() {
+        #expect(AppModel.callSource(chosen: "box:https://shop.example/", answersFrom: .box("https://lab.example/")) == "box:https://shop.example/")
+        // No Jamie chosen stays No Jamie, whatever the tribe's Jamie answers from.
+        #expect(AppModel.callSource(chosen: "", answersFrom: .box("https://lab.example/")) == "")
+        #expect(AppModel.callSource(chosen: "box:https://lab.example/", answersFrom: .noJamie) == "box:https://lab.example/")
     }
 
-    @Test func withNoCallPickATribeTakesAnswersFrom() {
-        #expect(AppModel.callSource(pick: nil, answersFrom: .box("https://lab.example/")) == "box:https://lab.example/")
+    @Test func beforeAnyIsChosenATribeTakesAnswersFrom() {
+        #expect(AppModel.callSource(chosen: nil, answersFrom: .box("https://lab.example/")) == "box:https://lab.example/")
     }
 
-    /// With no pick and no Jamie in the tribe, or while its servers are still being asked, the call has none.
+    /// With none chosen and no Jamie in the tribe, or while its servers are still being asked, the call has none.
     @Test func noJamieOrStillAskingBringsNone() {
-        #expect(AppModel.callSource(pick: nil, answersFrom: .noJamie) == nil)
-        #expect(AppModel.callSource(pick: nil, answersFrom: nil) == nil)
+        #expect(AppModel.callSource(chosen: nil, answersFrom: .noJamie) == nil)
+        #expect(AppModel.callSource(chosen: nil, answersFrom: nil) == nil)
     }
 
-    /// A pick an earlier build kept for a Hive workspace (its peer id) is
-    /// no pick: the chat's calls take the tribe's Jamie, where read as a
-    /// pick it would have said No Jamie for good.
-    @Test func aPickKeptForAHiveWorkspaceIsNoPick() {
-        #expect(AppModel.callSource(pick: "acme", answersFrom: .box("https://lab.example/")) == "box:https://lab.example/")
-        #expect(AppModel.callSource(pick: "acme", answersFrom: .noJamie) == nil)
+    /// A Hive workspace's peer id names no box: it is no choice, so the
+    /// tribe's Jamie decides rather than No Jamie for good.
+    @Test func aHiveWorkspaceIsNoChoice() {
+        #expect(AppModel.callSource(chosen: "acme", answersFrom: .box("https://lab.example/")) == "box:https://lab.example/")
+        #expect(AppModel.callSource(chosen: "acme", answersFrom: .noJamie) == nil)
     }
 }

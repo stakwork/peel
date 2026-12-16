@@ -210,13 +210,18 @@ struct StartCallTests {
         #expect(await engine.callLink(in: deleted) == nil)
     }
 
-    /// The Jamie picked in each chat stays with the account (docs/jamie-calls.md).
-    @Test func theJamiePickedInEachChatIsKept() async throws {
+    /// The start-call pulldown options remembered from the last call stay with the account.
+    @Test func callStartSettingsAreKept() async throws {
         let engine = try engine(server: "mqtts://lsp.example.com:8883")
-        #expect(try await engine.callJamie().isEmpty)
-        try await engine.setCallJamie([keyG: "acme-hive", "tribe": ""])
-        #expect(try await engine.callJamie() == [keyG: "acme-hive", "tribe": ""])
-        #expect(await engine.settings().callJamie == [keyG: "acme-hive", "tribe": ""])
+        #expect(try await engine.callStartSettings() == CallStartSettings())
+        let saved = CallStartSettings(
+            jamie: "box:https://lab.example.com",
+            includePeelWindows: true,
+            recordOnCanvas: true
+        )
+        try await engine.setCallStartSettings(saved)
+        #expect(try await engine.callStartSettings() == saved)
+        #expect(await engine.settings().callStartSettings == saved)
     }
 }
 

@@ -405,6 +405,7 @@ final class DictationController {
         ticker = repeating(every: DictationDefaults.tickInterval) {
             $0.send(.tick)
             $0.offerHandsFree()
+            $0.capture.checkDeaf()
         }
         // A password field: not a word is recorded. Said once the hold is
         // past the threshold, so typing an Option character there stays quiet.

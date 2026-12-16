@@ -30,7 +30,8 @@ stakwork/peel-android#158.
   Favorites, Recent and both apps' lists read; `Destination.boxApp` and
   `Destination.showing(_:)`, the one way a listed app becomes a
   destination; `noteOpenedApp(_:)` by key.
-- **Mac.** `BoxAppView` (title, caption, star, Reload over `BoxPageView`;
+- **Mac.** `BoxAppView` (title, caption, star, Reload over `BoxPageView`'s web
+  view, kept alive in `AppModel.appPages` across section switches;
   a page that fails says "<app> didn't load."); All apps, Apps' column and
   `MainView` on `AppModel.apps`; `refreshApps` reads the boxes first, never
   waiting on Peel's strut; the rail reads again when the boxes change.

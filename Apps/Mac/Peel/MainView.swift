@@ -87,6 +87,10 @@ struct MainView: View {
         .onChange(of: model.boxes.links) {
             model.web.boxesChanged(model.boxes)
             StrutAppWindows.shared.boxesChanged(model.boxes)
+            let linked = Set(model.boxes.links.map(\.url))
+            model.appPages.evict(where: {
+                if case .box(let id) = $0 { !linked.contains(id.box) } else { false }
+            })
         }
         .environment(\.openURL, OpenURLAction { url in
             // A tribe link opens in Peel: its chat, or the Join form; never the system's.
@@ -328,7 +332,8 @@ struct Detail: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background.ignoresSafeArea())
         // An app no longer listed keeps no page.
-        .onChange(of: model.localApps.apps.map(\.id)) { _, listed in
+        .onChange(of: model.apps.map(\.id)) { _, listed in
+            let listed = Set(listed)
             model.appPages.evict(owners: { !listed.contains($0) })
         }
     }

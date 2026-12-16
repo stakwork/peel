@@ -11,7 +11,7 @@ import PeelUI
 final class MacAgent: AgentHost {
     /// The agent's memory: the running strut's address and key (`lookForMemory`).
     var memoryServer: MemoryServer?
-    /// The apps' web views kept while another destination shows (`WorkspaceAppView`).
+    /// The apps' web views kept while another destination shows (`WorkspaceAppView`, `BoxAppView`).
     @ObservationIgnored let appPages = AppPages.make()
     /// Where each app's page is, by its id (`AppPlace`): what a page made
     /// again opens at.
@@ -280,7 +280,9 @@ extension AppModel {
         guard memory != memoryServer else { return }
         memoryServer = memory
         // A page of the strut that was running has no strut to talk to now.
-        appPages.evict(where: { $0.server != memory })
+        appPages.evict(where: {
+            if case .local(let id) = $0 { id.server != memory } else { false }
+        })
         closeMemory()
         automations = AutomationsState()
         modelChanged()

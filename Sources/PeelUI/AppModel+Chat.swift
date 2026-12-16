@@ -279,7 +279,7 @@ extension AppModel {
             try await engine.leaveTribe(pubkey)
             if selectedChat == pubkey { destination = nil }
         } catch {
-            conversationNotices[pubkey] = PeelError.noted(error, couldNot: (exit ?? .leave).failure)
+            showConversationError(error, couldNot: (exit ?? .leave).failure, in: pubkey)
         }
     }
 
@@ -347,7 +347,7 @@ extension AppModel {
             try await sendText(text, to: chat)
             return true
         } catch {
-            conversationNotices[chat] = PeelError.noted(error, couldNot: String(localized: "send", table: "Shared"))
+            showConversationError(error, couldNot: String(localized: "send", table: "Shared"), in: chat)
             return false
         }
     }
@@ -387,7 +387,7 @@ extension AppModel {
                 try await sendText(text, to: chat, replyTo: replyTo, inThread: inThread)
                 return true
             } catch {
-                conversationNotices[chat] = PeelError.noted(error, couldNot: String(localized: "send", table: "Shared"))
+                showConversationError(error, couldNot: String(localized: "send", table: "Shared"), in: chat)
                 replyTargets[composer] = reply
                 return false
             }

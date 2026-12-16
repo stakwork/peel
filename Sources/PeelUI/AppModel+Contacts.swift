@@ -65,7 +65,7 @@ extension AppModel {
         do {
             try await deleteContact(pubkey, movesSelection: movesSelection)
         } catch {
-            conversationNotices[pubkey] = PeelError.noted(error, couldNot: String(localized: "delete the contact", table: "Shared"))
+            showConversationError(error, couldNot: String(localized: "delete the contact", table: "Shared"), in: pubkey)
         }
     }
 

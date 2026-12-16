@@ -82,24 +82,20 @@ public enum Setting: String, Sendable {
     /// until the agent's bridge is launched (PR 4).
     case deviceAgent
 
-    /// Who a call started in each chat brings Jamie from: the linked box
-    /// picked there, "" for none (`[chat: JamieSource.id]` as JSON,
-    /// docs/jamie-calls.md). This device's; a chat with no pick takes its
-    /// tribe's (`AppModel.callJamie(in:)`).
-    case callJamie
-
-    /// The call-start options remembered from the last call started on this
-    /// device (`CallStartSettings` as JSON): selected Stadeum/Jamie, whether
-    /// screen sharing includes Peel's windows, and whether to record on the
-    /// canvas.
+    /// The start-call options, one set for every chat (`CallStartSettings`
+    /// as JSON, docs/jamie-calls.md): the Jamie a call brings (No Jamie
+    /// included), whether it records on the canvas, and whether screen
+    /// sharing includes Peel's windows. This device's; kept as they are
+    /// changed and as each call starts. (`callJamie`, the Jamie picked per
+    /// chat in earlier builds, is no longer read.)
     case callStartSettings
 }
 
-/// The start-call pulldown options remembered from the last call started on
-/// this device (`Setting.callStartSettings`).
+/// The start-call pulldown's options, one set for every chat on this device
+/// (`Setting.callStartSettings`): as the last call started, or as changed since.
 public struct CallStartSettings: Codable, Equatable, Sendable {
-    /// `JamieSource.id` (`box:<address>` or `""` for no Jamie); `nil` before
-    /// any call has been started with this setting saved.
+    /// `JamieSource.id` (`box:<address>`, or `""` for No Jamie); nil before
+    /// any was chosen or a call started.
     public var jamie: String?
     /// Whether screen sharing includes Peel's own windows.
     public var includePeelWindows: Bool

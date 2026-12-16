@@ -1926,7 +1926,7 @@ public final class AppModel {
         refreshMentionAliases()
         myServer = settings.server
         calls.attach(
-            engine, server: settings.callServer, jamiePicks: settings.callJamie ?? [:],
+            engine, server: settings.callServer,
             startSettings: settings.callStartSettings ?? CallStartSettings()
         )
         boxes.sign = { try await engine.signBoxLink($0) }

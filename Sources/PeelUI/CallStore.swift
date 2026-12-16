@@ -90,21 +90,21 @@ public final class CallStore {
     /// Why no call can be joined or started now, in words: a Talk call is on
     /// (`TalkStore.isOn`). Nil when one can.
     @ObservationIgnored var busy: () -> String? = { nil }
-    /// The Jamie picked for calls in each chat, by `JamieSource.id`
-    /// (`box:<address>`), "" for none (`Engine.callJamie`): this device's. A
-    /// chat with no pick takes its tribe's, else `startSettings.jamie`
-    /// (`AppModel.callJamie(in:)`).
-    public private(set) var jamiePicks: [String: String] = [:]
-    /// The call-start options remembered from the last call started on this
-    /// device (`Engine.callStartSettings`).
+    /// The start-call pulldown's options, one set for every chat
+    /// (`Engine.callStartSettings`, this device's): the Jamie a call brings
+    /// (`jamie`: a box's `JamieSource.id`, "" for No Jamie, nil before any
+    /// was chosen, when a tribe's "Answers from" decides), whether it records
+    /// on the canvas, and whether screen sharing includes Peel's windows.
+    /// Kept as they are changed and as a call starts, so the next call, in
+    /// any chat, starts the way the last one did (`AppModel.callJamie(in:)`).
     public private(set) var startSettings = CallStartSettings()
-    /// Whether the start-call pulldown includes Peel's own windows when screen
-    /// sharing. Restored from `startSettings.includePeelWindows` and persisted
-    /// when a call starts.
-    public private(set) var includePeelWindows = false
-    /// Uncommitted per-chat toggles of "Record on the canvas" before a call is
-    /// started; chats without an entry fall back to `startSettings.recordOnCanvas`.
-    private var recordOverrides: [String: Bool] = [:]
+    /// The latest write of `startSettings` (`save`).
+    @ObservationIgnored private var saving: Task<Void, Never>?
+    /// Whether calls with a box's Jamie record on the canvas: everything said
+    /// then reaches the box's model (call-canvas.md §7).
+    public var recordsOnCanvas: Bool { startSettings.recordOnCanvas }
+    /// Whether screen sharing includes Peel's own windows.
+    public var includePeelWindows: Bool { startSettings.includePeelWindows }
 
     /// A join waiting for the person's choice about their other device.
     public struct PendingJoin {
@@ -130,25 +130,20 @@ public final class CallStore {
 
     // MARK: Account
 
-    /// The account's engine and call server, once it opens, plus the Jamie
-    /// picked in each chat and the options remembered from the last call started.
-    func attach(_ engine: Engine, server: String?, jamiePicks: [String: String] = [:], startSettings: CallStartSettings = CallStartSettings()) {
+    /// The account's engine and call server, once it opens, and the
+    /// start-call options kept from the last call.
+    func attach(_ engine: Engine, server: String?, startSettings: CallStartSettings = CallStartSettings()) {
         self.engine = engine
         self.server = server
-        self.jamiePicks = jamiePicks
         self.startSettings = startSettings
-        self.includePeelWindows = startSettings.includePeelWindows
-        self.recordOverrides = [:]
     }
 
     /// The account is gone: no watch, no failure, and the call is left.
     func reset() {
         engine = nil
         server = nil
-        jamiePicks = [:]
         startSettings = CallStartSettings()
-        includePeelWindows = false
-        recordOverrides = [:]
+        saving = nil
         presence = [:]
         watchers = [:]
         recentMessages = []
@@ -426,36 +421,42 @@ public final class CallStore {
         waiting?.resume(returning: choice)
     }
 
-    /// Calls in `chat` bring Jamie from `source` (a box), or none
-    /// (`.noJamie`), kept with the account on this device.
-    public func pickJamie(_ source: JamieSource, in chat: String) {
-        jamiePicks[chat] = source.id
-        guard let engine else { return }
-        let picks = jamiePicks
-        Task { try? await engine.setCallJamie(picks) }
+    /// Calls, in every chat, bring Jamie from `source` (a box), or none (`.noJamie`).
+    public func pickJamie(_ source: JamieSource) {
+        save { $0.jamie = source.id }
     }
 
-    /// Whether calls in `chat` with a box's Jamie record on the canvas: the
-    /// chat's current toggle if set, else the setting from the last started call.
-    public func recordsOnCanvas(in chat: String) -> Bool {
-        recordOverrides[chat] ?? startSettings.recordOnCanvas
-    }
-
-    /// Whether calls in `chat` with a box's Jamie record on the canvas.
-    public func setRecordsOnCanvas(_ on: Bool, in chat: String) {
-        recordOverrides[chat] = on
+    /// Whether calls with a box's Jamie record on the canvas, in every chat.
+    public func setRecordsOnCanvas(_ on: Bool) {
+        save { $0.recordOnCanvas = on }
     }
 
     /// Whether screen sharing includes Peel's own windows.
     public func setIncludePeelWindows(_ on: Bool) {
-        includePeelWindows = on
+        save { $0.includePeelWindows = on }
+    }
+
+    /// Changes the start-call options and keeps them with the account.
+    /// Writes go in order, each after the one before, so the last change is
+    /// the one kept.
+    private func save(_ change: (inout CallStartSettings) -> Void) {
+        var settings = startSettings
+        change(&settings)
+        guard settings != startSettings else { return }
+        startSettings = settings
+        guard let engine else { return }
+        let before = saving
+        saving = Task {
+            await before?.value
+            try? await engine.setCallStartSettings(settings)
+        }
     }
 
     /// Starts a call in `chat` (the call message, free in a DM and 3 sats
     /// in a tribe) and joins it, with your camera on for a video call.
     /// With Jamie from a box, the call is encrypted: a new room and key,
     /// the box's Jamie asked in with them (recording on the canvas if
-    /// `chat` says so), and only then the link posted with its key
+    /// `recordsOnCanvas`), and only then the link posted with its key
     /// (docs/jamie-calls.md, "From a box"). Nothing is posted if Jamie
     /// cannot come, never a call without Jamie in its place. Nothing is
     /// sent while a join or another start runs.
@@ -471,7 +472,7 @@ public final class CallStore {
         startingIn = chat
         defer { startingIn = nil }
         do {
-            let record = recordsOnCanvas(in: chat)
+            let record = recordsOnCanvas
             let link: CallLink
             switch jamie {
             case .box(let box):
@@ -486,14 +487,10 @@ public final class CallStore {
             case nil:
                 link = try await engine.startCall(in: chat, audioOnly: audioOnly).link
             }
-            let persisted = CallStartSettings(
-                jamie: jamie?.source.id ?? JamieSource.noJamie.id,
-                includePeelWindows: includePeelWindows,
-                recordOnCanvas: jamie != nil ? record : startSettings.recordOnCanvas
-            )
-            startSettings = persisted
-            recordOverrides = [:]
-            try? await engine.setCallStartSettings(persisted)
+            // The next call, in any chat, starts as this one did: its Jamie
+            // (No Jamie included) and the options as they are.
+            save { $0.jamie = jamie?.source.id ?? JamieSource.noJamie.id }
+            await saving?.value
             return await join(link, in: chat, camera: !audioOnly, failureInChat: true)
         } catch {
             let notice = PeelError.noted(error, couldNot: String(localized: "start the call", table: "Shared"))
@@ -576,7 +573,7 @@ public final class CallStore {
 public enum CallJamie: Equatable, Identifiable, Sendable {
     case box(BoxLink)
 
-    /// What `CallStore.jamiePicks` keeps for it.
+    /// What `CallStore.startSettings` keeps for it.
     public var source: JamieSource {
         switch self {
         case .box(let box): JamieSource(box)

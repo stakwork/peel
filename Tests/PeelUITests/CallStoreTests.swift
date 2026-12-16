@@ -271,7 +271,7 @@ extension CallStoreTests {
 
         let refused = await calls.start(in: key2G, audioOnly: true, jamie: jamie)
         let said = notices[key2G]
-        calls.setRecordsOnCanvas(true, in: key2G)
+        calls.setRecordsOnCanvas(true)
         calls.boxCall = { _, link, record in asked.append((link, record, writes.withLock { $0 })) }
         let postedBefore = try posted(), writesBefore = writes.withLock { $0 }
         // The call server never answers: the join fails, after the call was posted.
@@ -289,8 +289,9 @@ extension CallStoreTests {
         #expect(CallLink(message: content, server: server) == call.link)
     }
 
-    /// Starting a call persists the selected Stadeum, Include Peel windows, and
-    /// Record on the canvas, and a fresh CallStore restores them on attach.
+    /// The start-call options are one set for every chat: starting a call
+    /// keeps its Jamie (No Jamie included) with Record on the canvas and
+    /// Include Peel windows, and the account opening again brings them back.
     @Test func startingACallPersistsAndRestoresCallStartSettings() async throws {
         let storage = try registeredStorage(profile, contact: key2G)
         try storage.set(server, for: .callServer)
@@ -302,7 +303,7 @@ extension CallStoreTests {
         let jamie = CallJamie.box(BoxFixture.box("https://lab.example.com"))
 
         calls.setIncludePeelWindows(true)
-        calls.setRecordsOnCanvas(true, in: key2G)
+        calls.setRecordsOnCanvas(true)
         _ = await calls.start(in: key2G, audioOnly: true, jamie: jamie)
 
         let saved = try await engine.callStartSettings()
@@ -317,10 +318,10 @@ extension CallStoreTests {
         restored.attach(engine, server: server, startSettings: settings.callStartSettings ?? CallStartSettings())
         #expect(restored.startSettings == saved)
         #expect(restored.includePeelWindows)
-        #expect(restored.recordsOnCanvas(in: "another-chat"))
+        #expect(restored.recordsOnCanvas)
 
-        // Starting a plain call (No Jamie) updates jamie and includePeelWindows,
-        // without overwriting recordOnCanvas since no Jamie was used.
+        // A call with No Jamie keeps No Jamie for the next one, and leaves
+        // Record on the canvas as it was set.
         restored.setIncludePeelWindows(false)
         _ = await restored.start(in: key2G, audioOnly: true, jamie: nil)
         let afterPlain = try await engine.callStartSettings()

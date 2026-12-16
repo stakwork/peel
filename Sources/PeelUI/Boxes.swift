@@ -838,15 +838,15 @@ extension BoxLink {
 
 /// A box's link in words, the same on the Mac and the iPhone.
 public enum BoxWords {
-    /// The question: "Link Peel to <host> as <name>?".
+    /// The question: "Do you want to link your Peel account to \"<host>\"?".
     public static func title(_ offer: BoxLinkOffer) -> String {
-        String(localized: "Link Peel to \(offer.host) as \(offer.challenge.person ?? "you")?", table: "Shared")
+        String(localized: "Do you want to link your Peel account to \"\(offer.host)\"?", table: "Shared")
     }
 
     /// Under it: what the yes does.
     public static func question(_ offer: BoxLinkOffer) -> String {
         let who = offer.challenge.person ?? String(localized: "you", table: "Shared")
-        return String(localized: "\(offer.host) will know your Sphinx account as \(who): your @jamie in its tribes runs as \(who), and Peel opens its apps as \(who). Link only if you just asked for this there.", table: "Shared")
+        return String(localized: "\(offer.host) will know your Peel account as \(who): your @jamie in its tribes runs as \(who), and Peel opens its apps as \(who). Link only if you just asked for this there.", table: "Shared")
     }
 
     /// Where a box is linked from, for the rows.

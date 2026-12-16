@@ -139,7 +139,13 @@ final class DictationAudioCapture: @unchecked Sendable {
             // A new engine has a moment before its first buffer.
             lastAudio = ProcessInfo.processInfo.systemUptime
         }
-        input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
+        // No format: the tap takes the bus's own. Right after the device is
+        // set, `outputFormat` can still describe the input before it (a
+        // headset's 16 or 24 kHz against the Mac's 48), and a tap asked for
+        // a format the hardware no longer has throws an Objective-C exception
+        // that Swift cannot catch: the app aborted (build 52). `process`
+        // remakes the converter if the buffers come in another format.
+        input.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in
             self?.process(buffer)
         }
         engine.prepare()
@@ -200,7 +206,13 @@ final class DictationAudioCapture: @unchecked Sendable {
     /// On the audio thread.
     private func process(_ buffer: AVAudioPCMBuffer) {
         guard let outputFormat else { return }
-        let converter = lock.withLock { self.converter }
+        // Made in `install` from the format the input reported; remade here
+        // when the buffers say otherwise.
+        let converter = lock.withLock { () -> AVAudioConverter? in
+            if let converter = self.converter, converter.inputFormat == buffer.format { return converter }
+            self.converter = AVAudioConverter(from: buffer.format, to: outputFormat)
+            return self.converter
+        }
         guard let converter else { return }
         let ratio = outputFormat.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32

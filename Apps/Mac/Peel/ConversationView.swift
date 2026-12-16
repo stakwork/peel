@@ -19,7 +19,10 @@ struct ConversationView: View {
     var body: some View {
         let thread = model.openThread.flatMap { $0.chat == conversation.chat ? $0 : nil }
         // The details of a chat take the thread's place; each closes the other.
-        let side: ChatSide? = thread.map { ChatSide.thread($0) }
+        // A long message open in the reader covers either until it closes.
+        let reader = model.reader.flatMap { $0.chat == conversation.chat ? $0 : nil }
+        let side: ChatSide? = reader.map { ChatSide.reader($0) }
+            ?? thread.map { ChatSide.thread($0) }
             ?? (model.detailsChat == conversation.chat ? .details : nil)
         SidePanelSplit(item: side, width: $threadWidth, range: Self.threadRange,
                        standard: ThreadPanel.width, minimumMain: Self.minimumWidth) {
@@ -31,6 +34,8 @@ struct ConversationView: View {
                 ThreadPanel(conversation: conversation, ref: thread, beside: beside)
             case .details:
                 ChatDetailsPanel(conversation: conversation)
+            case .reader(let message):
+                MessageReaderPanel(message: message)
             }
         }
         // The thread closed (its X, Escape): the keys go back to the chat's
@@ -46,11 +51,14 @@ private enum ChatSide: Identifiable {
     case thread(ThreadRef)
     /// The contact's or the tribe's details.
     case details
+    /// A long message whole (`AppModel.reader`).
+    case reader(ReaderMessage)
 
     var id: String {
         switch self {
         case .thread(let ref): "thread-\(ref.uuid)"
         case .details: "details"
+        case .reader(let message): "reader-\(message.id)"
         }
     }
 }

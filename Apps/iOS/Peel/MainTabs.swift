@@ -56,6 +56,10 @@ struct MainTabs: View {
         .fullScreenCover(item: $router.orgPage) { page in
             OrgPageSheet(page: page)
         }
+        // A long message whole (`AppModel.openReader`): over the chat or thread it is in.
+        .sheet(item: Binding(get: { model.reader }, set: { if $0 == nil { model.closeReader() } })) { message in
+            SheetStack { MessageReaderSheet(message: message) }
+        }
         // The Join sheet a tapped tribe link asked for (`AppModel.openTribeLink`).
         .sheet(isPresented: Binding(
             get: { model.joiningTribeLink != nil },

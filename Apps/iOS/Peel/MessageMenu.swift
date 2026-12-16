@@ -126,6 +126,11 @@ private struct MenuItems: View {
 
     var body: some View {
         let message = actions.row.message
+        if actions.row.longPreview != nil {
+            Button(String(localized: "Show full message", table: "Shared"), systemImage: "text.alignleft") {
+                model.openReader(actions.row)
+            }
+        }
         if actions.isRetryable {
             Button(message.uploadState == .failed ? String(localized: "Retry upload") : String(localized: "Retry sending"),
                    systemImage: "arrow.clockwise", action: actions.retry)

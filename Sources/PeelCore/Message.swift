@@ -324,13 +324,13 @@ public struct Message: Codable, Sendable, Identifiable, Equatable, FetchableReco
     public var preview: String {
         if deleted { return String(localized: "Message deleted", table: "Shared") }
         if let giphy {
-            let caption = MessageMarkup.plainText(giphy.text)
+            let caption = MessageMarkup.plainText(giphy.text, maxCharacters: 500)
             return caption.isEmpty ? "GIF" : String(localized: "GIF: \(caption)", table: "Shared")
         }
         if type == MessageType.call, let link = content.flatMap(CallLink.linkText(in:)) {
-            return CallLink.mode(ofLink: link) ?? MessageMarkup.plainText(link)
+            return CallLink.mode(ofLink: link) ?? MessageMarkup.plainText(link, maxCharacters: 500)
         }
-        if let text = content.map(MessageMarkup.plainText), !text.isEmpty { return text }
+        if let text = content.map({ MessageMarkup.plainText($0, maxCharacters: 500) }), !text.isEmpty { return text }
         switch attachmentKind {
         case .image: return String(localized: "Image", table: "Shared")
         case .video: return String(localized: "Video", table: "Shared")
@@ -346,7 +346,7 @@ extension Message {
     /// string itself is never cut; the row clamps it to two lines), or for a message with no words what it is ("Photo", "Video", "Voice message", "File", "Payment"…).
     public var threadReplyPreview: String {
         if deleted { return String(localized: "Message deleted", table: "Shared") }
-        if giphy == nil, let text = content.map(MessageMarkup.plainText), !text.isEmpty {
+        if giphy == nil, let text = content.map({ MessageMarkup.plainText($0, maxCharacters: 1_000) }), !text.isEmpty {
             return text
         }
         switch type {

@@ -253,6 +253,43 @@ struct TribeTests {
         #expect(try await first(storage.pinnedMessage(in: "02t2")) == .some(nil))
     }
 
+    @Test func pinnedAttachmentOutsideLoadedPageIsReadFromStorage() async throws {
+        let profile = TempProfile()
+        let storage = try profile.storage()
+        var tribe = Tribe(pubkey: "02t1")
+        try storage.save([tribe])
+        var oldPDF = Message.fixture(uuid: uuid(1), serverIndex: 1, type: MessageType.attachment, chat: "02t1", content: nil, timestamp: 1_000)
+        oldPDF.mediaType = "application/pdf"
+        oldPDF.fileName = "instructions.pdf"
+        let newer = (2...Storage.pageSize + 50).map { (text($0, chat: "02t1"), false, nil as String?) }
+        _ = try storage.apply(Storage.Commit(messages: [(oldPDF, false, nil)] + newer))
+
+        tribe.pin = uuid(1)
+        try storage.save([tribe])
+        let pinned = try #require(try await first(storage.pinnedMessage(in: "02t1")) ?? nil)
+        #expect(pinned.uuid == uuid(1))
+        #expect(pinned.type == MessageType.attachment)
+        #expect(pinned.preview == "File: instructions.pdf")
+    }
+
+    @Test func signedTribeRecordDecodesPinOnlyForMatchingTribe() {
+        func signedJSON(_ recordJSON: String, sig: String = String(repeating: "ab", count: 65)) -> String {
+            let encoded = MediaToken.base64URLEncode(Data(recordJSON.utf8)).replacingOccurrences(of: "=", with: "")
+            return #"{"record":"\#(encoded)","sig":"\#(sig)"}"#
+        }
+        let withPin = signedJSON(#"{"pubkey":"02t1","name":"Club","pin":"\#(uuid(7))"}"#)
+        let parsed = TribeInfo.fromSignedRecord(withPin, for: "02t1")
+        #expect(parsed?.pin == uuid(7))
+        // Wrong tribe pubkey is ignored.
+        #expect(TribeInfo.fromSignedRecord(withPin, for: "02other") == nil)
+        // Unpinned (pin null/absent) decodes with pin == nil.
+        let unpinned = signedJSON(#"{"pubkey":"02t1","name":"Club","pin":null}"#)
+        #expect(TribeInfo.fromSignedRecord(unpinned, for: "02t1")?.pin == nil)
+        // Malformed or missing sig is ignored.
+        #expect(TribeInfo.fromSignedRecord(#"{"record":"not-json","sig":"aa"}"#, for: "02t1") == nil)
+        #expect(TribeInfo.fromSignedRecord(signedJSON(#"{"pubkey":"02t1","name":"Club"}"#, sig: ""), for: "02t1") == nil)
+    }
+
     private func first(_ values: some AsyncSequence<Message?, any Error>) async throws -> Message?? {
         for try await value in values { return value }
         return nil

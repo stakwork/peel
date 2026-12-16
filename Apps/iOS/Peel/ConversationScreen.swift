@@ -63,8 +63,13 @@ struct ConversationScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let search = model.search, search.chat == chat {
-                PhoneChatSearchBar(search: search, placeholder: String(localized: "Search in \(conversation?.title ?? String(localized: "chat"))"))
+            VStack(spacing: 0) {
+                if let search = model.search, search.chat == chat {
+                    PhoneChatSearchBar(search: search, placeholder: String(localized: "Search in \(conversation?.title ?? String(localized: "chat"))"))
+                }
+                if let tribe, !showsUnavailable, let pinned = model.pinnedMessage, pinned.chat == chat {
+                    PhonePinnedMessageBar(message: pinned, tribe: tribe)
+                }
             }
         }
         .floatingBar(.bottom) { footer(tribe: tribe, showsUnavailable: showsUnavailable) }
@@ -270,6 +275,73 @@ struct ConversationScreen: View {
                         VoiceModeButton(voice: voice)
                             .foregroundStyle(Theme.secondaryText)
                     }
+                }
+            }
+        }
+    }
+}
+
+/// The message the owner pinned, under the tribe's header (matching the Mac's
+/// `PinnedMessageBar`): tapping jumps to the message, and the owner can unpin.
+private struct PhonePinnedMessageBar: View {
+    @Environment(AppModel.self) private var model
+    @Environment(PhoneRouter.self) private var router
+    let message: Message
+    let tribe: Tribe
+
+    var body: some View {
+        let sender = model.sender(of: message).label
+        let preview = message.preview
+        HStack(spacing: Theme.Space.sm) {
+            Button { router.open(message) } label: {
+                HStack(spacing: Theme.Space.sm) {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.secondaryText)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(sender)
+                            .phoneFont(PhoneFont.time.weight(.semibold))
+                            .foregroundStyle(Theme.text)
+                            .lineLimit(1)
+                        Text(preview)
+                            .phoneFont(.secondary)
+                            .foregroundStyle(Theme.secondaryText)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(String(localized: "Pinned message from \(sender): \(preview)"))
+            .accessibilityHint(String(localized: "Jumps to the pinned message"))
+            if tribe.canManage {
+                Button("Unpin") { Task { await model.pin(nil, in: tribe.pubkey) } }
+                    .buttonStyle(.plain)
+                    .phoneFont(PhoneFont.secondary.weight(.medium))
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                    .accessibilityLabel(String(localized: "Unpin from top of tribe"))
+            }
+        }
+        .padding(.horizontal, Theme.phoneGutter)
+        .padding(.vertical, 2)
+        .background(Theme.panel)
+        .overlay(alignment: .bottom) { Theme.divider.frame(height: 1) }
+        .contextMenu {
+            if let text = message.shownText.nilIfEmpty {
+                Button("Copy", systemImage: "doc.on.doc") {
+                    Clipboard.copy(text)
+                    CopyFeedback.announce()
+                }
+            }
+            if tribe.canManage {
+                Button("Unpin from top of tribe", systemImage: "pin.slash") {
+                    Task { await model.pin(nil, in: tribe.pubkey) }
                 }
             }
         }

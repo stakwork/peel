@@ -707,6 +707,48 @@ struct SenderTests {
         #expect(read.lastRead == 4 && read.unread == 0)
     }
 
+    /// A live `TribeRecord` (type 35) signed for the tribe updates its pin in
+    /// storage immediately (both pin and unpin), while history replay and
+    /// records naming another tribe never overwrite the current pin.
+    @Test func liveTribeRecordUpdatesPinWithoutHistoryRevertingIt() async throws {
+        let club = "02c1ab"
+        let storage = try profile.storage()
+        try storage.save([Tribe(pubkey: club)])
+        _ = try storage.apply(Storage.Commit(state: registeredState.merging(coreContact(club, contactKey: nil)) { $1 }))
+        let engine = try testEngine(storage)
+
+        func tribeRecordBody(pubkey: String = club, pin: String?) -> String {
+            let pinField = pin.map { #""pin":"\#($0)""# } ?? #""pin":null"#
+            let inner = #"{"pubkey":"\#(pubkey)","name":"Club",\#(pinField)}"#
+            let encoded = MediaToken.base64URLEncode(Data(inner.utf8)).replacingOccurrences(of: "=", with: "")
+            let content = #"{"record":"\#(encoded)","sig":"\#(String(repeating: "ab", count: 65))"}"#
+            let escaped = content.replacingOccurrences(of: "\"", with: "\\\"")
+            return #"{"content":"\#(escaped)"}"#
+        }
+
+        // Seed a message, then pin it via a live TribeRecord.
+        let pinRecord = msg(2, claims: club, type: MessageType.tribeRecord, body: tribeRecordBody(pin: uuid(1)))
+        _ = try await engine.commit(coreResult(msgs: [msg(1, claims: club), pinRecord]), time: "1", expectedSender: club)
+        #expect(try storage.tribes().first { $0.pubkey == club }?.pin == uuid(1))
+        #expect(try await first(storage.pinnedMessage(in: club))??.uuid == uuid(1))
+
+        // History replay of an older TribeRecord (msgsTotal != nil) must not revert the current pin.
+        let oldHistoryRecord = msg(3, claims: club, type: MessageType.tribeRecord, body: tribeRecordBody(pin: nil))
+        _ = try await engine.commit(coreResult(msgs: [oldHistoryRecord], msgsTotal: 3), time: "2", expectedSender: nil)
+        #expect(try storage.tribes().first { $0.pubkey == club }?.pin == uuid(1))
+
+        // A live TribeRecord naming another tribe is ignored.
+        let wrongTribe = msg(4, claims: club, type: MessageType.tribeRecord, body: tribeRecordBody(pubkey: "02other", pin: nil))
+        _ = try await engine.commit(coreResult(msgs: [wrongTribe]), time: "3", expectedSender: club)
+        #expect(try storage.tribes().first { $0.pubkey == club }?.pin == uuid(1))
+
+        // A live TribeRecord with pin: null unpins the message.
+        let unpinRecord = msg(5, claims: club, type: MessageType.tribeRecord, body: tribeRecordBody(pin: nil))
+        _ = try await engine.commit(coreResult(msgs: [unpinRecord]), time: "4", expectedSender: club)
+        #expect(try storage.tribes().first { $0.pubkey == club }?.pin == nil)
+        #expect(try await first(storage.pinnedMessage(in: club)) == .some(nil))
+    }
+
     /// A payment request asks for what its invoice says, whatever its JSON claims.
     @Test func aRequestAsksForWhatItsInvoiceSays() async throws {
         let seed = try Sphinxrs.mnemonicToSeed(

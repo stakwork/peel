@@ -1677,6 +1677,20 @@ public actor Engine {
                 // The sender pubkey is the tribe's; the alias and photo are
                 // the member's and must not rename the tribe.
                 trustSender = false
+                // A live signed TribeRecord (type 35) from the tribe updates
+                // the pinned message in place so members see pin/unpin changes
+                // immediately without waiting for a reconnect. Only applied on
+                // live arrival so history replay never reverts a newer pin.
+                if arrival == .live, !message.fromMe, message.type == MessageType.tribeRecord,
+                   let info = TribeInfo.fromSignedRecord(message.content, for: tribe.pubkey) {
+                    let pin = info.pin?.nilIfEmpty
+                    if tribe.pin != pin {
+                        var updated = tribe
+                        updated.pin = pin
+                        knownTribes[tribe.pubkey] = updated
+                        commit.tribes.append(updated)
+                    }
+                }
                 // Someone else's boost reaches the other members without
                 // sats; only there is the declared amount all there is.
                 if message.type == MessageType.boost, message.amountMsat == nil {

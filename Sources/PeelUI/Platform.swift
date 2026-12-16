@@ -130,6 +130,8 @@ public protocol FilePicking {
     func open(prompt: String?, multiple: Bool, directories: Bool, types: [UTType]) -> [URL]?
     /// Where to save a file, starting with `name`; nil when cancelled.
     func saveLocation(named name: String) -> URL?
+    /// A folder to save multiple files into; nil when cancelled.
+    func saveDirectory(prompt: String?) -> URL?
     /// Shows a file in the file browser, selected. Never opens it.
     func reveal(_ file: URL)
 }

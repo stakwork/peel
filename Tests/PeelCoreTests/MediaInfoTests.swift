@@ -131,10 +131,12 @@ struct MediaInfoTests {
     @Test func namesFollowTheMacApp() {
         #expect(AttachmentKind.fallbackName(mediaType: "video/mov") == "video.mov")
         #expect(AttachmentKind.fallbackName(mediaType: "video/mp4") == "video.mp4")
+        #expect(AttachmentKind.fallbackName(mediaType: "image/jpg") == "image.jpg")
         #expect(AttachmentKind.fallbackName(mediaType: "audio/wav") == "audio.wav")
         #expect(AttachmentKind.fallbackName(mediaType: "audio/x-m4a") == "audio.m4a")
         #expect(AttachmentKind.fallbackName(mediaType: "application/zip") == nil)
         #expect(AttachmentKind.fileExtension(mediaType: "video/mov") == "mov")
+        #expect(AttachmentKind.fileExtension(mediaType: "image/jpg") == "jpg")
         #expect(AttachmentKind.fileExtension(mediaType: "application/pdf") == "pdf")
         #expect(AttachmentKind.fileExtension(mediaType: "video") == nil)
     }

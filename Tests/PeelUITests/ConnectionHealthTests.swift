@@ -1,5 +1,6 @@
 import Foundation
 import PeelCore
+import PeelTestSupport
 import Testing
 @testable import PeelUI
 
@@ -99,5 +100,19 @@ struct ConnectionHealthTests {
         notices.noted(shown: "Could not send. Not connected to the server.", in: "a", transient: true, at: now)
         let current = ["a": "Set your name before sending messages"]
         #expect(notices.staleChats(in: current, synced: true, at: now).isEmpty)
+    }
+
+    @Test func serverCheckNoticeClearsOnReconnectCatchUpAndLiveMessages() {
+        let message = Message.fixture(uuid: "m1", content: "hello")
+        #expect(AppModel.clearsServerCheckNotice(.connection(.connected)))
+        #expect(AppModel.clearsServerCheckNotice(.serverCheckRecovered))
+        #expect(AppModel.clearsServerCheckNotice(.caughtUp))
+        #expect(AppModel.clearsServerCheckNotice(.message(message, .live)))
+
+        #expect(!AppModel.clearsServerCheckNotice(.connection(.connecting)))
+        #expect(!AppModel.clearsServerCheckNotice(.connection(.offline(retryIn: 2))))
+        #expect(!AppModel.clearsServerCheckNotice(.message(message, .history)))
+        #expect(!AppModel.clearsServerCheckNotice(.message(message, .restore)))
+        #expect(!AppModel.clearsServerCheckNotice(.serverCheckError("coming online: not connected to the server")))
     }
 }

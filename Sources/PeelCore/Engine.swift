@@ -2331,6 +2331,8 @@ public actor Engine {
             do {
                 try await step()
                 return
+            } catch Failure.notConnected {
+                throw Failure.notConnected
             } catch {
                 guard let delay = delays.popFirst(), !Task.isCancelled, transport === connection else { throw error }
                 try? await Task.sleep(for: delay)
@@ -2364,6 +2366,16 @@ public actor Engine {
                 cameOnlineFailed = false
                 emit.yield(.serverCheckRecovered)
             }
+        } catch Failure.notConnected {
+            // The connection is already gone (either cleared before we checked,
+            // or the socket reported `noConnection` before `listenerEnded` ran):
+            // drop it so the reconnect loop builds a fresh one, without putting
+            // up a "coming online: not connected to the server" notice.
+            if transport === connection {
+                await connectionClosed(connection)
+            }
+            wakeWaiters()
+            return
         } catch {
             // Only report if this connection is still alive and the task was
             // not cancelled: a connection that went meanwhile has its own
@@ -2379,6 +2391,12 @@ public actor Engine {
                         cameOnlineFailed = false
                         emit.yield(.serverCheckRecovered)
                     }
+                } catch Failure.notConnected {
+                    if transport === connection {
+                        await connectionClosed(connection)
+                    }
+                    wakeWaiters()
+                    return
                 } catch {
                     if !Task.isCancelled, !(error is CancellationError), transport === connection {
                         cameOnlineFailed = true
@@ -2419,6 +2437,8 @@ public actor Engine {
         // Best effort: catching up must not wait on it.
         do {
             try await checkPendingSends()
+        } catch Failure.notConnected {
+            throw Failure.notConnected
         } catch {
             if !Task.isCancelled, !(error is CancellationError), transport === connection {
                 Diagnostics.recordCoreFailure(site: .checkPending, kind: nil, detail: PeelError.readable(error))

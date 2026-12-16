@@ -2055,16 +2055,33 @@ public final class AppModel {
         await engine.start()
     }
 
+    /// Events that prove the server connection is healthy again, so any
+    /// transient `serverCheckNotice` banner should clear.
+    nonisolated static func clearsServerCheckNotice(_ event: Engine.Event) -> Bool {
+        switch event {
+        case .connection(.connected), .serverCheckRecovered, .caughtUp, .message(_, .live):
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func clearServerCheckNotice() {
+        if notice != nil, notice == serverCheckNotice { notice = nil }
+        serverCheckNotice = nil
+    }
+
     private func consumeEvents(_ engine: Engine) async {
         for await event in engine.events where !Task.isCancelled {
+            if Self.clearsServerCheckNotice(event) {
+                clearServerCheckNotice()
+            }
             switch event {
             case .connection(let state):
                 connection = state
                 if state == .connected {
                     caughtUpHere = false
                     connectionError = nil
-                    if notice != nil, notice == serverCheckNotice { notice = nil }
-                    serverCheckNotice = nil
                     // What failed to download while offline is tried again.
                     retryPendingMedia()
                     // Jamie knowing who is speaking in each tribe: the lists need the connection.
@@ -2102,8 +2119,7 @@ public final class AppModel {
             case .syncFailing(let failing):
                 syncFailing = failing
             case .serverCheckRecovered:
-                if notice != nil, notice == serverCheckNotice { notice = nil }
-                serverCheckNotice = nil
+                break
             case .serverCheckError(let message):
                 Diagnostics.note(errorKind: .server, detail: message)
                 notice = PeelError.problem(message)

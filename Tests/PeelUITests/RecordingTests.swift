@@ -529,9 +529,12 @@ struct RecordingStartTests {
             gate.screen(at: at(100.05), complete: true)
                 == .begin(sessionStart: at(100.05), emitHeldFrame: false, flushHeldAudio: true, appendCurrent: true)
         )
-        #expect(!gate.acceptFlushedAudio(at: at(100.02)))
-        #expect(gate.acceptFlushedAudio(at: at(100.06)))
-        #expect(!gate.acceptFlushedAudio(at: at(100.06)))
+        let beforeStart = gate.acceptFlushedAudio(at: at(100.02))
+        let accepted = gate.acceptFlushedAudio(at: at(100.06))
+        let duplicate = gate.acceptFlushedAudio(at: at(100.06))
+        #expect(!beforeStart)
+        #expect(accepted)
+        #expect(!duplicate)
         #expect(gate.microphone(at: at(100.08), hasSound: true) == .append)
     }
 

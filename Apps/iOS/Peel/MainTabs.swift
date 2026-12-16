@@ -29,13 +29,17 @@ struct MainTabs: View {
                         .onCallBannerInset()
                         .navigationDestination(for: AppsRoute.self) { route in
                             switch route {
-                            case .org(let page):
-                                OrgPageSheet(page: page, leave: leaveApp)
-                                    .safeAreaInset(edge: .top, spacing: 0) {
-                                        if let preview = page.preview { AppPreviewBanner(preview: preview) }
-                                    }
-                            case .visit(let page):
-                                OrgPageSheet(page: page, appTitle: model.openedAppTitle(page.link), leave: leaveApp)
+                            case .org(let page, let key):
+                                if let state = router.existingOrgState(for: key) {
+                                    OrgPageSheet(page: page, leave: leaveApp, kept: state)
+                                        .safeAreaInset(edge: .top, spacing: 0) {
+                                            if let preview = page.preview { AppPreviewBanner(preview: preview) }
+                                        }
+                                }
+                            case .visit(let page, let key):
+                                if let state = router.existingPublicState(for: key) {
+                                    OrgPageSheet(page: page, appTitle: model.openedAppTitle(page.link), leave: leaveApp, kept: state)
+                                }
                             }
                         }
                 }
@@ -81,6 +85,10 @@ struct MainTabs: View {
         })
         // Its box no longer linked: the page and its token go.
         .onChange(of: model.boxes.links) { closeGoneOrgPage() }
+        // An app no longer listed keeps no page.
+        .onChange(of: model.boxes.listedApps.map(\.id)) { _, listed in
+            router.evictUnlistedBoxApps(listed: Set(listed))
+        }
         // A box's link waiting for the person's yes (`Boxes.asking`): nothing
         // is signed without it. The alert's buttons answer it; no other way shuts it.
         .alert(
@@ -104,9 +112,10 @@ struct MainTabs: View {
         let gone = { (page: OrgPageRequest) in !model.stillShows(page) }
         if let page = router.orgPage, gone(page) { router.orgPage = nil }
         // One pushed in Apps leaves the stack the same way.
-        if router.apps.contains(where: { if case .org(let page) = $0 { gone(page) } else { false } }) {
-            router.apps.removeAll { if case .org(let page) = $0 { gone(page) } else { false } }
+        if router.apps.contains(where: { if case .org(let page, _) = $0 { gone(page) } else { false } }) {
+            router.apps.removeAll { if case .org(let page, _) = $0 { gone(page) } else { false } }
         }
+        router.evictUnlinkedBoxes(linked: Set(model.boxes.links.map(\.url)))
     }
 }
 

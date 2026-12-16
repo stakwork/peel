@@ -364,6 +364,7 @@ struct WalletCreditPhoneSheet: View {
 /// spending limit and what it spent, what happens over it, Disconnect.
 struct ConnectedAppsScreen: View {
     @Environment(AppModel.self) private var model
+    @Environment(PhoneRouter.self) private var router
 
     var body: some View {
         List {
@@ -385,7 +386,12 @@ struct ConnectedAppsScreen: View {
                         }
                         ConnectedLimitRow(connection: connection)
                     }
-                    Button("Disconnect", role: .destructive) { model.revokeWalletConnection(connection.key) }
+                    Button("Disconnect", role: .destructive) {
+                        if connection.key.hasPrefix("origin:") {
+                            router.evictPublicOrigin(String(connection.key.dropFirst("origin:".count)))
+                        }
+                        model.revokeWalletConnection(connection.key)
+                    }
                 }
             }
         }

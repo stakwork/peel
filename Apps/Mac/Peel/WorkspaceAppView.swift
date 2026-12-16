@@ -14,17 +14,23 @@ import WebKit
 struct WorkspaceAppView: View {
     @Environment(AppModel.self) private var model
     let app: WorkspaceApp
-    /// Bumped by Reload: a new web view loads the page again.
-    @State private var loads = 0
     /// The person's own app's versions (`AppVersionsControl`); another
     /// strut's are its own to change, so none.
     @State private var versions: AppVersions?
-    /// The version shown in this window instead of the live one.
-    @State private var previewing: String?
     /// A change of what is live is under way: none other until strut answers.
     @State private var changing = false
 
+    private var place: AppPlace { model.appPlaces[app.id] ?? AppPlace() }
+
+    private var previewingBinding: Binding<String?> {
+        Binding(
+            get: { model.appPlaces[app.id]?.previewing },
+            set: { model.appPlaces[app.id, default: AppPlace()].previewing = $0 }
+        )
+    }
+
     var body: some View {
+        let place = self.place
         VStack(spacing: 0) {
             DetailHeader(title: app.title, subtitle: subtitle, tag: app.serverTag) {
                 WorkspaceApp.headerIcon(app.icon)
@@ -32,20 +38,21 @@ struct WorkspaceAppView: View {
                 // The chip says what the status would, but problems.
                 if versions == nil || app.problems > 0 { AppStatus(app: app) }
                 if let versions {
-                    AppVersionsControl(title: app.title, versions: versions, previewing: $previewing, busy: changing,
+                    AppVersionsControl(title: app.title, versions: versions, previewing: previewingBinding, busy: changing,
                                        change: change)
                 }
                 FavoriteButton(app: app)
                 IconButton("arrow.up.forward.app", help: String(localized: "Open in new window")) { openInNewWindow() }
                     .disabled(model.memoryServer == nil)
-                IconButton("arrow.clockwise", help: String(localized: "Reload")) { loads += 1 }
+                IconButton("arrow.clockwise", help: String(localized: "Reload")) {
+                    model.appPlaces[app.id, default: AppPlace()].loads += 1
+                }
             }
-            if let previewing, let versions {
-                AppPreviewBar(shown: previewing, live: versions.active) { self.previewing = nil }
+            if let previewing = place.previewing, let versions {
+                AppPreviewBar(shown: previewing, live: versions.active) { model.appPlaces[app.id]?.previewing = nil }
             }
-            let place = model.appPlaces[app.id] ?? AppPlace()
-            if let server = model.memoryServer, let page = server.page(of: app, version: previewing, input: place.input) {
-                let id = AppPageID(app: app.id, previewing: previewing, server: server, loads: loads, opened: place.opened)
+            if let server = model.memoryServer, let page = server.page(of: app, version: place.previewing, input: place.input) {
+                let id = AppPageID(app: app.id, previewing: place.previewing, server: server, loads: place.loads, opened: place.opened)
                 AppPage(page: StrutPage(url: page, server: server, name: app.title), id: id, pages: model.appPages,
                         moved: { [model, app] input in
                             if model.appPlaces[app.id]?.input != input { model.appPlaces[app.id, default: AppPlace()].input = input }
@@ -63,15 +70,15 @@ struct WorkspaceAppView: View {
         // Read again when the listing says something moved (a new version, a new live one or
         // release), and on Reload: what the live release locked moves on without the listing.
         .task(id: VersionsID(app: app.id, live: app.version, newest: app.newest, release: app.release,
-                             server: model.memoryServer, loads: loads)) {
+                             server: model.memoryServer, loads: place.loads)) {
             await readVersions()
         }
     }
 
     private func openInNewWindow() {
-        let place = model.appPlaces[app.id] ?? AppPlace()
+        let place = self.place
         guard let server = model.memoryServer,
-              let page = server.page(of: app, version: previewing, input: place.input) else { return }
+              let page = server.page(of: app, version: place.previewing, input: place.input) else { return }
         StrutAppWindows.shared.show(StrutPage(url: page, server: server, name: app.title), link: model.web.linkAction,
                                     model: model, openApp: { [model] in model.open($0) })
     }
@@ -90,7 +97,7 @@ struct WorkspaceAppView: View {
         guard let read = try? await AutomationsClient(server: server).versions(of: app.name), !Task.isCancelled else { return }
         versions = read
         // The version shown here went live elsewhere: it is everyone's page now.
-        if previewing == read.active { previewing = nil }
+        if model.appPlaces[app.id]?.previewing == read.active { model.appPlaces[app.id]?.previewing = nil }
     }
 
     /// Asks strut to change what everyone opens; once it has, the live page
@@ -100,8 +107,10 @@ struct WorkspaceAppView: View {
         changing = true
         Task {
             if await model.makeLive(app, target, done: done) {
-                previewing = nil
-                loads += 1
+                var place = model.appPlaces[app.id, default: AppPlace()]
+                place.previewing = nil
+                place.loads += 1
+                model.appPlaces[app.id] = place
             }
             changing = false
         }
@@ -127,14 +136,38 @@ struct AppPageID: Hashable {
     let opened: Int
 }
 
+/// Which page of a linked Stadeum server's app a web view shows (`BoxAppView`):
+/// another of any of these is another page.
+struct BoxPageID: Hashable {
+    let app: String
+    let box: URL
+    let loads: Int
+}
+
+/// Key for a kept app web view on the Mac (`AppModel.appPages`): either Peel's
+/// own strut's app (`WorkspaceAppView`) or a linked Stadeum server's app (`BoxAppView`).
+enum AppPageKey: Hashable {
+    case local(AppPageID)
+    case box(BoxPageID)
+}
+
+/// A kept app web view and its coordinator (held weakly by `WKWebView`).
+enum KeptAppPage {
+    case local(view: InputWebView, coordinator: AppPage.Coordinator)
+    case box(view: KeyedWebView, coordinator: BoxPageView.Coordinator)
+}
+
 /// Where an app's page is (`AppModel.appPlaces`): the view it shows, as
 /// strut keeps it in the page's address (`?input=`, strut's plans/apps.md
 /// §7.1), which a page made again (Reload, a closed one shown again, a
-/// preview) opens at; and how many times a link has opened the app at a
-/// view, each a new page there.
+/// preview) opens at; how many times a link has opened the app at a view,
+/// each a new page there; and the reload count / previewed version so
+/// switching sections keeps the same `KeepAlive` key instead of reloading.
 struct AppPlace: Hashable {
     var input: String?
     var opened = 0
+    var loads = 0
+    var previewing: String?
 
     mutating func open(at input: String?) {
         self.input = input
@@ -146,16 +179,25 @@ struct AppPlace: Hashable {
 /// another destination so the page keeps what it holds (`AppModel.appPages`).
 /// A view's coordinator is its delegate, which a web view holds weakly, so
 /// it is kept with it.
-typealias AppPages = KeepAlive<AppPageID, (view: InputWebView, coordinator: AppPage.Coordinator)>
+typealias AppPages = KeepAlive<AppPageKey, KeptAppPage>
 
 extension AppPages {
     /// Three apps at most: the one shown longest ago is closed.
     static func make() -> AppPages {
         KeepAlive(limit: 3) { kept in
-            kept.coordinator.wallet?.detach()
-            kept.view.stopLoading()
-            kept.view.navigationDelegate = nil
-            kept.view.uiDelegate = nil
+            switch kept {
+            case .local(let view, let coordinator):
+                coordinator.wallet?.detach()
+                view.stopLoading()
+                view.navigationDelegate = nil
+                view.uiDelegate = nil
+            case .box(let view, _):
+                view.keys = nil
+                view.stopLoading()
+                view.navigationDelegate = nil
+                view.uiDelegate = nil
+                view.configuration.userContentController.removeAllUserScripts()
+            }
         }
     }
 }
@@ -184,7 +226,7 @@ struct AppPage: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> InputWebView {
-        let kept = pages.value(for: id, owner: id.app) {
+        let kept = pages.value(for: .local(id), owner: id.app) {
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = .nonPersistent()
             WebPane.limit(configuration)
@@ -198,11 +240,12 @@ struct AppPage: NSViewRepresentable {
             view.allowsLinkPreview = false
             context.coordinator.watch(view)
             view.load(URLRequest(url: page.url))
-            return (view, context.coordinator)
+            return .local(view: view, coordinator: context.coordinator)
         }
+        guard case .local(let view, _) = kept else { preconditionFailure("local key held non-local page") }
         // Kept from a time it was shown before: it is put in the new place.
-        kept.view.removeFromSuperview()
-        return kept.view
+        view.removeFromSuperview()
+        return view
     }
 
     func updateNSView(_ view: InputWebView, context: Context) {}

@@ -408,9 +408,17 @@ public final class CallStore {
         // One prompt at a time (`joiningRoom` keeps a second join out): a
         // stray earlier one is cancelled rather than left hanging.
         answerDeviceChoice(.cancel)
-        return await withCheckedContinuation { continuation in
-            deviceChoice = continuation
-            choosingDevice = pending
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard !Task.isCancelled else {
+                    continuation.resume(returning: .cancel)
+                    return
+                }
+                deviceChoice = continuation
+                choosingDevice = pending
+            }
+        } onCancel: {
+            Task { @MainActor in self.answerDeviceChoice(.cancel) }
         }
     }
 

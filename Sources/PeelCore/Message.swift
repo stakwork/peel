@@ -331,8 +331,10 @@ public struct Message: Codable, Sendable, Identifiable, Equatable, FetchableReco
             return caption.isEmpty ? "GIF" : String(localized: "GIF: \(caption)", table: "Shared")
         }
         if type == MessageType.call {
+            // `linkText` gives back blank content as "", not nil: only words or a link's mode are shown.
             if let link = content.flatMap(CallLink.linkText(in:)) {
-                return CallLink.mode(ofLink: link) ?? MessageMarkup.plainText(link)
+                let shown = CallLink.mode(ofLink: link) ?? MessageMarkup.plainText(link)
+                if !shown.isEmpty { return shown }
             }
             if let text = content.map(MessageMarkup.plainText)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
                 return text

@@ -261,7 +261,7 @@ struct PinnedMessageBar: View {
                 .font(Theme.font(12))
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(1)
-                .help(message.shownText)
+                .help(message.shownText.nilIfEmpty ?? message.preview)
             Spacer(minLength: 8)
             if tribe.canManage {
                 Button("Unpin") { Task { await model.pin(nil, in: tribe.pubkey) } }

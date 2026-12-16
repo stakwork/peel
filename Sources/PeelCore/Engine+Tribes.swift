@@ -852,6 +852,15 @@ extension Engine {
         startTribeRefresh()
     }
 
+    /// Queues specific joined tribes for the background registry refresh.
+    /// Repeated signals coalesce into `tribeWork.toRecheck` with at most one
+    /// refresh task in flight.
+    func refreshTribesInBackground(_ pubkeys: Set<String>) {
+        guard !pubkeys.isEmpty else { return }
+        tribeWork.toRecheck.formUnion(pubkeys)
+        startTribeRefresh()
+    }
+
     private func startTribeRefresh() {
         guard !closed, tribeWork.refresh == nil else { return }
         tribeWork.refresh = Self.background { [weak self] in
@@ -876,10 +885,14 @@ extension Engine {
         return current == tribes[info.pubkey] ? nil : current
     }
 
-    /// Takes the registry's current name, photo and prices for each joined
-    /// tribe (or only those in `tribeWork.toRecheck`), a few at a time, and saves
-    /// what changed in one write. Failures leave what is stored.
-    private func refreshTribes() async {
+    /// Takes the registry's current name, photo, pin and prices for each joined
+    /// tribe (or only those in `tribeWork.toRecheck` plus `pubkeys`), a few at
+    /// a time, and saves what changed in one write. Failures leave what is stored.
+    func refreshTribes(
+        _ pubkeys: Set<String> = [],
+        fetch: @Sendable @escaping (String, String) async throws -> TribeInfo = { try await TribeInfo.fetch(pubkey: $0, host: $1) }
+    ) async {
+        tribeWork.toRecheck.formUnion(pubkeys)
         while tribeWork.needsRefresh || !tribeWork.toRecheck.isEmpty, !Task.isCancelled {
             let all = tribeWork.needsRefresh, only = tribeWork.toRecheck
             tribeWork.needsRefresh = false
@@ -892,7 +905,7 @@ extension Engine {
                 var pending = joined[...]
                 func addNext() {
                     guard !Task.isCancelled, let (pubkey, host) = pending.popFirst() else { return }
-                    group.addTask { try? await TribeInfo.fetch(pubkey: pubkey, host: host) }
+                    group.addTask { try? await fetch(pubkey, host) }
                 }
                 for _ in 0..<4 { addNext() }
                 var infos: [TribeInfo] = []

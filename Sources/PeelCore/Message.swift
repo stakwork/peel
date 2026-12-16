@@ -214,10 +214,13 @@ public struct Message: Codable, Sendable, Identifiable, Equatable, FetchableReco
         return (info?.alias?.nilIfEmpty, info?.photoURL)
     }
 
-    /// A text message every member holds under this uuid: anyone else's, or
+    /// A user message every member holds under this uuid: text, an attachment
+    /// (image, video, audio, PDF or file), a GIF or a call — anyone else's, or
     /// ours once the tribe's copy (with the tribe's uuid) has come back.
+    /// Excludes deleted messages, membership/system notes, payments and requests.
     public var isPinnable: Bool {
-        uuid != nil && type == MessageType.text && (!fromMe || delivery == .delivered)
+        guard let uuid, !uuid.isEmpty, !deleted, isSaid else { return false }
+        return !fromMe || delivery == .delivered
     }
 
     /// Text or an attachment: what people say, as opposed to membership notes.
@@ -327,8 +330,17 @@ public struct Message: Codable, Sendable, Identifiable, Equatable, FetchableReco
             let caption = MessageMarkup.plainText(giphy.text, maxCharacters: 500)
             return caption.isEmpty ? "GIF" : String(localized: "GIF: \(caption)", table: "Shared")
         }
-        if type == MessageType.call, let link = content.flatMap(CallLink.linkText(in:)) {
-            return CallLink.mode(ofLink: link) ?? MessageMarkup.plainText(link, maxCharacters: 500)
+        if type == MessageType.call {
+            // `linkText` gives back blank content as "", not nil: only words or a link's mode are shown.
+            if let link = content.flatMap(CallLink.linkText(in:)) {
+                let shown = CallLink.mode(ofLink: link) ?? MessageMarkup.plainText(link, maxCharacters: 500)
+                if !shown.isEmpty { return shown }
+            }
+            if let text = content.map({ MessageMarkup.plainText($0, maxCharacters: 500) })?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+                return text
+            }
+            return String(localized: "Call", table: "Shared")
         }
         if let text = content.map({ MessageMarkup.plainText($0, maxCharacters: 500) }), !text.isEmpty { return text }
         switch attachmentKind {
@@ -475,12 +487,13 @@ public enum MessageType {
     /// A tribes server's own words, which are no one's message
     /// (stakwork/sphinx `MsgType`, docs/tribe-sender-identity.md): the
     /// tribe's signed record, which an upgraded server sends on a join and
-    /// on every change; an owner's command and the server's answer as
-    /// onions; and who sent a message it forwarded, to a member the owner
-    /// marked (Jamie). Peel reads none of them yet. Each is stored as every
-    /// type is, so a read marker (`Engine.markRead`, the highest stored
-    /// index) reaches past it, and the type lists keep it out of every
-    /// reader: no line (`shownInChats`), no unread or notification
+    /// on every change (treated as a signal only — live records trigger a
+    /// registry refresh for that tribe, never read as data);
+    /// an owner's command and the server's answer as onions; and who sent a
+    /// message it forwarded, to a member the owner marked (Jamie). Each is
+    /// stored as every type is, so a read marker (`Engine.markRead`, the
+    /// highest stored index) reaches past it, and the type lists keep it out
+    /// of every reader: no line (`shownInChats`), no unread or notification
     /// (`unreadTypes`), no preview, search or mention (`content`).
     public static let tribeRecord = 35
     public static let tribeCommand = 36

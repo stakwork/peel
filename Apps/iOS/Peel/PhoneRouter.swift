@@ -90,15 +90,15 @@ enum YouRoute: Hashable {
 /// it (`openChat`, `open(_:)`, `openThread`, `openPayment`).
 ///
 /// The model's `destination` is still what is open, as on the Mac: it is
-/// what marks a chat read, closes a thread that is not its chat's and
-/// keeps money notifications away from Payments. The router writes it from
-/// what is on screen (`shown`), and follows it when the model moves it
-/// itself (`focus(on:)`, `openThread`, `openFromNotification`, a chat
-/// removed), through `follow`.
+/// what marks a chat read, pauses a thread while on another tab or closes
+/// one that is not its chat's, and keeps money notifications away from
+/// Payments. The router writes it from what is on screen (`shown`), and
+/// follows it when the model moves it itself (`focus(on:)`, `openThread`,
+/// `openFromNotification`, a chat removed), through `follow`.
 @MainActor @Observable
 final class PhoneRouter {
     var tab = PhoneTab.chats {
-        didSet { if tab != oldValue { changedTab(from: oldValue) } }
+        didSet { if tab != oldValue { publish() } }
     }
     var chats: [ChatsRoute] = [] { didSet { publish() } }
     var payments: [PaymentsRoute] = []
@@ -133,10 +133,6 @@ final class PhoneRouter {
     var talkMinimized = false
 
     @ObservationIgnored private let model: AppModel
-    /// The thread open over a chat when its tab (Chats) was
-    /// left, opened again on coming back to that chat: leaving clears the
-    /// model's, as the destination moves.
-    @ObservationIgnored private var threadAway: [PhoneTab: ThreadRef] = [:]
     /// Set while `follow` changes the tab and a stack together, so the
     /// model hears the outcome once rather than the tab with the old stack.
     @ObservationIgnored private var holding = false
@@ -404,8 +400,7 @@ final class PhoneRouter {
 
     // MARK: Keeping the model and the stacks together
 
-    /// Tells the model what is now on screen, and opens the thread that
-    /// was open over it when its tab was left.
+    /// Tells the model what is now on screen.
     private func publish() {
         guard !holding else { return }
         let shown = shown
@@ -414,16 +409,6 @@ final class PhoneRouter {
             quietly.disablesAnimations = true
             withTransaction(quietly) { model.destination = shown }
         }
-        if let thread = threadAway.removeValue(forKey: tab), model.selectedChat == thread.chat {
-            model.openThread = thread
-        }
-    }
-
-    private func changedTab(from old: PhoneTab) {
-        if old == .chats, let thread = model.openThread {
-            threadAway[old] = thread
-        }
-        publish()
     }
 
     /// The model moved its destination itself (`focus(on:)`, `openThread`,

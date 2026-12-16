@@ -95,6 +95,14 @@ public final class AppModel {
         public static func showing(_ app: WorkspaceApp) -> Destination {
             app.box.map { .boxApp(box: $0, name: app.name) } ?? .app(peer: app.peer, name: app.name)
         }
+
+        /// Whether this destination belongs to Chats: a chat, the agent, Mentions, or Threads.
+        public var isChats: Bool {
+            switch self {
+            case .chat, .agent, .mentions, .threads: true
+            case .apps, .app, .boxApp, .payments, .automations, .segments, .account: false
+            }
+        }
     }
 
     /// Account's categories, listed where the sidebar was while it is open.
@@ -152,7 +160,7 @@ public final class AppModel {
         didSet {
             // The Mac rail's Chats goes back to what was last open in it: a chat, Mentions or Threads.
             switch destination {
-            case .chat?, .agent?, .mentions?, .threads?: chatsReturn = destination
+            case let dest? where dest.isChats: chatsReturn = dest
             // The Mac rail's Apps goes back to what was open in it: the store or an app.
             case .apps?: appsReturn = destination
             case .app(let peer, let name)?:
@@ -180,9 +188,13 @@ public final class AppModel {
                 loadingOlder = false
                 observeMessages()
                 checkOwnMessageStatus()
-                if openThread?.chat != selectedChat { openThread = nil }
                 if search?.chat != selectedChat { search = nil }
             }
+            let nextThread = Self.threadAfterMoving(
+                from: oldValue, to: destination, open: openThread, paused: pausedThread
+            )
+            pausedThread = nextThread.paused
+            if openThread != nextThread.open { openThread = nextThread.open }
             markSelectedChatRead()
         }
     }
@@ -197,6 +209,10 @@ public final class AppModel {
             }
         }
     }
+    /// The thread open beside a chat when leaving Chats for another section
+    /// (Apps, Payments, Automations, Segments, Account), reopened on returning
+    /// to that chat (`threadAfterMoving`).
+    @ObservationIgnored var pausedThread: ThreadRef?
     /// The chat whose details (a contact's, a tribe's) are open in the side
     /// panel, in the thread's place: opening either closes the other.
     public var detailsChat: String?
@@ -1341,7 +1357,10 @@ public final class AppModel {
             if !opening { observeMessages() }
         }
         focus = FocusTarget(message: current, inThread: inThread)
-        if opening { destination = .chat(chat) }
+        if opening {
+            if inThread { pausedThread = nil }
+            destination = .chat(chat)
+        }
         if inThread { openThread(of: current) }
     }
 
@@ -1657,6 +1676,7 @@ public final class AppModel {
 
     public func deleteTribe(_ pubkey: String) async throws {
         try await signedIn().deleteTribe(pubkey)
+        if pausedThread?.chat == pubkey { pausedThread = nil }
         if selectedChat == pubkey { destination = nil }
     }
 
@@ -1871,11 +1891,15 @@ public final class AppModel {
         pendingInvites = []
         focus = nil
         destination = nil
+        chatsReturn = nil
+        appsReturn = nil
         accountPage = .profile
         searchQuery = ""
         sidebarSearch.clear()
         timeline = .empty
         openThread = nil
+        pausedThread = nil
+        detailsChat = nil
         threads = []
         replyTargets = [:]
         // Peel's own pasted or promised files: in a tray, or under a failed upload.
@@ -2329,7 +2353,7 @@ public enum AgentConnectSource: Hashable, Sendable {
     case chat, dm, account, accountKey, automations
 }
 
-private extension AppModel.Destination {
+extension AppModel.Destination {
     var chat: String? {
         if case .chat(let chat) = self { chat } else { nil }
     }

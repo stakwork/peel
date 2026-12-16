@@ -334,7 +334,9 @@ public struct Message: Codable, Sendable, Identifiable, Equatable, FetchableReco
             if let link = content.flatMap(CallLink.linkText(in:)) {
                 return CallLink.mode(ofLink: link) ?? MessageMarkup.plainText(link)
             }
-            if let text = content.map(MessageMarkup.plainText), !text.isEmpty { return text }
+            if let text = content.map(MessageMarkup.plainText)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+                return text
+            }
             return String(localized: "Call", table: "Shared")
         }
         if let text = content.map(MessageMarkup.plainText), !text.isEmpty { return text }

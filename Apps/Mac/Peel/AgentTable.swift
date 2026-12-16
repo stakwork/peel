@@ -57,6 +57,8 @@ struct AgentListRow: TableRow {
         a.id == b.id && a.version == b.version
     }
 
+    var heightVersion: Version { version }
+
     var reuse: NSUserInterfaceItemIdentifier {
         switch kind {
         case .turn, .answering: .init("agent-turn")

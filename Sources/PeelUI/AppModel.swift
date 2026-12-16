@@ -385,6 +385,11 @@ public final class AppModel {
     /// and each thread's, kept while Peel runs. Not observed: a list reads
     /// it only when it is made.
     @ObservationIgnored private var listAnchors: [ComposerID: ListAnchor] = [:]
+    /// Measured row heights per list and layout bucket, kept across chat and
+    /// section switches so returning to a chat does not re-measure its rows.
+    @ObservationIgnored public let listHeights = ListHeightCache()
+    /// Row ids of long messages expanded via "Show more", kept per session.
+    public private(set) var expandedMessages: Set<String> = []
     /// The open chat, marked unread by hand: it is not marked read again
     /// until you leave it, scroll to its bottom or send in it.
     private var keepsUnread: String?
@@ -948,13 +953,22 @@ public final class AppModel {
         rebuildThreadRows()
     }
 
+    /// Expands or collapses a very large message row ("Show more" / "Show less").
+    public func toggleExpandedMessage(_ rowID: String) {
+        if expandedMessages.remove(rowID) == nil {
+            expandedMessages.insert(rowID)
+        }
+        if chatRows.contains(where: { $0.id == rowID }) { rebuildChatRows() }
+        if threadRows.contains(where: { $0.id == rowID }) { rebuildThreadRows() }
+    }
+
     private func rebuildChatRows() {
         guard let chat = selectedChat else { return chatRows = [] }
         let rows = withSenderZones(ChatRow.rows(
             timeline.messages, threads: timeline.threads, parents: timeline.parents, boosts: timeline.boosts,
             requests: timeline.requests, purchases: timeline.purchases, inTribe: isTribe(chat), people: people(in: chat),
             callServer: calls.server, newAfter: newMessagesAfter(in: chat), approvals: waitingCards[chat] ?? [:],
-            agentDM: chat == agentChat
+            agentDM: chat == agentChat, expanded: expandedMessages
         ), in: chat)
         agentUnanswered = chat == agentChat && timelineReachesNewest ? AgentDM.unanswered(in: timeline.messages) : nil
         // Setting the same rows still redraws the list and diffs every row.
@@ -970,7 +984,7 @@ public final class AppModel {
             thread.messages, parents: thread.parents, boosts: thread.boosts, purchases: thread.purchases,
             inTribe: isTribe(open.chat), people: people(in: open.chat), callServer: calls.server,
             threadRoot: open.uuid, original: thread.original,
-            newAfter: newMessagesAfter(in: open.chat)
+            newAfter: newMessagesAfter(in: open.chat), expanded: expandedMessages
         ), in: open.chat)
         if rows != threadRows { threadRows = rows }
     }
@@ -1868,6 +1882,9 @@ public final class AppModel {
         drafts = [:]
         chatRows = []
         threadRows = []
+        expandedMessages = []
+        listAnchors = [:]
+        listHeights.removeAll()
         readStates = [:]
         conversationNotices = [:]
         connectionNotices = ConnectionNotices()

@@ -262,4 +262,109 @@ struct MessageMarkupTests {
     func plainText(_ text: String, _ expected: String) {
         #expect(MessageMarkup.plainText(text) == expected)
     }
+
+    @Test func boundedPlainTextMatchesShortTextAndCapsHugeMessages() {
+        #expect(MessageMarkup.plainText("hello **there**", maxCharacters: 500) == "hello there")
+        let leadingBlanks = String(repeating: "\n", count: 32_000) + "first real line"
+        #expect(MessageMarkup.plainText(leadingBlanks, maxCharacters: 500) == "first real line")
+        let huge = (1...3_446).map { "Task \($0): plain catalogue entry number \($0)" }.joined(separator: "\n")
+        let capped = MessageMarkup.plainText(huge, maxCharacters: 500)
+        #expect(capped.hasPrefix("Task 1: plain catalogue entry number 1"))
+        #expect(capped.count <= 500)
+        let hugeCode = "```swift\n" + (1...500).map { "let line\($0) = \($0)" }.joined(separator: "\n") + "\n```"
+        let cappedCode = MessageMarkup.plainText(hugeCode, maxCharacters: 200)
+        #expect(cappedCode.hasPrefix("let line1 = 1"))
+        #expect(!cappedCode.contains("```"))
+    }
+
+    @Test func firstLinkFindsLinksOutsideCode() {
+        #expect(MessageMarkup.firstLink(in: "plain text with **emphasis** and no address") == nil)
+        #expect(MessageMarkup.firstLink(in: "`https://code.example` then https://real.example/x") == URL(string: "https://real.example/x"))
+        #expect(MessageMarkup.firstLink(in: "see [docs](https://a.co/docs) now") == URL(string: "https://a.co/docs"))
+    }
+
+    @Test func ordinaryMessagesAreNotCollapsed() {
+        let normal = (1...20).map { "Line \($0) of a normal message." }.joined(separator: "\n")
+        #expect(!MessageMarkup.isLong(normal))
+        #expect(MessageMarkup.preview(of: normal) == nil)
+        let blanksOnly = String(repeating: "\n", count: 32_000) + "a"
+        #expect(!MessageMarkup.isLong(blanksOnly))
+        #expect(MessageMarkup.preview(of: blanksOnly) == nil)
+    }
+
+    @Test func hugePlainCataloguePreviewsAndExpandsInBoundedChunks() throws {
+        var lines = (1...3_446).map { "Item \($0): catalogue description for task #\($0) — status open" }
+        lines[1_000] = ""
+        let text = lines.joined(separator: "\n")
+        #expect(MessageMarkup.isLong(text))
+
+        let preview = try #require(MessageMarkup.preview(of: text))
+        let previewLines = preview.text.split(separator: "\n", omittingEmptySubsequences: false)
+        #expect(previewLines.count <= MessageMarkup.LongText.previewLines)
+        #expect(preview.text.count <= MessageMarkup.LongText.previewCharacters)
+        #expect(preview.remainingLines == 3_446 - previewLines.count)
+
+        let chunks = MessageMarkup.chunks(of: text)
+        #expect(chunks.count > 1)
+        #expect(chunks[0].text == preview.text)
+        for (offset, chunk) in chunks.enumerated() {
+            #expect(chunk.index == offset)
+            let limitChars = offset == 0 ? MessageMarkup.LongText.previewCharacters : MessageMarkup.LongText.chunkCharacters
+            let limitLines = offset == 0 ? MessageMarkup.LongText.previewLines : MessageMarkup.LongText.chunkLines
+            #expect(chunk.text.count <= limitChars)
+            #expect(chunk.text.split(separator: "\n", omittingEmptySubsequences: false).count <= limitLines)
+        }
+        let nonBlankOriginal = lines.filter { !$0.isEmpty }
+        let nonBlankChunked = chunks.flatMap { $0.text.split(separator: "\n").map(String.init) }.filter { !$0.isEmpty }
+        #expect(nonBlankChunked == nonBlankOriginal)
+    }
+
+    @Test func hugeSingleLineMessageCutsCleanlyAtWordOrCharacterBoundaries() throws {
+        let singleLine = (1...20_000).map { "word\($0)" }.joined(separator: " ")
+        #expect(MessageMarkup.isLong(singleLine))
+        let preview = try #require(MessageMarkup.preview(of: singleLine))
+        #expect(preview.remainingLines == 0)
+        #expect(preview.remainingCharacters > 0)
+        #expect(preview.text.count <= MessageMarkup.LongText.previewCharacters)
+
+        let chunks = MessageMarkup.chunks(of: singleLine)
+        #expect(chunks.count > 1)
+        #expect(chunks[0].text == preview.text)
+        for chunk in chunks.dropFirst() {
+            #expect(chunk.text.count <= MessageMarkup.LongText.chunkCharacters)
+        }
+        // An unbroken token with no spaces or newlines still chunks cleanly.
+        let unbroken = String(repeating: "x", count: 10_000)
+        let unbrokenChunks = MessageMarkup.chunks(of: unbroken)
+        #expect(unbrokenChunks.count >= 4)
+        #expect(unbrokenChunks.map(\.text).joined() == unbroken)
+    }
+
+    @Test func hugeFencedCodeBlockKeepsCodeStylingAcrossChunks() throws {
+        let codeLines = (1...120).map { "let value\($0) = \($0)" }
+        let text = "Intro line\n```swift\n" + codeLines.joined(separator: "\n") + "\n```\nClosing line"
+        #expect(MessageMarkup.isLong(text))
+
+        let preview = try #require(MessageMarkup.preview(of: text))
+        let previewBlocks = MessageMarkup.blocks(preview.text)
+        #expect(previewBlocks.first == .paragraph("Intro line"))
+        if case .code = previewBlocks.last {
+            // Fence closed cleanly for preview.
+        } else {
+            Issue.record("expected preview to close the open code block, got \(previewBlocks)")
+        }
+
+        let chunks = MessageMarkup.chunks(of: text)
+        #expect(chunks.count >= 3)
+        #expect(chunks[0].text == preview.text)
+        let midBlocks = MessageMarkup.blocks(chunks[1].text)
+        #expect(midBlocks.count == 1)
+        if case .code = midBlocks[0] {
+            // Middle chunk stayed a code block.
+        } else {
+            Issue.record("expected middle chunk to remain a code block, got \(midBlocks)")
+        }
+        let lastBlocks = MessageMarkup.blocks(chunks.last!.text)
+        #expect(lastBlocks.last == .paragraph("Closing line"))
+    }
 }

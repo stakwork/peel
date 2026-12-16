@@ -32,8 +32,18 @@ struct ConversationRow: View, Equatable {
             VStack(spacing: 0) {
                 if !row.agentTools.isEmpty { AgentToolLines(tools: row.agentTools) }
                 MessageRowView(row: row, composer: composer, flashed: flashed)
-                if !row.agentArtifacts.isEmpty { AgentArtifactLines(artifacts: row.agentArtifacts, inTribe: row.inTribe) }
-                if row.strutProposals != nil { TribeProposalCards(row: row) }
+                if row.showsMessageFooter {
+                    if !row.agentArtifacts.isEmpty { AgentArtifactLines(artifacts: row.agentArtifacts, inTribe: row.inTribe) }
+                    if row.strutProposals != nil { TribeProposalCards(row: row) }
+                }
+            }
+        case .textChunk(let parentID, let text, _, let isLast):
+            VStack(spacing: 0) {
+                MessageChunkRowView(row: row, parentID: parentID, text: text, isLast: isLast, composer: composer, flashed: flashed)
+                if isLast {
+                    if !row.agentArtifacts.isEmpty { AgentArtifactLines(artifacts: row.agentArtifacts, inTribe: row.inTribe) }
+                    if row.strutProposals != nil { TribeProposalCards(row: row) }
+                }
             }
         case .payment:
             PaymentRowView(row: row, composer: composer, flashed: flashed)
@@ -114,20 +124,22 @@ struct MessageRowView: View {
             if row.startsRun { RunHeaderLine(row: row) }
             MessageBodyView(row: row)
                 .opacity(message.isSending(now: now) ? 0.6 : 1)
-            if let boosts = row.boosts {
-                BoostLineView(boosts: boosts, chat: message.chat, inTribe: row.inTribe, showsChip: !message.deleted)
-            }
-            if let summary = row.summary {
-                ThreadSummaryButton(summary: summary, inTribe: row.inTribe)
-            }
-            if retryable {
-                UndeliveredLine(message: message)
-            } else if message.delivery == .pending, message.mayHavePaid {
-                WaitingLine(since: message.date, what: message.type == MessageType.call ? String(localized: "Call") : String(localized: "Message"))
+            if row.showsMessageFooter {
+                if let boosts = row.boosts {
+                    BoostLineView(boosts: boosts, chat: message.chat, inTribe: row.inTribe, showsChip: !message.deleted)
+                }
+                if let summary = row.summary {
+                    ThreadSummaryButton(summary: summary, inTribe: row.inTribe)
+                }
+                if retryable {
+                    UndeliveredLine(message: message)
+                } else if message.delivery == .pending, message.mayHavePaid {
+                    WaitingLine(since: message.date, what: message.type == MessageType.call ? String(localized: "Call") : String(localized: "Message"))
+                }
             }
         }
         .messageActions(actions, spoken: spoken)
-        .modifier(OpensThread(summary: row.summary))
+        .modifier(OpensThread(summary: row.showsMessageFooter ? row.summary : nil))
     }
 
     /// One VoiceOver element: who, when, what, then boosts and replies.
@@ -146,11 +158,69 @@ struct MessageRowView: View {
     }
 }
 
+/// One continuation chunk of an expanded long message on the phone, drawn
+/// seamlessly beneath its head row so `UITableView` virtualizes its lines.
+private struct MessageChunkRowView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.listRowExpanding) private var expanding
+    let row: ChatRow
+    let parentID: String
+    let text: String
+    let isLast: Bool
+    let composer: ComposerID
+    var flashed = false
+
+    private var message: Message { row.message }
+
+    var body: some View {
+        let retryableAt = isLast && message.delivery == .pending
+            ? message.date.addingTimeInterval(Message.confirmationTimeout + 0.5) : nil
+        TimelineView(.redrawing(at: retryableAt)) { context in
+            content(now: context.date)
+        }
+    }
+
+    private func content(now: Date) -> some View {
+        let retryable = isLast && message.isRetryable(now: now)
+        let actions = MessageActions(row: row, composer: composer, model: model, now: now)
+        let tribeLink: TribeLink? = if case .tribe(let link) = row.card?.link { link } else { nil }
+        return RowFrame(row: row, flashed: flashed, topPadding: Theme.Space.xs) {
+            EmptyView()
+        } content: {
+            MessageText(text: text, chat: message.chat, size: PhoneFont.message.size, expandable: false)
+                .opacity(message.isSending(now: now) ? 0.6 : 1)
+            if isLast {
+                LongMessageToggle.showLess {
+                    expanding(parentID)
+                    model.toggleExpandedMessage(parentID)
+                }
+                if let link = tribeLink {
+                    TribeLinkCard(link: link)
+                }
+                if let boosts = row.boosts {
+                    BoostLineView(boosts: boosts, chat: message.chat, inTribe: row.inTribe, showsChip: !message.deleted)
+                }
+                if let summary = row.summary {
+                    ThreadSummaryButton(summary: summary, inTribe: row.inTribe)
+                }
+                if retryable {
+                    UndeliveredLine(message: message)
+                } else if message.delivery == .pending, message.mayHavePaid {
+                    WaitingLine(since: message.date, what: message.type == MessageType.call ? String(localized: "Call") : String(localized: "Message"))
+                }
+            }
+        }
+        .messageActions(actions, spoken: text)
+        .modifier(OpensThread(summary: isLast ? row.summary : nil))
+    }
+}
+
 /// The row's shape: the photo column, then the body, the tint behind
 /// yours, lit for a moment when jumped to.
 struct RowFrame<Leading: View, Content: View>: View {
     let row: ChatRow
     var flashed = false
+    var topPadding: CGFloat? = nil
     @ViewBuilder let leading: Leading
     @ViewBuilder let content: Content
 
@@ -166,8 +236,8 @@ struct RowFrame<Leading: View, Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, Theme.phoneGutter)
-        .padding(.top, row.startsRun ? 8 : 3)
-        .padding(.bottom, row.endsRun ? 5 : 9)
+        .padding(.top, topPadding ?? (row.startsRun ? 8 : 3))
+        .padding(.bottom, row.continuesTextBelow ? 0 : (row.endsRun ? 5 : 9))
         .background {
             if flashed {
                 Theme.selection.opacity(0.45)
@@ -235,6 +305,8 @@ struct DeliveredBolt: View {
 /// A message's body: the quote, a GIF or the attachment, the call, then the
 /// text through the shared renderer.
 struct MessageBodyView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.listRowExpanding) private var expanding
     let row: ChatRow
 
     var body: some View {
@@ -257,10 +329,25 @@ struct MessageBodyView: View {
                 if message.attachmentKind != nil { AttachmentBlock(row: row) }
                 if let call = row.call {
                     CallBlock(link: call, message: message)
-                } else if !text.isEmpty {
-                    MessageText(text: text, chat: message.chat, size: PhoneFont.message.size)
+                } else {
+                    switch row.textLayout {
+                    case .collapsed(let preview):
+                        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                            MessageText(text: preview.text, chat: message.chat, size: PhoneFont.message.size, expandable: false)
+                            LongMessageToggle.showMore(preview: preview) {
+                                expanding(row.id)
+                                model.toggleExpandedMessage(row.id)
+                            }
+                        }
+                    case .expanded(let firstChunk, _):
+                        MessageText(text: firstChunk, chat: message.chat, size: PhoneFont.message.size, expandable: false)
+                    case nil where !text.isEmpty:
+                        MessageText(text: text, chat: message.chat, size: PhoneFont.message.size, expandable: false)
+                    case nil:
+                        EmptyView()
+                    }
                 }
-                if let link = tribeCard?.link {
+                if row.showsMessageFooter, let link = tribeCard?.link {
                     TribeLinkCard(link: link)
                 }
             }

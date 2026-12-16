@@ -595,4 +595,124 @@ struct ChatListControllerTests {
         reading.userScrollEnded(ListViewport(visibleIDs: ["m4", "m5"], visibleTops: [-3, 37], atBottom: false))
         #expect(change(reading, from: streaming, to: streaming) == ListMove(to: .row(id: "m5", offset: 37)))
     }
+
+    // MARK: Long messages and height cache
+
+    @Test func longMessageCollapsesToPreviewAndExpandsIntoChunkRows() {
+        let huge = (1...120).map { "Line \($0): catalogue item description \($0)" }.joined(separator: "\n")
+        var own = Message.fixture(uuid: uuid(1), serverIndex: 1, fromMe: true, content: huge, timestamp: 1_000)
+        own.id = 10
+        let people = ChatRow.People(me: Sender(alias: "Me", hue: PersonHue(pubkey: "me", alias: "Me", inTribe: false), isMe: true),
+                                    contact: Sender(alias: "Bob", hue: PersonHue(pubkey: dm, alias: "Bob", inTribe: false)))
+
+        let collapsed = ChatRow.rows([own], parents: [:], inTribe: false, people: people)
+        #expect(collapsed.count == 1)
+        guard case .collapsed(let preview)? = collapsed[0].textLayout else {
+            Issue.record("expected collapsed layout for long message")
+            return
+        }
+        #expect(collapsed[0].showsMessageFooter)
+        #expect(!collapsed[0].continuesTextBelow)
+        #expect(collapsed[0].expandedMessageID == nil)
+
+        let expanded = ChatRow.rows([own], parents: [:], inTribe: false, people: people, expanded: [collapsed[0].id])
+        #expect(expanded.count > 2)
+        guard case .expanded(let firstChunk, let total)? = expanded[0].textLayout else {
+            Issue.record("expected expanded layout on head row")
+            return
+        }
+        #expect(firstChunk == preview.text)
+        #expect(total == expanded.count)
+        #expect(!expanded[0].showsMessageFooter)
+        #expect(expanded[0].continuesTextBelow)
+        #expect(expanded[0].expandedMessageID == collapsed[0].id)
+        #expect(expanded[0].heldUUIDs == [uuid(1)])
+
+        for (offset, chunk) in expanded.dropFirst().enumerated() {
+            let isLast = offset == expanded.count - 2
+            #expect(chunk.shown.isEmpty)
+            #expect(chunk.heldUUIDs.isEmpty)
+            #expect(chunk.expandedMessageID == collapsed[0].id)
+            #expect(chunk.showsMessageFooter == isLast)
+            #expect(chunk.continuesTextBelow == !isLast)
+            let listRow = chunk.listRow(in: Self.chat)
+            #expect(listRow.canAnchor)
+            #expect(!listRow.isOwn)
+        }
+    }
+
+    @Test func expandingOwnLongMessageHoldsHeadAndCollapsingFromDeepChunkBringsHeadIntoView() {
+        let list = controller()
+        let before = ListContent(rows: [row(0), row(1, own: true)])
+        _ = list.appear(before)
+        list.scrolled(ListViewport(visibleIDs: ["m0", "m1"], visibleTops: [0, 80], atBottom: true))
+        engine.tops["m1"] = 80
+        list.userExpanded("m1")
+        let afterExpand = ListContent(rows: [
+            row(0),
+            row(1, own: true),
+            ChatListRow(id: "m1#c1", canAnchor: true, isOwn: false),
+            ChatListRow(id: "m1#c2", canAnchor: true, isOwn: false),
+        ])
+        // Inserting continuation chunks of your own message holds the head row, never jumps to newest.
+        #expect(change(list, from: before, to: afterExpand) == ListMove(to: .row(id: "m1", offset: 80)))
+        #expect(!list.isFollowing)
+
+        // User scrolls far down to the last chunk; head row is off-screen above (top = -4000).
+        list.scrolled(ListViewport(visibleIDs: ["m1#c2"], visibleTops: [0], atBottom: true, far: false))
+        engine.tops["m1"] = -4_000
+        list.userExpanded("m1")
+        // Collapsing brings the head row back to offset 0 instead of holding -4000.
+        #expect(change(list, from: afterExpand, to: before) == ListMove(to: .row(id: "m1", offset: 0)))
+    }
+
+    @Test func listHeightCacheHitsAcrossSwitchesAndInvalidatesOnVersionOrLayoutChange() {
+        let cache = ListHeightCache(maxBuckets: 2, maxEntriesPerBucket: 2)
+        let layoutA = ListHeightCache.LayoutKey(width: 600, traits: 1)
+        let layoutB = ListHeightCache.LayoutKey(width: 400, traits: 1)
+        let otherChat = ComposerID.chat("other")
+
+        cache.set(142, for: "m1", version: "v1", in: Self.chat, layout: layoutA)
+        #expect(cache.height(for: "m1", version: "v1", in: Self.chat, layout: layoutA) == 142)
+        // Different version or different width misses.
+        #expect(cache.height(for: "m1", version: "v2", in: Self.chat, layout: layoutA) == nil)
+        #expect(cache.height(for: "m1", version: "v1", in: Self.chat, layout: layoutB) == nil)
+
+        // Entry cap evicts oldest entry inside a bucket.
+        cache.set(50, for: "m2", version: "v1", in: Self.chat, layout: layoutA)
+        cache.set(60, for: "m3", version: "v1", in: Self.chat, layout: layoutA)
+        #expect(cache.height(for: "m1", version: "v1", in: Self.chat, layout: layoutA) == nil)
+        #expect(cache.height(for: "m3", version: "v1", in: Self.chat, layout: layoutA) == 60)
+
+        // Bucket LRU evicts least recently used bucket.
+        cache.set(80, for: "o1", version: "v1", in: otherChat, layout: layoutA)
+        _ = cache.height(for: "m3", version: "v1", in: Self.chat, layout: layoutA) // touch Self.chat/layoutA
+        cache.set(90, for: "m3", version: "v1", in: Self.chat, layout: layoutB) // evicts otherChat/layoutA
+        #expect(cache.bucketCount == 2)
+        #expect(cache.height(for: "o1", version: "v1", in: otherChat, layout: layoutA) == nil)
+        #expect(cache.height(for: "m3", version: "v1", in: Self.chat, layout: layoutA) == 60)
+
+        cache.removeAll()
+        #expect(cache.bucketCount == 0)
+        #expect(cache.height(for: "m3", version: "v1", in: Self.chat, layout: layoutA) == nil)
+    }
+
+    @Test func resettingControllerAcrossChatsSavesAnchorAndRestoresOnReturn() {
+        let other = ComposerID.chat("other")
+        let list = controller(Self.chat)
+        reading(list, content(0...9))
+        #expect(list.pill == .arrow)
+
+        list.reset(for: other)
+        #expect(list.list == other)
+        #expect(list.pill == nil)
+        #expect(store.anchors[Self.chat] == .row(id: "m3", offset: 5))
+
+        #expect(list.appear(content(20...29)) == ListMove(to: .newest))
+        list.scrolled(view(26...29, atBottom: true))
+
+        list.reset(for: Self.chat)
+        #expect(store.anchors[other] == .newest)
+        #expect(list.appear(content(0...9)) == ListMove(to: .row(id: "m3", offset: 5)))
+    }
 }

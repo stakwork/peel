@@ -20,7 +20,7 @@ public final class ChatListController {
     /// At most this far above the content's end is "at the bottom".
     public static let bottomZone: Double = 24
 
-    public let list: ComposerID
+    public private(set) var list: ComposerID
     @ObservationIgnored public weak var engine: ChatListEngine?
     @ObservationIgnored private let store: ListAnchorStore
 
@@ -286,13 +286,17 @@ public final class ChatListController {
     }
 
     /// T26: the user is opening or closing part of a row (a tool's
-    /// details): the row keeps its top where it is as it changes height,
-    /// and the list stops following, so the row is never pushed out of view.
+    /// details, or a long message's "Show more" / "Show less"): the row keeps
+    /// its top where it is as it changes height, and the list stops following,
+    /// so the row is never pushed out of view. When collapsing from a
+    /// continuation chunk scrolled past the head row, brings the head row back
+    /// to the top of the view instead of holding its off-screen negative offset.
     public func userExpanded(_ id: String) {
         guard mode != .opening, has(id), let top = engine?.top(of: id) else { return }
         pendingJump = nil
         mode = .reading
-        anchor = (id, top)
+        let offset = viewport.map { $0.visibleIDs.contains(id) ? top : max(top, 0) } ?? top
+        anchor = (id, offset)
         updatePill()
     }
 
@@ -345,6 +349,26 @@ public final class ChatListController {
     public func disappear() {
         guard mode != .opening, !content.rows.isEmpty else { return }
         keep()
+    }
+
+    /// Reuses this controller for `newList` (or after a full window reload),
+    /// saving the previous list's anchor and returning to `.opening` with a
+    /// clean state so the table view and `ListLink` stay alive across chats.
+    public func reset(for newList: ComposerID) {
+        disappear()
+        list = newList
+        mode = .opening
+        content = .empty
+        pillInputs = nil
+        anchor = nil
+        viewport = nil
+        phase = .idle
+        bottom = ListBottom()
+        dividerUnread = false
+        revealed = false
+        pendingJump = nil
+        olderAsked = false
+        if pill != nil { pill = nil }
     }
 
     // MARK: State

@@ -185,6 +185,7 @@ final class MessageTableEngine: NSObject, ChatListEngine, UITableViewDataSource,
             updateHeader()
             setRows(new)
             stale = Set(ids)
+            _ = restoreCachedHeights()
             adjust {
                 table.reloadData()
                 table.layoutIfNeeded()
@@ -215,6 +216,7 @@ final class MessageTableEngine: NSObject, ChatListEngine, UITableViewDataSource,
                 let hold = holdNow()
                 heights = [:]
                 stale = Set(ids)
+                _ = restoreCachedHeights()
                 updateRowsHeight()
                 adjust {
                     table.reloadData()
@@ -261,8 +263,10 @@ final class MessageTableEngine: NSObject, ChatListEngine, UITableViewDataSource,
         let diff = ListDiff(difference)
         stale.formUnion(diff.inserted)
         stale.formUnion(changedIDs)
+        let restored = restoreCachedHeights()
         let move = controller.contentWillChange(to: listContent, diff: diff)
         applyRows(difference, oldCount: oldIDs.count, changed: changedIDs)
+        if restored, difference.isEmpty { noteHeights() }
         log("rows \(old.count)->\(rows.count) move \(move.to)\(move.animated ? " animated" : "")")
         if placed {
             apply(move, from: visual)
@@ -393,7 +397,8 @@ final class MessageTableEngine: NSObject, ChatListEngine, UITableViewDataSource,
         if pendingOpen != nil { return openIfSized() }
         guard placed, !gone else { return }
         let hold = lastVisual.map { controller.placement == .keep ? $0 : controller.placement } ?? controller.placement
-        setWidth(table.bounds.width)
+        let restored = setWidth(table.bounds.width)
+        if restored { noteHeights() }
         updateHeader()
         updateFill()
         if !userScrolling { timed("resize") { place(hold, margin: 0) } }
@@ -407,7 +412,8 @@ final class MessageTableEngine: NSObject, ChatListEngine, UITableViewDataSource,
     private func openIfSized() {
         guard let open = pendingOpen, !gone, table.bounds.height >= 1, table.bounds.width >= 1 else { return }
         pendingOpen = nil
-        setWidth(table.bounds.width)
+        let restored = setWidth(table.bounds.width)
+        if restored { noteHeights() }
         // The content's size from the rows' heights, before the first offset is worked out from it.
         adjust { table.layoutIfNeeded() }
         updateHeader()
@@ -607,6 +613,14 @@ final class MessageTableEngine: NSObject, ChatListEngine, UITableViewDataSource,
         return Double(table.rectForRow(at: IndexPath(row: index, section: 0)).minY - viewRect.minY)
     }
 
+    /// A row the user is about to open or close (e.g. "Show more" / "Show less"):
+    /// it keeps its top where it is, and the list stops following.
+    func expanding(_ id: String) {
+        guard placed, !gone else { return }
+        stopAnimation()
+        controller.userExpanded(id)
+    }
+
     // MARK: Jumps
 
     private func takeFocus(_ focus: FocusTarget?) {
@@ -739,16 +753,48 @@ final class MessageTableEngine: NSObject, ChatListEngine, UITableViewDataSource,
 
     // MARK: Heights
 
+    private var heightTraits: Int {
+        let type = look.flatMap { DynamicTypeSize.allCases.firstIndex(of: $0.dynamicType) } ?? 0
+        let rtl = look?.direction == .rightToLeft ? 1 : 0
+        return (type << 1) | rtl
+    }
+
+    private var heightLayout: ListHeightCache.LayoutKey? {
+        guard width > 0 else { return nil }
+        return ListHeightCache.LayoutKey(width: Double(width), traits: heightTraits)
+    }
+
     private func height(of row: ChatRow) -> CGFloat {
         heights[row.id] ?? row.estimatedPhoneHeight
     }
 
-    /// Records a row's height, keeping the total.
+    @discardableResult
+    private func restoreCachedHeights() -> Bool {
+        guard let model, let layout = heightLayout, !stale.isEmpty else { return false }
+        var changed = false
+        for row in rows {
+            guard stale.contains(row.id),
+                  let cached = model.listHeights.height(for: row.id, version: row, in: composer, layout: layout)
+            else { continue }
+            let newHeight = CGFloat(cached)
+            let oldHeight = self.height(of: row)
+            heights[row.id] = newHeight
+            stale.remove(row.id)
+            if abs(newHeight - oldHeight) > 0.25 { changed = true }
+        }
+        updateRowsHeight()
+        return changed
+    }
+
+    /// Records a row's height, keeping the total and updating the shared cache.
     private func setHeight(_ height: CGFloat, of index: Int) {
         let row = rows[index]
         rowsHeight += height - self.height(of: row)
         heights[row.id] = height
         stale.remove(row.id)
+        if let layout = heightLayout {
+            model?.listHeights.set(Double(height), for: row.id, version: row, in: composer, layout: layout)
+        }
     }
 
     private func updateRowsHeight() {
@@ -760,7 +806,7 @@ final class MessageTableEngine: NSObject, ChatListEngine, UITableViewDataSource,
         guard new > 0, abs(new - width) > 0.5 else { return false }
         width = new
         stale = Set(ids)
-        return true
+        return restoreCachedHeights()
     }
 
     /// Measures the row by a sizer of its kind at the table's width.
@@ -959,7 +1005,7 @@ final class MessageTableEngine: NSObject, ChatListEngine, UITableViewDataSource,
 
     // MARK: Cells
 
-    private static let kinds = ["message", "payment", "note"]
+    private static let kinds = ["message", "textChunk", "payment", "note"]
 
     private func forEachRow(in rect: CGRect, _ body: (Int, CGRect) -> Void) {
         guard rect.height > 0, let paths = table.indexPathsForRows(in: rect) else { return }
@@ -972,6 +1018,7 @@ final class MessageTableEngine: NSObject, ChatListEngine, UITableViewDataSource,
         AnyView(
             PhoneListRow(row: row, composer: composer)
                 .environment(\.goToMessage) { [weak self] message in self?.go(to: message) }
+                .environment(\.listRowExpanding) { [weak self] id in self?.expanding(id) }
                 .environment(flashed)
                 // The list's own environment, under what the rows add to it.
                 .environment(\.self, environment)
@@ -1169,6 +1216,7 @@ private extension ChatRow {
     var reuseKind: String {
         switch kind {
         case .message: "message"
+        case .textChunk: "textChunk"
         case .payment, .paymentRequest: "payment"
         default: "note"
         }
@@ -1181,15 +1229,47 @@ private extension ChatRow {
         if startsNew { height += 28 }
         switch kind {
         case .message:
-            let lines = max(1, (message.shownText.count + 39) / 40)
+            let shownText: String
+            let hasToggle: Bool
+            switch textLayout {
+            case .collapsed(let preview):
+                shownText = preview.text
+                hasToggle = true
+            case .expanded(let firstChunk, _):
+                shownText = firstChunk
+                hasToggle = false
+            case nil:
+                shownText = card?.text ?? message.shownText
+                hasToggle = false
+            }
+            let lines = Self.estimatedPhoneLines(shownText, charsPerLine: 40)
             height += CGFloat(lines) * 21 + (startsRun ? 34 : 6)
+            if hasToggle { height += 28 }
             if message.attachmentKind != nil { height += 220 }
-            if case .tribe = card?.link { height += 130 }
-            if summary != nil { height += 28 }
-            height += CGFloat(agentArtifacts.count) * 24
+            if showsMessageFooter {
+                if case .tribe = card?.link { height += 130 }
+                if summary != nil { height += 28 }
+                height += CGFloat(agentArtifacts.count) * 24
+            }
+        case .textChunk(_, let text, _, let isLast):
+            let lines = Self.estimatedPhoneLines(text, charsPerLine: 40)
+            height += CGFloat(lines) * 21 + 8
+            if isLast {
+                height += 28
+                if case .tribe = card?.link { height += 130 }
+                if summary != nil { height += 28 }
+                height += CGFloat(agentArtifacts.count) * 24
+            }
         default:
             height += 32
         }
         return height
+    }
+
+    private static func estimatedPhoneLines(_ text: String, charsPerLine: Int) -> Int {
+        guard !text.isEmpty else { return 1 }
+        let newlines = text.utf8.reduce(0) { $0 + ($1 == 0x0A ? 1 : 0) }
+        let wrapped = (text.utf8.count + charsPerLine - 1) / charsPerLine
+        return max(1, max(newlines + 1, wrapped))
     }
 }

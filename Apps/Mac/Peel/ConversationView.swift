@@ -263,16 +263,14 @@ private struct ChatColumn: View {
             if let search = model.search, search.chat == conversation.chat {
                 ChatSearchBar(search: search, placeholder: String(localized: "Search in \(conversation.title)"))
             }
-            // Made once per chat, with its messages: reusing one scroll view
-            // across chats left the lazy stack blank at the bottom anchor
-            // until it was scrolled, and one made empty while they loaded
-            // and then again left late tasks moving its replacement.
-            if model.loadedChat == conversation.chat {
-                MessageList(rows: model.chatRows, composer: composer, canAnswer: tribe?.canManage == true)
-                    .id(conversation.chat)
-            } else {
-                Spacer()
-            }
+            // Reused across chat switches so the table, cell pool, and sizers
+            // stay warm and measured row heights come straight from the cache.
+            MessageList(
+                rows: model.loadedChat == conversation.chat ? model.chatRows : [],
+                composer: composer,
+                loaded: model.loadedChat == conversation.chat,
+                canAnswer: tribe?.canManage == true
+            )
             ChatFooter(
                 conversation: conversation, tribe: tribe, composer: composer,
                 placeholder: conversation.isTribe ? String(localized: "Message #\(conversation.name)") : String(localized: "Message \(conversation.name)"),

@@ -718,10 +718,12 @@ is a short plan. Update the status and the journal when you finish something.
   `ChatListController` (the anchor, the following latch, "New messages",
   the pill over `ListBottom`, jumps, older pages and where a list opens,
   T1–T27 of `docs/reviews/2026-10-14-message-lists.md`; no SwiftUI, AppKit
-  or UIKit) and `ChatListTypes` (`ChatListRow`, `ListContent`,
+  or UIKit), `ChatListTypes` (`ChatListRow`, `ListContent`,
   `ListPlacement`, `ListViewport`, `ListDiff`, `ListPill`, and the
   `ChatListEngine` and `ListAnchorStore` protocols it takes; `AppModel` is
-  the store)
+  the store), and `ListHeightCache` (bounded per-list row height cache keyed
+  by list, width/traits bucket, row id and exact `Equatable` version, kept on
+  `AppModel` across chat and section switches)
 - `Apps/Mac/Peel/` — the SwiftUI Mac app over `PeelUI` (the target "Peel macOS" of `Apps/Peel.xcodeproj`, see `Apps/`): `MacPlatform`
   (`Platform.mac()`: `MacPresence`, `LiveKitCalls`, and
   `MenuPresenter`, `MediaPlayback`, `WebPane` and `CallSession` conforming;
@@ -832,13 +834,15 @@ is a short plan. Update the status and the journal when you finish something.
   `ConversationView` (with the tribe header and
   `HeaderMoreButton`, the chat header's More), `TribeViews`, `TribeDetails` (a tribe's details, `TagChips`, its Jamie for its owner, how you appear in a tribe), `OnboardingView`, `LockView`, `AccountView` (Account's categories, `AppModel.AccountPage`, one page each; `AccountCategories`, Account's own column beside its page, with the search over the categories (⌘F));
   for the chat: `MessageViews` (`MessageList` with its pill and Page
-  keys, `ListRowContent`, the rows), `MessageTable` (the Mac's list
+  keys, `ListRowContent`, the rows, and `MessageChunkRow` for expanded long
+  messages), `MessageTable` (the Mac's list
   engine for the chat, a thread and the agent chat, over any `TableRow`: a non-flipped `NSTableView` of reused hosting
-  cells, heights cached per row, width and version, the controller's
+  cells, reused across chat switches with heights persisted in `AppModel.listHeights` per row, width and version, the controller's
   placement applied in the same pass, idle measuring, its own animated
   moves), `ListProbe` (the frame probe
   over each list's `ListGeometry`), `MessageText` (message text over
-  `MessageMarkup`: `MessageText`, `LinkText` and the search highlight;
+  `MessageMarkup`: `MessageText` with cached parsed/styled blocks,
+  `LongMessageToggle`, `LinkText`, the search highlight, and `listRowExpanding`;
   plain SwiftUI that the iPhone compiles too, its size a parameter, 14
   here), `LinkCards` (the tribe and contact link
   cards under a message, through the Join and Add forms), `ThreadViews`, `AttachmentViews`,

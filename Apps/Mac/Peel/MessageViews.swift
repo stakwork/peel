@@ -9,13 +9,14 @@ struct MessageList: View {
     @Environment(AppModel.self) private var model
     let rows: [ChatRow]
     let composer: ComposerID
+    var loaded = true
     var canAnswer = false
 
     @State private var link = ListLink()
 
     var body: some View {
         MessageTable(
-            model: model, rows: rows, composer: composer, canAnswer: canAnswer, focus: focusTarget,
+            model: model, rows: rows, composer: composer, loaded: loaded, canAnswer: canAnswer, focus: focusTarget,
             // A thread's list always ends at its newest; the chat's unless a
             // jump's window stops short of it.
             reachesNewest: composer.thread != nil || model.timelineReachesNewest,
@@ -77,6 +78,9 @@ struct ListRowContent: View {
             switch row.kind {
             case .message:
                 MessageRow(row: row, composer: composer, flashed: flashed)
+                    .equatable()
+            case .textChunk(let parentID, let text, _, let isLast):
+                MessageChunkRow(row: row, parentID: parentID, text: text, isLast: isLast, composer: composer, flashed: flashed)
                     .equatable()
             case .request:
                 JoinRequestNote(message: row.message, sender: row.sender, approved: row.approved, canAnswer: canAnswer)
@@ -221,6 +225,7 @@ struct RepliesDivider: View {
 struct MessageRow: View, Equatable {
     @Environment(AppModel.self) private var model
     @Environment(\.inAgentDM) private var inAgentDM
+    @Environment(\.listRowExpanding) private var expanding
     let row: ChatRow
     let composer: ComposerID
     var flashed = false
@@ -290,26 +295,28 @@ struct MessageRow: View, Equatable {
                 }
                 MessageContent(
                     row: row,
-                    menu: { MessageMenu.entries(for: row, composer: composer, model: model, offersBoost: row.canBoost) },
+                    menu: { MessageMenu.entries(for: row, composer: composer, model: model, offersBoost: row.canBoost, expanding: expanding) },
                     tileMenu: { image in
                         var single = row
                         single.message = image
                         single.images = []
-                        return MessageMenu.entries(for: single, composer: composer, model: model)
+                        return MessageMenu.entries(for: single, composer: composer, model: model, expanding: expanding)
                     }
                 )
                 .opacity(message.isSending(now: now) ? 0.6 : 1)
-                if let boosts = row.boosts {
-                    BoostLine(boosts: boosts, chat: message.chat, inTribe: row.inTribe,
-                              source: AnyHashable(message.id), showsChip: !message.deleted)
-                }
-                if let summary = row.summary {
-                    ThreadSummaryLine(summary: summary, inTribe: row.inTribe)
-                }
-                if retryable {
-                    UndeliveredActions(message: message)
-                } else if message.delivery == .pending, message.mayHavePaid {
-                    WaitingForServer(since: message.date, what: message.type == MessageType.call ? String(localized: "Call") : String(localized: "Message"))
+                if row.showsMessageFooter {
+                    if let boosts = row.boosts {
+                        BoostLine(boosts: boosts, chat: message.chat, inTribe: row.inTribe,
+                                  source: AnyHashable(message.id), showsChip: !message.deleted)
+                    }
+                    if let summary = row.summary {
+                        ThreadSummaryLine(summary: summary, inTribe: row.inTribe)
+                    }
+                    if retryable {
+                        UndeliveredActions(message: message)
+                    } else if message.delivery == .pending, message.mayHavePaid {
+                        WaitingForServer(since: message.date, what: message.type == MessageType.call ? String(localized: "Call") : String(localized: "Message"))
+                    }
                 }
             }
             .frame(maxWidth: Self.textWidth, alignment: .leading)
@@ -320,7 +327,86 @@ struct MessageRow: View, Equatable {
         // message's 3 pt line spacing, so two read as two (design README, Flat
         // rows). The extra sits below each message that has a follow-up.
         .padding(.top, row.startsRun ? 8 : 3)
-        .padding(.bottom, row.endsRun ? 4 : 9)
+        .padding(.bottom, row.showsMessageFooter ? (row.endsRun ? 4 : 9) : 0)
+        .rowChrome(row, lit: flashed || openThread, hovering: hovering)
+    }
+}
+
+/// One continuation chunk of an expanded long message, drawn seamlessly
+/// beneath the head row so `MessageTable` virtualizes the message's lines.
+private struct MessageChunkRow: View, Equatable {
+    @Environment(AppModel.self) private var model
+    @Environment(\.inAgentDM) private var inAgentDM
+    @Environment(\.listRowExpanding) private var expanding
+    @Environment(ListHover.self) private var hover: ListHover?
+    let row: ChatRow
+    let parentID: String
+    let text: String
+    let isLast: Bool
+    let composer: ComposerID
+    var flashed = false
+
+    private var hovering: Bool { hover?.id == row.id }
+    private var message: Message { row.message }
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.row == b.row && a.parentID == b.parentID && a.text == b.text
+            && a.isLast == b.isLast && a.composer == b.composer && a.flashed == b.flashed
+    }
+
+    var body: some View {
+        if isLast, message.delivery == .pending {
+            TimelineView(.redrawing(at: message.date.addingTimeInterval(Message.confirmationTimeout + 0.5))) { context in
+                content(now: context.date)
+            }
+        } else {
+            content(now: .now)
+        }
+    }
+
+    private func content(now: Date) -> some View {
+        let retryable = isLast && message.isRetryable(now: now)
+        let openThread = row.summary.map { model.openThread == ThreadRef(chat: $0.chat, uuid: $0.uuid) } ?? false
+        let menu: @MainActor () -> [MenuEntry] = {
+            MessageMenu.entries(for: row, composer: composer, model: model, offersBoost: row.canBoost, expanding: expanding)
+        }
+        return HStack(alignment: .top, spacing: MessageRow.gutterSpacing) {
+            Color.clear
+                .frame(width: MessageRow.avatarSize, height: 1)
+            VStack(alignment: .leading, spacing: 3) {
+                MessageText(text: text, chat: message.chat, agentLinks: inAgentDM && !message.fromMe, expandable: false)
+                    .rowMenu(row.id, menu)
+                    .opacity(message.isSending(now: now) ? 0.6 : 1)
+                if isLast {
+                    LongMessageToggle.showLess {
+                        expanding(parentID)
+                        model.toggleExpandedMessage(parentID)
+                    }
+                    switch row.card?.link {
+                    case .tribe(let link): TribeLinkCard(link: link).rowMenu(row.id, menu)
+                    case .contact(let info): ContactLinkCard(info: info).rowMenu(row.id, menu)
+                    case nil: EmptyView()
+                    }
+                    if let boosts = row.boosts {
+                        BoostLine(boosts: boosts, chat: message.chat, inTribe: row.inTribe,
+                                  source: AnyHashable(message.id), showsChip: !message.deleted)
+                    }
+                    if let summary = row.summary {
+                        ThreadSummaryLine(summary: summary, inTribe: row.inTribe)
+                    }
+                    if retryable {
+                        UndeliveredActions(message: message)
+                    } else if message.delivery == .pending, message.mayHavePaid {
+                        WaitingForServer(since: message.date, what: message.type == MessageType.call ? String(localized: "Call") : String(localized: "Message"))
+                    }
+                }
+            }
+            .frame(maxWidth: MessageRow.textWidth, alignment: .leading)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.Space.xl)
+        .padding(.top, Theme.Space.xs)
+        .padding(.bottom, isLast ? (row.endsRun ? 4 : 9) : 0)
         .rowChrome(row, lit: flashed || openThread, hovering: hovering)
     }
 }
@@ -450,20 +536,31 @@ struct HoverBar: View {
     /// How far it reaches above its row's top edge.
     static let overhang: CGFloat = 10
 
-    /// A message's row has one, unless deleted, waiting to be retried, or uploading.
+    /// A message's row (and its expanded text chunks) has one, unless deleted, waiting to be retried, or uploading.
     static func shows(_ row: ChatRow) -> Bool {
         let message = row.message
-        return row.kind == .message && !message.deleted && !message.isRetryable()
+        let isMessage: Bool = switch row.kind {
+        case .message, .textChunk: true
+        default: false
+        }
+        return isMessage && !message.deleted && !message.isRetryable()
             && !(message.fromMe && message.uploadState == .pending)
     }
 
     @Environment(AppModel.self) private var model
+    @Environment(\.listRowExpanding) private var expanding
     let row: ChatRow
     let composer: ComposerID
 
     var body: some View {
         let message = row.message
         HStack(spacing: 0) {
+            if let parentID = row.expandedMessageID {
+                IconButton("arrow.down.right.and.arrow.up.left", help: String(localized: "Show less", table: "Shared")) {
+                    expanding(parentID)
+                    model.toggleExpandedMessage(parentID)
+                }
+            }
             if message.isLinkable(inTribe: row.inTribe) {
                 IconButton("arrowshape.turn.up.left", help: String(localized: "Reply (R)")) {
                     withAnimation(.easeOut(duration: 0.2)) { model.startReply(to: message, from: composer) }
@@ -477,7 +574,7 @@ struct HoverBar: View {
             }
             if !message.deleted {
                 MenuButton(systemImage: "ellipsis", help: String(localized: "More"), source: row.id) {
-                    MessageMenu.entries(for: row, composer: composer, model: model, offersBoost: row.canBoost)
+                    MessageMenu.entries(for: row, composer: composer, model: model, offersBoost: row.canBoost, expanding: expanding)
                 }
             }
         }
@@ -493,10 +590,22 @@ struct HoverBar: View {
 @MainActor
 enum MessageMenu {
     static func entries(
-        for row: ChatRow, composer: ComposerID, model: AppModel, offersBoost: Bool = false
+        for row: ChatRow, composer: ComposerID, model: AppModel, offersBoost: Bool = false,
+        expanding: (@MainActor (String) -> Void)? = nil
     ) -> [MenuEntry] {
         let message = row.message
         var copy: [MenuEntry] = []
+        if let parentID = row.expandedMessageID {
+            copy.append(.button(String(localized: "Show less", table: "Shared"), systemImage: "arrow.down.right.and.arrow.up.left") {
+                expanding?(parentID)
+                model.toggleExpandedMessage(parentID)
+            })
+        } else if case .collapsed = row.textLayout {
+            copy.append(.button(String(localized: "Show more", table: "Shared"), systemImage: "arrow.up.left.and.arrow.down.right") {
+                expanding?(row.id)
+                model.toggleExpandedMessage(row.id)
+            })
+        }
         if let call = row.call {
             copy = CallCard.menuEntries(call)
         } else if let text = message.shownText.nilIfEmpty {
@@ -573,7 +682,9 @@ enum MessageMenu {
 
 /// A message's body on the row: the quote, the attachment, then the text.
 struct MessageContent: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.inAgentDM) private var inAgentDM
+    @Environment(\.listRowExpanding) private var expanding
     let row: ChatRow
 
     /// The row's menu, on everything but a run's image tiles, which each
@@ -608,15 +719,37 @@ struct MessageContent: View {
                 if let call = row.call {
                     CallCard(row: row, link: call)
                         .rowMenu(row.id, menu)
-                } else if !text.isEmpty {
-                    MessageText(text: text, chat: message.chat, agentLinks: inAgentDM && !message.fromMe)
-                        .rowMenu(row.id, menu)
+                } else {
+                    switch row.textLayout {
+                    case .collapsed(let preview):
+                        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                            MessageText(text: preview.text, chat: message.chat,
+                                        agentLinks: inAgentDM && !message.fromMe, expandable: false)
+                                .rowMenu(row.id, menu)
+                            LongMessageToggle.showMore(preview: preview) {
+                                expanding(row.id)
+                                model.toggleExpandedMessage(row.id)
+                            }
+                        }
+                    case .expanded(let firstChunk, _):
+                        MessageText(text: firstChunk, chat: message.chat,
+                                    agentLinks: inAgentDM && !message.fromMe, expandable: false)
+                            .rowMenu(row.id, menu)
+                    case nil where !text.isEmpty:
+                        MessageText(text: text, chat: message.chat,
+                                    agentLinks: inAgentDM && !message.fromMe, expandable: false)
+                            .rowMenu(row.id, menu)
+                    case nil:
+                        EmptyView()
+                    }
                 }
                 // The card's menu copies the link it took from the text.
-                switch row.card?.link {
-                case .tribe(let link): TribeLinkCard(link: link).rowMenu(row.id, menu)
-                case .contact(let info): ContactLinkCard(info: info).rowMenu(row.id, menu)
-                case nil: EmptyView()
+                if row.showsMessageFooter {
+                    switch row.card?.link {
+                    case .tribe(let link): TribeLinkCard(link: link).rowMenu(row.id, menu)
+                    case .contact(let info): ContactLinkCard(info: info).rowMenu(row.id, menu)
+                    case nil: EmptyView()
+                    }
                 }
             }
         }

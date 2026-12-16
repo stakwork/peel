@@ -230,7 +230,7 @@ struct AgentDMRow: View {
     }
 
     /// What it points to: a job's deliverables, a page, a link.
-    private var artifacts: AnyView? { agentArtifactLines(row.agentArtifacts) }
+    private var artifacts: AnyView? { row.showsMessageFooter ? agentArtifactLines(row.agentArtifacts) : nil }
 }
 
 /// What a message points to, a quiet line each under it: the agent's DM

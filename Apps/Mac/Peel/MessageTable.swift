@@ -8,7 +8,10 @@ import PeelUI
 /// a row unequal to the one measured is measured again, so equality is its
 /// version for the height cache.
 @MainActor protocol TableRow: Equatable {
+    associatedtype HeightVersion: Equatable = Self
     var id: String { get }
+    /// The value stored in `ListHeightCache` to validate a cached height.
+    var heightVersion: HeightVersion { get }
     /// Cells are reused among rows of one kind.
     var reuse: NSUserInterfaceItemIdentifier { get }
     /// Its height until it is measured.
@@ -19,6 +22,10 @@ import PeelUI
     func hoverBar(in list: ComposerID) -> AnyView?
     /// The rows as the list's controller sees them.
     static func listContent(_ rows: [Self], in list: ComposerID, reachesNewest: Bool, hasOlder: Bool) -> ListContent
+}
+
+extension TableRow where HeightVersion == Self {
+    var heightVersion: Self { self }
 }
 
 /// What the views around a `MessageTableEngine` reach it by, whatever its rows.
@@ -44,7 +51,7 @@ import PeelUI
 final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeometry, MessageTableHost,
     NSTableViewDataSource, NSTableViewDelegate
 {
-    let composer: ComposerID
+    private(set) var composer: ComposerID
     let controller: ChatListController
     let table = BottomTable()
     let scroll = ListScrollView()
@@ -139,6 +146,9 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
     /// (`show`), so a width change (a side panel opening or closing) makes
     /// each row's views anew rather than keeping ones that stopped drawing.
     private var layoutEpoch = 0
+    /// Counts chat switches and full reloads on this reused engine so stale
+    /// async callbacks and geometry reports from an earlier chat are ignored.
+    private var listEpoch = 0
     /// Cells shown before the last width change still carry the old epoch;
     /// the idle pass (`idle`), once the width settles, shows them again.
     private var cellsOutdated = false
@@ -156,14 +166,7 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
         self.model = model
         controller = ChatListController(list: composer, store: model)
         super.init()
-        controller.engine = self
-        if let chat = composer.chat, composer.thread == nil {
-            controller.onListAtBottom = { [weak self] in self?.later { $0.chatListAtBottom() } }
-            controller.onReachedBottom = { [weak self] in self?.later { $0.reachedBottom(of: chat) } }
-            controller.onLoadOlder = { [weak self] in self?.later { $0.loadOlder() } }
-            controller.onShowNewest = { [weak self] in self?.later { $0.showNewest() } }
-        }
-        controller.onJumped = { [weak self] in self?.focusTaken() }
+        wireController()
 
         let column = NSTableColumn(identifier: .init("row"))
         column.resizingMask = .autoresizingMask
@@ -180,7 +183,7 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
         table.allowsColumnResizing = false
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.autoresizingMask = [.width]
-        table.setAccessibilityLabel(composer == .agent ? String(localized: "Agent chat") : composer.thread == nil ? String(localized: "Messages") : String(localized: "Thread"))
+        updateAccessibilityLabel()
         table.dataSource = self
         table.delegate = self
         scroll.engine = self
@@ -207,6 +210,26 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
         scroll.addTrackingArea(scroll.pointerArea)
     }
 
+    private func wireController() {
+        controller.engine = self
+        if let chat = composer.chat, composer.thread == nil {
+            controller.onListAtBottom = { [weak self] in self?.later { $0.chatListAtBottom() } }
+            controller.onReachedBottom = { [weak self] in self?.later { $0.reachedBottom(of: chat) } }
+            controller.onLoadOlder = { [weak self] in self?.later { $0.loadOlder() } }
+            controller.onShowNewest = { [weak self] in self?.later { $0.showNewest() } }
+        } else {
+            controller.onListAtBottom = nil
+            controller.onReachedBottom = nil
+            controller.onLoadOlder = nil
+            controller.onShowNewest = nil
+        }
+        controller.onJumped = { [weak self] in self?.focusTaken() }
+    }
+
+    private func updateAccessibilityLabel() {
+        table.setAccessibilityLabel(composer == .agent ? String(localized: "Agent chat") : composer.thread == nil ? String(localized: "Messages") : String(localized: "Thread"))
+    }
+
     private var kind: String { composer == .agent ? "agent" : composer.thread == nil ? "chat" : "thread" }
 
     /// To the model past the update that asked (the model is not written
@@ -214,8 +237,11 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
     /// left over from a list since gone, or a chat since left, is dropped.
     private func later(_ body: @escaping @MainActor (AppModel) -> Void) {
         let chat = composer.chat
+        let expectedComposer = composer
+        let expectedEpoch = listEpoch
         DispatchQueue.main.async { [weak self] in
-            guard let self, !self.gone, let model = self.model, model.selectedChat == chat else { return }
+            guard let self, !self.gone, self.composer == expectedComposer, self.listEpoch == expectedEpoch,
+                  let model = self.model, model.selectedChat == chat else { return }
             body(model)
         }
     }
@@ -225,7 +251,8 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
 
     // MARK: Updates
 
-    func update(model: AppModel, rows new: [Row], canAnswer: Bool, focus: FocusTarget?, reachesNewest: Bool,
+    func update(model: AppModel, rows new: [Row], composer newComposer: ComposerID, loaded: Bool = true,
+                canAnswer: Bool, focus: FocusTarget?, reachesNewest: Bool,
                 hasOlder: Bool, environment: EnvironmentValues) {
         self.model = model
         self.environment = environment
@@ -234,8 +261,13 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
         let resized = self.look.map { $0.dynamicType != look.dynamicType || $0.direction != look.direction } ?? false
         self.look = look
         if restyled { barRow = nil }
-        let redraw = canAnswer != self.canAnswer || restyled
+        let canAnswerChanged = canAnswer != self.canAnswer
+        let redraw = canAnswerChanged || restyled
         self.canAnswer = canAnswer
+        if newComposer != composer || (!loaded && appeared) {
+            reset(for: newComposer)
+        }
+        guard loaded else { return }
         // The same rows in the same order (a reply growing, a row opened):
         // those that changed, found in one pass; nil when the rows differ.
         let inPlace = Self.changedInPlace(rows, new)
@@ -248,6 +280,7 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
             openStarted = .now
             setRows(new)
             stale = Set(ids)
+            _ = restoreCachedHeights()
             adjust { table.reloadData() }
             let uuid = focus?.message.uuid
             handledFocus = uuid
@@ -256,7 +289,7 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
             if let focus, let uuid, controller.pendingJump != nil {
                 notHere(focus.message, controller.outcome(of: uuid, at: focus.message.date))
             }
-            log("appear rows=\(rows.count) open=\(pendingOpen.map { "\($0.to)" } ?? "-")")
+            log("appear rows=\(rows.count) cached=\(ids.count - stale.count) open=\(pendingOpen.map { "\($0.to)" } ?? "-")")
             openIfSized()
             return
         }
@@ -273,6 +306,7 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
             let diff = ListDiff(difference)
             stale.formUnion(diff.inserted)
             stale.formUnion(changedIDs)
+            _ = restoreCachedHeights()
             let move = controller.contentWillChange(to: listContent, diff: diff)
             applyRows(difference, oldCount: oldIDs.count, changed: changedIDs)
             log("rows \(old.count)->\(rows.count) move \(move.to)\(move.animated ? " animated" : "")")
@@ -283,11 +317,12 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
             }
         } else if redraw {
             refreshVisibleCells()
-            if resized, placed {
+            if (resized || canAnswerChanged), placed {
                 // Every height measured in the old size is wrong now.
                 let hold = holdNow()
                 heights = [:]
                 stale = Set(ids)
+                _ = restoreCachedHeights()
                 updateRowsHeight()
                 adjust { table.reloadData() }
                 place(hold)
@@ -296,6 +331,51 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
             }
         }
         takeFocus(focus)
+    }
+
+    /// Switches this reused engine to `newComposer` (or resets it for a window
+    /// reload), saving the old list's anchor while keeping the table, cell
+    /// pool, sizers, and `model.listHeights` cache warm.
+    private func reset(for newComposer: ComposerID) {
+        stopAnimation()
+        idleGeneration += 1
+        quietScrollEnd?.cancel()
+        quietScrollEnd = nil
+        settleEnd?.cancel()
+        settleEnd = nil
+        liveScrolling = false
+        deferred = false
+        hoverBar.isHidden = true
+        barRow = nil
+        flashed.id = nil
+        hover.id = nil
+        corrections = [:]
+        handledFocus = nil
+        jumpedTo = nil
+        listEpoch += 1
+        cellsOutdated = false
+        appeared = false
+        placed = false
+        shown = false
+        pendingOpen = nil
+        openStarted = nil
+        scroll.alphaValue = 0
+        rows = []
+        ids = []
+        position = [:]
+        heights = [:]
+        stale = []
+        rowsHeight = 0
+        fill = 0
+        view = 0..<0
+        content = 0
+        frames = [:]
+        composer = newComposer
+        controller.reset(for: newComposer)
+        wireController()
+        updateAccessibilityLabel()
+        adjust { table.reloadData() }
+        log("reset")
     }
 
     func dismantle() {
@@ -381,7 +461,8 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
     private func openIfSized() {
         guard let open = pendingOpen, !gone, clip.bounds.height >= 1, clip.bounds.width >= 1 else { return }
         pendingOpen = nil
-        setWidth(clip.bounds.width)
+        let restored = setWidth(clip.bounds.width)
+        if !restored.isEmpty { noteHeights(restored) }
         place(open.to)
         placed = true
         ListProbe.register(self, kind: kind)
@@ -579,10 +660,11 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
 
     func flash(_ id: String) {
         flashed.id = id
-        Task { [flashed] in
+        let epoch = listEpoch
+        Task { [weak self, flashed] in
             // Lit, then fading out as it settles.
             try? await Task.sleep(for: .seconds(0.4))
-            if flashed.id == id { withAnimation(.easeOut(duration: 1.5)) { flashed.id = nil } }
+            if self?.listEpoch == epoch, flashed.id == id { withAnimation(.easeOut(duration: 1.5)) { flashed.id = nil } }
         }
     }
 
@@ -769,7 +851,10 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
         if pendingOpen != nil { return openIfSized() }
         guard placed, !gone, let held else { return }
         let start = ContinuousClock.now
-        let widthChanged = setWidth(clip.bounds.width)
+        let wasWidth = width
+        let restored = setWidth(clip.bounds.width)
+        let widthChanged = width != wasWidth
+        if !restored.isEmpty { noteHeights(restored) }
         place(held, margin: 0)
         report()
         queueIdle(after: widthChanged ? 0.15 : 0)
@@ -779,28 +864,68 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
     }
 
     @discardableResult
-    private func setWidth(_ new: CGFloat) -> Bool {
-        guard new > 0, abs(new - width) > 0.5 else { return false }
+    private func setWidth(_ new: CGFloat) -> IndexSet {
+        guard new > 0, abs(new - width) > 0.5 else { return IndexSet() }
         width = new
         layoutEpoch += 1
         cellsOutdated = true
         stale = Set(ids)
         table.tableColumns.first?.width = new
-        return true
+        return restoreCachedHeights()
     }
 
     // MARK: Heights
+
+    private var heightTraits: Int {
+        let type = look.flatMap { DynamicTypeSize.allCases.firstIndex(of: $0.dynamicType) } ?? 0
+        let rtl = look?.direction == .rightToLeft ? 1 : 0
+        return (type << 2) | (rtl << 1) | (canAnswer ? 1 : 0)
+    }
+
+    private var heightLayout: ListHeightCache.LayoutKey? {
+        guard width > 0 else { return nil }
+        return ListHeightCache.LayoutKey(width: Double(width), traits: heightTraits)
+    }
 
     private func height(of row: Row) -> CGFloat {
         heights[row.id] ?? row.estimatedHeight
     }
 
-    /// Records a row's height, keeping the total.
+    /// Populates `heights` from `model.listHeights` for any stale row whose
+    /// version matches what was previously measured at the current width and
+    /// traits; returns the table rows whose height changed from what the table had.
+    @discardableResult
+    private func restoreCachedHeights() -> IndexSet {
+        guard let model, let layout = heightLayout, !stale.isEmpty else { return IndexSet() }
+        var changed = IndexSet()
+        for index in rows.indices {
+            let row = rows[index]
+            guard stale.contains(row.id),
+                  let cached = model.listHeights.height(for: row.id, version: row.heightVersion,
+                                                        in: composer, layout: layout)
+            else { continue }
+            let newHeight = CGFloat(cached)
+            let oldHeight = self.height(of: row)
+            heights[row.id] = newHeight
+            stale.remove(row.id)
+            if abs(newHeight - oldHeight) > 0.25 {
+                changed.insert(tableRow(index))
+            }
+        }
+        updateRowsHeight()
+        return changed
+    }
+
+    /// Records a row's height, keeping the total and updating the shared cache.
     private func setHeight(_ height: CGFloat, of index: Int) {
         let row = rows[index]
         rowsHeight += height - self.height(of: row)
         heights[row.id] = height
         stale.remove(row.id)
+        if let layout = heightLayout {
+            model?.listHeights.set(Double(height), for: row.id, version: row.heightVersion,
+                                   in: composer, layout: layout)
+        }
     }
 
     private func updateRowsHeight() {
@@ -925,8 +1050,8 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
     /// changed without the row changing (an image's size arriving, a send
     /// that can be retried). Corrected in the layout pass that follows,
     /// before anything is drawn, holding the list.
-    private func cellReported(_ id: String, _ reported: CGFloat) {
-        guard !gone, let index = position[id] else { return }
+    private func cellReported(_ id: String, _ reported: CGFloat, epoch: Int) {
+        guard !gone, epoch == listEpoch, let index = position[id] else { return }
         let height = max(ceil(reported), 1)
         guard abs(height - self.height(of: rows[index])) > 0.5 else { return }
         corrections[id] = height
@@ -1028,7 +1153,11 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
         }
         if row != barRow {
             barRow = row
-            hoverBar.rootView = AnyView(bar.environment(\.self, environment))
+            hoverBar.rootView = AnyView(
+                bar
+                    .environment(\.listRowExpanding) { [weak self] id in self?.expanding(id) }
+                    .environment(\.self, environment)
+            )
             barSize = hoverBar.fittingSize
         }
         let rect = table.rect(ofRow: tableRow(index))
@@ -1089,12 +1218,13 @@ final class MessageTableEngine<Row: TableRow>: NSObject, ChatListEngine, ListGeo
     private func show(_ row: Row, in cell: HostCell) {
         cell.row = row
         let id = row.id
+        let epoch = listEpoch
         cell.controller.rootView = AnyView(
             content(row)
-                .id("\(id)#\(layoutEpoch)")
+                .id("\(epoch)#\(id)#\(layoutEpoch)")
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak self] height in
-                    self?.cellReported(id, height)
+                    self?.cellReported(id, height, epoch: epoch)
                 }
         )
     }
@@ -1253,6 +1383,7 @@ struct MessageTable<Row: TableRow>: NSViewRepresentable {
     let model: AppModel
     let rows: [Row]
     let composer: ComposerID
+    var loaded = true
     var canAnswer = false
     var focus: FocusTarget?
     var reachesNewest = true
@@ -1271,8 +1402,9 @@ struct MessageTable<Row: TableRow>: NSViewRepresentable {
     }
 
     func updateNSView(_ view: NSScrollView, context: Context) {
-        context.coordinator.update(model: model, rows: rows, canAnswer: canAnswer, focus: focus, reachesNewest: reachesNewest,
-                                   hasOlder: hasOlder, environment: context.environment)
+        context.coordinator.update(model: model, rows: rows, composer: composer, loaded: loaded, canAnswer: canAnswer,
+                                   focus: focus, reachesNewest: reachesNewest, hasOlder: hasOlder,
+                                   environment: context.environment)
     }
 
     static func dismantleNSView(_ view: NSScrollView, coordinator: MessageTableEngine<Row>) {
@@ -1284,6 +1416,7 @@ extension ChatRow: TableRow {
     var reuse: NSUserInterfaceItemIdentifier {
         switch kind {
         case .message: .init("message")
+        case .textChunk: .init("textChunk")
         case .payment, .paymentRequest: .init("payment")
         default: .init("note")
         }
@@ -1295,23 +1428,55 @@ extension ChatRow: TableRow {
         if startsNew { height += 28 }
         switch kind {
         case .message:
-            let lines = max(1, (message.shownText.count + 69) / 70)
-            height += CGFloat(lines) * 18 + (startsRun ? 30 : 6) + (endsRun ? 0 : 7)
+            let shownText: String
+            let hasToggle: Bool
+            switch textLayout {
+            case .collapsed(let preview):
+                shownText = preview.text
+                hasToggle = true
+            case .expanded(let firstChunk, _):
+                shownText = firstChunk
+                hasToggle = false
+            case nil:
+                shownText = card?.text ?? message.shownText
+                hasToggle = false
+            }
+            let lines = Self.estimatedLines(shownText, charsPerLine: 70)
+            height += CGFloat(lines) * 18 + (startsRun ? 30 : 6) + (showsMessageFooter ? (endsRun ? 0 : 7) : 0)
+            if hasToggle { height += 24 }
             if message.attachmentKind != nil { height += 220 }
-            if summary != nil { height += 28 }
-            height += CGFloat(agentArtifacts.count) * 24
-            // A tribe's cards start shut (`TribeProposalCards`); an opened one is measured.
-            height += CGFloat(strutProposals?.proposed.count ?? 0) * (ProposalRecord.estimatedShutCardHeight + Theme.Space.sm)
+            if showsMessageFooter {
+                if summary != nil { height += 28 }
+                height += CGFloat(agentArtifacts.count) * 24
+                // A tribe's cards start shut (`TribeProposalCards`); an opened one is measured.
+                height += CGFloat(strutProposals?.proposed.count ?? 0) * (ProposalRecord.estimatedShutCardHeight + Theme.Space.sm)
+            }
+        case .textChunk(_, let text, _, let isLast):
+            let lines = Self.estimatedLines(text, charsPerLine: 70)
+            height += CGFloat(lines) * 18 + 8 + (isLast ? (endsRun ? 4 : 9) : 0)
+            if isLast {
+                height += 24
+                if summary != nil { height += 28 }
+                height += CGFloat(agentArtifacts.count) * 24
+                height += CGFloat(strutProposals?.proposed.count ?? 0) * (ProposalRecord.estimatedShutCardHeight + Theme.Space.sm)
+            }
         default:
             height += 28
         }
         return height
     }
 
+    private static func estimatedLines(_ text: String, charsPerLine: Int) -> Int {
+        guard !text.isEmpty else { return 1 }
+        let newlines = text.utf8.reduce(0) { $0 + ($1 == 0x0A ? 1 : 0) }
+        let wrapped = (text.utf8.count + charsPerLine - 1) / charsPerLine
+        return max(1, max(newlines + 1, wrapped))
+    }
+
     func content(in list: ComposerID, canAnswer: Bool) -> AnyView {
         // A tribe member's deliverables (Jamie's) under the message, and the
         // proposals its post made as cards, each decided by the person its record names.
-        let below = inTribe ? AnyView(VStack(alignment: .leading, spacing: 0) {
+        let below = inTribe && showsMessageFooter ? AnyView(VStack(alignment: .leading, spacing: 0) {
             agentArtifactLines(agentArtifacts, inTribe: true)
             TribeProposalCards(row: self)
         }) : nil
@@ -1328,9 +1493,6 @@ extension ChatRow: TableRow {
 }
 
 extension EnvironmentValues {
-    /// A row in a message list about to open or close part of itself, by
-    /// its id: the list holds that row's top (`ChatListController.userExpanded`).
-    @Entry var listRowExpanding: @MainActor (String) -> Void = { _ in }
     /// The row is in the agent's DM, drawn as the agent chat: the agent's
     /// messages with Peel's logo and AGENT, their links to messages opening
     /// them (`MessageText`'s `agentLinks`).

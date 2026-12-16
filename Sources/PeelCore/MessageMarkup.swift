@@ -165,6 +165,34 @@ public enum MessageMarkup {
         return (number, String(line[rest]))
     }
 
+    /// The text on one line without its markup, bounded to a prefix of at
+    /// most `maxCharacters` raw characters after skipping leading whitespace.
+    /// Used for 1- and 2-line previews (sidebar, quotes, thread summaries) so
+    /// a huge message never parses or passes hundreds of kilobytes to a
+    /// single-line text view.
+    public static func plainText(_ text: String, maxCharacters: Int) -> String {
+        guard maxCharacters > 0 else { return "" }
+        guard let first = text.firstIndex(where: { !$0.isWhitespace }) else { return "" }
+        let rest = text[first...]
+        if rest.utf8.count <= maxCharacters {
+            return plainText(String(rest))
+        }
+        // Keep leading indentation on the first non-blank line so fenced code
+        // and block markers read the same as on the full string.
+        var start = first
+        while start > text.startIndex {
+            let prev = text.index(before: start)
+            if text[prev].isNewline { break }
+            start = prev
+        }
+        let slice = text[start...]
+        let cut = nextCut(in: slice, maxCharacters: maxCharacters, maxLines: maxCharacters)
+        let lastFence = slice.contains(fence) ? lastFenceLineStart(in: slice) : nil
+        var inFence = false
+        let formatted = formatChunk(slice[..<cut.end], startedInFence: false, inFence: &inFence, lastFenceLineStart: lastFence)
+        return plainText(formatted ?? String(slice[..<cut.end]))
+    }
+
     /// The text on one line without its markup, for previews: inline code as
     /// its text, a named link as its text, emphasis and block marks dropped
     /// (a numbered item keeps its number), a code block's lines joined, every
@@ -391,6 +419,13 @@ public enum MessageMarkup {
     /// closes shows as typed. Each kind of mark pairs on its own, so every
     /// mark is looked at once however the text nests.
     public static func inlines(_ text: String) -> [Inline] {
+        // Plain text with none of the marker bytes skips span and emphasis work.
+        let mayHaveMarkup = text.utf8.contains { byte in
+            byte == 0x2A || byte == 0x5F || byte == 0x7E || byte == 0x60 || byte == 0x40 || byte == 0x3A
+        }
+        if !mayHaveMarkup {
+            return text.isEmpty ? [] : [Inline(text: text, kind: nil, emphasis: [])]
+        }
         var pieces: [Piece] = []
         var from = text.startIndex
         /// The text from `from` up to `end`, as plain text and runs of marks.
@@ -543,8 +578,9 @@ public enum MessageMarkup {
 
     /// The first link in a message's text, bare or named.
     public static func firstLink(in text: String) -> URL? {
-        for inline in inlines(text) {
-            switch inline.kind {
+        guard text.contains("://") else { return nil }
+        for span in spans(in: text) {
+            switch span.kind {
             case .link(let url), .namedLink(let url): return url
             default: continue
             }
@@ -560,5 +596,326 @@ public enum MessageMarkup {
             while next < taken.endIndex, taken[next].range.upperBound <= span.range.lowerBound { next += 1 }
             return next == taken.endIndex || !taken[next].range.overlaps(span.range)
         }
+    }
+}
+
+// MARK: - Long message preview and chunking
+
+extension MessageMarkup {
+    /// Thresholds for collapsing very large messages to a preview and
+    /// splitting them into bounded chunks when expanded so layout and
+    /// CoreText never typeset hundreds of kilobytes in one block.
+    public enum LongText {
+        /// A message past either threshold starts collapsed to a preview.
+        public static let collapseCharacters = 4_000
+        public static let collapseLines = 60
+        /// Maximum size of the collapsed preview (also chunk 0 when expanded).
+        public static let previewCharacters = 1_500
+        public static let previewLines = 20
+        /// Maximum size of each continuation chunk when expanded.
+        public static let chunkCharacters = 2_500
+        public static let chunkLines = 40
+    }
+
+    /// The collapsed view of a long message.
+    public struct Preview: Equatable, Sendable {
+        /// The leading slice shown while collapsed — identical to chunk 0
+        /// when expanded, with any open ``` code fence closed for display.
+        public let text: String
+        /// Lines remaining after `text` (at least 1 when `text` ended at a
+        /// line break, else 0 when the cut was mid-line).
+        public let remainingLines: Int
+        /// Characters remaining after `text`.
+        public let remainingCharacters: Int
+
+        public init(text: String, remainingLines: Int, remainingCharacters: Int) {
+            self.text = text
+            self.remainingLines = remainingLines
+            self.remainingCharacters = remainingCharacters
+        }
+    }
+
+    /// One bounded chunk of a long message, ready for `MessageMarkup.blocks`.
+    public struct TextChunk: Equatable, Sendable {
+        public let index: Int
+        public let text: String
+
+        public init(index: Int, text: String) {
+            self.index = index
+            self.text = text
+        }
+    }
+
+    /// Whether `text` (ignoring leading and trailing blank lines, as `blocks`
+    /// does) exceeds either long-message threshold. Stops scanning as soon as
+    /// a threshold is crossed, so huge strings return in O(threshold).
+    public static func isLong(
+        _ text: String,
+        maxCharacters: Int = LongText.collapseCharacters,
+        maxLines: Int = LongText.collapseLines
+    ) -> Bool {
+        guard text.utf8.count >= min(maxCharacters, maxLines) else { return false }
+        guard let range = trimmedLinesRange(in: text) else { return false }
+        let slice = text[range]
+        guard slice.utf8.count >= min(maxCharacters, maxLines) else { return false }
+        var chars = 0
+        var lines = 1
+        for ch in slice {
+            chars += 1
+            if chars > maxCharacters { return true }
+            if ch.isNewline {
+                lines += 1
+                if lines > maxLines { return true }
+            }
+        }
+        return false
+    }
+
+    /// A collapsed preview for `text` when it exceeds the long-message
+    /// thresholds; `nil` for ordinary messages. Chunk 0 of `chunks(of:)`
+    /// produces the exact same text, so expanding never shifts what is
+    /// already on screen.
+    public static func preview(
+        of text: String,
+        collapseCharacters: Int = LongText.collapseCharacters,
+        collapseLines: Int = LongText.collapseLines,
+        previewCharacters: Int = LongText.previewCharacters,
+        previewLines: Int = LongText.previewLines
+    ) -> Preview? {
+        guard isLong(text, maxCharacters: collapseCharacters, maxLines: collapseLines),
+              let range = trimmedLinesRange(in: text) else { return nil }
+        let trimmed = text[range]
+        let lastFence = trimmed.contains(fence) ? lastFenceLineStart(in: trimmed) : nil
+        var cursor = trimmed.startIndex
+        var inFence = false
+        while cursor < trimmed.endIndex {
+            let slice = trimmed[cursor...]
+            let cut = nextCut(in: slice, maxCharacters: previewCharacters, maxLines: previewLines)
+            let raw = trimmed[cursor..<cut.end]
+            let startedInFence = inFence
+            if let previewText = formatChunk(
+                raw, startedInFence: startedInFence, inFence: &inFence, lastFenceLineStart: lastFence
+            ) {
+                guard cut.next < trimmed.endIndex else { return nil }
+                let tail = trimmed[cut.next...]
+                guard tail.contains(where: { !$0.isWhitespace }) else { return nil }
+                if inFence, tail.trimmingCharacters(in: .whitespacesAndNewlines) == fence { return nil }
+                let newlines = tail.utf8.reduce(0) { $0 + ($1 == 0x0A ? 1 : 0) }
+                let remainingLines = cut.atNewline ? newlines + 1 : 0
+                return Preview(text: previewText, remainingLines: remainingLines, remainingCharacters: tail.count)
+            }
+            if cut.next <= cursor { break }
+            cursor = cut.next
+        }
+        return nil
+    }
+
+    /// Splits `text` into bounded chunks for lazy/virtualized rendering:
+    /// chunk 0 matches `preview(of:)`, and each subsequent chunk stays within
+    /// `chunkCharacters` and `chunkLines`. Tracks open ``` code fences across
+    /// boundaries and skips blank-only continuation chunks.
+    public static func chunks(
+        of text: String,
+        previewCharacters: Int = LongText.previewCharacters,
+        previewLines: Int = LongText.previewLines,
+        chunkCharacters: Int = LongText.chunkCharacters,
+        chunkLines: Int = LongText.chunkLines
+    ) -> [TextChunk] {
+        guard let range = trimmedLinesRange(in: text) else { return [] }
+        let trimmed = text[range]
+        let lastFence = trimmed.contains(fence) ? lastFenceLineStart(in: trimmed) : nil
+        var result: [TextChunk] = []
+        var cursor = trimmed.startIndex
+        var inFence = false
+        var isFirst = true
+
+        while cursor < trimmed.endIndex {
+            let maxChars = isFirst ? previewCharacters : chunkCharacters
+            let maxLines = isFirst ? previewLines : chunkLines
+            let slice = trimmed[cursor...]
+            let cut = nextCut(in: slice, maxCharacters: maxChars, maxLines: maxLines)
+            let raw = trimmed[cursor..<cut.end]
+            let startedInFence = inFence
+            if let formatted = formatChunk(raw, startedInFence: startedInFence, inFence: &inFence, lastFenceLineStart: lastFence) {
+                result.append(TextChunk(index: result.count, text: formatted))
+                isFirst = false
+            }
+            if cut.next <= cursor { break }
+            cursor = cut.next
+        }
+        return result
+    }
+
+    /// The span from the start of the first non-blank line to the end of the
+    /// last non-whitespace character; `nil` when `text` is all whitespace.
+    private static func trimmedLinesRange(in text: String) -> Range<String.Index>? {
+        guard let first = text.firstIndex(where: { !$0.isWhitespace }),
+              let last = text.lastIndex(where: { !$0.isWhitespace }) else { return nil }
+        var start = first
+        while start > text.startIndex {
+            let prev = text.index(before: start)
+            if text[prev].isNewline { break }
+            start = prev
+        }
+        return start..<text.index(after: last)
+    }
+
+    /// Finds where to end the next chunk inside `slice`, staying within
+    /// `maxCharacters` and `maxLines`. Prefers a newline boundary, then a
+    /// whitespace boundary, falling back to a character boundary for long
+    /// unbroken tokens.
+    private static func nextCut(
+        in slice: Substring,
+        maxCharacters: Int,
+        maxLines: Int
+    ) -> (end: String.Index, next: String.Index, atNewline: Bool) {
+        let charLimit = max(maxCharacters, 1)
+        let lineLimit = max(maxLines, 1)
+        var chars = 0
+        var lines = 1
+        var lastNewline: (end: String.Index, next: String.Index, chars: Int)?
+        var lastSpace: (index: String.Index, chars: Int)?
+        var i = slice.startIndex
+        while i < slice.endIndex {
+            let ch = slice[i]
+            let next = slice.index(after: i)
+            if ch.isNewline {
+                if lines >= lineLimit {
+                    return (i, next, true)
+                }
+                lines += 1
+                chars += 1
+                lastNewline = (i, next, chars)
+                if chars >= charLimit {
+                    return (i, next, true)
+                }
+                i = next
+                continue
+            }
+            chars += 1
+            if ch.isWhitespace {
+                lastSpace = (i, chars)
+            }
+            if chars >= charLimit {
+                if let nl = lastNewline, nl.chars * 2 >= charLimit {
+                    return (nl.end, nl.next, true)
+                }
+                if let sp = lastSpace, sp.chars * 2 >= charLimit {
+                    return (sp.index, slice.index(after: sp.index), false)
+                }
+                return (next, next, false)
+            }
+            i = next
+        }
+        return (slice.endIndex, slice.endIndex, false)
+    }
+
+    /// The start index of the last line in `slice` whose trimmed text ends
+    /// with `` ``` ``, matching `closers` in `blocks(_:)`.
+    private static func lastFenceLineStart(in slice: Substring) -> String.Index? {
+        var lineEnd = slice.endIndex
+        while lineEnd > slice.startIndex {
+            let search = slice[..<lineEnd]
+            let lineStart: String.Index
+            let nextLineEnd: String.Index
+            if let nl = search.lastIndex(where: \.isNewline) {
+                lineStart = slice.index(after: nl)
+                nextLineEnd = nl
+            } else {
+                lineStart = slice.startIndex
+                nextLineEnd = slice.startIndex
+            }
+            if slice[lineStart..<lineEnd].trimmingCharacters(in: .whitespaces).hasSuffix(fence) {
+                return lineStart
+            }
+            lineEnd = nextLineEnd
+        }
+        return nil
+    }
+
+    /// Formats one raw chunk with synthetic ``` fences when a fenced code
+    /// block crosses the chunk's start or end, advancing `inFence`. Returns
+    /// `nil` for whitespace-only or empty-fence-only continuation chunks.
+    private static func formatChunk(
+        _ raw: Substring,
+        startedInFence: Bool,
+        inFence: inout Bool,
+        lastFenceLineStart: String.Index?
+    ) -> String? {
+        var lastOpenedAt: String.Index?
+        if let lastFenceLineStart {
+            var lineStart = raw.startIndex
+            while lineStart < raw.endIndex {
+                let lineEnd = raw[lineStart...].firstIndex(where: \.isNewline) ?? raw.endIndex
+                let trimmed = raw[lineStart..<lineEnd].trimmingCharacters(in: .whitespaces)
+                if inFence {
+                    if trimmed.hasSuffix(fence) {
+                        inFence = false
+                        lastOpenedAt = nil
+                    }
+                } else if trimmed.hasPrefix(fence) {
+                    let opening = trimmed.dropFirst(fence.count)
+                    let singleLine = opening.count > fence.count && opening.hasSuffix(fence)
+                    if !singleLine, lastFenceLineStart > lineStart {
+                        inFence = true
+                        lastOpenedAt = lineStart
+                    }
+                }
+                lineStart = lineEnd < raw.endIndex ? raw.index(after: lineEnd) : raw.endIndex
+            }
+        }
+
+        // Fast path: neither boundary is inside a fenced code block.
+        if !startedInFence && !inFence {
+            return raw.contains(where: { !$0.isWhitespace }) ? String(raw) : nil
+        }
+
+        var body = raw
+        var prefixFence = startedInFence
+        var suffixFence = inFence
+
+        // If this chunk started inside a fence and its first non-blank line is
+        // only the closing ```, drop that closing line rather than emitting an
+        // empty code block.
+        if prefixFence {
+            var scan = body.startIndex
+            while scan < body.endIndex {
+                let lineEnd = body[scan...].firstIndex(where: \.isNewline) ?? body.endIndex
+                let lineTrimmed = body[scan..<lineEnd].trimmingCharacters(in: .whitespaces)
+                if lineTrimmed.isEmpty {
+                    scan = lineEnd < body.endIndex ? body.index(after: lineEnd) : body.endIndex
+                    continue
+                }
+                if lineTrimmed == fence {
+                    prefixFence = false
+                    body = lineEnd < body.endIndex ? body[body.index(after: lineEnd)...] : body[body.endIndex...]
+                }
+                break
+            }
+        }
+
+        // If this chunk ended right on an opening ``` line with no code lines
+        // after it yet, drop that trailing opening line; the next chunk starts
+        // with `startedInFence == true` and supplies the opening fence.
+        if suffixFence, let opened = lastOpenedAt, opened >= body.startIndex {
+            let openLineEnd = body[opened...].firstIndex(where: \.isNewline) ?? body.endIndex
+            let afterOpen = openLineEnd < body.endIndex ? body[body.index(after: openLineEnd)...] : body[body.endIndex...]
+            if !afterOpen.contains(where: { !$0.isWhitespace }) {
+                suffixFence = false
+                var trimEnd = opened
+                if trimEnd > body.startIndex {
+                    let prev = body.index(before: trimEnd)
+                    if body[prev].isNewline { trimEnd = prev }
+                }
+                body = body[..<trimEnd]
+            }
+        }
+
+        guard body.contains(where: { !$0.isWhitespace }) else { return nil }
+        var out = ""
+        if prefixFence { out += fence + "\n" }
+        out += body
+        if suffixFence { out += "\n" + fence }
+        return out
     }
 }

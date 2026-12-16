@@ -121,11 +121,23 @@ private struct MessageActionsModifier: ViewModifier {
 /// whether it may.
 private struct MenuItems: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.listRowExpanding) private var expanding
     let actions: MessageActions
     let forVoiceOver: Bool
 
     var body: some View {
         let message = actions.row.message
+        if let parentID = actions.row.expandedMessageID {
+            Button(String(localized: "Show less", table: "Shared"), systemImage: "arrow.down.right.and.arrow.up.left") {
+                expanding(parentID)
+                model.toggleExpandedMessage(parentID)
+            }
+        } else if case .collapsed = actions.row.textLayout {
+            Button(String(localized: "Show more", table: "Shared"), systemImage: "arrow.up.left.and.arrow.down.right") {
+                expanding(actions.row.id)
+                model.toggleExpandedMessage(actions.row.id)
+            }
+        }
         if actions.isRetryable {
             Button(message.uploadState == .failed ? String(localized: "Retry upload") : String(localized: "Retry sending"),
                    systemImage: "arrow.clockwise", action: actions.retry)

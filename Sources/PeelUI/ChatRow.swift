@@ -48,6 +48,10 @@ public enum Quote: Equatable, Sendable {
 public struct ChatRow: Identifiable, Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         case message, request, note
+        /// A continuation chunk of an expanded long message (`parentID` is
+        /// the head `.message` row's id, `chunkIndex` starts at 1, `isLast`
+        /// marks the final chunk that carries "Show less" and trailing chrome).
+        case textChunk(parentID: String, text: String, chunkIndex: Int, isLast: Bool)
         /// A control message's quiet line (`Message.controlLine(by:)`), never a bubble.
         case control(String)
         /// Sats sent in a direct message (type 5).
@@ -58,6 +62,15 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
         case missingOriginal
         /// "N replies" under a thread's original.
         case replies(Int)
+    }
+
+    /// How a very large message's text is presented in the list.
+    public enum LongTextLayout: Equatable, Sendable {
+        /// Collapsed to a bounded preview with a "Show more" toggle.
+        case collapsed(MessageMarkup.Preview)
+        /// Expanded: the head row draws `firstChunk`, and `totalChunks - 1`
+        /// `.textChunk` continuation rows follow so the table virtualizes them.
+        case expanded(firstChunk: String, totalChunks: Int)
     }
 
     public let id: String
@@ -121,6 +134,48 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     public var card: MessageLink.Card?
     /// A GIF from Giphy: drawn above its caption, the row's text.
     public var giphy: Giphy?
+    /// Set on a `.message` row whose text exceeds `MessageMarkup.LongText`.
+    public var textLayout: LongTextLayout?
+    /// Whether this row draws the message's trailing elements (link card,
+    /// boosts, thread summary, retry bar, artifacts, proposals): true on
+    /// ordinary/collapsed messages and the final `.textChunk` of an expanded
+    /// long message; false on an expanded head row and middle chunks.
+    public var showsMessageFooter: Bool {
+        switch kind {
+        case .message:
+            if case .expanded = textLayout { return false }
+            return true
+        case .textChunk(_, _, _, let isLast):
+            return isLast
+        default:
+            return false
+        }
+    }
+    /// Whether a `.textChunk` continuation row follows immediately below this row.
+    public var continuesTextBelow: Bool {
+        switch kind {
+        case .message:
+            if case .expanded = textLayout { return true }
+            return false
+        case .textChunk(_, _, _, let isLast):
+            return !isLast
+        default:
+            return false
+        }
+    }
+    /// The head row id of an expanded long message, on its head row and every
+    /// continuation `.textChunk` row; `nil` otherwise.
+    public var expandedMessageID: String? {
+        switch kind {
+        case .message:
+            if case .expanded = textLayout { return id }
+            return nil
+        case .textChunk(let parentID, _, _, _):
+            return parentID
+        default:
+            return nil
+        }
+    }
     public var sender: Sender
     /// In a tribe, someone else's alias as sent; nil in a direct message.
     public var member: String? { inTribe && !sender.isMe ? sender.alias : nil }
@@ -129,8 +184,11 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     /// Never for yours.
     public var senderZone: TimeZone?
     /// The messages the row stands for, oldest first: a run's images, a
-    /// collapsed thread's newest, else its own.
+    /// collapsed thread's newest, else its own. Continuation `.textChunk` rows
+    /// stand for none so unread counting and own-arrival tracking count each
+    /// message once.
     public var shown: [Message] {
+        if case .textChunk = kind { return [] }
         if let latest { return [latest] }
         if !agentReads.isEmpty { return agentReads.map(\.message) }
         return images.isEmpty ? [message] : images
@@ -175,7 +233,7 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
         boosts: [String: BoostSummary] = [:], requests: [Int64: PaymentRequest] = [:],
         purchases: [Int64: PurchaseState] = [:], inTribe: Bool, people: People, callServer: String? = nil,
         threadRoot: String? = nil, original: Message? = nil, newAfter: Int64? = nil,
-        approvals: [String: ToolIntent] = [:], agentDM: Bool = false
+        approvals: [String: ToolIntent] = [:], agentDM: Bool = false, expanded: Set<String> = []
     ) -> [ChatRow] {
         var answers: [String: Bool] = [:]
         for message in messages where message.type == MessageType.memberApprove || message.type == MessageType.memberReject {
@@ -318,7 +376,67 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
             rows[index].startsDay = startsDay
             rows[index].startsRun = startsRun
         }
-        return rows
+        return applyLongText(rows, expanded: expanded)
+    }
+
+    /// Collapses very large messages to a preview, or expands those in
+    /// `expanded` into virtualized `.textChunk` continuation rows so no single
+    /// table cell measures or draws hundreds of kilobytes at once.
+    private static func applyLongText(_ rows: [ChatRow], expanded: Set<String>) -> [ChatRow] {
+        var out: [ChatRow] = []
+        out.reserveCapacity(rows.count)
+        for var row in rows {
+            guard row.kind == .message, !row.message.deleted, row.call == nil else {
+                out.append(row)
+                continue
+            }
+            let text = row.card?.text ?? row.message.shownText
+            guard MessageMarkup.isLong(text) else {
+                out.append(row)
+                continue
+            }
+            if expanded.contains(row.id) {
+                let chunks = MessageMarkup.chunks(of: text)
+                guard chunks.count > 1 else {
+                    out.append(row)
+                    continue
+                }
+                row.textLayout = .expanded(firstChunk: chunks[0].text, totalChunks: chunks.count)
+                out.append(row)
+                for chunk in chunks.dropFirst() {
+                    let isLast = chunk.index == chunks.count - 1
+                    var part = ChatRow(
+                        id: "\(row.id)#c\(chunk.index)",
+                        kind: .textChunk(parentID: row.id, text: chunk.text, chunkIndex: chunk.index, isLast: isLast),
+                        message: row.message,
+                        inTribe: row.inTribe,
+                        sender: row.sender,
+                        date: row.date
+                    )
+                    part.images = row.images
+                    part.boosts = row.boosts
+                    part.byAgent = row.byAgent
+                    part.senderZone = row.senderZone
+                    part.startsDay = false
+                    part.startsNew = false
+                    part.startsRun = false
+                    part.endsRun = isLast ? row.endsRun : false
+                    if isLast {
+                        part.summary = row.summary
+                        part.card = row.card
+                        part.agentArtifacts = row.agentArtifacts
+                        part.strutProposals = row.strutProposals
+                    }
+                    out.append(part)
+                }
+            } else if let preview = MessageMarkup.preview(of: text) {
+                row.textLayout = .collapsed(preview)
+                out.append(row)
+            } else {
+                out.append(row)
+            }
+        }
+        return out
     }
 
     /// Reads asked back to back, no more than `AgentReads.gap` apart on one

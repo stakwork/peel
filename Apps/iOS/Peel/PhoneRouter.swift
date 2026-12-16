@@ -90,15 +90,15 @@ enum YouRoute: Hashable {
 /// it (`openChat`, `open(_:)`, `openThread`, `openPayment`).
 ///
 /// The model's `destination` is still what is open, as on the Mac: it is
-/// what marks a chat read, closes a thread that is not its chat's and
-/// keeps money notifications away from Payments. The router writes it from
-/// what is on screen (`shown`), and follows it when the model moves it
-/// itself (`focus(on:)`, `openThread`, `openFromNotification`, a chat
-/// removed), through `follow`.
+/// what marks a chat read, pauses a thread while on another tab or closes
+/// one that is not its chat's, and keeps money notifications away from
+/// Payments. The router writes it from what is on screen (`shown`), and
+/// follows it when the model moves it itself (`focus(on:)`, `openThread`,
+/// `openFromNotification`, a chat removed), through `follow`.
 @MainActor @Observable
 final class PhoneRouter {
     var tab = PhoneTab.chats {
-        didSet { if tab != oldValue { changedTab(from: oldValue) } }
+        didSet { if tab != oldValue { publish() } }
     }
     var chats: [ChatsRoute] = [] { didSet { publish() } }
     var payments: [PaymentsRoute] = []
@@ -133,10 +133,6 @@ final class PhoneRouter {
     var talkMinimized = false
 
     @ObservationIgnored private let model: AppModel
-    /// The thread open over a chat when its tab (Chats) was
-    /// left, opened again on coming back to that chat: leaving clears the
-    /// model's, as the destination moves.
-    @ObservationIgnored private var threadAway: [PhoneTab: ThreadRef] = [:]
     /// Set while `follow` changes the tab and a stack together, so the
     /// model hears the outcome once rather than the tab with the old stack.
     @ObservationIgnored private var holding = false
@@ -266,23 +262,27 @@ final class PhoneRouter {
     /// A worker's invite (`InviteLink`), tapped as `peel://join?…` or taken
     /// off the clipboard: for a new account it is held for onboarding, which
     /// fills in its invite step, and the app it names (`a=`) waits to open
-    /// once the account is ready; an account already here ignores the invite
-    /// (saying so in a notice) and only opens the app (now if unlocked, else after the PIN), as Android
-    /// does. A tapped link wins over the clipboard, which is then not read.
+    /// once the account is ready with sign-in pre-granted; an account already
+    /// here ignores the invite (saying so in a notice) and opens the app as an
+    /// ordinary public app (consent sheet required, now if unlocked, else
+    /// after the PIN), matching the Mac. A tapped link wins over the
+    /// clipboard, which is then not read.
     func take(invite link: String) {
         clipboardChecked = true
         let hasAccount = model.profile?.hasAccount == true
+        let invited = !hasAccount
         pendingInvite = hasAccount ? nil : link
         if hasAccount {
-            // Said, not dropped silently: the invite only sets up a new account, and the app it names still opens below.
+            // Said, not dropped silently: the invite only sets up a new account, and the app it names still opens below
+            // as an ordinary public app (consent sheet required).
             model.notice = String(localized: "This invite is for setting up a new account. Peel already has an account on this iPhone. To use the invite, go to You → Forget this account first.")
         }
         guard let app = InviteLink.appOf(link) else { return }
         if model.phase == .ready {
-            show(app, invited: true)
+            show(app, invited: invited)
         } else {
             waitingLink = app
-            waitingLinkInvited = true
+            waitingLinkInvited = invited
         }
     }
 
@@ -404,8 +404,7 @@ final class PhoneRouter {
 
     // MARK: Keeping the model and the stacks together
 
-    /// Tells the model what is now on screen, and opens the thread that
-    /// was open over it when its tab was left.
+    /// Tells the model what is now on screen.
     private func publish() {
         guard !holding else { return }
         let shown = shown
@@ -414,16 +413,6 @@ final class PhoneRouter {
             quietly.disablesAnimations = true
             withTransaction(quietly) { model.destination = shown }
         }
-        if let thread = threadAway.removeValue(forKey: tab), model.selectedChat == thread.chat {
-            model.openThread = thread
-        }
-    }
-
-    private func changedTab(from old: PhoneTab) {
-        if old == .chats, let thread = model.openThread {
-            threadAway[old] = thread
-        }
-        publish()
     }
 
     /// The model moved its destination itself (`focus(on:)`, `openThread`,

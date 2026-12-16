@@ -45,13 +45,17 @@ public enum AttachmentKind: String, Sendable, Equatable {
         return matches ? declared : .file
     }
 
-    /// The extension of a declared type: UTType's, else "mov" for the Mac
-    /// app's `video/mov`, which is no MIME type UTType knows.
+    /// The extension of a declared type: UTType's, else "mov" or "jpg" for the
+    /// Mac app's `video/mov` and `image/jpg`, which are not standard MIME types.
     public static func fileExtension(mediaType: String?) -> String? {
         guard let mediaType else { return nil }
         if let ext = VoiceMessage.fileExtension(audioType: mediaType) { return ext }
-        if let ext = UTType(mimeType: mediaType)?.preferredFilenameExtension { return ext }
-        return mediaType.lowercased() == "video/mov" ? "mov" : nil
+        switch mediaType.lowercased() {
+        case "video/mov": return "mov"
+        case "image/jpg": return "jpg"
+        default: break
+        }
+        return UTType(mimeType: mediaType)?.preferredFilenameExtension
     }
 
     /// A name for an image, video or recording the server gave none:

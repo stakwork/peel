@@ -353,4 +353,80 @@ struct UserFilesTests {
         #expect(try first.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties != nil)
         #endif
     }
+
+    @Test func suggestedNameUsesTimestampForGenericOrMissingImageNames() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let utc = TimeZone(secondsFromGMT: 0)!
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = utc
+        let date = try #require(calendar.date(from: DateComponents(year: 2026, month: 10, day: 8, hour: 14, minute: 5, second: 7)))
+
+        // Generic Sphinx placeholders and missing names become unique timestamped names.
+        #expect(UserFiles.suggestedName(fileName: "image.jpg", kind: .image, mediaType: "image/jpg", date: date, timeZone: utc)
+            == "Image 2026-10-08 at 14.05.07.jpg")
+        #expect(UserFiles.suggestedName(fileName: "image.gif", kind: .image, mediaType: "image/gif", date: date, timeZone: utc)
+            == "Image 2026-10-08 at 14.05.07.gif")
+        #expect(UserFiles.suggestedName(fileName: "IMAGE.PNG", kind: .image, mediaType: "image/png", date: date, timeZone: utc)
+            == "Image 2026-10-08 at 14.05.07.png")
+        #expect(UserFiles.suggestedName(fileName: "image", kind: .image, mediaType: "image/webp", date: date, timeZone: utc)
+            == "Image 2026-10-08 at 14.05.07.webp")
+        #expect(UserFiles.suggestedName(fileName: nil, kind: .image, mediaType: "image/png", date: date, timeZone: utc)
+            == "Image 2026-10-08 at 14.05.07.png")
+        #expect(UserFiles.suggestedName(fileName: "   ", kind: .image, mediaType: "image/jpg", date: date, timeZone: utc)
+            == "Image 2026-10-08 at 14.05.07.jpg")
+        #expect(UserFiles.suggestedName(fileName: "...", kind: .image, mediaType: nil, date: date, timeZone: utc)
+            == "Image 2026-10-08 at 14.05.07.jpg")
+
+        // Actual image bytes determine the extension even when Sphinx uploaded a PNG as `image.jpg`.
+        let pngFile = directory.appendingPathComponent("cached-png")
+        try Self.imageData(type: .png).write(to: pngFile)
+        #expect(UserFiles.suggestedName(fileName: "image.jpg", kind: .image, mediaType: "image/jpg", file: pngFile, date: date, timeZone: utc)
+            == "Image 2026-10-08 at 14.05.07.png")
+
+        let jpegFile = directory.appendingPathComponent("cached-jpeg")
+        try Self.imageData(type: .jpeg).write(to: jpegFile)
+        #expect(UserFiles.suggestedName(fileName: "image.jpg", kind: .image, mediaType: "image/jpg", file: jpegFile, date: date, timeZone: utc)
+            == "Image 2026-10-08 at 14.05.07.jpg")
+
+        // A meaningful non-generic sender filename is preserved (and cleaned).
+        #expect(UserFiles.suggestedName(fileName: "architecture.png", kind: .image, mediaType: "image/png", file: pngFile, date: date, timeZone: utc)
+            == "architecture.png")
+        #expect(UserFiles.suggestedName(fileName: "../../floorplan.png", kind: .image, mediaType: "image/png", date: date, timeZone: utc)
+            == "-..-floorplan.png")
+
+        // Non-images and unverified files declared as images keep their own names.
+        #expect(UserFiles.suggestedName(fileName: "report.pdf", kind: .pdf, mediaType: "application/pdf", date: date, timeZone: utc)
+            == "report.pdf")
+        #expect(UserFiles.suggestedName(fileName: "image.jpg", kind: .file, mediaType: "image/jpg", date: date, timeZone: utc)
+            == "image.jpg")
+
+        // Saving multiple generic images in one batch into the same folder never collides.
+        let out = directory.appendingPathComponent("Saved")
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let saved = try (0..<3).map { _ in
+            let name = UserFiles.suggestedName(fileName: "image.jpg", kind: .image, mediaType: "image/jpg", file: pngFile, date: date, timeZone: utc)
+            return try UserFiles.save(pngFile, named: name, in: out).lastPathComponent
+        }
+        #expect(saved == [
+            "Image 2026-10-08 at 14.05.07.png",
+            "Image 2026-10-08 at 14.05.07 (1).png",
+            "Image 2026-10-08 at 14.05.07 (2).png",
+        ])
+    }
+
+    private static func imageData(type: UTType) throws -> Data {
+        let context = try #require(CGContext(
+            data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ))
+        let image = try #require(context.makeImage())
+        let data = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        return data as Data
+    }
 }

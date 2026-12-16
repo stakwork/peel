@@ -693,11 +693,15 @@ public actor WalletHost {
     // MARK: Sign in
 
     /// The page a worker's invite link names (`InviteLink.appOf`, its `a=`)
-    /// signs the account in as you, with no sheet and no tap (only the toast),
-    /// from the first time Peel opens it (docs/phases/13-worker-invite-iphone.md):
-    /// written as Peel opens that page, before it loads, for a new account and
-    /// one already here alike. Called only for a link an invite carried, never
-    /// for a `peel://open` link or an open from the Apps list.
+    /// signs a new account in as you, with no sheet and no tap (only the toast),
+    /// from the first time Peel opens it after onboarding
+    /// (docs/phases/13-worker-invite-iphone.md): written as Peel opens that
+    /// page, before it loads, and only for a newly created account
+    /// (`forNewAccount: true`). An existing account (`forNewAccount: false`)
+    /// is never pre-granted and must go through the consent sheet. Called only
+    /// for a link an invite carried during onboarding, never for a
+    /// `peel://open` link, an open from the Apps list, or a link tapped on a
+    /// device that already has an account.
     ///
     /// Keyed as that page's sheet-made grant is (`WalletScope.origin`, the
     /// link's origin exactly) so `signIn` finds it, and titled by its host until
@@ -706,7 +710,13 @@ public actor WalletHost {
     /// person chose) is left as it is; an expired one counts as none. True when
     /// it wrote.
     @discardableResult
-    public static func grantInvitePage(_ link: PublicAppLink, storage: Storage, now: Int64) throws -> Bool {
+    public static func grantInvitePage(
+        _ link: PublicAppLink,
+        forNewAccount: Bool,
+        storage: Storage,
+        now: Int64
+    ) throws -> Bool {
+        guard forNewAccount else { return false }
         let key = WalletScope.origin(link.origin).key
         let held = try storage.walletConnection(key: key).flatMap { $0.isExpired(now: now) ? nil : $0 }
         if held?.signIn != nil { return false }

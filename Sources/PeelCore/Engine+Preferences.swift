@@ -163,9 +163,15 @@ extension Engine {
     }
 
     private func noteSync(failure: String?) {
-        defer { preferencesWork.reported = failure }
-        guard let failure, failure != preferencesWork.reported, !closed else { return }
-        emit.yield(.coreError(failure))
+        let previous = preferencesWork.reported
+        preferencesWork.reported = failure
+        guard !closed else { return }
+        if let failure {
+            guard failure != previous else { return }
+            emit.yield(.serverCheckError(failure))
+        } else if previous != nil {
+            emit.yield(.serverCheckRecovered)
+        }
     }
 
     /// Syncs this account's preferences with the official apps' encrypted

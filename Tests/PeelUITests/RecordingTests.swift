@@ -246,11 +246,25 @@ struct RecordingMediaTests {
             try await RecordingMedia.extractAudio(from: video, to: temp("out.wav"))
         }
     }
+
+    @Test func delayedAudioIsPaddedWithLeadingSilenceForCaptions() async throws {
+        let video = try await SyntheticVideo.make(at: temp("delayed.mp4"), seconds: 3, audioDelay: 1.5)
+        let wav = temp("delayed.wav")
+        defer { try? FileManager.default.removeItem(at: video); try? FileManager.default.removeItem(at: wav) }
+        let seconds = try await RecordingMedia.extractAudio(from: video, to: wav)
+        #expect(abs(seconds - 3) < 0.15)
+        let data = try Data(contentsOf: wav)
+        let pcm = data.dropFirst(44)
+        // First 1.0 s (16,000 samples) is leading silence matching the audio track's offset.
+        #expect(pcm.prefix(16_000 * 2).allSatisfy { $0 == 0 })
+        // After 2.0 s the tone is present.
+        #expect(pcm.dropFirst(32_000 * 2).contains(where: { $0 != 0 }))
+    }
 }
 
 /// A small H.264 and AAC MP4: grey frames and a tone.
 private enum SyntheticVideo {
-    static func make(at url: URL, seconds: Int, sound: Bool = true) async throws -> URL {
+    static func make(at url: URL, seconds: Int, sound: Bool = true, audioDelay: TimeInterval = 0) async throws -> URL {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64,
@@ -289,7 +303,7 @@ private enum SyntheticVideo {
         CMAudioFormatDescriptionCreate(allocator: nil, asbd: format.streamDescription, layoutSize: 0, layout: nil,
                                        magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &description)
         let tone = try #require(description)
-        var sampleAt = 0
+        var sampleAt = Int((audioDelay * Double(rate)).rounded())
         let tune = Feed(audio) {
             guard sampleAt < seconds * rate else { return false }
             let start = sampleAt
@@ -470,5 +484,101 @@ struct RecordingPausesTests {
         #expect(file.writer.status == .completed)
         let seconds = try await AVURLAsset(url: url).load(.duration).seconds
         #expect(seconds > 1.7 && seconds < 2.1)
+    }
+}
+
+/// A recording starts only once picture and live mic audio are arriving
+/// (or the muted-mic fallback fires), with strictly rising timestamps per track.
+struct RecordingStartTests {
+    private func at(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 600) }
+
+    @Test func waitsForLiveMicBeforeStartingAndAlignsHeldFrame() {
+        var gate = RecordingStart(expectsMic: true)
+        #expect(gate.screen(at: at(100.0), complete: true) == .holdFrame)
+        #expect(gate.screen(at: at(100.5), complete: true) == .holdFrame)
+        #expect(gate.screen(at: at(100.6), complete: false) == .drop)
+        // Silent warmup buffers while the mic / Bluetooth HFP link spins up do not start the file.
+        #expect(gate.microphone(at: at(100.2), hasSound: false) == .drop)
+        #expect(gate.microphone(at: at(101.0), hasSound: false) == .drop)
+        #expect(!gate.started)
+
+        // First non-zero mic buffer begins the session at its timestamp, shifting the held frame to match.
+        #expect(
+            gate.microphone(at: at(101.8), hasSound: true)
+                == .begin(sessionStart: at(101.8), emitHeldFrame: true, flushHeldAudio: false, appendCurrent: true)
+        )
+        #expect(gate.started)
+        #expect(gate.sessionStart == at(101.8))
+
+        // Older or duplicate timestamps are dropped; strictly newer ones append.
+        #expect(gate.screen(at: at(101.7), complete: true) == .drop)
+        #expect(gate.screen(at: at(101.8), complete: true) == .drop)
+        #expect(gate.screen(at: at(101.85), complete: true) == .append)
+        #expect(gate.microphone(at: at(101.8), hasSound: true) == .drop)
+        #expect(gate.microphone(at: at(101.82), hasSound: false) == .append)
+    }
+
+    @Test func buffersLiveMicUntilFirstCompleteScreenFrame() {
+        var gate = RecordingStart(expectsMic: true)
+        #expect(gate.microphone(at: at(100.02), hasSound: true) == .holdAudio)
+        #expect(gate.microphone(at: at(100.04), hasSound: false) == .holdAudio)
+        #expect(gate.screen(at: at(100.04), complete: false) == .drop)
+        #expect(!gate.started)
+
+        #expect(
+            gate.screen(at: at(100.05), complete: true)
+                == .begin(sessionStart: at(100.05), emitHeldFrame: false, flushHeldAudio: true, appendCurrent: true)
+        )
+        let beforeStart = gate.acceptFlushedAudio(at: at(100.02))
+        let accepted = gate.acceptFlushedAudio(at: at(100.06))
+        let duplicate = gate.acceptFlushedAudio(at: at(100.06))
+        #expect(!beforeStart)
+        #expect(accepted)
+        #expect(!duplicate)
+        #expect(gate.microphone(at: at(100.08), hasSound: true) == .append)
+    }
+
+    @Test func startsImmediatelyWithoutAMic() {
+        var gate = RecordingStart(expectsMic: false)
+        #expect(gate.microphone(at: at(99.9), hasSound: true) == .drop)
+        #expect(
+            gate.screen(at: at(100.0), complete: true)
+                == .begin(sessionStart: at(100.0), emitHeldFrame: false, flushHeldAudio: false, appendCurrent: true)
+        )
+    }
+
+    @Test func fallsBackToVideoWhenMicStaysSilentAndAcceptsAudioLater() {
+        var gate = RecordingStart(expectsMic: true)
+        #expect(gate.screen(at: at(100.0), complete: true) == .holdFrame)
+        #expect(gate.microphone(at: at(100.5), hasSound: false) == .drop)
+
+        #expect(
+            gate.allowWithoutMic(at: at(103.0))
+                == .begin(sessionStart: at(103.0), emitHeldFrame: true, flushHeldAudio: false, appendCurrent: false)
+        )
+        #expect(gate.allowWithoutMic(at: at(104.0)) == nil)
+        // If the mic unmutes later, audio appends cleanly.
+        #expect(gate.microphone(at: at(105.0), hasSound: true) == .append)
+    }
+
+    @Test func fallbackBeforeAnyFrameStartsOnNextCompleteFrame() {
+        var gate = RecordingStart(expectsMic: true)
+        #expect(gate.allowWithoutMic(at: at(103.0)) == nil)
+        #expect(
+            gate.screen(at: at(103.2), complete: true)
+                == .begin(sessionStart: at(103.2), emitHeldFrame: false, flushHeldAudio: false, appendCurrent: true)
+        )
+    }
+
+    @Test func monotonicityHoldsAfterPauseResumeEmittedVideo() {
+        var gate = RecordingStart(expectsMic: false)
+        #expect(
+            gate.screen(at: at(100.0), complete: true)
+                == .begin(sessionStart: at(100.0), emitHeldFrame: false, flushHeldAudio: false, appendCurrent: true)
+        )
+        #expect(gate.screen(at: at(101.0), complete: true) == .append)
+        gate.noteEmittedVideo(at: at(101.1))
+        #expect(gate.screen(at: at(101.1), complete: true) == .drop)
+        #expect(gate.screen(at: at(101.2), complete: true) == .append)
     }
 }

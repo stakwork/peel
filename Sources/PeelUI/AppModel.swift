@@ -95,6 +95,14 @@ public final class AppModel {
         public static func showing(_ app: WorkspaceApp) -> Destination {
             app.box.map { .boxApp(box: $0, name: app.name) } ?? .app(peer: app.peer, name: app.name)
         }
+
+        /// Whether this destination belongs to Chats: a chat, the agent, Mentions, or Threads.
+        public var isChats: Bool {
+            switch self {
+            case .chat, .agent, .mentions, .threads: true
+            case .apps, .app, .boxApp, .payments, .automations, .segments, .account: false
+            }
+        }
     }
 
     /// Account's categories, listed where the sidebar was while it is open.
@@ -152,7 +160,7 @@ public final class AppModel {
         didSet {
             // The Mac rail's Chats goes back to what was last open in it: a chat, Mentions or Threads.
             switch destination {
-            case .chat?, .agent?, .mentions?, .threads?: chatsReturn = destination
+            case let dest? where dest.isChats: chatsReturn = dest
             // The Mac rail's Apps goes back to what was open in it: the store or an app.
             case .apps?: appsReturn = destination
             case .app(let peer, let name)?:
@@ -180,9 +188,13 @@ public final class AppModel {
                 loadingOlder = false
                 observeMessages()
                 checkOwnMessageStatus()
-                if openThread?.chat != selectedChat { openThread = nil }
                 if search?.chat != selectedChat { search = nil }
             }
+            let nextThread = Self.threadAfterMoving(
+                from: oldValue, to: destination, open: openThread, paused: pausedThread
+            )
+            pausedThread = nextThread.paused
+            if openThread != nextThread.open { openThread = nextThread.open }
             markSelectedChatRead()
         }
     }
@@ -197,6 +209,10 @@ public final class AppModel {
             }
         }
     }
+    /// The thread open beside a chat when leaving Chats for another section
+    /// (Apps, Payments, Automations, Segments, Account), reopened on returning
+    /// to that chat (`threadAfterMoving`).
+    @ObservationIgnored var pausedThread: ThreadRef?
     /// The chat whose details (a contact's, a tribe's) are open in the side
     /// panel, in the thread's place: opening either closes the other.
     public var detailsChat: String?
@@ -341,6 +357,10 @@ public final class AppModel {
     /// for onboarding to fill in (`takePendingInvite`). In memory only and never logged: an invite is a
     /// secret until it is used.
     public private(set) var pendingInvite: String?
+    /// The origin of the app named (`a=`) by the invite that just created this
+    /// account during onboarding: consumed once by `openingPublicApp(_:invited:)`
+    /// so `WalletHost.grantInvitePage` is only reachable from new-account onboarding.
+    @ObservationIgnored var onboardingInviteOrigin: String?
 
     /// Holds `link` for onboarding, or says why not when this Peel already has an account.
     public func take(invite link: String) {
@@ -364,9 +384,12 @@ public final class AppModel {
     public var diagnosticsNotice = Diagnostics.previousRun().isProblem
     /// The record's text while its sheet is open.
     public var diagnosticsRecord: DiagnosticRecord?
-    /// The notice a failed background check with the server put up
-    /// (`Engine.Event.serverCheckError`): dismissed by itself once connected.
+    /// The notice a failed background check or online sync with the server put up
+    /// (`Engine.Event.serverCheckError`): dismissed by itself once connected or recovered.
     @ObservationIgnored private var serverCheckNotice: String?
+    /// A global notice about a connection failing while sending
+    /// (`Engine.connectionFailedNotice`): dismissed once history is caught up.
+    @ObservationIgnored private var syncedNotice: String?
     /// The latest error that belongs to a conversation, shown inside it.
     public var conversationNotices: [String: String] = [:]
     /// Unread counts and mute levels by chat.
@@ -1122,6 +1145,13 @@ public final class AppModel {
         }
     }
 
+    /// Drops every chat's stale connection notice once the connection is synced.
+    func dropStaleConnectionNotices(at now: Date = .now) {
+        for chat in connectionNotices.staleChats(in: conversationNotices, synced: connectionHealth == .synced, at: now) {
+            conversationNotices[chat] = nil
+        }
+    }
+
     /// Asks the server, in the background, what became of the open chat's own
     /// messages it has not confirmed, so their bolts settle (rate-limited by the engine).
     private func checkOwnMessageStatus() {
@@ -1207,6 +1237,7 @@ public final class AppModel {
         profile.rememberedPIN?.forget()
         let created = try await Account.signup(profile, invite: invite, alias: name, pin: pin)
         await attach(created.engine)
+        onboardingInviteOrigin = InviteLink.appOf(input)?.origin
         rememberPIN(pin)
         return Engine.words(in: created.mnemonic)
     }
@@ -1326,7 +1357,10 @@ public final class AppModel {
             if !opening { observeMessages() }
         }
         focus = FocusTarget(message: current, inThread: inThread)
-        if opening { destination = .chat(chat) }
+        if opening {
+            if inThread { pausedThread = nil }
+            destination = .chat(chat)
+        }
         if inThread { openThread(of: current) }
     }
 
@@ -1420,6 +1454,14 @@ public final class AppModel {
         await attempt(String(localized: "discard", table: "Shared"), in: message.chat) { try await $0.discard(messageID: id) }
     }
 
+    /// Records `error` as `chat`'s notice, marking transient connection failures
+    /// so they clear automatically once Peel is synced again.
+    func showConversationError(_ error: any Error, couldNot action: String, in chat: String) {
+        let shown = PeelError.noted(error, couldNot: action)
+        conversationNotices[chat] = shown
+        connectionNotices.noted(shown: shown, in: chat, transient: PeelError.isConnectionFailure(error))
+    }
+
     /// Runs an action on one chat; a failure shows above that chat's
     /// composer. Returns whether it succeeded.
     @discardableResult
@@ -1430,7 +1472,7 @@ public final class AppModel {
             try await action(engine)
             return true
         } catch {
-            conversationNotices[chat] = PeelError.noted(error, couldNot: what)
+            showConversationError(error, couldNot: what, in: chat)
             return false
         }
     }
@@ -1491,7 +1533,7 @@ public final class AppModel {
             do {
                 try await engine.markRead(chat)
             } catch {
-                conversationNotices[chat] = PeelError.noted(error, couldNot: String(localized: "mark as read", table: "Shared"))
+                showConversationError(error, couldNot: String(localized: "mark as read", table: "Shared"), in: chat)
             }
         }
     }
@@ -1634,6 +1676,7 @@ public final class AppModel {
 
     public func deleteTribe(_ pubkey: String) async throws {
         try await signedIn().deleteTribe(pubkey)
+        if pausedThread?.chat == pubkey { pausedThread = nil }
         if selectedChat == pubkey { destination = nil }
     }
 
@@ -1664,8 +1707,9 @@ public final class AppModel {
             return true
         } catch {
             if case Engine.Failure.alreadyAnswered = error, self.engine === engine, joinAnswers[uuid] != nil { return false }
-            conversationNotices[message.chat] = PeelError.noted(
-                error, couldNot: approve ? String(localized: "approve", table: "Shared") : String(localized: "decline", table: "Shared"))
+            showConversationError(
+                error, couldNot: approve ? String(localized: "approve", table: "Shared") : String(localized: "decline", table: "Shared"),
+                in: message.chat)
             return false
         }
     }
@@ -1847,11 +1891,15 @@ public final class AppModel {
         pendingInvites = []
         focus = nil
         destination = nil
+        chatsReturn = nil
+        appsReturn = nil
         accountPage = .profile
         searchQuery = ""
         sidebarSearch.clear()
         timeline = .empty
         openThread = nil
+        pausedThread = nil
+        detailsChat = nil
         threads = []
         replyTargets = [:]
         // Peel's own pasted or promised files: in a tray, or under a failed upload.
@@ -1872,6 +1920,8 @@ public final class AppModel {
         conversationNotices = [:]
         connectionNotices = ConnectionNotices()
         notice = nil
+        serverCheckNotice = nil
+        syncedNotice = nil
         caughtUpHere = false
         syncFailing = false
         connection = .offline(retryIn: nil)
@@ -1906,12 +1956,15 @@ public final class AppModel {
         lastActiveAt = nil
         leftForegroundAt = nil
         lockOffersBiometrics = false
+        onboardingInviteOrigin = nil
         notifier.reset()
     }
 
     private func attach(_ engine: Engine) async {
         // An error from before this account opened no longer applies.
         notice = nil
+        serverCheckNotice = nil
+        syncedNotice = nil
         self.engine = engine
         let storage = engine.storage
         let settings = await engine.settings()
@@ -2012,11 +2065,11 @@ public final class AppModel {
                 } else {
                     reconnectAt = nil
                 }
-            case .conversationError(let chat, let message):
+            case .conversationError(let chat, let message, let transient):
                 Diagnostics.note(errorKind: .engine, detail: message)
                 let shown = PeelError.problem(message)
                 conversationNotices[chat] = shown
-                connectionNotices.noted(message, shown: shown, in: chat)
+                connectionNotices.noted(message, shown: shown, in: chat, transient: transient)
             case .connectionError(let message):
                 Diagnostics.note(errorKind: .connection, detail: message)
                 connectionError = PeelError.problem(message)
@@ -2028,7 +2081,11 @@ public final class AppModel {
                 balanceMsat = msat
             case .coreError(let message):
                 Diagnostics.note(errorKind: .core, detail: message)
-                notice = PeelError.problem(message)
+                let shown = PeelError.problem(message)
+                notice = shown
+                if message.hasPrefix(Engine.connectionFailedNotice) {
+                    syncedNotice = shown
+                }
             case .coreRecovered:
                 coreRecoveries += 1
             case .syncFailing(let failing):
@@ -2053,6 +2110,9 @@ public final class AppModel {
             case .caughtUp:
                 caughtUpHere = true
                 syncFailing = false
+                if notice != nil, notice == syncedNotice { notice = nil }
+                syncedNotice = nil
+                dropStaleConnectionNotices()
                 markEverythingReadIfClear()
             case .historyDone:
                 restoreProgress.restoring = false
@@ -2296,7 +2356,7 @@ public enum AgentConnectSource: Hashable, Sendable {
     case chat, dm, account, accountKey, automations
 }
 
-private extension AppModel.Destination {
+extension AppModel.Destination {
     var chat: String? {
         if case .chat(let chat) = self { chat } else { nil }
     }

@@ -30,6 +30,19 @@ struct FilePanels: FilePicking {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
+    /// A folder to save multiple files into, picked in an open panel; nil when
+    /// it was cancelled.
+    func saveDirectory(prompt: String? = nil) -> URL? {
+        guard !Offscreen.refuses("a save panel") else { return nil }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        if let prompt { panel.prompt = prompt }
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     /// Shows a file in the Finder, selected. Never opens it.
     func reveal(_ file: URL) {
         NSWorkspace.shared.activateFileViewerSelecting([file])

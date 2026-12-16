@@ -45,7 +45,7 @@ work.
   the invite is read as before; sections read from after the first `?` or `#`, or the whole text).
 - **The deeplink** (`PhoneRouter.open(peelLink:)`, host `join`): the invite is held as `pendingInvite` (memory only, never
   logged) for a device with no account; the app it names waits as `waitingLink` with `waitingLinkInvited`, dropped by
-  `reset()` and never carried to another link. An account already here ignores the invite and opens the app (now if ready, else
+  `reset()` and never carried to another link. An account already here ignores the invite and opens the app as an ordinary public app (consent sheet required, not pre-granted; now if ready, else
   after the PIN). `openWaitingLink` runs when the phase becomes `.ready`, which after a signup is when the person has checked
   their words (`enterApp`), so the page opens once the account is ready. A tapped link wins over the clipboard.
   - One departure from "dropped on `reset()`": onboarding's own reset (`reset(keepingInvite: true)`, called when the phase turns
@@ -64,10 +64,10 @@ work.
   root challenge offers the account's key alone; a domain challenge is unchanged. The connect sheets (iPhone, Mac) draw no
   picker for one key. This departs from strut's `specs/WALLET.md` "Signing a visitor in" step 5, as Android's phase 49 did.
 - **The invite's page is granted sign-in** (`WalletHost.grantInvitePage`): when Peel opens the page an invite's `a=` named
-  (`PhoneRouter` passes `invited: true` only for that link), a wallet connection for the page's origin that signs in with
+  during new-account onboarding (`PhoneRouter` passes `invited: true` only when `!hasAccount`, `AppModel` records `onboardingInviteOrigin` in `createAccount` and consumes it once in `openingPublicApp`, and `WalletHost.grantInvitePage` requires `forNewAccount: true`), a wallet connection for the page's origin that signs in with
   `.root` is written before the page loads (`AppModel.openingPublicApp`). Keyed `origin:<origin>`, `app` `/<?app=>`, title and
   place the host. An existing connection keeps its grant and gains the sign-in; one that already signs in is left alone; an
-  expired one counts as none. A `peel://open` link or an open from Apps is never granted. Tested in `VisitorSignInTests`.
+  expired one counts as none. A `peel://open` link, an open from Apps, or a `peel://join` link on a phone that already has an account is never granted. Tested in `VisitorSignInTests`.
 - **Opened public apps stay in Apps** (`Storage+PublicApps.swift`, migration v37 `publicApp(seller, app, url, origin,
   openedAt)`, one row per seller+app; `OpenedPublicApp`; `AppModel.openedApps`, `openingPublicApp`, `forgetOpenedApp`): every
   public page that comes on screen is kept, whichever way it came. The iPhone's Apps lists them with the workspace apps, after

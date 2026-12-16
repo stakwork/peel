@@ -221,7 +221,13 @@ extension Engine {
     }
 
     private func reportRequestError(_ error: any Error) {
-        emit.yield(.coreError("answering the agent's request: \(PeelError.readable(error))"))
+        guard !Task.isCancelled, !(error is CancellationError) else { return }
+        if PeelError.isConnectionFailure(error) {
+            guard transport != nil else { return }
+            emit.yield(.serverCheckError("answering the agent's request: \(PeelError.readable(error))"))
+        } else {
+            emit.yield(.coreError("answering the agent's request: \(PeelError.readable(error))"))
+        }
     }
 
     // MARK: - The envelope

@@ -66,7 +66,7 @@ struct Session {
             "history failed: \(reason)"
         case .historyResumed(let restart):
             restart ? "history restarting" : "history resuming"
-        case .conversationError(let chat, let message):
+        case .conversationError(let chat, let message, _):
             "error in \(chat.prefix(12)): \(message)"
         case .connectionError(let message):
             "connecting: \(message)"

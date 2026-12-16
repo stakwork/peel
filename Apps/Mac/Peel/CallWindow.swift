@@ -26,6 +26,13 @@ struct CallWindow: View {
         .foregroundStyle(Theme.text)
         .ignoresSafeArea(edges: .top)
         .navigationTitle(model.calls.call?.title ?? String(localized: "Call"))
+        .environment(\.openURL, OpenURLAction { url in
+            if model.openTribeLink(url.absoluteString) { return .handled }
+            if PublicAppLink(peelLink: url) != nil, model.openPeelLink(url) { return .handled }
+            if model.openBoxAppLink(url) { return .handled }
+            model.web.linkAction(url)
+            return .handled
+        })
         .peelMenuHost()
         .onAppear { if model.calls.call == nil { dismissWindow(id: Self.id) } }
         .onChange(of: model.calls.call == nil) { _, gone in if gone { dismissWindow(id: Self.id) } }

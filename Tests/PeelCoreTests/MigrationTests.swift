@@ -182,6 +182,16 @@ struct MigrationTests {
         #expect(try #require(try await first(storage.conversations())).isEmpty)
     }
 
+    /// v46 adds `proposal.dismissedAt`, so dismissed finished cards stay dismissed across restarts.
+    @Test func v46AddsProposalDismissedAt() throws {
+        let queue = try profile.queue()
+        try Storage.migrator.migrate(queue, upTo: "v45")
+        try queue.close()
+        _ = try profile.storage()
+        let columns = try rows(profile, "SELECT name FROM pragma_table_info('proposal')").map { $0["name"] as String }
+        #expect(columns.contains("dismissedAt"))
+    }
+
     /// v27 marks the control messages stored before it, in direct messages only.
     @Test func v27MarksStoredControlMessages() throws {
         let queue = try profile.queue()

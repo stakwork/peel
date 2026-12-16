@@ -55,6 +55,21 @@ public final class LocalApps {
         readingApps = false
     }
 
+    /// Matches an http/https `?app=<name>` URL (with optional `&version=` and
+    /// `&input=`) against the apps listed on Peel's own local strut (`apps`),
+    /// when no linked box matched the URL. Accepts root (`/`) or single-segment
+    /// mount paths (e.g. `/lab/`), and only matches apps actually installed here.
+    public func appLink(for url: URL) -> (app: WorkspaceApp, link: StrutAppLink)? {
+        guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else { return nil }
+        let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? "/"
+        guard path.isEmpty || path == "/" || path.split(separator: "/").count == 1 else { return nil }
+        let folder = path.hasSuffix("/") ? path : path + "/"
+        guard let link = StrutAppLink(url, folder: folder, from: .org),
+              let named = link.app.app,
+              let listed = apps.first(where: { $0.peer == nil && $0.name == named.name }) else { return nil }
+        return (listed, link)
+    }
+
     /// Clears state when the account closes.
     public func close() {
         stopReading()

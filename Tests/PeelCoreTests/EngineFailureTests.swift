@@ -60,7 +60,7 @@ struct EngineFailureTests {
         var errors: [String] = []
         for await event in engine.events {
             if case .coreError(let message) = event { errors.append(message) }
-            if case .conversationError(_, let message) = event { errors.append(message) }
+            if case .conversationError(_, let message, _) = event { errors.append(message) }
         }
         #expect(errors == ["something else broke"])
     }

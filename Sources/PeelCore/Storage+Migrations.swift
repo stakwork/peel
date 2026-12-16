@@ -766,6 +766,11 @@ extension Storage {
                 WHERE noWords = 0 AND (type IN (0, 6) OR (type IN (5, 19, 29, 32) AND deleted = 0));
                 """)
         }
+        migrator.registerMigration("v46") { db in
+            // When the person dismissed a finished box proposal card from the
+            // end of the agent chat (`KeptProposal.dismissedAt`). NULL: not dismissed.
+            try db.execute(sql: "ALTER TABLE proposal ADD COLUMN dismissedAt INTEGER")
+        }
         return migrator
     }
 }

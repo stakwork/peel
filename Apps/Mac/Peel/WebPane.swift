@@ -61,6 +61,11 @@ final class WebPane: NSObject, Identifiable {
         case failed(String, reason: String)
     }
 
+    /// Optional hook for intercepting linked-box `?app=` URLs (wired by `AppModel`)
+    /// so links routed through `linkAction` (from `WebPane`, `StrutAppWindows`,
+    /// `WorkspaceAppView`, etc.) open authenticated in a new Peel window.
+    @ObservationIgnored var openBoxApp: ((URL) -> Bool)?
+
     /// Every link SwiftUI opens in the main window (`opensLinksInWebPane`):
     /// an external-browser link (`WebPage.externalLink(for:)`) opens in the
     /// default browser; an http or https page comes here, or goes to the
@@ -77,6 +82,7 @@ final class WebPane: NSObject, Identifiable {
         guard let self, let page = WebPage.address(url), !NSEvent.modifierFlags.contains(.command) else {
             return .systemAction
         }
+        if openBoxApp?(page) == true { return .handled }
         open(page)
         return .handled
     }

@@ -121,11 +121,12 @@ public struct StrutAppLink: Sendable, Equatable {
     }
 
     /// The app link `url` is: strut's UI in its `folder` (the path the UI is
-    /// served at, with its `/`) naming an app by `?app=`, read from a page
-    /// of `source`. Nil for a link to anything else (a run, a job, a file),
-    /// an app name strut would refuse, an input past `longestInput`, and an
-    /// `app` or `input` given twice or that does not decode: strut and Peel
-    /// would each read such a link their own way.
+    /// served at, with its `/`) naming an app by `?app=` (with optional
+    /// `&version=` and `&input=`), read from a page of `source`. Nil for a
+    /// link to anything else (a run, a job, a file), an app name or version
+    /// strut would refuse, an input past `longestInput`, and an `app`,
+    /// `version` or `input` given twice or that does not decode: strut and
+    /// Peel would each read such a link their own way.
     public init?(_ url: URL, folder: String, from source: Source) {
         // Another server's public app is never one of this strut's own (`StrutUI.remote`).
         guard StrutUI.isPage(url, in: folder), !StrutUI.namesRemote(url),
@@ -133,14 +134,26 @@ public struct StrutAppLink: Sendable, Equatable {
         // As strut's UI reads its address (`URLSearchParams`): `+` is a space.
         func decoded(_ part: Substring) -> String? { part.replacingOccurrences(of: "+", with: " ").removingPercentEncoding }
         var app: String?
+        var version: String?
         var input: String?
         for item in (parts.percentEncodedQuery ?? "").split(separator: "&") {
             let pair = item.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            guard let name = decoded(pair[0]), name == "app" || name == "input" else { continue }
-            guard let value = decoded(pair.count > 1 ? pair[1] : ""), (name == "app" ? app : input) == nil else { return nil }
-            if name == "app" { app = value } else { input = value }
+            guard let name = decoded(pair[0]), name == "app" || name == "version" || name == "input" else { continue }
+            guard let value = decoded(pair.count > 1 ? pair[1] : "") else { return nil }
+            switch name {
+            case "app":
+                guard app == nil else { return nil }
+                app = value
+            case "version":
+                guard version == nil else { return nil }
+                version = value
+            default:
+                guard input == nil else { return nil }
+                input = value
+            }
         }
-        guard let key = app, !key.isEmpty else { return nil }
+        guard var key = app, !key.isEmpty else { return nil }
+        if let version, !version.isEmpty { key += "@\(version)" }
         if input?.isEmpty == true { input = nil }
         guard (input?.utf8.count ?? 0) <= Self.longestInput else { return nil }
         let named: String

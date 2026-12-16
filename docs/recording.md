@@ -58,8 +58,11 @@ Record, "Recording…").
   file is written in 2 s fragments, so a quit or crash mid-recording
   leaves what was written playable; after Stop it is written again
   whole, index first, captions or not, so a chat's player starts before
-  the download ends. The file starts at the first whole frame;
-  sound before it is dropped. A Mac with no mic records the picture alone.
+  the download ends. When a mic is present, the file starts once both a
+  whole screen frame and live (non-zero) mic audio are arriving
+  (`RecordingStart`), with a 3 s fallback so a hardware-muted mic never
+  hangs startup (and immediately shows "No sound from your mic"). A Mac
+  with no mic starts on the first whole frame and records the picture alone.
   The recording runs up to Account › Segments' Segment limit (5, 15, 30
   or 60 minutes; 30 by default), only so a forgotten one cannot fill the
   disk. The Ready bar says "Up to 30 min"; in the last minute the bar
@@ -91,9 +94,12 @@ Record, "Recording…").
   dragged anywhere. ScreenCaptureKit records it as part of the display.
 - **Control bar** (`RecordingBarPanel`). The dictation HUD's pill, at the
   bottom centre of the recorded display. Once a screen is picked: Cancel
-  and Record, with the camera bubble already up to place. Recording: a red
-  dot and the time, Discard (X), Pause and Stop (tick). macOS's own menu bar Stop ends it too, and keeps
-  the file.
+  and Record, with the camera bubble already up to place. After Record,
+  while capture and the mic (including Bluetooth profile switching) spin
+  up: Cancel and a spinner with "Starting…" (no red dot yet, so you never
+  talk before audio is live). Recording: a red dot and the time, Discard
+  (X), Pause and Stop (tick). macOS's own menu bar Stop ends it too, and
+  keeps the file.
 - **Pause** (board: option A, Tom, 2026-10-30). For a wait mid-recording:
   Pause swaps to Play in place, the bar keeping its size, the time held
   and dimmed and the dot a ring. The capture keeps running so Resume is

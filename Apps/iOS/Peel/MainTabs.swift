@@ -68,6 +68,11 @@ struct MainTabs: View {
             if model.openTribeLink(url.absoluteString) { return .handled }
             // A public app's link opens in Peel (queued while locked), never in the system's browser.
             if PublicAppLink(peelLink: url) != nil, router.open(peelLink: url) { return .handled }
+            // A linked box's app link (?app=...) opens authenticated in Peel's OrgPageSheet.
+            if let (box, link) = model.boxes.appLink(for: url) {
+                Task { if let page = await model.boxes.page(of: box, link: link) { router.orgPage = page } }
+                return .handled
+            }
             return .systemAction
         })
         // Its box no longer linked: the page and its token go.

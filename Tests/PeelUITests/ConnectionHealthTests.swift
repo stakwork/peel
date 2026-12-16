@@ -72,4 +72,32 @@ struct ConnectionHealthTests {
         let stale7 = notices.isStale("shown", in: "b", synced: true, at: later)
         #expect(!stale7)
     }
+
+    @Test func transientConnectionNoticesDropOnceSyncedAcrossAllChats() {
+        var notices = ConnectionNotices()
+        let now = Date(timeIntervalSince1970: 1_000)
+        notices.noted("Not delivered: not connected to the server", shown: "Not delivered: not connected to the server.", in: "a", transient: true, at: now)
+        notices.noted(shown: "Could not send. Not connected to the server.", in: "b", transient: true, at: now)
+        notices.noted("Not delivered: the balance is not enough for that", shown: "Not delivered: the balance is not enough for that.", in: "c", transient: false, at: now)
+        let current = [
+            "a": "Not delivered: not connected to the server.",
+            "b": "Could not send. Not connected to the server.",
+            "c": "Not delivered: the balance is not enough for that.",
+        ]
+        // Still offline and fresh: nothing drops yet.
+        #expect(notices.staleChats(in: current, synced: false, at: now.addingTimeInterval(10)).isEmpty)
+        // Synced: both transient connection notices drop, sticky refusal stays.
+        let dropped = Set(notices.staleChats(in: current, synced: true, at: now.addingTimeInterval(10)))
+        #expect(dropped == ["a", "b"])
+        // Already cleared: nothing left to drop.
+        #expect(notices.staleChats(in: current, synced: true, at: now.addingTimeInterval(10)).isEmpty)
+    }
+
+    @Test func aReplacedTransientNoticeIsLeftAlone() {
+        var notices = ConnectionNotices()
+        let now = Date(timeIntervalSince1970: 1_000)
+        notices.noted(shown: "Could not send. Not connected to the server.", in: "a", transient: true, at: now)
+        let current = ["a": "Set your name before sending messages"]
+        #expect(notices.staleChats(in: current, synced: true, at: now).isEmpty)
+    }
 }

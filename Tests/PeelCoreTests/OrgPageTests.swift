@@ -124,6 +124,9 @@ struct StrutAppLinkTests {
         ("?app=tools%2Fboard&input=", .own, "tools/board", nil),
         // On a linked server's own strut, one of its own.
         ("?app=board", .org, "board", nil),
+        ("?app=stadeum%2Fdevops%2Fapp&version=v28&input=page%3Dinventory%26jamie%3D1", .org, "stadeum/devops/app@v28", "page=inventory&jamie=1"),
+        ("?app=board&version=", .org, "board", nil),
+        ("?app=%40acme%2Fboard&version=v3", .own, "@acme/board@v3", nil),
         // `URLSearchParams`: a bare `+` is a space.
         ("?app=bench&input=q%3Da+b", .own, "bench", "q=a b"),
     ] as [(String, StrutAppLink.Source, String, String?)])
@@ -139,13 +142,16 @@ struct StrutAppLinkTests {
         // A run, a job: no app.
         ("http://127.0.0.1:4100/?wf=clip&run=1", .own),
         ("http://127.0.0.1:4100/?app=&input=v%3D1", .own),
-        // Not a name strut gives an app.
+        // Not a name or version strut gives an app.
         ("http://127.0.0.1:4100/?app=..%2Fx", .own),
+        ("http://127.0.0.1:4100/?app=board&version=bad", .org),
+        ("http://127.0.0.1:4100/?app=board@v2&version=v3", .org),
         // Not strut's UI: an app's own document on the same strut.
         ("http://127.0.0.1:4100/apps/board/v1/files/dist/index.html?app=board", .own),
         // Given twice, or not decoding: strut would read it its own way.
         ("http://127.0.0.1:4100/?app=bench&app=other", .own),
         ("http://127.0.0.1:4100/?app=&app=board", .own),
+        ("http://127.0.0.1:4100/?app=board&version=v1&version=v2", .org),
         ("http://127.0.0.1:4100/?app=b&input=&input=v%3D1", .own),
         ("http://127.0.0.1:4100/?app=b&%61pp=c", .own),
         ("http://127.0.0.1:4100/?app=b&input=%FF", .own),

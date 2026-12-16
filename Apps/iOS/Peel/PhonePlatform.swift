@@ -98,6 +98,7 @@ struct PhonePresence: AppPresence {
 struct PhoneFiles: FilePicking {
     func open(prompt: String?, multiple: Bool, directories: Bool, types: [UTType]) -> [URL]? { nil }
     func saveLocation(named name: String) -> URL? { nil }
+    func saveDirectory(prompt: String?) -> URL? { nil }
     func reveal(_ file: URL) {}
 }
 

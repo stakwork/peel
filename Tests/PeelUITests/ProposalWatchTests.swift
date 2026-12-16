@@ -384,6 +384,49 @@ extension ProposalWatchTests {
         #expect(state.decisions == ["p-mine accept"] && watch.kept[key]?.record.status == .applied)
     }
 
+    /// Dismissing a finished box proposal removes its card from the end of the
+    /// agent chat immediately and keeps it hidden across polls and restarts;
+    /// dismissing a pending proposal does nothing.
+    @Test func aDismissedOrgProposalStaysHiddenAcrossPollsAndReopen() async throws {
+        let storage = try profile.storage()
+        let clock = Clock(Date(timeIntervalSince1970: 1_800_000_000))
+        let (state, stub, url) = try await standInBox()
+        defer { stub.stop() }
+        state.add("p-dismiss", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7")
+        let boxes = try linkedBoxes([url])
+        defer { boxes.close() }
+
+        let watch = await makeWatch(storage) { clock.now }
+        watch.boxes = boxes
+        await watch.tick()
+        let key = ProposalKey(source: .box(try #require(URL(string: url))), id: "p-dismiss")
+        #expect(watch.orgCards.map(\.key) == [key])
+
+        // Pending: dismiss is ignored.
+        watch.dismiss(key)
+        #expect(watch.orgCards.map(\.key) == [key] && watch.kept[key]?.isDismissed == false)
+
+        // Rejected: still visible until dismissed.
+        await watch.decide(key, accept: false)
+        #expect(watch.kept[key]?.record.status == .rejected && watch.kept[key]?.isOver == true)
+        #expect(watch.orgCards.map(\.key) == [key])
+
+        // Dismissed: gone immediately, and stays gone across another poll and a reopen.
+        clock.advance(5)
+        watch.dismiss(key)
+        #expect(watch.orgCards.isEmpty && watch.kept[key]?.dismissedAt == clock.now)
+
+        clock.advance(60)
+        await watch.tick()
+        #expect(watch.orgCards.isEmpty)
+
+        watch.close()
+        await watch.open(storage)
+        watch.boxes = boxes
+        await watch.tick()
+        #expect(watch.kept[key]?.isDismissed == true && watch.orgCards.isEmpty)
+    }
+
     /// A box as the watch reads it: its proposals by id, the token it takes
     /// (a renewal makes another), the decisions taken, and every request
     /// as "<method> <path> <bearer>" ("-" for none).

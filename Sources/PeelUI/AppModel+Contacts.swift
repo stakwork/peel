@@ -41,6 +41,7 @@ extension AppModel {
         try await signedIn().deleteContact(pubkey)
         if calls.call?.chat == pubkey { calls.leave() }
         if openThread?.chat == pubkey { openThread = nil }
+        if pausedThread?.chat == pubkey { pausedThread = nil }
         let composers = Set(drafts.keys).union(replyTargets.keys).union(pendingFiles.keys).union(attachmentPrices.keys)
         for composer in composers where composer.chat == pubkey {
             drafts[composer] = nil
@@ -65,7 +66,7 @@ extension AppModel {
         do {
             try await deleteContact(pubkey, movesSelection: movesSelection)
         } catch {
-            conversationNotices[pubkey] = PeelError.noted(error, couldNot: String(localized: "delete the contact", table: "Shared"))
+            showConversationError(error, couldNot: String(localized: "delete the contact", table: "Shared"), in: pubkey)
         }
     }
 

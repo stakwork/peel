@@ -126,6 +126,25 @@ struct MessageMarkupTests {
         #expect(spans("[a](https://a.co)").map(\.2) == ["[a](https://a.co)"])
     }
 
+    @Test func namedLinkKeepsTrailingPunctuationAndLongQueryStrings() {
+        let devopsURL = "https://strut.peel.stadeum.ai/?app=stadeum/devops/app&input=page%3Dinventory%26kind%3DDevOpsStorage%26open_id%3Dvol-0219a207e359c3d66%26q%3Dvol-0219a207e359c3d66%26jamie%3D1%26prompt%3DVolume%2Bpeel-os-build-data%2B%2528vol-0219a207e359c3d66%2529%2Bon%2Bpeel-os-build%2B%2528i-0946fe4e69926ca5b%2529%2Bis%2B84.0%2525%2Bfull.%2BPropose%2Ba%2Bread-only%2BSSM%2Bcommand%2Bto%2Binspect%2Bdisk%2Busage."
+        let line = "- peel-os-build-data (`vol-0219a207e359c3d66`) — **84.0%** · [Chat with Jamie](\(devopsURL))"
+        let links = MessageMarkup.spans(in: line).filter {
+            if case .namedLink = $0.kind { return true }
+            return false
+        }
+        #expect(links.count == 1)
+        #expect(links.first?.text == "Chat with Jamie")
+        if case .namedLink(let url)? = links.first?.kind {
+            #expect(url.absoluteString == devopsURL)
+        }
+        #expect(shown("[docs](https://a.co/path_)") == ["docs[named https://a.co/path_]"])
+        #expect(shown("[Swift](https://en.wikipedia.org/wiki/Swift_(programming_language))") == [
+            "Swift[named https://en.wikipedia.org/wiki/Swift_(programming_language)]",
+        ])
+        #expect(shown("([docs](https://a.co/x))") == ["(", "docs[named https://a.co/x]", ")"])
+    }
+
     @Test(arguments: [
         "[x](http://a.co)", "[x](javascript:alert)", "[x](file:///etc/passwd)", "[x](https://user@a.co)",
         "[x](sphinx.chat://?action=tribe)", "[x](a.co)",

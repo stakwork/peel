@@ -279,6 +279,15 @@ public final class ProposalWatch {
         wake()
     }
 
+    /// Dismisses a finished proposal's card from the end of the agent chat,
+    /// keeping that choice across polls and restarts. Open proposals are ignored.
+    public func dismiss(_ key: ProposalKey) {
+        guard var proposal = kept[key], proposal.isOver, !proposal.isDismissed else { return }
+        let now = now()
+        proposal.dismissedAt = now
+        store(proposal, at: now)
+    }
+
     /// Peel came to the front: the boxes are listed now.
     public func cameToFront() {
         listSoon = true
@@ -519,6 +528,7 @@ public final class ProposalWatch {
         // A tribe's card is under its post, never here too: one place to decide it.
         let cards = kept.values.filter { proposal in
             proposal.fromStrut && remote(proposal.source) != nil
+                && !proposal.isDismissed
                 && (proposal.ending.map { now.timeIntervalSince($0.at) < Self.shownAfterOver } ?? true)
         }.sorted { ($0.record.createdAt ?? $0.readAt, $0.record.id) < ($1.record.createdAt ?? $1.readAt, $1.record.id) }
             .map { proposal in

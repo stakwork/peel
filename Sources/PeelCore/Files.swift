@@ -283,16 +283,85 @@ public enum UserFiles {
         try quarantine(target)
     }
 
+    /// The default name offered when saving an attachment (Save as…, Save all…,
+    /// Downloads). Keeps a sender's meaningful name, cleaned; for an image with
+    /// no name or the generic placeholder (`image`, `image.jpg`, `image.gif`, …
+    /// that Sphinx uses so a sender's local filename is not sent in the clear to
+    /// the memes server), returns a timestamped name
+    /// (`Image 2026-10-08 at 14.05.07.png`) with the right extension from the
+    /// image bytes, name, or MIME type.
+    public static func suggestedName(
+        fileName: String?, kind: AttachmentKind?, mediaType: String?, file: URL? = nil,
+        date: Date = Date(), timeZone: TimeZone = .current
+    ) -> String {
+        let raw = fileName?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        let cleaned = raw.map(cleanName)
+        if kind == .image, isGenericImageName(raw) {
+            let ext = imageExtension(file: file, fileName: cleaned, mediaType: mediaType)
+            return imageFileName(at: date, ext: ext, timeZone: timeZone)
+        }
+        if let cleaned, !cleaned.isEmpty { return cleaned }
+        if let fallback = AttachmentKind.fallbackName(mediaType: mediaType) { return fallback }
+        return file.map { cleanName($0.lastPathComponent) } ?? "file"
+    }
+
+    /// `"Image 2026-10-08 at 14.05.07.png"`: matches macOS screenshot naming
+    /// (and `IncomingFiles.imageName`), with seconds so consecutive Save As
+    /// downloads do not collide.
+    public static func imageFileName(at date: Date, ext: String, timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        let suffix = ext.isEmpty ? "" : ".\(ext)"
+        return String(
+            format: "Image %04d-%02d-%02d at %02d.%02d.%02d%@",
+            parts.year ?? 0, parts.month ?? 0, parts.day ?? 0,
+            parts.hour ?? 0, parts.minute ?? 0, parts.second ?? 0,
+            suffix
+        )
+    }
+
+    /// Whether an image's name is absent, has no usable stem, or is the generic
+    /// placeholder `image` (with or without an extension).
+    private static func isGenericImageName(_ name: String?) -> Bool {
+        guard let name else { return true }
+        let sanitized = sanitize(name)
+        if sanitized.isEmpty { return true }
+        let stem = (sanitized as NSString).deletingPathExtension
+            .trimmingCharacters(in: .whitespaces)
+            .lowercased()
+        return stem.isEmpty || stem == "image"
+    }
+
+    /// Extension for a saved image: the decoded image's own format first (Sphinx
+    /// uploads PNGs and HEICs as `image.jpg` with bytes unchanged), then the
+    /// name's extension, then the MIME type's, then `"jpg"`.
+    private static func imageExtension(file: URL?, fileName: String?, mediaType: String?) -> String {
+        if let file, let ext = imageExtension(of: file) { return ext }
+        if let ext = (fileName as NSString?)?.pathExtension.lowercased().nilIfEmpty,
+           ext.count <= 10, ext.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) {
+            return ext == "jpeg" ? "jpg" : ext
+        }
+        if let ext = AttachmentKind.fileExtension(mediaType: mediaType)?.lowercased().nilIfEmpty {
+            return ext == "jpeg" ? "jpg" : ext
+        }
+        return "jpg"
+    }
+
+    private static func imageExtension(of file: URL) -> String? {
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let identifier = CGImageSourceGetType(source) as String?,
+              let type = UTType(identifier) else { return nil }
+        if type == .jpeg { return "jpg" }
+        return type.preferredFilenameExtension
+    }
+
     /// A name that stays one file name: no folders, no hidden file, no
     /// control characters (bidirectional overrides among them), and at most
     /// `maxNameBytes` (the file system takes 255) with its extension kept,
     /// so shortening never turns "….pdf" into another type.
     public static func cleanName(_ name: String) -> String {
-        var clean = name.withoutControlCharacters
-            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        // Spaces and dots both, so " .zshrc" cannot become a hidden ".zshrc".
-        while let first = clean.first, first == "." || first.isWhitespace { clean.removeFirst() }
-        clean = clean.trimmingCharacters(in: .whitespaces)
+        let clean = sanitize(name)
         guard clean.utf8.count > maxNameBytes else { return clean.isEmpty ? "file" : clean }
         let ext = (clean as NSString).pathExtension
         let suffix = (1...16).contains(ext.utf8.count) && clean.hasSuffix("." + ext) ? "." + ext : ""
@@ -304,6 +373,14 @@ public enum UserFiles {
         }
         // One huge character (a letter under a pile of accents) leaves no stem.
         return (stem.isEmpty ? "file" : stem) + suffix
+    }
+
+    private static func sanitize(_ name: String) -> String {
+        var clean = name.withoutControlCharacters
+            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        // Spaces and dots both, so " .zshrc" cannot become a hidden ".zshrc".
+        while let first = clean.first, first == "." || first.isWhitespace { clean.removeFirst() }
+        return clean.trimmingCharacters(in: .whitespaces)
     }
 
     static let maxNameBytes = 200

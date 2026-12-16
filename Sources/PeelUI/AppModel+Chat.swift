@@ -261,6 +261,7 @@ extension AppModel {
     /// closing the open thread.
     public func openDetails(of chat: String) {
         closeThread()
+        reader = nil
         detailsChat = chat
     }
 

@@ -121,6 +121,10 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     public var card: MessageLink.Card?
     /// A GIF from Giphy: drawn above its caption, the row's text.
     public var giphy: Giphy?
+    /// A message too long to lay out in a list (`MessageMarkup.isLong`): the
+    /// row draws this bounded preview and "Show more", which opens the whole
+    /// text in the reader (`AppModel.openReader`), outside any list.
+    public var longPreview: MessageMarkup.Preview?
     public var sender: Sender
     /// In a tribe, someone else's alias as sent; nil in a direct message.
     public var member: String? { inTribe && !sender.isMe ? sender.alias : nil }
@@ -289,7 +293,15 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
         for index in rows.indices where rows[index].kind == .message {
             rows[index].call = callServer.flatMap { CallLink(in: rows[index].message, server: $0) }
             if rows[index].call == nil, !rows[index].message.deleted {
-                rows[index].card = MessageLink.card(in: rows[index].message.shownText)
+                let text = rows[index].message.shownText
+                // A long message gets no card: finding one reads every word of
+                // hundreds of kilobytes on each rebuild, and its links are all in
+                // the reader. It gets its bounded preview instead (`longPreview`).
+                if let preview = MessageMarkup.preview(of: text) {
+                    rows[index].longPreview = preview
+                } else {
+                    rows[index].card = MessageLink.card(in: text)
+                }
                 rows[index].giphy = rows[index].message.giphy
             }
             rows[index].boosts = boostsOn(rows[index].message)

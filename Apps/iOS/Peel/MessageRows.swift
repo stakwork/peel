@@ -235,6 +235,7 @@ struct DeliveredBolt: View {
 /// A message's body: the quote, a GIF or the attachment, the call, then the
 /// text through the shared renderer.
 struct MessageBodyView: View {
+    @Environment(AppModel.self) private var model
     let row: ChatRow
 
     var body: some View {
@@ -257,6 +258,10 @@ struct MessageBodyView: View {
                 if message.attachmentKind != nil { AttachmentBlock(row: row) }
                 if let call = row.call {
                     CallBlock(link: call, message: message)
+                } else if let preview = row.longPreview {
+                    // Too long for a list row: its start, and the rest in the reader.
+                    MessageText(text: preview.text, chat: message.chat, size: PhoneFont.message.size)
+                    ShowMoreButton(preview: preview) { model.openReader(row) }
                 } else if !text.isEmpty {
                     MessageText(text: text, chat: message.chat, size: PhoneFont.message.size)
                 }

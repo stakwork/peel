@@ -1468,9 +1468,11 @@ is a short plan. Update the status and the journal when you finish something.
   an edit to dictated text is done) and `TalkTests` (the live text, where
   Jamie's cards go in it, and the phase from what LiveKit Agents publish;
   a Talk call started on a stand-in home, its refusal, and no group call
-  left unasked) and `InvoiceBlockerTests` (the insufficient-balance notice's
+  left unasked), `InvoiceBlockerTests` (the insufficient-balance notice's
   four cases: full-balance sweep, over-balance, waiting sats and under the
-  minimum fee reserve)
+  minimum fee reserve) and `LongMessageRowTests` (a message too long for a
+  list row gets a bounded preview for "Show more" and the reader, and no
+  link card)
 - `Tests/PeelTestSupport/` — `Fixtures.swift`, the fixtures PeelCoreTests,
   PeelUITests and PeelAgentTests share (`TempProfile`, `rows`, `uuid`, `dm`,
   `Message.fixture`, `sender`, the keys, `registeredStorage`,

@@ -181,6 +181,7 @@ public final class AppModel {
                 observeMessages()
                 checkOwnMessageStatus()
                 if openThread?.chat != selectedChat { openThread = nil }
+                if reader?.chat != selectedChat { reader = nil }
                 if search?.chat != selectedChat { search = nil }
             }
             markSelectedChatRead()
@@ -192,7 +193,7 @@ public final class AppModel {
     public var openThread: ThreadRef? {
         didSet {
             if openThread != oldValue {
-                if openThread != nil { detailsChat = nil }
+                if openThread != nil { detailsChat = nil; reader = nil }
                 observeThread()
             }
         }
@@ -200,6 +201,9 @@ public final class AppModel {
     /// The chat whose details (a contact's, a tribe's) are open in the side
     /// panel, in the thread's place: opening either closes the other.
     public var detailsChat: String?
+    /// A long message open whole in the reader (`openReader`): the chat's side
+    /// panel on the Mac, a sheet on the iPhone. Never in a list.
+    public var reader: ReaderMessage?
     public private(set) var thread: ChatThread?
     /// Threads this account started or wrote in, for the Threads list.
     public private(set) var threads: [ThreadSummary] = []
@@ -957,8 +961,14 @@ public final class AppModel {
 
     private func rebuildChatRows() {
         guard let chat = selectedChat else { return chatRows = [] }
+        var messages = timeline.messages
+        #if DEBUG
+        if DebugLongMessage.isOn, timelineReachesNewest {
+            messages.append(DebugLongMessage.message(in: chat, after: messages.last))
+        }
+        #endif
         let rows = withSenderZones(ChatRow.rows(
-            timeline.messages, threads: timeline.threads, parents: timeline.parents, boosts: timeline.boosts,
+            messages, threads: timeline.threads, parents: timeline.parents, boosts: timeline.boosts,
             requests: timeline.requests, purchases: timeline.purchases, inTribe: isTribe(chat), people: people(in: chat),
             callServer: calls.server, newAfter: newMessagesAfter(in: chat), approvals: waitingCards[chat] ?? [:],
             agentDM: chat == agentChat
@@ -1876,6 +1886,7 @@ public final class AppModel {
         sidebarSearch.clear()
         timeline = .empty
         openThread = nil
+        reader = nil
         threads = []
         replyTargets = [:]
         // Peel's own pasted or promised files: in a tray, or under a failed upload.

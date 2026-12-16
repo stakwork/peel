@@ -346,7 +346,10 @@ public actor Engine {
         let stored = try storage.highestMessageID() ?? 0
         money.judgedThrough = stored
         history.from = persisted.historyFrom
-        _ = try storage.apply(Storage.Commit(contacts: contacts.map { ($0.pubkey, $0.contactKey != nil) }))
+        _ = try storage.apply(Storage.Commit(
+            contacts: contacts.map { ($0.pubkey, $0.contactKey != nil) },
+            stampsContactAddedAt: !persisted.restoring
+        ))
     }
 
     /// Everything the engine keeps in memory that storage holds the truth of: read by `init`, which
@@ -1574,6 +1577,7 @@ public actor Engine {
         // Only history pages carry a total.
         let arrival: Arrival = result.msgsTotal == nil ? .live : restoring ? .restore : .history
         commit.marksNewContacts = arrival != .restore
+        commit.stampsContactAddedAt = arrival == .live
         // A send the asynchronous way lists the payment first, then its ping.
         if result.asyncpayTopic != nil, let main = result.msgs.first?.paymentHash {
             commit.pings = result.msgs.dropFirst().compactMap(\.paymentHash).filter { $0 != main }.map { ($0, main) }

@@ -74,6 +74,11 @@ extension Storage {
         /// Whether someone adding this account (type 10, first seen) marks
         /// the contact new: not in a restore, which replays old ones.
         var marksNewContacts = false
+        /// Whether newly inserted or newly ready contacts get the current
+        /// wall-clock time as `addedAt`: true on live additions, false during
+        /// restore and history catch-up so old contacts without messages do
+        /// not sort above recent chats.
+        var stampsContactAddedAt = true
     }
 
     /// What one `apply` did.
@@ -120,20 +125,23 @@ extension Storage {
                 try SettingRow(key: setting.rawValue, value: value).upsert(db)
             }
             if let contacts = commit.contacts {
-                // Stamped when the contact is new here or becomes ready now. Never
-                // for one already ready with none: every start commits all the
-                // contacts again (`Engine.init`), and stamping those (v44 left
-                // a contact with no message at all without one) would put each
-                // at the top of the list on the first start after the update.
+                // Stamped when the contact is new here or becomes ready now on
+                // a live change. Never during restore or history catch-up (old
+                // contacts with no messages would jump above recent chats), and
+                // never for one already ready with none: every start commits
+                // all the contacts again (`Engine.init`), and stamping those
+                // (v44 left a contact with no message at all without one) would
+                // put each at the top of the list on the first start after the
+                // update.
                 let statement = try db.cachedStatement(sql: """
                     INSERT INTO contact (pubkey, ready, addedAt) VALUES (?, ?, ?)
                     ON CONFLICT(pubkey) DO UPDATE SET ready = excluded.ready,
                         addedAt = CASE WHEN addedAt IS NULL AND ready = 0 AND excluded.ready = 1
                                        THEN excluded.addedAt ELSE addedAt END
                     """)
-                let now = Date().millisecondsSince1970
+                let addedAt: Int64? = commit.stampsContactAddedAt ? Date().millisecondsSince1970 : nil
                 for contact in contacts {
-                    try statement.execute(arguments: [contact.pubkey, contact.ready, now])
+                    try statement.execute(arguments: [contact.pubkey, contact.ready, addedAt])
                 }
             }
             for tribe in commit.tribes {
@@ -915,6 +923,19 @@ extension Storage {
         try pool.write { db in
             try db.execute(sql: "UPDATE contact SET isNew = 0 WHERE pubkey = ? AND isNew = 1", arguments: [pubkey])
             return db.changesCount > 0
+        }
+    }
+
+    /// Backfills `addedAt` on contacts that arrived without one (a restore)
+    /// from their earliest stored message, matching migration `v44`: contacts
+    /// with no messages at all stay `NULL` and sit in the alphabetical tail.
+    func backfillRestoredContactAddedAt() throws {
+        try pool.write { db in
+            try db.execute(sql: """
+                UPDATE contact
+                SET addedAt = (SELECT MIN(timestamp) FROM message WHERE chat = contact.pubkey)
+                WHERE addedAt IS NULL
+                """)
         }
     }
 

@@ -192,6 +192,43 @@ struct MigrationTests {
         #expect(columns.contains("dismissedAt"))
     }
 
+    /// v47 repairs restored contacts whose `addedAt` was stamped with the
+    /// restore's wall-clock time instead of their earliest message, without
+    /// touching genuinely new live contacts that have no messages yet.
+    @Test func v47PullsBackStaleContactAddedAtToEarliestMessage() async throws {
+        let queue = try profile.queue()
+        try Storage.migrator.migrate(queue, upTo: "v46")
+        try await queue.write { db in
+            try db.execute(sql: """
+                INSERT INTO contact (pubkey, ready, addedAt) VALUES
+                    ('02active', 1, 9000),
+                    ('02restored', 1, 9000),
+                    ('02livenew', 1, 9000),
+                    ('02legacy', 1, NULL)
+                """)
+            try db.execute(sql: """
+                INSERT INTO message (uuid, type, chat, fromMe, timestamp, body, content, noWords) VALUES
+                    ('m-active', 0, '02active', 0, 5000, '{"content":"hi"}', 'hi', 0),
+                    ('m-key', 10, '02restored', 0, 1000, '{}', '', 1)
+                """)
+        }
+        try queue.close()
+
+        let storage = try profile.storage()
+        let added = try await storage.pool.read { db in
+            try Dictionary(uniqueKeysWithValues: Row.fetchAll(db, sql: "SELECT pubkey, addedAt FROM contact").map {
+                ($0["pubkey"] as String, $0["addedAt"] as Int64?)
+            })
+        }
+        #expect(added["02active"] == .some(5_000))
+        #expect(added["02restored"] == .some(1_000))
+        #expect(added["02livenew"] == .some(9_000))
+        #expect(added["02legacy"] == .some(nil))
+
+        let chats = try #require(try await first(storage.conversations())).map(\.chat)
+        #expect(chats == ["02livenew", "02active", "02restored", "02legacy"])
+    }
+
     /// v27 marks the control messages stored before it, in direct messages only.
     @Test func v27MarksStoredControlMessages() throws {
         let queue = try profile.queue()

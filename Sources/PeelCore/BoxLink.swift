@@ -30,7 +30,7 @@ public enum PeelLink {
 }
 
 /// A box's link challenge (strut's `strut-link.<claims>.<hmac>`, claims
-/// `{ host, actor?, name?, nonce, exp }`). Read, never verified: the HMAC is
+/// `{ host, actor?, name?, proposal?, nonce, exp }`). Read, never verified: the HMAC is
 /// the box's to check. What it names is shown to the person before Peel
 /// signs it; it is the only thing Peel signs for a box.
 public struct BoxChallenge: Sendable, Equatable {
@@ -42,10 +42,12 @@ public struct BoxChallenge: Sendable, Equatable {
     public let text: String
     /// The box's host name, lower case, no port: where it may be signed for.
     public let host: String
-    /// The person it links; nil for a renewal's, which names nobody.
+    /// The person it links; nil for a renewal's or a proposal decision's, which name nobody.
     public let actor: String?
     /// Their name as the box shows it, for the question.
     public let name: String?
+    /// The proposal an admin-only Accept signs for; nil for linking or renewal.
+    public let proposal: String?
     public let nonce: String
     /// When it ends, unix MILLISECONDS.
     public let expiresAtMs: Int64
@@ -55,13 +57,15 @@ public struct BoxChallenge: Sendable, Equatable {
         guard let c = StrutClaims.read(text, prefix: Self.prefix, maxLength: Self.maxLength),
               let host = c["host"]?.string, !host.isEmpty, let nonce = c["nonce"]?.string, !nonce.isEmpty,
               let exp = WalletProtocol.integer(c["exp"]), exp >= 1 else { return nil }
-        // As strut reads one: an actor or a name, when there, is a string.
+        // As strut reads one: actor, name and proposal, when there, are strings.
         if let actor = c["actor"], actor.string == nil { return nil }
         if let name = c["name"], name.string == nil { return nil }
+        if let proposal = c["proposal"], proposal.string == nil { return nil }
         self.text = text
         self.host = host.lowercased()
         self.actor = c["actor"]?.string?.nilIfEmpty
         self.name = c["name"]?.string?.nilIfEmpty
+        self.proposal = c["proposal"]?.string?.nilIfEmpty
         self.nonce = nonce
         self.expiresAtMs = exp
     }
@@ -100,10 +104,14 @@ public struct BoxLinkOffer: Sendable, Equatable, Identifiable {
     public var host: String { Seller.host(of: box) ?? "" }
 
     /// Why Peel will not sign it at `now`, in words; nil when it may ask.
-    /// It must link someone, be for this box's own host, not have run out,
-    /// and be at an address Peel sends a token to (`BoxLink.reachable`).
+    /// It must link someone (not a proposal decision), be for this box's own
+    /// host, not have run out, and be at an address Peel sends a token to
+    /// (`BoxLink.reachable`).
     public func problem(at now: Date = Date(), allowsLoopback: Bool) -> String? {
         let host = host
+        guard challenge.proposal == nil else {
+            return String(localized: "This link isn't for linking Peel to \(host), so Peel won't sign it.", table: "Shared")
+        }
         guard challenge.actor != nil else {
             return String(localized: "This link doesn't name anyone to link Peel to. Choose Link Peel in Connect on \(host) again.", table: "Shared")
         }
@@ -295,6 +303,9 @@ public struct BoxClient: Sendable {
         guard challenge.host == host else {
             throw PeelError(String(localized: "\(host) gave a challenge for \(TextLine.clean(challenge.host, max: 80)), so Peel didn't sign it.", table: "Shared"))
         }
+        guard challenge.actor == nil, challenge.proposal == nil else {
+            throw PeelError(String(localized: "\(title) gave a challenge that isn't for renewing Peel's link, so Peel didn't sign it.", table: "Shared"))
+        }
         let signed = try await sign(challenge)
         let (renewedStatus, renewed) = try await request("POST", "people/token",
                                                          ["challenge": challenge.text, "key": signed.key, "sig": signed.sig], naming: title)
@@ -308,6 +319,34 @@ public struct BoxClient: Sendable {
         link.exp = answer.exp
         link.renewedAt = now
         return .renewed(link)
+    }
+
+    /// A fresh challenge bound to `proposalID` (`GET /people/challenge?proposal=<id>`),
+    /// for signing an admin-only proposal Accept: verified for this box's own
+    /// host, that exact proposal, and naming no person (`actor == nil`) before
+    /// returning it to sign. Its end is the box's to check, as a renewal's is.
+    public func proposalChallenge(_ proposalID: String) async throws -> BoxChallenge {
+        guard ProposalRecord.isID(proposalID) else { throw PeelError("That is not a proposal id strut gives.") }
+        var components = URLComponents(url: box.appending(path: "people/challenge"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "proposal", value: proposalID)]
+        guard let url = components?.url else { throw PeelError("\(title)'s address could not be read.") }
+        let (status, data) = try await Web.requestStrut("GET", url, limit: Self.limit, what: title, timeout: 30)
+        if status == 429 { throw busy }
+        guard status == 200 else {
+            let said = Self.said(data)
+            throw PeelError("\(title) could not prepare the approval signature: \(said ?? "HTTP \(status)").")
+        }
+        guard case .object(let fields)? = JSON.decode(JSONValue.self, from: String(decoding: data, as: UTF8.self)),
+              let text = fields["challenge"]?.string, let challenge = BoxChallenge(text) else {
+            throw PeelError(String(localized: "\(title)'s approval challenge could not be read.", table: "Shared"))
+        }
+        guard challenge.host == host else {
+            throw PeelError(String(localized: "\(host) gave a challenge for \(TextLine.clean(challenge.host, max: 80)), so Peel didn't sign it.", table: "Shared"))
+        }
+        guard challenge.proposal == proposalID, challenge.actor == nil else {
+            throw PeelError(String(localized: "\(title) gave a challenge that isn't for this proposal, so Peel didn't sign it.", table: "Shared"))
+        }
+        return challenge
     }
 
     /// Whether the box takes `link`'s token: a read any member may make

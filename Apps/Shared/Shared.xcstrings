@@ -32559,6 +32559,181 @@
           }
         }
       }
+    },
+    "%@ gave a challenge that isn't for renewing Peel's link, so Peel didn't sign it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hat eine Anfrage gesendet, die nicht zur Erneuerung der Peel-Verknüpfung dient, daher hat Peel sie nicht signiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ gave a challenge that isn't for renewing Peel's link, so Peel didn't sign it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ dio un desafío que no es para renovar el vínculo de Peel, así que Peel no lo firmó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 提供了并非用于续期 Peel 关联的验证请求，因此 Peel 未签名。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 提供了並非用於續期 Peel 連結的驗證請求，因此 Peel 未簽章。"
+          }
+        }
+      }
+    },
+    "%@ gave a challenge that isn't for this proposal, so Peel didn't sign it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hat eine Anfrage gesendet, die nicht für diesen Vorschlag bestimmt ist, daher hat Peel sie nicht signiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ gave a challenge that isn't for this proposal, so Peel didn't sign it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ dio un desafío que no es para esta propuesta, así que Peel no lo firmó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 提供了并非针对此提案的验证请求，因此 Peel 未签名。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 提供了並非針對此提案的驗證請求，因此 Peel 未簽章。"
+          }
+        }
+      }
+    },
+    "%@ requires your approval signature to accept this. Try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ erfordert deine Genehmigungssignatur, um dies zu akzeptieren. Versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ requires your approval signature to accept this. Try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ requiere tu firma de aprobación para aceptar esto. Inténtalo de nuevo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 需要你的批准签名才能接受此项。请重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 需要你的核准簽章才能接受此項。請重試。"
+          }
+        }
+      }
+    },
+    "%@'s approval challenge could not be read." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Genehmigungsanfrage von %@ konnte nicht gelesen werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@'s approval challenge could not be read."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo leer el desafío de aprobación de %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取 %@ 的批准验证请求。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法讀取 %@ 的核准驗證請求。"
+          }
+        }
+      }
+    },
+    "This link isn't for linking Peel to %@, so Peel won't sign it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Link dient nicht zum Verknüpfen von Peel mit %@, daher signiert Peel ihn nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This link isn't for linking Peel to %@, so Peel won't sign it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este enlace no es para vincular Peel con %@, así que Peel no lo firmará."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此链接并非用于将 Peel 关联到 %@，因此 Peel 不会签名。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此連結並非用於將 Peel 連結至 %@，因此 Peel 不會簽章。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

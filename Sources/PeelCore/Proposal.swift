@@ -98,10 +98,11 @@ public struct ProposalRecord: Codable, Sendable, Equatable {
     /// than Peel keeps of one (`inputCut`), or the record had none.
     public var input: JSONValue?
     /// Who may accept it, as strut copied it from the step (`approver`):
-    /// "admin", only an admin of that strut, whose accept a person token
-    /// never is (`admin_required:`; its reject still goes). Kept as strut's
-    /// word, so a later one never makes a kept record unreadable. Nil for
-    /// whoever may decide it.
+    /// "admin", only an admin of that strut (a linked Peel admin accepts with
+    /// a fresh proposal-bound Sphinx signature; anyone else gets
+    /// `admin_required:` and may still reject). Kept as strut's word, so a
+    /// later one never makes a kept record unreadable. Nil for whoever may
+    /// decide it.
     public var approver: String?
     /// Whether `input` was left out for its size.
     public var inputCut = false
@@ -136,7 +137,8 @@ public struct ProposalRecord: Codable, Sendable, Equatable {
     }
 
     /// Whether only an admin of its strut accepts it (`approver: "admin"`):
-    /// Peel, deciding with a person's token, offers Reject alone.
+    /// a non-admin sees Reject alone, while a linked admin signs a fresh
+    /// proposal challenge on Accept.
     public var onlyAdminAccepts: Bool { approver == "admin" }
 
     /// The step that hands a request to a linked server's Jamie
@@ -574,6 +576,27 @@ public struct StrutRefusal: Error, LocalizedError, Equatable {
     public var errorDescription: String? { "\(name) refused (HTTP \(status))." }
 }
 
+/// A fresh proposal-bound Sphinx key signature for accepting an admin-only
+/// proposal on a linked box (`POST /proposals/:id/decide`, strut's
+/// specs/API.md §12).
+public struct ProposalSignature: Sendable, Equatable {
+    public let challenge: String
+    public let key: String
+    public let sig: String
+
+    public init(challenge: String, key: String, sig: String) {
+        self.challenge = challenge
+        self.key = key
+        self.sig = sig
+    }
+
+    public init(challenge: BoxChallenge, signed: VisitorSignature) {
+        self.challenge = challenge.text
+        self.key = signed.key
+        self.sig = signed.sig
+    }
+}
+
 /// How a decision on a box's strut ended.
 public enum ProposalDecided: Sendable, Equatable {
     /// 200: the record after the decision (the step has run on an accept).
@@ -582,9 +605,13 @@ public enum ProposalDecided: Sendable, Equatable {
     /// the Jamie app, or twice), or waiting on another proposal first; the
     /// record as it stands, if strut sent it.
     case alreadyDecided(ProposalRecord?, String)
-    /// 403 `admin_required:`: only an admin of that strut accepts it, which
-    /// a person token never is (`ProposalRecord.onlyAdminAccepts`).
+    /// 403 `admin_required:`: only an admin of that strut accepts it, and
+    /// this person is not one (`ProposalRecord.onlyAdminAccepts`).
     case adminOnly
+    /// 403 `admin_signature_required:`: accepting an admin-only proposal
+    /// with a linked-account person token requires a fresh proposal-bound
+    /// Sphinx key signature.
+    case adminSignatureRequired
     /// 403: not this person's to decide, or a strut from before a person could.
     case notYours(String)
     /// 400: strut refused the decision; the proposal stays pending.
@@ -623,8 +650,9 @@ public struct StrutProposalClient: Sendable, CustomStringConvertible, CustomDebu
     /// a person token sees only its own), and filtered here by `actor` too,
     /// since a strut from before it answers with everyone's: another
     /// person's is never shown. `others` counts those left out, which tells
-    /// such a strut apart.
-    public func pending(actor: String) async throws -> (mine: [ProposalRecord], others: Int) {
+    /// such a strut apart. `viewerAdmin` is `viewer.admin` when strut sends
+    /// it, else `false` (older struts fail closed).
+    public func pending(actor: String) async throws -> (mine: [ProposalRecord], others: Int, viewerAdmin: Bool) {
         var components = URLComponents(url: strut.appending(path: "proposals"), resolvingAgainstBaseURL: false)
         components?.queryItems = [URLQueryItem(name: "status", value: "pending")]
         guard let url = components?.url else { throw PeelError("\(name)'s address could not be read.") }
@@ -639,29 +667,43 @@ public struct StrutProposalClient: Sendable, CustomStringConvertible, CustomDebu
             guard case .object(let fields) = item, let record = try? ProposalRecord(strut: fields) else { continue }
             if record.by.actor == actor { mine.append(record) } else { others += 1 }
         }
-        return (mine, others)
+        return (mine, others, Self.viewerAdmin(in: json))
     }
 
     /// One proposal, by id, with the person's token (strut lets a person
-    /// token read any proposal by id, strut#407).
-    public func proposal(_ id: String) async throws -> ProposalRead {
+    /// token read any proposal by id, strut#407). On 200, `viewerAdmin` is
+    /// `viewer.admin` (defaulting to `false` on older struts that omit it);
+    /// nil on 403/404, which carry no viewer standing.
+    public func proposal(_ id: String) async throws -> (read: ProposalRead, viewerAdmin: Bool?) {
         guard ProposalRecord.isID(id) else { throw PeelError("That is not a proposal id strut gives.") }
         let (status, data) = try await send("GET", strut.appending(path: "proposals/\(id)"), what: "\(name)'s proposal", timeout: 30)
         switch status {
-        case 200: return .record(try checked(try ProposalRecord(strut: data), is: id))
-        case 403: return .forbidden
-        case 404: return .gone
+        case 200:
+            guard case .object(let fields)? = JSONValue(data: data) else { throw PeelError("strut's proposal is not a record.") }
+            return (.record(try checked(try ProposalRecord(strut: fields), is: id)), Self.viewerAdmin(in: fields))
+        case 403: return (.forbidden, nil)
+        case 404: return (.gone, nil)
         default: throw StrutRefusal(status: status, name: name)
         }
     }
 
     /// Decides proposal `id` as the person, with their token: an accept runs
     /// the step there and then. Never with an edit to the input: what the
-    /// card showed is what runs.
-    public func decide(_ id: String, accept: Bool, reason: String? = nil) async throws -> ProposalDecided {
+    /// card showed is what runs. Accepting an admin-only proposal sends the
+    /// fresh proposal-bound `signature` (`GET /people/challenge?proposal=<id>`).
+    public func decide(
+        _ id: String, accept: Bool, reason: String? = nil, signature: ProposalSignature? = nil
+    ) async throws -> ProposalDecided {
         guard ProposalRecord.isID(id) else { throw PeelError("That is not a proposal id strut gives.") }
         var body: [String: JSONValue] = ["action": .string(accept ? "accept" : "reject")]
         if let reason, !reason.isEmpty { body["reason"] = .string(reason) }
+        if let signature {
+            body["signature"] = .object([
+                "challenge": .string(signature.challenge),
+                "key": .string(signature.key),
+                "sig": .string(signature.sig),
+            ])
+        }
         let (status, data) = try await send("POST", strut.appending(path: "proposals/\(id)/decide"),
                                             json: Data(try JSONValue.object(body).text.utf8), what: "\(name)'s proposal", timeout: 120)
         let json = JSONValue(data: data) ?? .null
@@ -673,11 +715,21 @@ public struct StrutProposalClient: Sendable, CustomStringConvertible, CustomDebu
             var read: ProposalRecord?
             if case .object(let record)? = json["proposal"] { read = try? checked(try ProposalRecord(strut: record), is: id) }
             return .alreadyDecided(read, words())
-        case 403: return said?.hasPrefix("admin_required:") == true ? .adminOnly : .notYours(words())
+        case 403:
+            if said?.hasPrefix("admin_required:") == true { return .adminOnly }
+            if said?.hasPrefix("admin_signature_required:") == true { return .adminSignatureRequired }
+            return .notYours(words())
         case 400: return .invalid(words())
         case 404: return .gone
         default: throw StrutRefusal(status: status, name: name)
         }
+    }
+
+    /// Whether strut said the caller is an admin (`viewer.admin == true`);
+    /// false when absent (older strut) or anything other than JSON `true`.
+    private static func viewerAdmin(in fields: [String: JSONValue]) -> Bool {
+        if case .bool(let admin)? = fields["viewer"]?["admin"] { return admin }
+        return false
     }
 
     /// `record` when it is the one asked for; a strut answering for another is not read.

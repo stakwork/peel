@@ -207,16 +207,21 @@ struct ProposalTests {
             case line.hasPrefix("POST /lab/proposals/vanished/decide "): return (404, "{}")
             case line.hasPrefix("POST /lab/proposals/admin-one/decide "):
                 return (403, #"{"error":"admin_required: only an admin of this strut server accepts \"Grant\" (app/grant) — ask one to accept it. You may still reject it."}"#)
+            case line.hasPrefix("POST /lab/proposals/sig-needed/decide "):
+                return (403, #"{"error":"admin_signature_required: accepting this admin proposal with a person token requires a fresh Sphinx key signature"}"#)
             default: return (500, "{}")
             }
         }
         defer { strut.stop() }
         let client = try StrutProposalClient(strut: try #require(URL(string: "http://127.0.0.1:\(strut.port)/lab")), token: "person-token", name: "Acme")
-        let (listed, others) = try await client.pending(actor: "tom")
-        #expect(listed.map(\.id) == ["p3f9aKq2xy"] && others == 1)
-        #expect(try await client.proposal("p3f9aKq2xy") == .record(listed[0]))
-        #expect(try await client.proposal("kates-record") == .gone)
-        #expect(try await client.proposal("secret-one") == .forbidden)
+        let (listed, others, viewerAdmin) = try await client.pending(actor: "tom")
+        #expect(listed.map(\.id) == ["p3f9aKq2xy"] && others == 1 && !viewerAdmin, "older strut omitting viewer fails closed")
+        let readOne = try await client.proposal("p3f9aKq2xy")
+        #expect(readOne.read == .record(listed[0]) && readOne.viewerAdmin == false)
+        let readGone = try await client.proposal("kates-record")
+        #expect(readGone.read == .gone && readGone.viewerAdmin == nil)
+        let readForbidden = try await client.proposal("secret-one")
+        #expect(readForbidden.read == .forbidden && readForbidden.viewerAdmin == nil)
         await #expect(throws: PeelError.self) { try await client.proposal("../etc") }
         // A strut answering for another proposal is not read; one failing refuses by status.
         await #expect(throws: PeelError.self) { try await client.proposal("another-one") }
@@ -234,6 +239,7 @@ struct ProposalTests {
         #expect(try await client.decide("odd-answer", accept: true) == .alreadyDecided(nil, "decided"))
         #expect(try await client.decide("vanished", accept: true) == .gone)
         #expect(try await client.decide("admin-one", accept: true) == .adminOnly, "only an admin accepts it: its own answer, not \"not yours\"")
+        #expect(try await client.decide("sig-needed", accept: true) == .adminSignatureRequired, "missing admin signature is distinct from notYours and adminOnly")
         // Decided with the token, the action alone, never an edit to the input.
         let decide = try #require(strut.requests.first { $0.hasPrefix("POST /lab/proposals/p3f9aKq2xy/decide") })
         #expect(decide.hasSuffix(#"{"action":"accept"}"#) && decide.contains("Authorization: Bearer person-token"))
@@ -251,6 +257,64 @@ struct ProposalTests {
         await #expect(throws: refused) { try await box.proposal("p3f9aKq2xy") }
         await #expect(throws: refused) { try await box.decide("p3f9aKq2xy", accept: false) }
         #expect(!"\(box)".contains("old-token") && !String(reflecting: box).contains("old-token"), "never described with its token")
+    }
+
+    /// `viewer.admin` is read from `GET /proposals` and `GET /proposals/:id`
+    /// (strictly JSON `true`, failing closed on `false`, missing, or non-bool),
+    /// own-only filtering stays enforced, and `decide` sends the optional
+    /// `signature: { challenge, key, sig }` object.
+    @Test func viewerAdminAndSignedAdminAcceptAreReadAndPosted() async throws {
+        let mine = String(decoding: Self.json(#""status":"pending","approver":"admin","#), as: UTF8.self)
+        let theirs = mine.replacingOccurrences(of: #""actor":"tom""#, with: #""actor":"kate""#).replacingOccurrences(of: "p3f9aKq2xy", with: "kates-record")
+        let applied = String(decoding: Self.json(#""status":"applied","approver":"admin","decision":{"action":"accept","by":"tom","at":"2026-10-31T10:05:00Z"},"#), as: UTF8.self)
+        let oneAdmin = String(decoding: Self.json(#""status":"pending","approver":"admin","viewer":{"admin":true},"#), as: UTF8.self)
+        let oneNonAdmin = String(decoding: Self.json(#""status":"pending","approver":"admin","viewer":{"admin":false},"#), as: UTF8.self)
+        let oneBadViewer = String(decoding: Self.json(#""status":"pending","approver":"admin","viewer":{"admin":"true"},"#), as: UTF8.self)
+        let strut = try await HTTPStub { _, request in
+            let line = request.prefix { $0 != "\r" }
+            switch true {
+            case line.hasPrefix("GET /admin/proposals?status=pending "):
+                return (200, #"{"proposals":[\#(mine),\#(theirs)],"viewer":{"admin":true}}"#)
+            case line.hasPrefix("GET /member/proposals?status=pending "):
+                return (200, #"{"proposals":[\#(mine)],"viewer":{"admin":false}}"#)
+            case line.hasPrefix("GET /bad/proposals?status=pending "):
+                return (200, #"{"proposals":[\#(mine)],"viewer":{"admin":"true"}}"#)
+            case line.hasPrefix("GET /admin/proposals/p3f9aKq2xy "): return (200, oneAdmin)
+            case line.hasPrefix("GET /member/proposals/p3f9aKq2xy "): return (200, oneNonAdmin)
+            case line.hasPrefix("GET /bad/proposals/p3f9aKq2xy "): return (200, oneBadViewer)
+            case line.hasPrefix("POST /admin/proposals/p3f9aKq2xy/decide "): return (200, applied)
+            default: return (404, "{}")
+            }
+        }
+        defer { strut.stop() }
+        let adminClient = try StrutProposalClient(strut: try #require(URL(string: "http://127.0.0.1:\(strut.port)/admin")), token: "tok", name: "Acme")
+        let memberClient = try StrutProposalClient(strut: try #require(URL(string: "http://127.0.0.1:\(strut.port)/member")), token: "tok", name: "Acme")
+        let badClient = try StrutProposalClient(strut: try #require(URL(string: "http://127.0.0.1:\(strut.port)/bad")), token: "tok", name: "Acme")
+
+        let adminList = try await adminClient.pending(actor: "tom")
+        #expect(adminList.viewerAdmin && adminList.mine.map(\.id) == ["p3f9aKq2xy"] && adminList.others == 1, "own-only filter stays enforced for admins")
+        #expect(try await memberClient.pending(actor: "tom").viewerAdmin == false)
+        #expect(try await badClient.pending(actor: "tom").viewerAdmin == false, "non-bool viewer.admin fails closed")
+
+        #expect(try await adminClient.proposal("p3f9aKq2xy").viewerAdmin == true)
+        #expect(try await memberClient.proposal("p3f9aKq2xy").viewerAdmin == false)
+        #expect(try await badClient.proposal("p3f9aKq2xy").viewerAdmin == false)
+
+        let challenge = try #require(BoxChallenge(BoxFixture.challenge(host: "127.0.0.1", actor: nil, name: nil, proposal: "p3f9aKq2xy")))
+        let sig = ProposalSignature(challenge: challenge, signed: VisitorSignature(key: "02ab", sig: "1f2e", address: "02ab_03cd_7"))
+        guard case .decided(let after) = try await adminClient.decide("p3f9aKq2xy", accept: true, signature: sig) else {
+            Issue.record("not decided")
+            return
+        }
+        #expect(after.status == .applied)
+        let req = try #require(strut.requests.first { $0.hasPrefix("POST /admin/proposals/p3f9aKq2xy/decide ") })
+        let rawBody = try #require(req.components(separatedBy: "\r\n\r\n").last)
+        let body = try #require(JSONValue(data: Data(rawBody.utf8)))
+        #expect(body["action"]?.string == "accept")
+        #expect(body["signature"]?["challenge"]?.string == challenge.text)
+        #expect(body["signature"]?["key"]?.string == "02ab")
+        #expect(body["signature"]?["sig"]?.string == "1f2e")
+        #expect(body["signature"]?["address"] == nil, "only challenge, key and sig go in signature")
     }
 }
 

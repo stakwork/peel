@@ -14,8 +14,8 @@ struct BoxLinkTests {
     static let nowMs = BoxFixture.nowMs
 
     static func challenge(host: String, actor: String? = "ada-3f9a", name: String? = "Ada Lovelace",
-                          exp: Int64 = nowMs + 600_000) -> String {
-        BoxFixture.challenge(host: host, actor: actor, name: name, exp: exp)
+                          proposal: String? = nil, exp: Int64 = nowMs + 600_000) -> String {
+        BoxFixture.challenge(host: host, actor: actor, name: name, proposal: proposal, exp: exp)
     }
 
     /// The link strut's `accountsCapability` makes: both values with
@@ -68,8 +68,9 @@ struct BoxLinkTests {
     }
 
     /// What Peel will not sign, though it reads: another host's challenge, one
-    /// run out, a renewal's (naming nobody), and this machine's address
-    /// outside a development profile.
+    /// run out, a renewal's (naming nobody), a proposal-decision challenge
+    /// (with or without an actor), and this machine's address outside a
+    /// development profile. Non-string `proposal` claims do not read at all.
     @Test func whatPeelWillNotSign() throws {
         func offer(_ base: String, _ challenge: String) throws -> BoxLinkOffer {
             try #require(BoxLinkOffer(box: base, challenge: challenge))
@@ -80,6 +81,21 @@ struct BoxLinkTests {
         #expect(ended.problem(at: Self.now, allowsLoopback: true)?.contains("ran out") == true)
         let nobody = try offer("https://box.example.com", Self.challenge(host: "box.example.com", actor: nil, name: nil))
         #expect(nobody.problem(at: Self.now, allowsLoopback: true)?.contains("doesn't name anyone") == true)
+        let proposalOnly = try offer("https://box.example.com", Self.challenge(host: "box.example.com", actor: nil, name: nil, proposal: "p-admin-1234"))
+        #expect(proposalOnly.challenge.proposal == "p-admin-1234")
+        #expect(proposalOnly.problem(at: Self.now, allowsLoopback: true)?.contains("isn't for linking") == true)
+        let proposalWithActor = try offer("https://box.example.com", Self.challenge(host: "box.example.com", actor: "ada-3f9a", name: "Ada", proposal: "p-admin-1234"))
+        #expect(proposalWithActor.problem(at: Self.now, allowsLoopback: true)?.contains("isn't for linking") == true)
+        // Non-string `proposal` claim is refused by `BoxChallenge`.
+        for raw in [
+            #"{"exp":1795000600000,"host":"box.example.com","nonce":"00112233","proposal":42}"#,
+            #"{"exp":1795000600000,"host":"box.example.com","nonce":"00112233","proposal":true}"#,
+            #"{"exp":1795000600000,"host":"box.example.com","nonce":"00112233","proposal":null}"#,
+        ] {
+            let encoded = Data(raw.utf8).base64EncodedString().replacingOccurrences(of: "+", with: "-")
+                .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+            #expect(BoxChallenge(BoxChallenge.prefix + encoded + ".Xk2bYWJj") == nil, "\(raw)")
+        }
         for local in ["http://127.0.0.1:3400", "https://localhost:3400", "http://[::1]:3400"] {
             let host = try #require(Seller.host(of: URL(string: local)!))
             let offer = try offer(local, Self.challenge(host: host))
@@ -251,21 +267,65 @@ struct BoxLinkTests {
         #expect(try await BoxClient(box: box.url).renew(box, now: later, sign: sign) == .unlinked)
     }
 
-    /// A renewal challenge for another host is never signed.
-    @Test func aRenewalChallengeForAnotherHostIsNeverSigned() async throws {
-        let challenge = Self.challenge(host: "evil.example.com", actor: nil, name: nil)
-        let stub = try await HTTPStub(reply: { _, _ in #"{"challenge":"\#(challenge)","exp":1}"# })
-        defer { stub.stop() }
-        let signed = OSAllocatedUnfairLock(initialState: 0)
-        await #expect(throws: PeelError.self) {
-            _ = try await BoxClient(box: URL(string: "http://127.0.0.1:\(stub.port)")!)
-                .renew(BoxFixture.box("http://127.0.0.1:\(stub.port)"), now: Self.now) { _ in
-                    signed.withLock { $0 += 1 }
-                    return VisitorSignature(key: "02ab", sig: "1f")
-                }
+    /// A renewal challenge for another host, carrying a `proposal` claim, or
+    /// naming an `actor` is never signed (cross-protocol guard).
+    @Test func aRenewalChallengeForAnotherHostOrPurposeIsNeverSigned() async throws {
+        for bad in [
+            Self.challenge(host: "evil.example.com", actor: nil, name: nil),
+            Self.challenge(host: "127.0.0.1", actor: nil, name: nil, proposal: "p-admin-1234"),
+            Self.challenge(host: "127.0.0.1", actor: "ada-3f9a", name: "Ada"),
+        ] {
+            let stub = try await HTTPStub(reply: { _, _ in #"{"challenge":"\#(bad)","exp":1}"# })
+            defer { stub.stop() }
+            let signed = OSAllocatedUnfairLock(initialState: 0)
+            await #expect(throws: PeelError.self) {
+                _ = try await BoxClient(box: URL(string: "http://127.0.0.1:\(stub.port)")!)
+                    .renew(BoxFixture.box("http://127.0.0.1:\(stub.port)"), now: Self.now) { _ in
+                        signed.withLock { $0 += 1 }
+                        return VisitorSignature(key: "02ab", sig: "1f")
+                    }
+            }
+            #expect(signed.withLock { $0 } == 0)
+            #expect(stub.requests.count == 1)
         }
-        #expect(signed.withLock { $0 } == 0)
-        #expect(stub.requests.count == 1)
+    }
+
+    /// Fetching a proposal-bound challenge (`GET /people/challenge?proposal=<id>`)
+    /// under a mount path verifies host, exact proposal ID, and no actor before
+    /// returning it to sign, and refuses mismatches or invalid IDs.
+    @Test func aProposalChallengeIsVerifiedForHostProposalAndNoActor() async throws {
+        let answer = OSAllocatedUnfairLock(initialState: (200, #"{"challenge":"\#(Self.challenge(host: "127.0.0.1", actor: nil, name: nil, proposal: "p-admin-1234"))","exp":\#(Self.nowMs + 60_000)}"#))
+        let stub = try await HTTPStub(respond: { _, _ in answer.withLock { $0 } })
+        defer { stub.stop() }
+        let base = try #require(Seller.base("http://127.0.0.1:\(stub.port)/lab"))
+        let client = BoxClient(box: base)
+
+        let ok = try await client.proposalChallenge("p-admin-1234")
+        #expect(ok.host == "127.0.0.1" && ok.proposal == "p-admin-1234" && ok.actor == nil)
+        let firstReq = try #require(stub.requests.first)
+        #expect(firstReq.hasPrefix("GET /lab/people/challenge?proposal=p-admin-1234 "))
+        #expect(!firstReq.lowercased().contains("authorization:"))
+
+        // Invalid proposal ID is refused locally without hitting the box.
+        let countBefore = stub.requests.count
+        await #expect(throws: PeelError.self) { _ = try await client.proposalChallenge("../bad") }
+        #expect(stub.requests.count == countBefore)
+
+        // Wrong host, missing proposal, wrong proposal, or actor present are all refused.
+        for bad in [
+            Self.challenge(host: "evil.example.com", actor: nil, name: nil, proposal: "p-admin-1234"),
+            Self.challenge(host: "127.0.0.1", actor: nil, name: nil, proposal: nil),
+            Self.challenge(host: "127.0.0.1", actor: nil, name: nil, proposal: "p-other-9999"),
+            Self.challenge(host: "127.0.0.1", actor: "ada-3f9a", name: nil, proposal: "p-admin-1234"),
+        ] {
+            answer.withLock { $0 = (200, #"{"challenge":"\#(bad)","exp":\#(Self.nowMs + 60_000)}"#) }
+            await #expect(throws: PeelError.self) { _ = try await client.proposalChallenge("p-admin-1234") }
+        }
+
+        // 429 and error statuses throw PeelError.
+        answer.withLock { $0 = (429, #"{"error":"slow down"}"#) }
+        let busyErr = await #expect(throws: PeelError.self) { _ = try await client.proposalChallenge("p-admin-1234") }
+        #expect(busyErr?.description.contains("busy") == true)
     }
 
     /// A linked server goes on Peel's own strut as a peer under its short

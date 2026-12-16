@@ -217,19 +217,23 @@ is a short plan. Update the status and the journal when you finish something.
   - `BoxLink.swift` — Peel linked to a strut box (docs/box-link.md;
     strut's plans/people-and-hosts.md §2.1): `PeelLink.values` (every
     `peel://` link's values read one way), `BoxChallenge` (strut's
-    `strut-link.` challenge, read through `StrutClaims`, never verified),
+    `strut-link.` challenge, including optional `proposal`, read through
+    `StrutClaims`, never verified),
     `BoxLinkOffer` (`peel://strut/link?url=&challenge=` and what Peel won't
-    sign: another host, run out, naming nobody, this machine outside a
-    development profile), `BoxLink` (what `Profile.boxes` keeps: the box,
-    the member, their token; due
-    daily; never described with its token) and `BoxClient` (`POST
-    /people/link`, the renewal's challenge and `POST /people/token`, a
-    token's check on use, `apps`, the box's app list as its member for
-    Apps, docs/box-apps.md; refusals in words); a box on Peel's own strut
-    as a peer (docs/box-agent-peer.md): `peerID` (its short name),
-    `strutRecord` (its record, a `StrutPeer`), `ownsSession` (the member's
-    own thread) and `BoxLink.peers(of:allowsLoopback:)`, which go on (tested); the
-    engine signs with `signBoxLink`, the visitor `.root` path (Engine+Wallet.swift)
+    sign: another host, run out, naming nobody, carrying `proposal`, this
+    machine outside a development profile), `BoxLink` (what `Profile.boxes`
+    keeps: the box, the member, their token; due daily; never described with
+    its token) and `BoxClient` (`POST /people/link`, the renewal's challenge
+    — refusing `actor` or `proposal` before signing — and `POST
+    /people/token`, `proposalChallenge(_:)` calling `GET
+    /people/challenge?proposal=<id>` and verifying `host`, exact `proposal`,
+    and `actor == nil`, a token's check on use, `apps`, the box's app list
+    as its member for Apps, docs/box-apps.md; refusals in words); a box on
+    Peel's own strut as a peer (docs/box-agent-peer.md): `peerID` (its short
+    name), `strutRecord` (its record, a `StrutPeer`), `ownsSession` (the
+    member's own thread) and `BoxLink.peers(of:allowsLoopback:)`, which go
+    on (tested); the engine signs with `signBoxLink`, the visitor `.root`
+    path (Engine+Wallet.swift)
   - `BoxPlaces.swift` — a box's own Jamie in tribes (docs/jamie-tribes.md,
     "From a box"; strut's specs/API.md §13.6, "Places"): `BoxPlaces` (the
     box's Jamie key and the person's tribes), `BoxClient.places`,
@@ -499,9 +503,11 @@ is a short plan. Update the status and the journal when you finish something.
     strut, or a box linked here, `box:<address>`),
     `StrutProposalClient`, strut's proposals as one person with their token
     (`pending(actor:)`, filtered by actor so another person's is never
-    shown; `proposal(_:)`, `ProposalRead`; `decide`, `ProposalDecided`:
-    200, 409, 403 (`admin_required:` its own), 400, 404 each their own),
-    made for a linked box as its member
+    shown, returning `viewerAdmin` defaulted to `false`; `proposal(_:)`,
+    `ProposalRead` with optional `viewerAdmin`; `decide`, `ProposalSignature`
+    for signed admin-only accepts, `ProposalDecided`: 200, 409, 403
+    (`admin_required:` and `admin_signature_required:` each their own), 400,
+    404 each their own), made for a linked box as its member
     (`BoxClient.proposals`, whose 401 `Boxes.asMember` renews), and
     `StrutProposals`, what Jamie's post in a tribe says of them
     (`metadata.strut.proposals`, read by `Message.strutProposals`: those
@@ -615,7 +621,10 @@ is a short plan. Update the status and the journal when you finish something.
   `refused` (the token no longer taken); `orgCards`, each
   linked box's open and lately over ones as `OrgCard` (the record, the
   box's name, deciding, its note) for the end of the agent chat;
-  `onlyAdminAccepts`, Reject alone where Peel decides with the person's token;
+  `onlyAdminAccepts`, Reject alone unless live `boxAdmin` (`viewer.admin`)
+  confirms admin standing on that box (cleared on `close()` and on
+  `.adminOnly` refusal; admin Accepts sign a fresh proposal challenge
+  through `Boxes.decideProposal`);
   `kept(request:)` for a card on its request's line; in a tribe
   (`isTribe`), `noticed`, what a post says of them (kept from the post,
   ended only by the same member's reply in its thread, in any order),
@@ -641,7 +650,8 @@ is a short plan. Update the status and the journal when you finish something.
   `page(on:showing:title:)`, a deliverable from a box's Jamie in the
   agent's DM on that box (`AppModel.server(of:)`, docs/box-agent-peer.md);
   its proposals as its member, at the kept link's own address only
-  (`link(at:)`, `proposals(on:_:)`, docs/box-proposals.md); a box's places,
+  (`link(at:)`, `proposals(on:_:)`, `decideProposal(_:on:accept:signed:)`,
+  docs/box-proposals.md); a box's places,
   the tribes its own Jamie answers in (`places`, `readPlaces`, `addJamie`,
   `removeJamie`); a box's Jamie in calls (`calls`, `readCalls`,
   `startCall`, `records(on:)`, and `callTicket`, every box asked at once for the person's

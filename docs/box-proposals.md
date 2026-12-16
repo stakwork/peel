@@ -7,6 +7,25 @@
 > tribe links), that is the record of what was built: none of it is in
 > Peel.
 
+> **Update (2026-12-16): Linked admins accept admin-only proposals.**
+> Strut now reports `viewer: { admin: boolean }` on `GET /proposals` and
+> `GET /proposals/:id` (computed live from `people.db` org roles synced by
+> Stadeum; older servers omit `viewer`, which Peel treats as `false`).
+> `ProposalWatch.boxAdmin` tracks live admin standing per linked box
+> (cleared on `close()` and reset to `false` on `403 admin_required:`).
+> When `boxAdmin[source] == true`, `onlyAdminAccepts(_:)` returns `nil`,
+> unlocking the existing Accept button and Return shortcut on both Mac and
+> iPhone without changing scope (`peer:person`). Accepting an admin-only
+> proposal fetches a fresh proposal-bound challenge (`GET
+> /people/challenge?proposal=<id>`, verified for `host`, exact `proposal`,
+> and `actor == nil` before signing), signs it with the account's Sphinx
+> key inside `Boxes.asMember` (so a `401` token renewal retries with a
+> fresh challenge), and posts `signature: { challenge, key, sig }` on
+> `POST /proposals/:id/decide`. Rejections and non-admin proposals send no
+> signature. Cross-protocol guards refuse any `proposal` claim on
+> `BoxLinkOffer.problem` and any `proposal` or `actor` claim on
+> `BoxClient.renew` before signing.
+
 Status (2026-11-30): **decided; Peel's Mac and iPhone side built** (work
 item 3, stakwork/peel `feature/box-proposals`). Evan took every default at
 the end (D1–D8). Items 1 (strut), 2 (the daemon) and 4 (Android) are their
@@ -134,10 +153,16 @@ with no record read: the owner holds no token that decides another
 person's proposal.
 
 **Only an admin accepts it** (`approver: "admin"`, which Peel reads from
-now on): the decider sees Reject alone and "Only an admin of <name> can
-accept this." (D5). The same rule holds wherever Peel decides with a
-person token, so a Hive workspace's card at the end of the agent chat
-stops offering an Accept that always fails.
+now on): unless a live `GET /proposals` or `GET /proposals/:id` read
+confirmed `viewer.admin == true` for this linked account on that box, the
+decider sees Reject alone and "Only an admin of <name> can accept this."
+(D5, failing closed on older servers that omit `viewer` and across
+restarts). Once confirmed admin, Accept unlocks (and Return on Mac when
+the card allows key accept) and signs a fresh proposal-bound challenge
+(`GET /people/challenge?proposal=<id>`) with the account's Sphinx key
+inside `Boxes.asMember` before posting `signature: { challenge, key, sig
+}` on `POST /proposals/:id/decide`. A `403 admin_required:` refusal
+(mid-session demotion) resets `boxAdmin` back to `false` immediately.
 
 ### 1.2 The person's pending proposals on each box (Mac)
 
@@ -171,16 +196,22 @@ get none for a box (D6).
   compared with `Seller.base` on both sides, as #637 does, and the request
   goes to the kept `BoxLink.url`. A forged `box` gets nothing: no read, no
   decide, no token.
-- **Strut is the gate:** only `by.actor`'s token decides, and never an
-  admin-only accept. Peel offering the buttons to the right reader is a
-  courtesy, not the check.
+- **Strut is the gate:** only `by.actor`'s token decides; accepting an
+  `approver: "admin"` proposal requires live `viewer.admin` standing on
+  the server and a fresh proposal-bound Sphinx signature (`signature: {
+  challenge, key, sig }`), keeping the bearer token in `peer:person`
+  scope. Peel offering the buttons to the right reader is a courtesy, not
+  the check.
 - **The answer:** the same cases as a workspace's (`ProposalDecided`).
   - 200 is the record after the decision. The decider's card moves at once
     to Applied, Rejected or Failed (`KeptProposal.take(read:)`, which never
     moves a card back behind the posts).
   - 409 takes the record as it stands.
   - 403 says "Only an admin of <name> can accept this." for
-    `admin_required:`, else "You can't decide this one here."
+    `admin_required:` (and resets `boxAdmin` to `false`), retries once with
+    a fresh proposal signature on `admin_signature_required:` (or notes
+    that a signature is required if refused again), else "You can't decide
+    this one here."
   - 400 is strut's words. 404 is "<name> no longer has this proposal."
   - No answer is "<name> could not be reached, so nothing was decided. Try
     again in a moment."

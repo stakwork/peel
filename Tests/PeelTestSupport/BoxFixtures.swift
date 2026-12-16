@@ -13,11 +13,13 @@ enum BoxFixture {
     /// A challenge as strut's `linkChallenge` writes one: base64url JSON
     /// claims, then its HMAC (a stand-in: Peel never checks it).
     static func challenge(host: String, actor: String? = "ada-3f9a", name: String? = "Ada Lovelace",
+                          proposal: String? = nil, nonce: String = "00112233445566778899aabbccddeeff",
                           exp: Int64 = nowMs + 600_000) -> String {
-        var claims: [String: JSONValue] = ["host": .string(host), "nonce": .string("00112233445566778899aabbccddeeff"),
+        var claims: [String: JSONValue] = ["host": .string(host), "nonce": .string(nonce),
                                            "exp": .int(exp)]
         if let actor { claims["actor"] = .string(actor) }
         if let name { claims["name"] = .string(name) }
+        if let proposal { claims["proposal"] = .string(proposal) }
         // Keys in order: the same text every run, so a signature over it is a vector.
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

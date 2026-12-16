@@ -595,6 +595,45 @@ public final class Boxes {
         return try await asMember(link) { try await call(try BoxClient(box: $0.url).proposals($0)) }
     }
 
+    /// Decides proposal `id` on the box linked at `box`, as its member
+    /// (`asMember`: a refused token is renewed once). When `signed` is true
+    /// (accepting an admin-only proposal), fetches a fresh proposal-bound
+    /// challenge (`GET /people/challenge?proposal=<id>`) and signs it with
+    /// the account's key (`sign`) inside `asMember`, so a 401 token renewal
+    /// retries cleanly with a fresh challenge.
+    public func decideProposal(
+        _ id: String, on box: URL, accept: Bool, signed: Bool = false
+    ) async throws -> ProposalDecided {
+        guard let link = link(at: box) else {
+            throw PeelError(String(localized: "Peel is no longer linked to \(BoxLink.title(of: box)).", table: "Shared"))
+        }
+        let sign: (@Sendable (BoxChallenge) async throws -> VisitorSignature)?
+        if signed {
+            guard let signer = self.sign else {
+                throw PeelError(String(localized: "Peel's account is not open.", table: "Shared"))
+            }
+            sign = signer
+        } else {
+            sign = nil
+        }
+        let generation = generation
+        return try await asMember(link) { link in
+            let client = BoxClient(box: link.url)
+            let signature: ProposalSignature?
+            if let sign {
+                let challenge = try await client.proposalChallenge(id)
+                guard generation == self.generation, self.link(at: box) != nil else {
+                    throw PeelError(String(localized: "Peel is no longer linked to \(link.title).", table: "Shared"))
+                }
+                let proof = try await sign(challenge)
+                signature = ProposalSignature(challenge: challenge, signed: proof)
+            } else {
+                signature = nil
+            }
+            return try await client.proposals(link).decide(id, accept: accept, signature: signature)
+        }
+    }
+
     // MARK: - Talk
 
     /// `box`'s Talk home (docs/box-talk.md), when it last said its Jamie

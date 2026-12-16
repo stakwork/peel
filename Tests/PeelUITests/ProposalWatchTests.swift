@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import PeelCore
 @testable import PeelTestSupport
@@ -337,6 +338,7 @@ extension ProposalWatchTests {
         watch.noticed(try Self.boxPost(uuid: uuid(97), in: "02tribe", box: url,
                                        proposals: "[" + Self.boxStub("p-admin").dropFirst().dropLast() + "," + Self.boxStub("p-late").dropFirst(), at: 1_800_000_000_000))
         await watch.tick()
+        #expect(watch.boxAdmin[source] == false, "older server omitting viewer fails closed")
         #expect(watch.onlyAdminAccepts(admin) == "Only an admin of 127.0.0.1 can accept this." && watch.onlyAdminAccepts(late) == nil)
         // A copy of the post coming round again (another device's, a scan read again) keeps strut's word.
         watch.noticed(try Self.boxPost(uuid: uuid(97), in: "02tribe", box: url,
@@ -427,6 +429,201 @@ extension ProposalWatchTests {
         #expect(watch.kept[key]?.isDismissed == true && watch.orgCards.isEmpty)
     }
 
+    /// A live admin (`viewer.admin == true` on `GET /proposals` or `GET /proposals/:id`)
+    /// unlocks Accept on both Mac org cards and iPhone/Mac tribe cards, fetches
+    /// and signs a fresh proposal-bound challenge on admin-only Accept, and
+    /// sends no signature for rejections or non-admin proposals. `close()`
+    /// clears `boxAdmin` back to fail-closed until a live read confirms it again.
+    @Test func aLiveAdminUnlocksAcceptAndSignsAFreshProposalChallenge() async throws {
+        let storage = try profile.storage()
+        let clock = Clock(Date(timeIntervalSince1970: 1_800_000_000))
+        let (state, stub, url) = try await standInBox()
+        defer { stub.stop() }
+        state.setViewerAdmin(true)
+        state.add("p-admin-chat", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7", adminOnly: true)
+        state.add("p-admin-rej", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7", adminOnly: true)
+        state.add("p-regular", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7")
+        state.add("p-admin-tribe", actor: "ada-3f9a", conversation: Self.boxConversation, adminOnly: true)
+
+        let signedChallenges = OSAllocatedUnfairLock<[BoxChallenge]>(initialState: [])
+        let boxes = try linkedBoxes([url])
+        defer { boxes.close() }
+        boxes.sign = { challenge in
+            signedChallenges.withLock { $0.append(challenge) }
+            return VisitorSignature(key: "02ab", sig: "1f")
+        }
+
+        let watch = await makeWatch(storage) { clock.now }
+        defer { watch.close() }
+        watch.boxes = boxes
+        let source = ProposalSource.box(try #require(URL(string: url)))
+        let adminChat = ProposalKey(source: source, id: "p-admin-chat")
+        let adminRej = ProposalKey(source: source, id: "p-admin-rej")
+        let regular = ProposalKey(source: source, id: "p-regular")
+
+        // Fail-closed before any live read.
+        #expect(watch.boxAdmin[source] == nil)
+        await watch.tick()
+        #expect(watch.boxAdmin[source] == true)
+        #expect(watch.onlyAdminAccepts(adminChat) == nil && watch.onlyAdminAccepts(adminRej) == nil)
+
+        // Accepting an admin-only proposal fetches and signs a proposal-bound challenge.
+        await watch.decide(adminChat, accept: true)
+        #expect(watch.kept[adminChat]?.record.status == .applied)
+        #expect(state.decisions == ["p-admin-chat accept"])
+        let signedForChat = signedChallenges.withLock { $0 }
+        #expect(signedForChat.count == 1)
+        #expect(signedForChat.first?.proposal == "p-admin-chat" && signedForChat.first?.actor == nil && signedForChat.first?.host == "127.0.0.1")
+        #expect(state.acceptedChallenges == [signedForChat[0].text])
+
+        // Rejecting an admin-only proposal and accepting a non-admin proposal send no signature.
+        await watch.decide(adminRej, accept: false)
+        await watch.decide(regular, accept: true)
+        #expect(watch.kept[adminRej]?.record.status == .rejected && watch.kept[regular]?.record.status == .applied)
+        #expect(signedChallenges.withLock { $0 }.count == 1, "neither reject nor non-admin accept signs a challenge")
+
+        // iPhone path (`listsPending = false`): `GET /proposals/:id` sets `boxAdmin` and unlocks Accept.
+        let phoneProfile = TempProfile()
+        let phoneStorage = try phoneProfile.storage()
+        let phone = await makeWatch(phoneStorage) { clock.now }
+        phone.boxes = boxes
+        phone.listsPending = false
+        let adminTribe = ProposalKey(source: source, id: "p-admin-tribe")
+        phone.noticed(try Self.boxPost(uuid: uuid(101), in: "02tribe", box: url, proposals: Self.boxStub("p-admin-tribe"), at: 1_800_000_000_000))
+        await phone.tick()
+        #expect(phone.boxAdmin[source] == true && phone.onlyAdminAccepts(adminTribe) == nil)
+
+        // Close and reopen fails closed until a live read confirms `viewer.admin` again; opening the card triggers that read.
+        phone.close()
+        #expect(phone.boxAdmin.isEmpty)
+        await phone.open(phoneStorage)
+        phone.boxes = boxes
+        phone.listsPending = false
+        #expect(phone.boxAdmin[source] == nil && phone.onlyAdminAccepts(adminTribe) == "Only an admin of 127.0.0.1 can accept this.")
+        phone.opened(adminTribe)
+        await phone.tick()
+        #expect(phone.boxAdmin[source] == true && phone.onlyAdminAccepts(adminTribe) == nil)
+
+        await phone.answerInTribe(adminTribe, accept: true)
+        #expect(phone.kept[adminTribe]?.record.status == .applied)
+        #expect(signedChallenges.withLock { $0 }.last?.proposal == "p-admin-tribe")
+        phone.close()
+    }
+
+    /// Bad proposal challenges (wrong host, wrong proposal, or naming an actor)
+    /// are refused before signing; mid-session demotion (`403 admin_required:`)
+    /// flips `boxAdmin` back to `false` and returns the card to reject-only.
+    @Test func badProposalChallengesAreNotSignedAndDemotionResetsBoxAdmin() async throws {
+        let storage = try profile.storage()
+        let clock = Clock(Date(timeIntervalSince1970: 1_800_000_000))
+        let (state, stub, url) = try await standInBox()
+        defer { stub.stop() }
+        state.setViewerAdmin(true)
+        state.add("p-admin-1", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7", adminOnly: true)
+
+        let signedCount = OSAllocatedUnfairLock(initialState: 0)
+        let boxes = try linkedBoxes([url])
+        defer { boxes.close() }
+        boxes.sign = { _ in
+            signedCount.withLock { $0 += 1 }
+            return VisitorSignature(key: "02ab", sig: "1f")
+        }
+
+        let watch = await makeWatch(storage) { clock.now }
+        defer { watch.close() }
+        watch.boxes = boxes
+        await watch.tick()
+        let source = ProposalSource.box(try #require(URL(string: url)))
+        let key = ProposalKey(source: source, id: "p-admin-1")
+        #expect(watch.boxAdmin[source] == true && watch.onlyAdminAccepts(key) == nil)
+
+        // Wrong host, wrong proposal, missing proposal, or actor present: refused before signing.
+        for bad in [
+            BoxFixture.challenge(host: "evil.example.com", actor: nil, name: nil, proposal: "p-admin-1", exp: BoxFixture.later),
+            BoxFixture.challenge(host: "127.0.0.1", actor: nil, name: nil, proposal: "p-other", exp: BoxFixture.later),
+            BoxFixture.challenge(host: "127.0.0.1", actor: nil, name: nil, proposal: nil, exp: BoxFixture.later),
+            BoxFixture.challenge(host: "127.0.0.1", actor: "ada-3f9a", name: nil, proposal: "p-admin-1", exp: BoxFixture.later),
+        ] {
+            state.setBadProposalChallenge(bad)
+            await watch.decide(key, accept: true)
+            #expect(signedCount.withLock { $0 } == 0, "bad challenge must never be signed")
+            #expect(state.decisions.isEmpty && watch.kept[key]?.record.status == .pending)
+            #expect(watch.notes[key]?.contains("didn't sign it") == true)
+        }
+        state.setBadProposalChallenge(nil)
+
+        // Mid-session demotion: server returns 403 admin_required:, resetting boxAdmin to false.
+        state.setViewerAdmin(false)
+        await watch.decide(key, accept: true)
+        #expect(signedCount.withLock { $0 } == 1)
+        #expect(watch.boxAdmin[source] == false)
+        #expect(watch.onlyAdminAccepts(key) == "Only an admin of 127.0.0.1 can accept this.")
+        #expect(watch.notes[key] == "Only an admin of 127.0.0.1 can accept this.")
+        #expect(watch.kept[key]?.record.status == .pending && state.decisions.isEmpty)
+
+        // Once reset to non-admin, Accept is blocked locally without signing again; Reject still goes unsigned.
+        await watch.decide(key, accept: true)
+        #expect(signedCount.withLock { $0 } == 1)
+        await watch.decide(key, accept: false)
+        #expect(signedCount.withLock { $0 } == 1 && state.decisions == ["p-admin-1 reject"] && watch.kept[key]?.record.status == .rejected)
+
+        // A step that gained `approver: "admin"` since the record was read (`admin_signature_required:`):
+        // once confirmed admin, an unsigned accept retries once with a fresh signature and succeeds.
+        state.setViewerAdmin(true)
+        state.add("p-late-admin", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7")
+        state.requireAdmin("p-late-admin")
+        clock.advance(60)
+        await watch.tick()
+        let lateKey = ProposalKey(source: source, id: "p-late-admin")
+        #expect(watch.boxAdmin[source] == true && watch.onlyAdminAccepts(lateKey) == nil)
+        await watch.decide(lateKey, accept: true)
+        #expect(signedCount.withLock { $0 } == 2)
+        #expect(watch.kept[lateKey]?.record.status == .applied && state.decisions.last == "p-late-admin accept")
+    }
+
+    /// When an admin-only Accept hits a 401 expired bearer token, `Boxes.asMember`
+    /// renews the token once and retries with a brand-new proposal challenge.
+    @Test func anAdminAcceptRenewingAnExpiredTokenRetriesWithAFreshChallenge() async throws {
+        let storage = try profile.storage()
+        let clock = Clock(Date(timeIntervalSince1970: 1_800_000_000))
+        let (state, stub, url) = try await standInBox()
+        defer { stub.stop() }
+        state.setViewerAdmin(true)
+        state.add("p-admin-renew", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7", adminOnly: true)
+
+        let signedChallenges = OSAllocatedUnfairLock<[BoxChallenge]>(initialState: [])
+        let boxes = try linkedBoxes([url])
+        defer { boxes.close() }
+        boxes.sign = { challenge in
+            signedChallenges.withLock { $0.append(challenge) }
+            return VisitorSignature(key: "02ab", sig: "1f")
+        }
+
+        let watch = await makeWatch(storage) { clock.now }
+        defer { watch.close() }
+        watch.boxes = boxes
+        await watch.tick()
+        let source = ProposalSource.box(try #require(URL(string: url)))
+        let key = ProposalKey(source: source, id: "p-admin-renew")
+        #expect(watch.boxAdmin[source] == true && watch.onlyAdminAccepts(key) == nil)
+
+        // Expire the bearer token before clicking Accept.
+        state.take(token: "strut-person.renewed")
+        await watch.decide(key, accept: true)
+        #expect(watch.kept[key]?.record.status == .applied)
+        #expect(state.decisions == ["p-admin-renew accept"])
+        #expect(boxes.links.first?.token == "strut-person.renewed")
+
+        let allSigned = signedChallenges.withLock { $0 }
+        // 1st: proposal challenge for old token (401), 2nd: renewal challenge (no proposal), 3rd: fresh proposal challenge for renewed token (200).
+        #expect(allSigned.count == 3)
+        #expect(allSigned[0].proposal == "p-admin-renew")
+        #expect(allSigned[1].proposal == nil && allSigned[1].actor == nil)
+        #expect(allSigned[2].proposal == "p-admin-renew")
+        #expect(allSigned[0].nonce != allSigned[2].nonce, "retry after 401 must sign a fresh challenge")
+        #expect(state.acceptedChallenges == [allSigned[2].text])
+    }
+
     /// A box as the watch reads it: its proposals by id, the token it takes
     /// (a renewal makes another), the decisions taken, and every request
     /// as "<method> <path> <bearer>" ("-" for none).
@@ -441,13 +638,22 @@ extension ProposalWatchTests {
         private let lock = NSLock()
         private var proposals: [String: Proposal] = [:]
         private var adminRequired: Set<String> = []
+        private var viewerAdmin: Bool?
+        private var badProposalChallenge: String?
+        private var challengeSeq = 0
+        private var issuedChallenges: [String: String] = [:]
+        private var spentChallenges: Set<String> = []
+        private var acceptedSigs: [String] = []
         private var token = ""
         private var decided: [String] = []
         private var requests: [String] = []
         var decisions: [String] { lock.withLock { decided } }
         var seen: [String] { lock.withLock { requests } }
+        var acceptedChallenges: [String] { lock.withLock { acceptedSigs } }
 
         func take(token: String) { lock.withLock { self.token = token } }
+        func setViewerAdmin(_ admin: Bool?) { lock.withLock { self.viewerAdmin = admin } }
+        func setBadProposalChallenge(_ challenge: String?) { lock.withLock { self.badProposalChallenge = challenge } }
         func add(_ id: String, actor: String, conversation: String, adminOnly: Bool = false) {
             lock.withLock { proposals[id] = Proposal(status: "pending", actor: actor, conversation: conversation, adminOnly: adminOnly) }
         }
@@ -455,12 +661,13 @@ extension ProposalWatchTests {
         /// strut refuses an accept of `id` as an admin's, though its record says nothing of it.
         func requireAdmin(_ id: String) { lock.withLock { _ = adminRequired.insert(id) } }
 
-        private func json(_ id: String, _ p: Proposal) -> String {
-            """
+        private func json(_ id: String, _ p: Proposal, includeViewer: Bool = false) -> String {
+            let viewer = includeViewer ? (viewerAdmin.map { #","viewer":{"admin":\#($0)}"# } ?? "") : ""
+            return """
             {"id":"\(id)","step":"app/grant","title":"Let Board read your calendar","status":"\(p.status)",\(p.adminOnly ? #""approver":"admin","# : "")
              "by":{"workflow":"orchestrator","runId":"r1","actor":"\(p.actor)","conversation":"\(p.conversation)"},"input":{"app":"board"},
              "card":{"v":1,"title":"Let Board read your calendar","fields":[{"label":"Reads","value":"Your calendar","danger":true}],
-                     "actions":{"accept":"Grant","reject":"Don't grant"},"full":true}}
+                     "actions":{"accept":"Grant","reject":"Don't grant"},"full":true}\(viewer)}
             """
         }
 
@@ -472,7 +679,20 @@ extension ProposalWatchTests {
                 let bearer = lines.first { $0.hasPrefix("Authorization: Bearer ") }.map { String($0.dropFirst("Authorization: Bearer ".count)) }
                 requests.append("\(parts[0]) \(parts[1]) \(bearer ?? "-")")
                 if parts[1] == "/people/challenge" {
-                    return (200, #"{"challenge":"\#(BoxFixture.challenge(host: "127.0.0.1", actor: nil, name: nil, exp: BoxFixture.later))","exp":1}"#)
+                    challengeSeq += 1
+                    let ch = BoxFixture.challenge(host: "127.0.0.1", actor: nil, name: nil, nonce: "renew-\(challengeSeq)", exp: BoxFixture.later)
+                    return (200, #"{"challenge":"\#(ch)","exp":1}"#)
+                }
+                if parts[1].hasPrefix("/people/challenge?proposal=") {
+                    let proposalID = String(parts[1].dropFirst("/people/challenge?proposal=".count))
+                    if let bad = badProposalChallenge {
+                        return (200, #"{"challenge":"\#(bad)","exp":\#(BoxFixture.later)}"#)
+                    }
+                    challengeSeq += 1
+                    let ch = BoxFixture.challenge(host: "127.0.0.1", actor: nil, name: nil, proposal: proposalID,
+                                                  nonce: "prop-\(challengeSeq)", exp: BoxFixture.later)
+                    issuedChallenges[ch] = proposalID
+                    return (200, #"{"challenge":"\#(ch)","exp":\#(BoxFixture.later)}"#)
                 }
                 if parts[1] == "/people/token" {
                     token = "strut-person.renewed"
@@ -482,15 +702,31 @@ extension ProposalWatchTests {
                 if parts[0] == "GET", parts[1] == "/proposals?status=pending" {
                     // A person token lists its own threads alone.
                     let own = proposals.filter { $0.value.status == "pending" && !$0.value.conversation.hasPrefix("host/") }
-                    return (200, #"{"proposals":[\#(own.sorted { $0.key < $1.key }.map { json($0.key, $0.value) }.joined(separator: ","))]}"#)
+                    let viewer = viewerAdmin.map { #","viewer":{"admin":\#($0)}"# } ?? ""
+                    return (200, #"{"proposals":[\#(own.sorted { $0.key < $1.key }.map { json($0.key, $0.value) }.joined(separator: ","))]\#(viewer)}"#)
                 }
                 let path = parts[1].split(separator: "/").map(String.init)
                 guard path.count >= 2, path[0] == "proposals", var p = proposals[path[1]] else { return (404, #"{"error":"No proposal"}"#) }
-                if parts[0] == "GET", path.count == 2 { return (200, json(path[1], p)) }
+                if parts[0] == "GET", path.count == 2 { return (200, json(path[1], p, includeViewer: true)) }
                 guard parts[0] == "POST", path.count == 3, path[2] == "decide" else { return (404, "{}") }
-                let accept = request.contains(#""action":"accept""#)
+                let rawBody = request.components(separatedBy: "\r\n\r\n").last ?? ""
+                let body = JSONValue(data: Data(rawBody.utf8))
+                let accept = body?["action"]?.string == "accept"
                 if accept, p.adminOnly || adminRequired.contains(path[1]) {
-                    return (403, #"{"error":"admin_required: only an admin of this strut server accepts \"Let Board read your calendar\" (app/grant) — ask one to accept it. You may still reject it."}"#)
+                    guard viewerAdmin == true else {
+                        return (403, #"{"error":"admin_required: only an admin of this strut server accepts \"Let Board read your calendar\" (app/grant) — ask one to accept it. You may still reject it."}"#)
+                    }
+                    guard let sig = body?["signature"],
+                          let ch = sig["challenge"]?.string,
+                          let key = sig["key"]?.string, !key.isEmpty,
+                          let s = sig["sig"]?.string, !s.isEmpty else {
+                        return (403, #"{"error":"admin_signature_required: accepting this admin proposal with a person token requires a fresh Sphinx key signature"}"#)
+                    }
+                    guard issuedChallenges[ch] == path[1], !spentChallenges.contains(ch) else {
+                        return (401, #"{"error":"unauthorized: invalid or already used proposal challenge"}"#)
+                    }
+                    spentChallenges.insert(ch)
+                    acceptedSigs.append(ch)
                 }
                 guard p.status == "pending" else { return (409, #"{"error":"decided","proposal":\#(json(path[1], p))}"#) }
                 decided.append("\(path[1]) \(accept ? "accept" : "reject")")

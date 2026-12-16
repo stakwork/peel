@@ -1,6 +1,6 @@
 import Foundation
 import PeelCore
-import PeelTestSupport
+@testable import PeelTestSupport
 import Testing
 @testable import PeelUI
 

@@ -8,7 +8,8 @@ import SwiftUI
 /// keeps them in `AppModel.proposals`: a card only for a proposal whose post
 /// this is. Each shows its title, where it is from and how it stands; a tap
 /// opens it in a sheet (`ProposalSheet`), reading a stub's card from its
-/// box first (`ProposalWatch.opened`).
+/// box first, or an admin's whose box has not said you are one
+/// (`ProposalWatch.opened`).
 struct TribeProposalCards: View {
     let row: ChatRow
 
@@ -119,7 +120,8 @@ private struct ProposalBadge: View {
 /// apart), how it stands, and for the one who decides it the card's own
 /// two buttons, a tap each, decided on the box
 /// (`ProposalWatch.answerInTribe`). One only an admin accepts offers Reject
-/// alone (`ProposalWatch.onlyAdminAccepts`).
+/// alone unless its box said you are an admin there
+/// (`ProposalWatch.onlyAdminAccepts`).
 private struct ProposalSheet: View {
     @Environment(AppModel.self) private var model
     let key: ProposalKey

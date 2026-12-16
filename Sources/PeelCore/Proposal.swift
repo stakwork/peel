@@ -98,10 +98,10 @@ public struct ProposalRecord: Codable, Sendable, Equatable {
     /// than Peel keeps of one (`inputCut`), or the record had none.
     public var input: JSONValue?
     /// Who may accept it, as strut copied it from the step (`approver`):
-    /// "admin", only an admin of that strut, whose accept a person token
-    /// never is (`admin_required:`; its reject still goes). Kept as strut's
-    /// word, so a later one never makes a kept record unreadable. Nil for
-    /// whoever may decide it.
+    /// "admin", only an admin of that strut: a person token's accept is
+    /// `admin_required:` unless its link was made as an admin's (strut#1362;
+    /// a reject still goes). Kept as strut's word, so a later one never
+    /// makes a kept record unreadable. Nil for whoever may decide it.
     public var approver: String?
     /// Whether `input` was left out for its size.
     public var inputCut = false
@@ -136,7 +136,8 @@ public struct ProposalRecord: Codable, Sendable, Equatable {
     }
 
     /// Whether only an admin of its strut accepts it (`approver: "admin"`):
-    /// Peel, deciding with a person's token, offers Reject alone.
+    /// Peel, deciding with a person's token, offers Reject alone unless that
+    /// strut last said the person is an admin (`ProposalWatch.onlyAdminAccepts`).
     public var onlyAdminAccepts: Bool { approver == "admin" }
 
     /// The step that hands a request to a linked server's Jamie
@@ -554,7 +555,10 @@ public struct TribePost: Sendable, Equatable {
 
 /// How a read of one proposal on a strut ended.
 public enum ProposalRead: Sendable, Equatable {
-    case record(ProposalRecord)
+    /// The record, and whether strut said the person reading it is an admin
+    /// there (`viewer.admin`, strut#1362): false when it said nothing, as a
+    /// strut from before does, and for Peel's own strut, which no person reads.
+    case record(ProposalRecord, admin: Bool = false)
     /// strut has no such proposal, or not for this person (404).
     case gone
     /// Not this person's to see (403).
@@ -582,8 +586,9 @@ public enum ProposalDecided: Sendable, Equatable {
     /// the Jamie app, or twice), or waiting on another proposal first; the
     /// record as it stands, if strut sent it.
     case alreadyDecided(ProposalRecord?, String)
-    /// 403 `admin_required:`: only an admin of that strut accepts it, which
-    /// a person token never is (`ProposalRecord.onlyAdminAccepts`).
+    /// 403 `admin_required:`: only an admin of that strut accepts it
+    /// (`ProposalRecord.onlyAdminAccepts`), and the person's link there was
+    /// not made as an admin's, or no longer is.
     case adminOnly
     /// 403: not this person's to decide, or a strut from before a person could.
     case notYours(String)
@@ -623,8 +628,9 @@ public struct StrutProposalClient: Sendable, CustomStringConvertible, CustomDebu
     /// a person token sees only its own), and filtered here by `actor` too,
     /// since a strut from before it answers with everyone's: another
     /// person's is never shown. `others` counts those left out, which tells
-    /// such a strut apart.
-    public func pending(actor: String) async throws -> (mine: [ProposalRecord], others: Int) {
+    /// such a strut apart. `admin`: whether strut said the person is an
+    /// admin there (`viewer.admin`, `admin(_:)`).
+    public func pending(actor: String) async throws -> (mine: [ProposalRecord], others: Int, admin: Bool) {
         var components = URLComponents(url: strut.appending(path: "proposals"), resolvingAgainstBaseURL: false)
         components?.queryItems = [URLQueryItem(name: "status", value: "pending")]
         guard let url = components?.url else { throw PeelError("\(name)'s address could not be read.") }
@@ -639,16 +645,19 @@ public struct StrutProposalClient: Sendable, CustomStringConvertible, CustomDebu
             guard case .object(let fields) = item, let record = try? ProposalRecord(strut: fields) else { continue }
             if record.by.actor == actor { mine.append(record) } else { others += 1 }
         }
-        return (mine, others)
+        return (mine, others, Self.admin(json["viewer"]))
     }
 
     /// One proposal, by id, with the person's token (strut lets a person
-    /// token read any proposal by id, strut#407).
+    /// token read any proposal by id, strut#407), and whether strut said the
+    /// person is an admin there (`viewer` on the record, `admin(_:)`).
     public func proposal(_ id: String) async throws -> ProposalRead {
         guard ProposalRecord.isID(id) else { throw PeelError("That is not a proposal id strut gives.") }
         let (status, data) = try await send("GET", strut.appending(path: "proposals/\(id)"), what: "\(name)'s proposal", timeout: 30)
         switch status {
-        case 200: return .record(try checked(try ProposalRecord(strut: data), is: id))
+        case 200:
+            guard case .object(let fields)? = JSONValue(data: data) else { throw PeelError("strut's proposal is not a record.") }
+            return .record(try checked(try ProposalRecord(strut: fields), is: id), admin: Self.admin(fields["viewer"]))
         case 403: return .forbidden
         case 404: return .gone
         default: throw StrutRefusal(status: status, name: name)
@@ -678,6 +687,14 @@ public struct StrutProposalClient: Sendable, CustomStringConvertible, CustomDebu
         case 404: return .gone
         default: throw StrutRefusal(status: status, name: name)
         }
+    }
+
+    /// Whether strut's `viewer` says the person whose token read it is an
+    /// admin there (strut#1362: their link was made as an admin's): only
+    /// `admin` as JSON's `true`. Anything else, or no `viewer` (a strut from
+    /// before), is not an admin.
+    static func admin(_ viewer: JSONValue?) -> Bool {
+        viewer?["admin"] == .bool(true)
     }
 
     /// `record` when it is the one asked for; a strut answering for another is not read.

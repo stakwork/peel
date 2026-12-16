@@ -31,8 +31,9 @@ struct ProposalCardView: View {
     /// always shows. A tribe's card starts shut: the post is someone else's.
     var details: AgentDisclosure?
     /// Why it offers Reject alone: only an admin of its strut accepts it,
-    /// and Peel decides it with the person's own token
-    /// (`ProposalWatch.onlyAdminAccepts`). Nil offers both.
+    /// Peel decides it with the person's own token, and that strut has not
+    /// said the person is an admin there (`ProposalWatch.onlyAdminAccepts`).
+    /// Nil offers both, and Return accepts as on any card.
     var adminOnly: String?
     /// Dismisses a finished card from the end of the agent chat; nil where
     /// the card stays on its line or post, or while it is still open.

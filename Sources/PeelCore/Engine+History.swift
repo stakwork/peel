@@ -184,6 +184,7 @@ extension Engine {
 
     private func historyEnded() async throws {
         if restoring {
+            try storage.backfillRestoredContactAddedAt()
             try storage.set("0", for: .needsRestore)
             restoring = false
             // Which tribes the restore left joined, and which left (a tribe missing after a restore).

@@ -508,6 +508,48 @@ struct StorageTests {
         #expect(chats == ["02pending", "02old", "02quiet"])
     }
 
+    /// Restored contacts do not get wall-clock `addedAt`, so empty restored
+    /// chats never jump above chats with recent messages; backfilling at the
+    /// end of restore places contacts with only non-preview messages (such as
+    /// key exchanges) at their earliest message while leaving contacts with no
+    /// messages at all in the alphabetical tail and live additions untouched.
+    @Test func restoreDoesNotStampAddedAtAndBackfillsFromEarliestMessage() async throws {
+        let storage = try profile.storage()
+        _ = try storage.apply(Storage.Commit(
+            contacts: [
+                (pubkey: "02active", ready: true),
+                (pubkey: "02oldkey", ready: false),
+                (pubkey: "02empty", ready: true),
+            ],
+            stampsContactAddedAt: false
+        ))
+        _ = try storage.apply(Storage.Commit(
+            contacts: [(pubkey: "02oldkey", ready: true)],
+            messages: [
+                (.fixture(uuid: "u-active", chat: "02active", content: "recent", timestamp: 5_000), false, nil),
+                (.fixture(uuid: "u-key", type: MessageType.contactKey, chat: "02oldkey", content: "", timestamp: 2_000), false, nil),
+            ],
+            stampsContactAddedAt: false
+        ))
+        _ = try storage.apply(Storage.Commit(
+            contacts: [(pubkey: "02live", ready: true)]
+        ))
+        try storage.backfillRestoredContactAddedAt()
+
+        let added = try await storage.pool.read { db in
+            try Dictionary(uniqueKeysWithValues: Row.fetchAll(db, sql: "SELECT pubkey, addedAt FROM contact").map {
+                ($0["pubkey"] as String, $0["addedAt"] as Int64?)
+            })
+        }
+        #expect(added["02active"] == .some(5_000))
+        #expect(added["02oldkey"] == .some(2_000))
+        #expect(added["02empty"] == .some(nil))
+        #expect((added["02live"] ?? nil) != nil)
+
+        let chats = try #require(try await first(storage.conversations())).map(\.chat)
+        #expect(chats == ["02live", "02active", "02oldkey", "02empty"])
+    }
+
     /// A message deleted for everyone stays empty whatever copy of it comes
     /// again (a history replay), stays out of search, and an attachment's
     /// body is handed back so its decrypted file can be removed.

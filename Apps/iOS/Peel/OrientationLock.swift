@@ -33,7 +33,12 @@ final class OrientationLock {
         guard let scene else { return }
         scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
         if #available(iOS 16.0, *) {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+            // UIKit calls the error handler on a background queue (a scene
+            // going to the background refuses the request). A closure written
+            // here would be MainActor-isolated, and Swift's isolation check
+            // traps when it runs off the main thread; @Sendable keeps it
+            // nonisolated.
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { @Sendable _ in }
         }
     }
 }

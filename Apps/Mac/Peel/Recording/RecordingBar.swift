@@ -4,7 +4,8 @@ import PeelCore
 import PeelUI
 
 /// The control bar of a screen recording, the dictation HUD's pill: before
-/// it starts, Cancel and Record; while it runs, a red dot and the time
+/// it starts, Cancel and Record; while capture warms up, Cancel and
+/// "Starting…"; while it runs, a red dot and the time
 /// between ✕ (a menu: Start over or Discard) and Pause and Stop; paused, the time held and dimmed, a
 /// ring for the dot and Play where Pause was; in its last minute how long is
 /// left before it stops itself (Account › Segments' Segment limit), and what
@@ -14,7 +15,11 @@ struct RecordingBarView: View {
 
     var body: some View {
         Group {
-            if controller.phase == .ready { ready } else { running }
+            switch controller.phase {
+            case .ready: ready
+            case .starting: starting
+            default: running
+            }
         }
         .frame(height: 28)
         .hudCapsule()
@@ -35,6 +40,21 @@ struct RecordingBarView: View {
             HUDButton(.text(String(localized: "Record")), label: String(localized: "Start recording"), filled: true, action: controller.record)
         }
         .padding(.horizontal, Theme.Space.xs)
+    }
+
+    /// Capture is spinning up (screen + mic, including Bluetooth profile switch):
+    /// no red dot yet, so the person knows to wait before speaking.
+    private var starting: some View {
+        HStack(spacing: Theme.Space.sm) {
+            HUDButton(.symbol("xmark"), label: String(localized: "Cancel"), filled: false, action: controller.discard)
+            ProgressView()
+                .controlSize(.mini)
+            Text("Starting…")
+                .font(Theme.font(12, .semibold))
+                .foregroundStyle(.white)
+        }
+        .padding(.leading, Theme.Space.xs)
+        .padding(.trailing, Theme.Space.sm)
     }
 
     private var running: some View {

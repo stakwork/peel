@@ -18,10 +18,12 @@ final class RecordingController {
 
     enum Phase {
         case idle
-        /// Asking for permissions, the picker open, the capture starting.
-        case starting
+        /// Asking for permissions, the display picker open.
+        case picking
         /// The screen picked, the camera bubble and the bar up: waiting for Record.
         case ready
+        /// Record clicked: starting screen and microphone capture before writing begins.
+        case starting
         case recording
         /// Nothing being written, the capture still running.
         case paused
@@ -72,6 +74,8 @@ final class RecordingController {
     @ObservationIgnored private var recorder: ScreenRecorder?
     /// What Record records: the display picked, and its screen.
     @ObservationIgnored private var picked: (filter: SCContentFilter, screen: NSScreen?)?
+    /// Identifies the active `.starting` attempt so cancelling ignores late callbacks.
+    @ObservationIgnored private var startToken: UUID?
     @ObservationIgnored private var discarding = false
     /// The take being thrown away goes back to Ready, not away (`startOver`).
     @ObservationIgnored private var restarting = false
@@ -112,7 +116,7 @@ final class RecordingController {
     /// one is picked, the camera bubble and the bar wait there for Record.
     func start() {
         guard phase == .idle, !Offscreen.refuses("screen recording") else { return }
-        phase = .starting
+        phase = .picking
         problem = nil
         Task {
             guard await Self.allowed(.audio, settings: "Privacy_Microphone") else {
@@ -135,34 +139,53 @@ final class RecordingController {
     }
 
     /// Starts recording the picked display, the bubble already in place.
+    /// Keeps the bar in `.starting` until screen and live mic capture are
+    /// genuinely writing into the file (`recordingReady`).
     func record() {
         guard phase == .ready, let picked else { return }
         phase = .starting
         elapsed = 0
         timeLeft = nil
         micNote = nil
+        bar.refit()
+        let token = UUID()
+        startToken = token
         Task {
             do {
-                let started = try await ScreenRecorder.start(picked.filter) { url, error in
-                    self.ended(url, error)
+                let started = try await ScreenRecorder.start(
+                    picked.filter,
+                    ready: { self.recordingReady(token: token) },
+                    ended: { url, error in self.ended(url, error) }
+                )
+                // Cancelled or ended already while starting.
+                guard phase == .starting, startToken == token else {
+                    await started.cancel()
+                    return
                 }
-                // Ended already, as it started.
-                guard phase == .starting else { return }
                 recorder = started
+                if started.isLive { recordingReady(token: token) }
             } catch {
+                guard startToken == token else { return }
                 putAway()
                 log.error("recording did not start: \(String(describing: error), privacy: .public)")
-                return fail(String(localized: "The recording couldn't start."))
+                fail(String(localized: "The recording couldn't start."))
             }
-            phase = .recording
-            bar.show(on: picked.screen)
-            let ticker = Timer(timeInterval: 1, repeats: true) { _ in
-                MainActor.assumeIsolated { self.tick() }
-            }
-            // Common modes: it keeps time while the bubble is dragged or a menu is open.
-            RunLoop.main.add(ticker, forMode: .common)
-            self.ticker = ticker
         }
+    }
+
+    /// Screen and mic capture are now writing to disk: flip the bar to the red
+    /// dot and start the elapsed timer.
+    private func recordingReady(token: UUID) {
+        guard phase == .starting, startToken == token, recorder != nil else { return }
+        phase = .recording
+        bar.refit()
+        tick()
+        let ticker = Timer(timeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated { self.tick() }
+        }
+        // Common modes: it keeps time while the bubble is dragged or a menu is open.
+        RunLoop.main.add(ticker, forMode: .common)
+        self.ticker = ticker
     }
 
     /// Holds the recording: paused time is not in the file, and not counted
@@ -191,18 +214,24 @@ final class RecordingController {
         Task { await recorder.stop() }
     }
 
-    /// Ends the recording and throws it away; before Record, puts the
-    /// bubble and the bar away.
+    /// Ends the recording and throws it away; before Record or while starting,
+    /// puts the bubble and the bar away.
     func discard() {
         endMenuOpen = false
         switch phase {
         case .ready:
             putAway()
             phase = .idle
+        case .starting:
+            let active = recorder
+            recorder = nil
+            putAway()
+            phase = .idle
+            if let active { Task { await active.cancel() } }
         case .recording, .paused:
             discarding = true
             stop()
-        case .idle, .starting, .stopping:
+        case .idle, .picking, .stopping:
             return
         }
     }
@@ -223,6 +252,7 @@ final class RecordingController {
     /// The bar, the bubble and the clock, once the recording is over.
     private func putAway() {
         endMenuOpen = false
+        startToken = nil
         picked = nil
         ticker?.invalidate()
         ticker = nil
@@ -251,6 +281,7 @@ final class RecordingController {
     /// The file at `url` is finished, or the recording failed (after `stop`,
     /// or macOS ending the capture, or as it started).
     private func ended(_ url: URL, _ error: (any Error)?) {
+        startToken = nil
         let again = restarting && picked != nil
         restarting = false
         // macOS ended it, or it failed as Record started: nothing to stop.

@@ -1,7 +1,6 @@
 import AgentKit
 import AppKit
 import Foundation
-import os
 import PeelAgent
 import PeelCore
 import PeelUI
@@ -236,8 +235,6 @@ extension AppModel {
         return true
     }
 
-    private static let boxLinkLog = Logger(subsystem: "dev.peel.mac", category: "box-link")
-
     /// Opens a linked box's, Peel Home's, or local strut's app URL
     /// (`https://<box>/?app=<name>&input=…`) authenticated in a new Peel window
     /// (`StrutAppWindows`), unless ⌘ is held (which lets the default browser open
@@ -248,8 +245,6 @@ extension AppModel {
         guard !NSEvent.modifierFlags.contains(.command) else { return false }
         // 1. Linked Stadeum servers (`model.boxes.links`).
         if let (box, link) = boxes.appLink(for: url) {
-            let appName = link.app.app?.name ?? "-"
-            Self.boxLinkLog.info("matched box=\(box.url.absoluteString, privacy: .public) app=\(appName, privacy: .public) hasInput=\(link.input != nil)")
             Task {
                 if let page = await boxes.page(of: box, link: link) {
                     StrutAppWindows.shared.show(page, link: web.linkAction)
@@ -263,8 +258,6 @@ extension AppModel {
         if brain?.moved != nil, let homeBox = profile.flatMap({ HomePeer.read($0.homePeer) })?.asBoxLink,
            let link = homeBox.appLink(from: url), var page = homeBox.home.showing(link) {
             page.title = link.app.app?.name
-            let appName = link.app.app?.name ?? "-"
-            Self.boxLinkLog.info("matched homePeer=\(homeBox.url.absoluteString, privacy: .public) app=\(appName, privacy: .public) hasInput=\(link.input != nil)")
             StrutAppWindows.shared.show(page, link: web.linkAction)
             return true
         }
@@ -273,24 +266,16 @@ extension AppModel {
         if let server = memoryServer {
             if let link = server.appLink(url, from: nil), let page = server.page(showing: link.app, input: link.input) {
                 let title = link.app.app.flatMap { self.app(peer: link.app.peer, name: $0.name)?.title ?? $0.name } ?? String(localized: "App")
-                Self.boxLinkLog.info("matched memoryServer app=\(title, privacy: .public) hasInput=\(link.input != nil)")
                 StrutAppWindows.shared.show(StrutPage(url: page, server: server, name: StrutPage.name(title, on: link.app.peer)),
                                             link: web.linkAction, model: self, openApp: { [weak self] in self?.open($0) })
                 return true
             }
             if let (listed, link) = localApps.appLink(for: url),
                let page = server.page(of: listed, version: link.app.app?.version, input: link.input) {
-                Self.boxLinkLog.info("matched localApp=\(listed.name, privacy: .public) hasInput=\(link.input != nil)")
                 StrutAppWindows.shared.show(StrutPage(url: page, server: server, name: listed.title),
                                             link: web.linkAction, model: self, openApp: { [weak self] in self?.open($0) })
                 return true
             }
-        }
-        if URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(where: { $0.name == "app" }) == true {
-            let host = url.host() ?? "-"
-            let linked = boxes.links.map(\.url.absoluteString).joined(separator: ", ")
-            let local = localApps.apps.map(\.name).joined(separator: ", ")
-            Self.boxLinkLog.info("unmatched ?app= link host=\(host, privacy: .public) path=\(url.path, privacy: .public) linkedBoxes=[\(linked, privacy: .public)] localApps=[\(local, privacy: .public)]")
         }
         return false
     }

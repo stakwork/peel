@@ -65,6 +65,8 @@ public struct KeptProposal: Sendable, Equatable {
     public var post: TribePost?
     /// In a tribe: the person's own answer by a reply at `answeredAt`, true for an accept.
     public var answer: Bool?
+    /// When the person dismissed a finished card from the end of the agent chat; nil until dismissed.
+    public var dismissedAt: Date?
 
     /// How long a reply's answer in a tribe waits for Jamie's word before
     /// the card says so and offers the buttons again.
@@ -73,7 +75,8 @@ public struct KeptProposal: Sendable, Equatable {
     public var key: ProposalKey { ProposalKey(source: source, id: record.id) }
 
     public init(source: ProposalSource, record: ProposalRecord, request: String? = nil, notAfter: Int64? = nil,
-                readAt: Date = .now, answeredAt: Date? = nil, ending: Ending? = nil, post: TribePost? = nil, answer: Bool? = nil) {
+                readAt: Date = .now, answeredAt: Date? = nil, ending: Ending? = nil, post: TribePost? = nil,
+                answer: Bool? = nil, dismissedAt: Date? = nil) {
         self.source = source
         self.record = record
         self.request = request
@@ -83,10 +86,14 @@ public struct KeptProposal: Sendable, Equatable {
         self.ending = ending ?? (record.status.isFinal ? .final(readAt) : nil)
         self.post = post
         self.answer = answer
+        self.dismissedAt = dismissedAt
     }
 
     /// Whether Peel is done with it, one way or another.
     public var isOver: Bool { ending != nil }
+
+    /// Whether the person dismissed its card from the end of the agent chat.
+    public var isDismissed: Bool { dismissedAt != nil }
 
     /// Its card's time has run out while it still waits on this Mac: nothing
     /// will be done here, whatever strut says.
@@ -105,6 +112,7 @@ public struct KeptProposal: Sendable, Equatable {
         kept.readAt = now
         if !record.status.isFinal {
             kept.ending = nil
+            kept.dismissedAt = nil
         } else if kept.ending == nil {
             kept.ending = .final(now)
         }
@@ -251,6 +259,8 @@ struct ProposalRow: Codable, FetchableRecord, PersistableRecord {
     var conversation: String?
     /// In a tribe: the person's own answer by a reply.
     var answer: Bool?
+    /// When the person dismissed a finished card from the end of the agent chat (v46).
+    var dismissedAt: Int64?
 
     init(_ kept: KeptProposal) throws {
         source = kept.source.rawValue
@@ -268,6 +278,7 @@ struct ProposalRow: Codable, FetchableRecord, PersistableRecord {
         thread = kept.post?.thread
         conversation = kept.post?.conversation
         answer = kept.answer
+        dismissedAt = kept.dismissedAt?.millisecondsSince1970
     }
 
     /// The proposal it keeps; nil for a record this build cannot read.
@@ -280,7 +291,8 @@ struct ProposalRow: Codable, FetchableRecord, PersistableRecord {
         if let tribe, let post { on = TribePost(tribe: tribe, uuid: post, poster: poster, thread: thread, conversation: conversation) }
         return KeptProposal(source: source, record: record, request: request, notAfter: notAfter,
                             readAt: Date(millisecondsSince1970: readAt), answeredAt: answeredAt.map(Date.init(millisecondsSince1970:)),
-                            ending: over, post: on, answer: answer)
+                            ending: over, post: on, answer: answer,
+                            dismissedAt: dismissedAt.map(Date.init(millisecondsSince1970:)))
     }
 }
 

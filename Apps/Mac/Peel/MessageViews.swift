@@ -500,6 +500,11 @@ enum MessageMenu {
         if let call = row.call {
             copy = CallCard.menuEntries(call)
         } else if let text = message.shownText.nilIfEmpty {
+            if row.longPreview != nil {
+                copy.append(.button(String(localized: "Show full message", table: "Shared"), systemImage: "text.alignleft") {
+                    model.openReader(row)
+                })
+            }
             copy.append(.copyText(text))
             if !message.deleted, let link = MessageMarkup.firstLink(in: text) {
                 copy.append(.copy(String(localized: "Copy link"), text: link.absoluteString, systemImage: "link"))
@@ -581,6 +586,7 @@ enum MessageMenu {
 
 /// A message's body on the row: the quote, the attachment, then the text.
 struct MessageContent: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.inAgentDM) private var inAgentDM
     let row: ChatRow
 
@@ -616,6 +622,11 @@ struct MessageContent: View {
                 if let call = row.call {
                     CallCard(row: row, link: call)
                         .rowMenu(row.id, menu)
+                } else if let preview = row.longPreview {
+                    // Too long for a list row: its start, and the rest in the reader.
+                    MessageText(text: preview.text, chat: message.chat, agentLinks: inAgentDM && !message.fromMe)
+                        .rowMenu(row.id, menu)
+                    ShowMoreButton(preview: preview) { model.openReader(row) }
                 } else if !text.isEmpty {
                     MessageText(text: text, chat: message.chat, agentLinks: inAgentDM && !message.fromMe)
                         .rowMenu(row.id, menu)

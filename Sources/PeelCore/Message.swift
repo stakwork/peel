@@ -327,21 +327,22 @@ public struct Message: Codable, Sendable, Identifiable, Equatable, FetchableReco
     public var preview: String {
         if deleted { return String(localized: "Message deleted", table: "Shared") }
         if let giphy {
-            let caption = MessageMarkup.plainText(giphy.text)
+            let caption = MessageMarkup.plainText(giphy.text, maxCharacters: 500)
             return caption.isEmpty ? "GIF" : String(localized: "GIF: \(caption)", table: "Shared")
         }
         if type == MessageType.call {
             // `linkText` gives back blank content as "", not nil: only words or a link's mode are shown.
             if let link = content.flatMap(CallLink.linkText(in:)) {
-                let shown = CallLink.mode(ofLink: link) ?? MessageMarkup.plainText(link)
+                let shown = CallLink.mode(ofLink: link) ?? MessageMarkup.plainText(link, maxCharacters: 500)
                 if !shown.isEmpty { return shown }
             }
-            if let text = content.map(MessageMarkup.plainText)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            if let text = content.map({ MessageMarkup.plainText($0, maxCharacters: 500) })?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
                 return text
             }
             return String(localized: "Call", table: "Shared")
         }
-        if let text = content.map(MessageMarkup.plainText), !text.isEmpty { return text }
+        if let text = content.map({ MessageMarkup.plainText($0, maxCharacters: 500) }), !text.isEmpty { return text }
         switch attachmentKind {
         case .image: return String(localized: "Image", table: "Shared")
         case .video: return String(localized: "Video", table: "Shared")
@@ -357,7 +358,7 @@ extension Message {
     /// string itself is never cut; the row clamps it to two lines), or for a message with no words what it is ("Photo", "Video", "Voice message", "File", "Payment"…).
     public var threadReplyPreview: String {
         if deleted { return String(localized: "Message deleted", table: "Shared") }
-        if giphy == nil, let text = content.map(MessageMarkup.plainText), !text.isEmpty {
+        if giphy == nil, let text = content.map({ MessageMarkup.plainText($0, maxCharacters: 1_000) }), !text.isEmpty {
             return text
         }
         switch type {

@@ -126,6 +126,25 @@ struct MessageMarkupTests {
         #expect(spans("[a](https://a.co)").map(\.2) == ["[a](https://a.co)"])
     }
 
+    @Test func namedLinkKeepsTrailingPunctuationAndLongQueryStrings() {
+        let devopsURL = "https://strut.peel.stadeum.ai/?app=stadeum/devops/app&input=page%3Dinventory%26kind%3DDevOpsStorage%26open_id%3Dvol-0219a207e359c3d66%26q%3Dvol-0219a207e359c3d66%26jamie%3D1%26prompt%3DVolume%2Bpeel-os-build-data%2B%2528vol-0219a207e359c3d66%2529%2Bon%2Bpeel-os-build%2B%2528i-0946fe4e69926ca5b%2529%2Bis%2B84.0%2525%2Bfull.%2BPropose%2Ba%2Bread-only%2BSSM%2Bcommand%2Bto%2Binspect%2Bdisk%2Busage."
+        let line = "- peel-os-build-data (`vol-0219a207e359c3d66`) — **84.0%** · [Chat with Jamie](\(devopsURL))"
+        let links = MessageMarkup.spans(in: line).filter {
+            if case .namedLink = $0.kind { return true }
+            return false
+        }
+        #expect(links.count == 1)
+        #expect(links.first?.text == "Chat with Jamie")
+        if case .namedLink(let url)? = links.first?.kind {
+            #expect(url.absoluteString == devopsURL)
+        }
+        #expect(shown("[docs](https://a.co/path_)") == ["docs[named https://a.co/path_]"])
+        #expect(shown("[Swift](https://en.wikipedia.org/wiki/Swift_(programming_language))") == [
+            "Swift[named https://en.wikipedia.org/wiki/Swift_(programming_language)]",
+        ])
+        #expect(shown("([docs](https://a.co/x))") == ["(", "docs[named https://a.co/x]", ")"])
+    }
+
     @Test(arguments: [
         "[x](http://a.co)", "[x](javascript:alert)", "[x](file:///etc/passwd)", "[x](https://user@a.co)",
         "[x](sphinx.chat://?action=tribe)", "[x](a.co)",
@@ -261,5 +280,85 @@ struct MessageMarkupTests {
     ])
     func plainText(_ text: String, _ expected: String) {
         #expect(MessageMarkup.plainText(text) == expected)
+    }
+
+    @Test func boundedPlainTextMatchesShortTextAndCapsHugeMessages() {
+        #expect(MessageMarkup.plainText("hello **there**", maxCharacters: 500) == "hello there")
+        let leadingBlanks = String(repeating: "\n", count: 32_000) + "first real line"
+        #expect(MessageMarkup.plainText(leadingBlanks, maxCharacters: 500) == "first real line")
+        let huge = (1...3_446).map { "Task \($0): plain catalogue entry number \($0)" }.joined(separator: "\n")
+        let capped = MessageMarkup.plainText(huge, maxCharacters: 500)
+        #expect(capped.hasPrefix("Task 1: plain catalogue entry number 1"))
+        #expect(capped.count <= 500)
+        let hugeCode = "```swift\n" + (1...500).map { "let line\($0) = \($0)" }.joined(separator: "\n") + "\n```"
+        let cappedCode = MessageMarkup.plainText(hugeCode, maxCharacters: 200)
+        #expect(cappedCode.hasPrefix("let line1 = 1"))
+        #expect(!cappedCode.contains("```"))
+    }
+
+    @Test func firstLinkFindsLinksOutsideCode() {
+        #expect(MessageMarkup.firstLink(in: "plain text with **emphasis** and no address") == nil)
+        #expect(MessageMarkup.firstLink(in: "run `https://example.com/x` now") == nil)
+        #expect(MessageMarkup.firstLink(in: "see https://a.co/x and https://b.co") == URL(string: "https://a.co/x"))
+        #expect(MessageMarkup.firstLink(in: "see [docs](https://a.co/docs) now") == URL(string: "https://a.co/docs"))
+    }
+
+    @Test func ordinaryMessagesAreNotCollapsed() {
+        let normal = (1...20).map { "Line \($0) of a normal message." }.joined(separator: "\n")
+        #expect(!MessageMarkup.isLong(normal))
+        #expect(MessageMarkup.preview(of: normal) == nil)
+        let blanksOnly = String(repeating: "\n", count: 32_000) + "a"
+        #expect(!MessageMarkup.isLong(blanksOnly))
+        #expect(MessageMarkup.preview(of: blanksOnly) == nil)
+    }
+
+    /// A 3,446-line catalogue (a tribe's update, as seen live) collapses to a
+    /// bounded preview, and the counts it shows add up to the rest.
+    @Test func hugePlainCatalogueCollapsesToABoundedPreview() throws {
+        var lines = (1...3_446).map { "Item \($0): catalogue description for task #\($0) — status open" }
+        lines[1_000] = ""
+        let text = lines.joined(separator: "\n")
+        #expect(MessageMarkup.isLong(text))
+
+        let preview = try #require(MessageMarkup.preview(of: text))
+        let previewLines = preview.text.split(separator: "\n", omittingEmptySubsequences: false)
+        #expect(previewLines.count <= MessageMarkup.LongText.previewLines)
+        #expect(preview.text.count <= MessageMarkup.LongText.previewCharacters)
+        #expect(preview.remainingLines == 3_446 - previewLines.count)
+        #expect(text.hasPrefix(preview.text))
+    }
+
+    /// A huge message on one line (a 258K-character DM) cuts at a word, and
+    /// one unbroken token cuts at a character, never past the bounds.
+    @Test func hugeSingleLineMessageCutsCleanlyAtWordOrCharacterBoundaries() throws {
+        let singleLine = (1...20_000).map { "word\($0)" }.joined(separator: " ")
+        #expect(MessageMarkup.isLong(singleLine))
+        let preview = try #require(MessageMarkup.preview(of: singleLine))
+        #expect(preview.remainingLines == 0)
+        #expect(preview.remainingCharacters > 0)
+        #expect(preview.text.count <= MessageMarkup.LongText.previewCharacters)
+        #expect(singleLine.hasPrefix(preview.text))
+
+        let unbroken = String(repeating: "x", count: 10_000)
+        let cut = try #require(MessageMarkup.preview(of: unbroken))
+        #expect(cut.text.count <= MessageMarkup.LongText.previewCharacters)
+        #expect(cut.text.count + cut.remainingCharacters == unbroken.count)
+    }
+
+    /// A preview that stops inside a ``` block closes it, so the bubble still
+    /// draws code as code.
+    @Test func aPreviewCutInsideACodeBlockClosesIt() throws {
+        let codeLines = (1...120).map { "let value\($0) = \($0)" }
+        let text = "Intro line\n```swift\n" + codeLines.joined(separator: "\n") + "\n```\nClosing line"
+        #expect(MessageMarkup.isLong(text))
+
+        let preview = try #require(MessageMarkup.preview(of: text))
+        let previewBlocks = MessageMarkup.blocks(preview.text)
+        #expect(previewBlocks.first == .paragraph("Intro line"))
+        if case .code = previewBlocks.last {
+            // Fence closed cleanly for the preview.
+        } else {
+            Issue.record("expected the preview to close the open code block, got \(previewBlocks)")
+        }
     }
 }

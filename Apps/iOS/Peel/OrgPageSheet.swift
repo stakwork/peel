@@ -97,7 +97,7 @@ final class OrgPageState<Page: PhonePage> {
     fileprivate let location = PageLocationPrompts()
     fileprivate let mediaPrompts = PageMediaPrompts()
     fileprivate var webView: TouchWebView?
-    fileprivate var coordinator: OrgWebView<Page>.Coordinator?
+    fileprivate var coordinator: OrgWebView<Page>.Delegate?
     fileprivate var tornDown = false
 
     /// Whether the page is currently showing a load error (evicted on reopen).
@@ -482,7 +482,8 @@ fileprivate final class OrgPageController<Page: PhonePage> {
 
 /// The web view of an `OrgPageSheet`: a store that keeps nothing, the
 /// token's hand-over script, and a navigation policy that keeps it on the
-/// server's strut (`Coordinator`).
+/// server's strut (`Delegate`). The `Coordinator` is what `dismantleUIView`
+/// gets: the state and whether it is kept.
 fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
     let state: OrgPageState<Page>
     let model: AppModel
@@ -495,7 +496,7 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
     /// than torn down on dismantle.
     let kept: Bool
 
-    @MainActor final class Holder {
+    @MainActor final class Coordinator {
         let state: OrgPageState<Page>
         let kept: Bool
 
@@ -505,8 +506,8 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
         }
     }
 
-    func makeCoordinator() -> Holder {
-        Holder(state: state, kept: kept)
+    func makeCoordinator() -> Coordinator {
+        Coordinator(state: state, kept: kept)
     }
 
     func makeUIView(context: Context) -> TouchWebView {
@@ -517,7 +518,7 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
         }
         if state.tornDown { return TouchWebView(frame: .zero) }
         let page = state.page
-        let coordinator = Coordinator(
+        let coordinator = Delegate(
             page: page, controller: state.controller, model: model,
             location: state.location, mediaPrompts: state.mediaPrompts, media: media
         )
@@ -559,7 +560,7 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
         state.coordinator?.visible = visible
     }
 
-    static func dismantleUIView(_ webView: TouchWebView, coordinator: Holder) {
+    static func dismantleUIView(_ webView: TouchWebView, coordinator: Coordinator) {
         if coordinator.kept {
             coordinator.state.pause()
         } else {
@@ -574,7 +575,7 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
     /// person's own tap; a download only of strut's own page, never of a
     /// frame in it (`OrgPageRules.mayDownload`), saved in a folder of its own
     /// and handed to the share sheet; and no other scheme.
-    @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+    @MainActor final class Delegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         let page: Page
         private let controller: OrgPageController<Page>
         /// The app wallet's handler on this page.

@@ -486,6 +486,7 @@ extension ProposalWatchTests {
         let phoneProfile = TempProfile()
         let phoneStorage = try phoneProfile.storage()
         let phone = await makeWatch(phoneStorage) { clock.now }
+        defer { phone.close() }
         phone.boxes = boxes
         phone.listsPending = false
         let adminTribe = ProposalKey(source: source, id: "p-admin-tribe")
@@ -507,7 +508,6 @@ extension ProposalWatchTests {
         await phone.answerInTribe(adminTribe, accept: true)
         #expect(phone.kept[adminTribe]?.record.status == .applied)
         #expect(signedChallenges.withLock { $0 }.last?.proposal == "p-admin-tribe")
-        phone.close()
     }
 
     /// Bad proposal challenges (wrong host, wrong proposal, or naming an actor)

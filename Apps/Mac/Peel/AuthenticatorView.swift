@@ -5,8 +5,8 @@ import SwiftUI
 /// Peel Authenticator on Mac (left rail › Authenticator).
 ///
 /// Requires Touch ID or Mac system password every time it opens, immediately
-/// re-locks when navigating away, resigning active, sleeping, or after 60s
-/// idle, copies codes concealed (`org.nspasteboard.ConcealedType`, local-only)
+/// re-locks when navigating away, sleeping, or after 60s idle (not when
+/// switching to another app), copies codes concealed (`org.nspasteboard.ConcealedType`, local-only)
 /// with 30-second auto-clear, and syncs encrypted via `/preferences`.
 struct AuthenticatorView: View {
     @Environment(AppModel.self) private var model
@@ -79,6 +79,9 @@ struct AuthenticatorView: View {
             if unlocked {
                 consumePendingURI()
             } else {
+                // A lock (idle, sleep) mid-confirmation must not lose an account that may
+                // already be enabled on the service: it comes back after the next unlock.
+                if let pending = pendingConfirm { model.pendingAuthenticatorURI = pending.uri }
                 dismissTransientState()
             }
         }
@@ -90,6 +93,8 @@ struct AuthenticatorView: View {
         .onDisappear {
             dismissTransientState()
             model.lockAuthenticator()
+            // Leaving drops a link never confirmed, so it can't pull Peel back here at every unlock.
+            model.pendingAuthenticatorURI = nil
         }
         .sheet(isPresented: $showingAdd) {
             MacAddAuthenticatorSheet(
@@ -97,7 +102,7 @@ struct AuthenticatorView: View {
                 onParsed: { uri in
                     showingAdd = false
                     model.noteAuthenticatorActivity()
-                    pendingConfirm = PendingConfirm(uri: uri)
+                    Task { await add(uri) }
                 }
             )
         }
@@ -163,10 +168,7 @@ struct AuthenticatorView: View {
                         .padding(.horizontal, Theme.Space.xl)
                         .padding(.top, Theme.Space.lg)
                 }
-                EmptyState(
-                    String(localized: "Add an account by pasting an otpauth:// setup link or typing a setup key. Accounts sync encrypted across your Peel devices."),
-                    title: String(localized: "No authenticator accounts yet")
-                ) {
+                EmptyState(String(localized: "No authenticator accounts yet")) {
                     Button("Add account") {
                         model.noteAuthenticatorActivity()
                         showingAdd = true
@@ -243,6 +245,15 @@ struct AuthenticatorView: View {
         } else {
             authFailed = true
         }
+    }
+
+    /// Saves an account added here straight away; a clash (or a failure) goes to the
+    /// confirmation sheet, which offers the choice or shows the problem.
+    private func add(_ uri: TOTPUri) async {
+        do {
+            if try await model.addAuthenticatorEntryUnlessConflict(uri) == .none { return }
+        } catch {}
+        pendingConfirm = PendingConfirm(uri: uri)
     }
 
     private func consumePendingURI() {
@@ -331,7 +342,7 @@ private struct MacAuthenticatorRow: View {
 }
 
 /// Mac sheet for adding a 2FA account by pasting an `otpauth://` URI or
-/// entering a manual Base32 setup key. Always hands off to confirmation before saving.
+/// entering a manual Base32 setup key. Saved straight away unless it clashes.
 private struct MacAddAuthenticatorSheet: View {
     let cancel: () -> Void
     let onParsed: (TOTPUri) -> Void
@@ -370,10 +381,7 @@ private struct MacAddAuthenticatorSheet: View {
             }
 
             if !manualMode {
-                FormItem(
-                    label: String(localized: "Authenticator link"),
-                    helper: String(localized: "Paste an otpauth://totp/... link from the service's 2FA setup page.")
-                ) {
+                FormItem(label: String(localized: "Authenticator link")) {
                     HStack(spacing: Theme.Space.sm) {
                         FormTextField(
                             label: String(localized: "Authenticator link"),
@@ -521,7 +529,8 @@ private struct MacAddAuthenticatorSheet: View {
     }
 }
 
-/// Explicit confirmation sheet on Mac before saving an authenticator entry.
+/// Confirmation on Mac before saving an account from a link opened from outside
+/// Peel, or one that clashes with a saved account (Keep both / Replace).
 private struct MacConfirmAuthenticatorSheet: View {
     let uri: TOTPUri
     let done: () -> Void
@@ -530,6 +539,8 @@ private struct MacConfirmAuthenticatorSheet: View {
     @State private var conflict: AuthenticatorConflict = .none
     @State private var saving = false
     @State private var problem: String?
+    @State private var copiedAt: Date?
+    @State private var replacing: AuthenticatorEntry?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.lg) {
@@ -560,6 +571,11 @@ private struct MacConfirmAuthenticatorSheet: View {
                         }
                         Spacer()
                         CountdownRing(date: context.date, period: uri.period, size: 36)
+                        // Copy, to finish turning on 2FA on the service's page before saving.
+                        Button(action: copyCode) {
+                            CopyLabel(String(localized: "Copy"), copiedAt: copiedAt)
+                        }
+                        .buttonStyle(.peel(.outline, size: .sm))
                     }
                     .padding(Theme.Space.lg)
                 }
@@ -581,9 +597,7 @@ private struct MacConfirmAuthenticatorSheet: View {
 
             switch conflict {
             case .none:
-                Text("Saved in this Mac's Keychain and synced encrypted with your Peel recovery words.")
-                    .font(Theme.font(12))
-                    .foregroundStyle(Theme.secondaryText)
+                EmptyView()
             case .exactDuplicate:
                 Callout(
                     .attention,
@@ -617,7 +631,7 @@ private struct MacConfirmAuthenticatorSheet: View {
                     Button("Cancel", action: done)
                         .buttonStyle(.peel(.outline))
                     Button {
-                        Task { await save(resolution: .replace(id: existing.id)) }
+                        replacing = existing
                     } label: {
                         Text("Replace existing").buttonProgress(saving)
                     }
@@ -640,6 +654,26 @@ private struct MacConfirmAuthenticatorSheet: View {
         .task {
             conflict = (try? await model.checkAuthenticatorConflict(for: uri)) ?? .none
         }
+        .alert(
+            String(localized: "Replace \(replacing?.displayTitle ?? "")?"),
+            isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }),
+            presenting: replacing
+        ) { existing in
+            Button("Replace", role: .destructive) {
+                Task { await save(resolution: .replace(id: existing.id)) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The old key is removed from Peel on all your devices. Its codes stop showing in Peel, and two-factor authentication stays on at the service.")
+        }
+    }
+
+    private func copyCode() {
+        guard let code = try? TOTPGenerator.code(for: uri, at: .now) else { return }
+        Clipboard.copySecret(code, clearAfter: .seconds(30))
+        CopyFeedback.announce()
+        model.noteAuthenticatorActivity()
+        copiedAt = .now
     }
 
     private func save(resolution: AuthenticatorConflictResolution) async {

@@ -6,8 +6,9 @@ import PeelCore
 /// Secrets stay in `Profile.authenticator` (hardware-backed Keychain item) and
 /// are loaded into `authenticatorEntries` only after a fresh biometric or
 /// device-passcode check (`unlockAuthenticator`). Leaving the screen,
-/// backgrounding, sleeping, locking Peel, or 60 seconds of inactivity calls
-/// `lockAuthenticator`, which immediately wipes `authenticatorEntries` from memory.
+/// backgrounding the iPhone app, sleeping, locking Peel, or 60 seconds of
+/// inactivity calls `lockAuthenticator`, which immediately wipes
+/// `authenticatorEntries` from memory. Switching apps on the Mac does not lock.
 extension AppModel {
     /// Auto-lock timeout while the Authenticator screen stays open without interaction.
     public static let authenticatorIdleTimeout: Duration = .seconds(60)
@@ -99,6 +100,16 @@ extension AppModel {
             noteAuthenticatorActivity()
         }
         return entry
+    }
+
+    /// Saves an account the person added themselves (scanned, typed or pasted), as
+    /// other authenticators do: straight away unless it clashes with a saved one.
+    /// Returns `.none` once saved, or the clash that needs their choice (nothing saved).
+    public func addAuthenticatorEntryUnlessConflict(_ uri: TOTPUri) async throws -> AuthenticatorConflict {
+        let conflict = try await checkAuthenticatorConflict(for: uri)
+        guard conflict == .none else { return conflict }
+        try await addAuthenticatorEntry(uri)
+        return .none
     }
 
     /// Deletes an authenticator entry (recording a tombstone for sync) and reloads the unlocked list.

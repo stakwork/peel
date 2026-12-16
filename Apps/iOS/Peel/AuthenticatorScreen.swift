@@ -89,6 +89,9 @@ struct AuthenticatorScreen: View {
             if unlocked {
                 consumePendingURI()
             } else {
+                // A lock (background, idle) mid-confirmation must not lose an account that may
+                // already be enabled on the service: it comes back after the next unlock.
+                if let pending = pendingConfirm { model.pendingAuthenticatorURI = pending.uri }
                 dismissTransientState()
             }
         }
@@ -98,14 +101,16 @@ struct AuthenticatorScreen: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
+            // Locking clears the screen's state through the onChange above.
             if phase != .active, model.authenticatorUnlocked {
-                dismissTransientState()
                 model.lockAuthenticator()
             }
         }
         .onDisappear {
             dismissTransientState()
             model.lockAuthenticator()
+            // Leaving drops a link never confirmed, so it can't pull Peel back here at every unlock.
+            model.pendingAuthenticatorURI = nil
         }
         .sheet(isPresented: $showingScanner) {
             CodeScanner(
@@ -118,7 +123,7 @@ struct AuthenticatorScreen: View {
                     let parsed = try TOTPUri.parse(code)
                     showingScanner = false
                     model.noteAuthenticatorActivity()
-                    pendingConfirm = PendingConfirm(uri: parsed)
+                    Task { await add(parsed) }
                     return nil
                 } catch let error as TOTPUriError {
                     return error.description
@@ -132,7 +137,7 @@ struct AuthenticatorScreen: View {
                 ManualAuthenticatorEntrySheet { uri in
                     showingManualEntry = false
                     model.noteAuthenticatorActivity()
-                    pendingConfirm = PendingConfirm(uri: uri)
+                    Task { await add(uri) }
                 }
             }
         }
@@ -217,11 +222,6 @@ struct AuthenticatorScreen: View {
                 VStack(spacing: Theme.Space.xs) {
                     Text("No authenticator accounts yet")
                         .phoneFont(.headline)
-                    Text("Scan a service's 2FA QR code or enter its setup key. Entries sync encrypted across your Peel devices using your recovery words.")
-                        .phoneFont(.secondary)
-                        .foregroundStyle(Theme.secondaryText)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, Theme.Space.xl)
                 }
                 VStack(spacing: Theme.Space.sm) {
                     Button {
@@ -322,6 +322,15 @@ struct AuthenticatorScreen: View {
         } else {
             authFailed = true
         }
+    }
+
+    /// Saves an account added here straight away; a clash (or a failure) goes to the
+    /// confirmation sheet, which offers the choice or shows the problem.
+    private func add(_ uri: TOTPUri) async {
+        do {
+            if try await model.addAuthenticatorEntryUnlessConflict(uri) == .none { return }
+        } catch {}
+        pendingConfirm = PendingConfirm(uri: uri)
     }
 
     private func consumePendingURI() {
@@ -567,8 +576,8 @@ private struct ManualAuthenticatorEntrySheet: View {
     }
 }
 
-/// Explicit confirmation sheet shown before saving any scanned, pasted,
-/// manual, or deep-linked authenticator account. Never overwrites silently.
+/// Confirmation before saving an account from a link opened from outside Peel,
+/// or one that clashes with a saved account. Never overwrites silently.
 private struct ConfirmAuthenticatorSheet: View {
     let uri: TOTPUri
     let done: () -> Void
@@ -577,6 +586,8 @@ private struct ConfirmAuthenticatorSheet: View {
     @State private var conflict: AuthenticatorConflict = .none
     @State private var saving = false
     @State private var problem: String?
+    @State private var copiedAt: Date?
+    @State private var replacing: AuthenticatorEntry?
 
     var body: some View {
         ScrollView {
@@ -621,11 +632,22 @@ private struct ConfirmAuthenticatorSheet: View {
                     )
                 }
 
+                // Copy, to finish turning on 2FA on the service's page before saving.
+                Button {
+                    guard let code = try? TOTPGenerator.code(for: uri, at: .now) else { return }
+                    Clipboard.copySecret(code, clearAfter: .seconds(30))
+                    CopyFeedback.announce()
+                    model.noteAuthenticatorActivity()
+                    copiedAt = .now
+                } label: {
+                    CopyLabel(String(localized: "Copy code"), copiedAt: copiedAt)
+                        .frame(maxWidth: .infinity)
+                }
+                .secondaryAction()
+
                 switch conflict {
                 case .none:
-                    Text("This account will be stored in this device's Keychain and synced encrypted with your Peel recovery words.")
-                        .phoneFont(.secondary)
-                        .foregroundStyle(Theme.secondaryText)
+                    EmptyView()
                 case .exactDuplicate:
                     Callout(
                         .attention,
@@ -673,7 +695,7 @@ private struct ConfirmAuthenticatorSheet: View {
                     .primaryAction()
                     .disabled(saving)
                     Button {
-                        Task { await save(resolution: .replace(id: existing.id)) }
+                        replacing = existing
                     } label: {
                         ActionLabel(String(localized: "Replace existing"), working: saving)
                     }
@@ -696,6 +718,18 @@ private struct ConfirmAuthenticatorSheet: View {
         }
         .task {
             conflict = (try? await model.checkAuthenticatorConflict(for: uri)) ?? .none
+        }
+        .alert(
+            String(localized: "Replace \(replacing?.displayTitle ?? "")?"),
+            isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }),
+            presenting: replacing
+        ) { existing in
+            Button("Replace", role: .destructive) {
+                Task { await save(resolution: .replace(id: existing.id)) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The old key is removed from Peel on all your devices. Its codes stop showing in Peel, and two-factor authentication stays on at the service.")
         }
     }
 

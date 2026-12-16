@@ -175,14 +175,30 @@ private struct OrgPageBody<Page: PhonePage>: View {
     /// The camera, the microphone and sound before a tap (`OrgWebView.media`).
     var media = true
     @Environment(AppModel.self) private var model
-    @Environment(PhoneRouter.self) private var router: PhoneRouter?
+    /// Authenticator over the page for a tapped `otpauth://` link: closing the page
+    /// could make the service start its 2FA setup again with a new key.
+    @State private var authenticatorOverPage = false
 
     var body: some View {
         OrgWebView(
             page: page, controller: controller, model: model, wallet: wallet,
             location: location, mediaPrompts: mediaPrompts, visible: visible, media: media,
-            onAuthenticatorLink: { url in _ = router?.open(peelLink: url) }
+            onAuthenticatorLink: { url in
+                model.handleAuthenticatorURL(url)
+                if model.pendingAuthenticatorURI != nil { authenticatorOverPage = true }
+            }
         )
+            .sheet(isPresented: $authenticatorOverPage) {
+                NavigationStack {
+                    AuthenticatorScreen()
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { authenticatorOverPage = false }
+                            }
+                        }
+                }
+                .environment(model)
+            }
             .overlay(alignment: .top) {
                 if controller.isLoading {
                     ProgressView(value: controller.progress)

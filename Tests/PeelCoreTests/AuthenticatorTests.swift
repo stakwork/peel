@@ -429,6 +429,26 @@ struct AuthenticatorTests {
         #expect(rewritten.contains("tip_amount"))
     }
 
+    @Test func mergeSkipsARemoteDateNoInt64HoldsInsteadOfCrashing() throws {
+        let key = AuthenticatorCrypto.vaultKey(seed: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+        let id = "66666666-6666-4666-8666-666666666666"
+        let other = "77777777-7777-4777-8777-777777777777"
+        let remote = AuthenticatorEntry(id: id, issuer: "Huge", account: "date", secret: "JBSWY3DPEHPK3PXP", createdAt: 100, updatedAt: 200)
+        let fine = AuthenticatorEntry(id: other, issuer: "Fine", account: "date", secret: "JBSWY3DPEHPK3PXP", createdAt: 100, updatedAt: 200)
+
+        var file = PreferencesFile()
+        file.items = [
+            ["key": .string("peel.totp"), "identifier": .string(id), "date": .string("1e30"),
+             "value": .string(try AuthenticatorCrypto.seal(.live(remote), using: key))],
+            ["key": .string("peel.totp"), "identifier": .string(other), "date": .string("200"),
+             "value": .string(try AuthenticatorCrypto.seal(.live(fine), using: key))],
+        ]
+
+        let merge = AuthenticatorVaultData(entries: []).merged(into: &file, using: key)
+        #expect(merge.vault.entries.first { $0.id == id } == nil)
+        #expect(merge.vault.entries.first { $0.id == other }?.issuer == "Fine")
+    }
+
     // MARK: End-to-end Engine sync, SQLite isolation, and cleanup
 
     @Test func engineSyncsEncryptedEntriesAcrossDevicesNeverTouchesSQLiteAndCapturesClockSkew() async throws {

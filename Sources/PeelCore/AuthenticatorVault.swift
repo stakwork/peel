@@ -571,8 +571,9 @@ public struct AuthenticatorVaultData: Sendable, Equatable, Codable {
             handled.insert(id)
             guard let indexes = remoteIndexes[id], let last = indexes.last else { continue }
             let item = file.items[last]
-            let remoteDate = Int64(PreferencesFile.date(of: item))
-            guard let sealed = item["value"]?.string else { continue }
+            // A date no Int64 holds ("1e30") is a corrupt item, skipped like one: converting it would trap.
+            guard let remoteDate = Int64(exactly: PreferencesFile.date(of: item).rounded(.down)),
+                  let sealed = item["value"]?.string else { continue }
 
             let decodedRemote: AuthenticatorSyncPayload
             do {

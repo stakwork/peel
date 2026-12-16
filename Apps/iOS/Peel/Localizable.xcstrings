@@ -26453,41 +26453,6 @@
         }
       }
     },
-    "Scan a service's 2FA QR code or enter its setup key. Entries sync encrypted across your Peel devices using your recovery words." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scanne den 2FA-QR-Code eines Dienstes oder gib den Schlüssel ein. Einträge werden mit deinen Wiederherstellungswörtern verschlüsselt zwischen deinen Peel-Geräten synchronisiert."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scan a service's 2FA QR code or enter its setup key. Entries sync encrypted across your Peel devices using your recovery words."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escanea el código QR 2FA de un servicio o introduce su clave. Las entradas se sincronizan cifradas en tus dispositivos Peel con tus palabras de recuperación."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "扫描服务的 2FA 二维码或输入设置密钥。条目将使用你的恢复词在 Peel 设备间加密同步。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "掃描服務的 2FA QR 碼或輸入設定金鑰。項目將使用你的復原字詞在 Peel 裝置間加密同步。"
-          }
-        }
-      }
-    },
     "Copy code" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26838,41 +26803,6 @@
         }
       }
     },
-    "This account will be stored in this device's Keychain and synced encrypted with your Peel recovery words." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Konto wird im Schlüsselbund dieses Geräts gespeichert und mit deinen Peel-Wiederherstellungswörtern verschlüsselt synchronisiert."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This account will be stored in this device's Keychain and synced encrypted with your Peel recovery words."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta cuenta se guardará en el llavero de este dispositivo y se sincronizará cifrada con tus palabras de recuperación de Peel."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此账户将保存在本设备的钥匙串中，并使用你的 Peel 恢复词加密同步。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此帳戶將儲存在本裝置的鑰匙圈中，並使用你的 Peel 復原字詞加密同步。"
-          }
-        }
-      }
-    },
     "Add authenticator" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26939,6 +26869,111 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ · %2$lld 位 · %3$lld 秒"
+          }
+        }
+      }
+    },
+    "Replace %@?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ersetzen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace %@?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Reemplazar %@?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要替换 %@ 吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要取代 %@ 嗎？"
+          }
+        }
+      }
+    },
+    "Replace" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ersetzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reemplazar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取代"
+          }
+        }
+      }
+    },
+    "The old key is removed from Peel on all your devices. Its codes stop showing in Peel, and two-factor authentication stays on at the service." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der alte Schlüssel wird auf allen deinen Geräten aus Peel entfernt. Seine Codes werden in Peel nicht mehr angezeigt, und die Zwei-Faktor-Authentifizierung bleibt beim Dienst aktiviert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The old key is removed from Peel on all your devices. Its codes stop showing in Peel, and two-factor authentication stays on at the service."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clave antigua se elimina de Peel en todos tus dispositivos. Sus códigos dejan de mostrarse en Peel y la autenticación en dos pasos sigue activada en el servicio."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旧密钥将从你所有设备上的 Peel 中移除。Peel 不再显示它的验证码，该服务上的双重认证仍保持开启。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "舊金鑰將從你所有裝置上的 Peel 中移除。Peel 不再顯示它的驗證碼，該服務上的雙重驗證仍保持開啟。"
           }
         }
       }

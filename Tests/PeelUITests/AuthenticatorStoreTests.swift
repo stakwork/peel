@@ -50,7 +50,7 @@ struct AuthenticatorStoreTests {
         }
     }
 
-    private func makeModel() async throws -> (AppModel, Engine) {
+    private func makeModel(suspendsInBackground: Bool = false) async throws -> (AppModel, Engine) {
         try FileManager.default.createDirectory(at: temp.url, withIntermediateDirectories: true)
         let profile = Profile(developmentAt: temp.url)
         let storage = try temp.storage()
@@ -65,7 +65,8 @@ struct AuthenticatorStoreTests {
             web: { _ in StubWeb() },
             calls: StubCalls(),
             agent: nil,
-            opensFirstChat: false
+            opensFirstChat: false,
+            suspendsInBackground: suspendsInBackground
         )
         let model = AppModel(platform: platform, profile: profile)
         model.phase = .ready
@@ -96,10 +97,11 @@ struct AuthenticatorStoreTests {
         #expect(model.authenticatorEntries.count == 1)
         #expect(model.authenticatorEntries[0].issuer == "Stadeum DevOps")
 
-        // Backgrounding immediately locks and wipes entries from UI memory.
+        // Switching apps on the Mac (no suspension) leaves Authenticator unlocked.
         model.leftForeground()
-        #expect(!model.authenticatorUnlocked)
-        #expect(model.authenticatorEntries.isEmpty)
+        #expect(model.authenticatorUnlocked)
+        #expect(model.authenticatorEntries.count == 1)
+        model.lockAuthenticator()
 
         // Re-unlock, then verify idle timeout auto-locks and wipes memory.
         #expect(await model.unlockAuthenticator(idleTimeout: .milliseconds(80)))
@@ -113,6 +115,39 @@ struct AuthenticatorStoreTests {
         model.systemWillSleep()
         #expect(!model.authenticatorUnlocked)
         #expect(model.authenticatorEntries.isEmpty)
+
+        await engine.close()
+    }
+
+    @Test func backgroundingThePhoneLocksAndWipesMemory() async throws {
+        let (model, engine) = try await makeModel(suspendsInBackground: true)
+        let uri = try TOTPUri(issuer: "Stadeum DevOps", account: "tom@stakwork.com", secret: "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT")
+        _ = try await engine.addAuthenticatorEntry(uri)
+
+        model.authenticatorGate = { _ in true }
+        #expect(await model.unlockAuthenticator())
+        model.leftForeground()
+        #expect(!model.authenticatorUnlocked)
+        #expect(model.authenticatorEntries.isEmpty)
+
+        await engine.close()
+    }
+
+    @Test func addingByHandSavesAtOnceUnlessItClashes() async throws {
+        let (model, engine) = try await makeModel()
+        model.authenticatorGate = { _ in true }
+        #expect(await model.unlockAuthenticator())
+
+        let uri = try TOTPUri(issuer: "Docker Hub", account: "tom@stakwork.com", secret: "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT")
+        #expect(try await model.addAuthenticatorEntryUnlessConflict(uri) == .none)
+        #expect(model.authenticatorEntries.map(\.issuer) == ["Docker Hub"])
+
+        // Same name, new key: nothing saved, the clash comes back for the person's choice.
+        let rekeyed = try TOTPUri(issuer: "Docker Hub", account: "tom@stakwork.com", secret: "JBSWY3DPEHPK3PXP")
+        guard case .sameLabelDifferentSecret = try await model.addAuthenticatorEntryUnlessConflict(rekeyed) else {
+            Issue.record("expected a same-label clash"); return
+        }
+        #expect(model.authenticatorEntries.count == 1)
 
         await engine.close()
     }

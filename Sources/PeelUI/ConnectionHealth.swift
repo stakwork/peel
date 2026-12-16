@@ -29,18 +29,24 @@ public enum ConnectionHealth: Sendable, Equatable {
 }
 
 /// The notices in chats that tell of a connection failing at the time
-/// (`Engine.connectionFailedNotice`: "the payment may have gone"). Stored
-/// until the next send, they would show up on entering the chat long after
-/// the connection came back, so such a notice is dropped on entering the
-/// chat once it is `staleAfter` old or the connection is synced.
+/// (`Engine.connectionFailedNotice`: "the payment may have gone", or another
+/// transient connection failure). Stored until the next send, they would stay
+/// on screen long after the connection came back, so they are dropped once
+/// synced, or on entering the chat once `staleAfter` old.
 struct ConnectionNotices {
     static let staleAfter: TimeInterval = 60
 
     private var stamps: [String: (shown: String, at: Date)] = [:]
 
     /// `message` came for `chat` and `shown` is what was stored for it.
-    mutating func noted(_ message: String, shown: String, in chat: String, at now: Date = .now) {
-        stamps[chat] = message.hasPrefix(Engine.connectionFailedNotice) ? (shown, now) : nil
+    mutating func noted(_ message: String, shown: String, in chat: String, transient: Bool = false, at now: Date = .now) {
+        noted(shown: shown, in: chat, transient: transient || message.hasPrefix(Engine.connectionFailedNotice), at: now)
+    }
+
+    /// `shown` was stored for `chat`; tracks it when `transient` is true, else
+    /// forgets any earlier connection notice for that chat.
+    mutating func noted(shown: String, in chat: String, transient: Bool, at now: Date = .now) {
+        stamps[chat] = transient ? (shown, now) : nil
     }
 
     /// Whether the notice `shown` for `chat` is a stale one of the connection's, to drop now.
@@ -54,5 +60,10 @@ struct ConnectionNotices {
         guard synced || now.timeIntervalSince(stamp.at) > Self.staleAfter else { return false }
         stamps[chat] = nil
         return true
+    }
+
+    /// Every chat whose currently shown notice is a stale connection notice, to drop now.
+    mutating func staleChats(in notices: [String: String], synced: Bool, at now: Date = .now) -> [String] {
+        Array(stamps.keys).filter { isStale(notices[$0], in: $0, synced: synced, at: now) }
     }
 }

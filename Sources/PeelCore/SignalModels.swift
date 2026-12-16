@@ -276,7 +276,7 @@ public struct SignalAttachmentRef: Codable, Sendable, Equatable, Hashable {
     }
 }
 
-/// A merged multi-transport contact (`contact_link` table, v47, plan.md Contracts §2).
+/// A merged multi-transport contact (`contact_link` table, v48, plan.md Contracts §2).
 ///
 /// Holds any 2 or 3 linked endpoints across Sphinx, Signal, and Nostr.
 /// `unifiedId` equals `sphinxPubkey` when Sphinx is linked so existing Sphinx
@@ -444,7 +444,7 @@ public enum SyncedContactLink: Sendable, Equatable {
     }
 }
 
-/// Legacy v46 preference encoding (`peel.signal_links`), kept for backward-compatible
+/// Legacy v47 preference encoding (`peel.signal_links`), kept for backward-compatible
 /// reading from older devices during upgrade to `peel.contact_links`.
 public enum SyncedSignalLink: Sendable, Equatable {
     public struct Entry: Sendable, Equatable {

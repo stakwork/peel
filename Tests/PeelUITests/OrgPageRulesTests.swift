@@ -113,6 +113,19 @@ struct OrgPageRulesTests {
         #expect(AppModel.Destination.showing(hives) == .app(peer: "hive", name: "board"))
     }
 
+    /// A server's app lists the versions newer than its live one, newest
+    /// first, for a member to open before they are live; none past the
+    /// live one, and none from a listing without versions.
+    @Test func aServersAppListsTheVersionsNewerThanLive() throws {
+        let server = try #require(URL(string: "https://peel.stakwork.ai"))
+        let listing = #"{"apps":[{"name":"board","title":"Board","activeVersion":"v51","versions":["v9","v50","v51","v52","v53","bad"],"live":"r3"},"#
+            + #"{"name":"notes","title":"Notes","activeVersion":"v4","versions":["v3","v4"]},{"name":"plain","title":"Plain","activeVersion":"v1"}]}"#
+        let apps = try WorkspaceApp.listing(Data(listing.utf8), box: server)
+        #expect(apps.map(\.newer) == [["v53", "v52"], [], []])
+        #expect(apps[0].versions == ["v53", "v52", "v51", "v50", "v9"])
+        #expect(AppVersions.isLabel("v52") && !AppVersions.isLabel("v-1") && !AppVersions.isLabel("v") && !AppVersions.isLabel("52"))
+    }
+
     /// The person's own apps come first, then each other source's, each A to Z.
     @Test func theOwnAppsComeFirstThenEachSourcesAToZ() {
         func app(_ peer: String?, _ name: String) -> WorkspaceApp { WorkspaceApp(peer: peer, name: name, title: name, about: nil) }

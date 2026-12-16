@@ -90,7 +90,13 @@ struct MessageText: View {
 
     /// A line of text, with what the chat's search `found` lit.
     private func styled(_ line: String, _ myAliases: Set<String>, _ found: [String], font: Font? = nil) -> some View {
-        Text(LinkText.attributed(line, myAliases: myAliases, agentLinks: agentLinks, size: size).highlighting(found))
+        #if os(macOS)
+        let externalLinkIcon = true
+        #else
+        let externalLinkIcon = false
+        #endif
+        return Text(LinkText.attributed(line, myAliases: myAliases, agentLinks: agentLinks, size: size,
+                                        externalLinkIcon: externalLinkIcon).highlighting(found))
             .font(font ?? Theme.font(size))
             .lineSpacing(3)
             .foregroundStyle(Theme.text)
@@ -122,10 +128,11 @@ enum LinkText {
     /// (`AgentMessageLink`) shows its text alone: it opens in Peel. `size`
     /// is the text's, which a mention matches and code sits a point under.
     static func attributed(_ text: String, myAliases: Set<String>, agentLinks: Bool = false,
-                           size: CGFloat = 14) -> AttributedString {
+                           size: CGFloat = 14, externalLinkIcon: Bool = false) -> AttributedString {
         var result = AttributedString()
         for inline in MessageMarkup.inlines(text) {
             var shown = AttributedString(inline.text)
+            var externalURL: URL?
             switch inline.kind {
             case nil:
                 break
@@ -141,6 +148,7 @@ enum LinkText {
                 shown = AttributedString(MessageMarkup.linkLabel(inline.text, url: url))
                 shown.link = url
                 shown.foregroundColor = Theme.link
+                if externalLinkIcon { externalURL = WebPage.externalLink(for: url) }
             case .namedLink(let url) where agentLinks && AgentMessageLink(url) != nil:
                 shown.foregroundColor = Theme.link
                 shown.link = url
@@ -152,6 +160,7 @@ enum LinkText {
                 host.foregroundColor = Theme.secondaryText
                 shown += host
                 shown.link = url
+                if externalLinkIcon { externalURL = WebPage.externalLink(for: url) }
             }
             var intent: InlinePresentationIntent = []
             if inline.emphasis.contains(.bold) { intent.insert(.stronglyEmphasized) }
@@ -159,6 +168,16 @@ enum LinkText {
             if inline.emphasis.contains(.strikethrough) { intent.insert(.strikethrough) }
             if !intent.isEmpty { shown.inlinePresentationIntent = intent }
             result += shown
+            if let externalURL {
+                var space = AttributedString("\u{00A0}")
+                space.foregroundColor = Theme.secondaryText
+                var icon = AttributedString("\u{2197}\u{FE0E}")
+                icon.link = externalURL
+                icon.foregroundColor = Theme.secondaryText
+                icon.font = Theme.font(max(size - 2, 10), .medium)
+                result += space
+                result += icon
+            }
         }
         return result
     }

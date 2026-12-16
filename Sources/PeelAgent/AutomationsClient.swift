@@ -367,13 +367,13 @@ public struct AutomationsClient: Sendable {
     /// Makes sure Peel's workflow `name` is `yaml`: published when missing,
     /// or as a new version when Peel's changed. Each version is named for
     /// its content, so the check is one read.
-    func publish(_ name: String, yaml: String, description: String) async throws {
+    func publish(_ name: String, yaml: String, description: String, category: String = "peel") async throws {
         let version = Self.version(of: yaml)
         let (status, data) = try await request("GET", "workflows/\(Self.escaped(path: name))", nil, what: "the workflow")
         var active: String?
         if status == 404 {
             let created = try await call("POST", "workflows", [
-                "name": .string(name), "yaml": .string(yaml), "category": "peel", "description": .string(description),
+                "name": .string(name), "yaml": .string(yaml), "category": .string(category), "description": .string(description),
             ], what: "the workflow")
             guard created["workflow"]?.string == name else {
                 throw PeelError("strut stored the workflow under another name: \(created["workflow"]?.string ?? "none").")

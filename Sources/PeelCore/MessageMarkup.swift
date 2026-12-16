@@ -513,19 +513,32 @@ public enum MessageMarkup {
         return host(of: url)
     }
 
-    /// How a link reads in a message: the whole address as written, scheme
-    /// and all, never shortened, so selecting it copies a working link. The
-    /// host is never disguised: one written in another script (a look-alike)
-    /// shows as the address names it (`host(of:)`).
-    public static func linkLabel(_ text: String, url: URL) -> String {
+    /// How a link reads in a message: a short address shows whole, scheme and
+    /// all, so selecting it copies a working link; a web link longer than
+    /// `limit` shortens to its host and the last `tail` characters (e.g.
+    /// `stakwork.stadeum.ai/…b3e8f4`). The host is never cut and never
+    /// disguised: one written in another script (a look-alike) shows as the
+    /// address names it (`host(of:)`).
+    public static func linkLabel(_ text: String, url: URL, limit: Int = 50, tail: Int = 6) -> String {
         // A public app's link carries its address percent-encoded: said as what it opens, the host never disguised.
         if let app = PublicAppLink(peelLink: url) {
             return app.app.map { "Open \($0) on \(app.host)" } ?? "Open \(app.host)"
         }
         let start = text.range(of: "://")?.upperBound ?? text.startIndex
         let hostEnd = text[start...].firstIndex { "/?#".contains($0) } ?? text.endIndex
-        guard let shownHost = host(of: url), text[start..<hostEnd].lowercased() != shownHost.lowercased() else { return text }
-        return text.replacingCharacters(in: start..<hostEnd, with: shownHost)
+        let shownHost = host(of: url)
+        let normalized: String
+        if let shownHost, text[start..<hostEnd].lowercased() != shownHost.lowercased() {
+            normalized = text.replacingCharacters(in: start..<hostEnd, with: shownHost)
+        } else {
+            normalized = text
+        }
+        guard normalized.count > limit, WebPage.address(url) != nil, let shownHost else { return normalized }
+        let rest = text[hostEnd...]
+        let lead = rest.first == "/" ? "/…" : "…"
+        let suffixCount = max(tail, 0)
+        guard rest.count > suffixCount + lead.count else { return normalized }
+        return shownHost + lead + String(rest.suffix(suffixCount))
     }
 
     /// The first link in a message's text, bare or named.

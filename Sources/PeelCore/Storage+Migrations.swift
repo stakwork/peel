@@ -767,6 +767,11 @@ extension Storage {
                 """)
         }
         migrator.registerMigration("v46") { db in
+            // When the person dismissed a finished box proposal card from the
+            // end of the agent chat (`KeptProposal.dismissedAt`). NULL: not dismissed.
+            try db.execute(sql: "ALTER TABLE proposal ADD COLUMN dismissedAt INTEGER")
+        }
+        migrator.registerMigration("v47") { db in
             // Multi-transport messaging (Signal alongside Sphinx):
             // - `transport` column ('sphinx' default, 'signal' for Signal) on `contact`, `message`, `chatState`.
             // - `contact_link` table for merged Sphinx + Signal contacts, synced via `peel.signal_links`.
@@ -798,16 +803,16 @@ extension Storage {
                 );
                 """)
         }
-        migrator.registerMigration("v47") { db in
+        migrator.registerMigration("v48") { db in
             // N-transport generalization (Sphinx + Signal + Nostr):
             // - Generalizes `contact_link` so a unified contact holds any 2+ endpoints
             //   (`sphinxPubkey?`, `signalChatId?`, `nostrChatId?`), migrating existing
-            //   v46 Sphinx+Signal rows losslessly.
+            //   v47 Sphinx+Signal rows losslessly.
             // - Adds `nostrEventId` on `message` for NIP-17/NIP-04/NIP-29 deduplication,
             //   replies, reactions, and NIP-09 deletes (reusing `transport`, `reactionsJSON`,
             //   `stickerJSON`, `signalAttachmentsJSON`, `signalLocalPath`).
             try db.execute(sql: """
-                CREATE TABLE contact_link_v47 (
+                CREATE TABLE contact_link_v48 (
                     unifiedId TEXT PRIMARY KEY NOT NULL,
                     sphinxPubkey TEXT UNIQUE,
                     signalChatId TEXT UNIQUE,
@@ -816,10 +821,10 @@ extension Storage {
                     updatedAt INTEGER NOT NULL,
                     CHECK ((sphinxPubkey IS NOT NULL) + (signalChatId IS NOT NULL) + (nostrChatId IS NOT NULL) >= 2)
                 );
-                INSERT INTO contact_link_v47 (unifiedId, sphinxPubkey, signalChatId, nostrChatId, defaultTransport, updatedAt)
+                INSERT INTO contact_link_v48 (unifiedId, sphinxPubkey, signalChatId, nostrChatId, defaultTransport, updatedAt)
                 SELECT unifiedId, sphinxPubkey, signalChatId, NULL, defaultTransport, updatedAt FROM contact_link;
                 DROP TABLE contact_link;
-                ALTER TABLE contact_link_v47 RENAME TO contact_link;
+                ALTER TABLE contact_link_v48 RENAME TO contact_link;
 
                 ALTER TABLE message ADD COLUMN nostrEventId TEXT;
                 CREATE INDEX message_nostr_event ON message (chat, nostrEventId)

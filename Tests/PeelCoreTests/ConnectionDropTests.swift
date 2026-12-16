@@ -923,6 +923,92 @@ struct ConnectionDropTests {
             #expect(await engine.isSyncingHistory)
         }
     }
+
+    // MARK: Coming online notices
+
+    /// Dropping the connection before `cameOnline` runs emits no notice: the
+    /// next connection runs its own `cameOnline`.
+    @Test func cameOnlineOnADroppedConnectionEmitsNoNotice() async throws {
+        let (stale, _) = cutTransport(accepting: 0, then: Engine.Failure.notConnected)
+        try await withEngine(transport: stale) { engine, _ throws in
+            await engine.setCameOnlineRetryDelaysForTesting([])
+            await engine.useTransportForTesting(nil)
+            await stale.close()
+            await engine.runCameOnlineForTesting(on: stale)
+            await engine.close()
+            var coreErrors: [String] = []
+            var serverErrors: [String] = []
+            for await event in engine.events {
+                switch event {
+                case .coreError(let m): coreErrors.append(m)
+                case .serverCheckError(let m): serverErrors.append(m)
+                default: break
+                }
+            }
+            #expect(coreErrors.isEmpty)
+            #expect(serverErrors.isEmpty)
+        }
+    }
+
+    /// Dropping the connection mid-`cameOnline` (between retries) stops
+    /// quietly without emitting `"coming online: not connected to the server"`.
+    @Test func cameOnlineDroppingMidFlightEmitsNoNotice() async throws {
+        let (started, markStarted) = AsyncStream<Void>.makeStream()
+        let dropping = Transport(publishing: { _, _ in
+            markStarted.yield()
+            throw Engine.Failure.notConnected
+        })
+        try await withEngine(transport: dropping) { engine, _ throws in
+            await engine.setCameOnlineRetryDelaysForTesting([.milliseconds(200)])
+            let task = Task { await engine.runCameOnlineForTesting(on: dropping) }
+            for await _ in started { break }
+            await engine.useTransportForTesting(nil)
+            await dropping.close()
+            await task.value
+            await engine.close()
+            var coreErrors: [String] = []
+            var serverErrors: [String] = []
+            for await event in engine.events {
+                switch event {
+                case .coreError(let m): coreErrors.append(m)
+                case .serverCheckError(let m): serverErrors.append(m)
+                default: break
+                }
+            }
+            #expect(coreErrors.isEmpty)
+            #expect(serverErrors.isEmpty)
+        }
+    }
+
+    /// When `cameOnline` still fails after recovery on a live connection, it
+    /// emits `.serverCheckError` (never a sticky `.coreError`), and a
+    /// subsequent successful `cameOnline` emits `.serverCheckRecovered`.
+    @Test func cameOnlineFailureEmitsServerCheckErrorAndRecoversOnNextConnection() async throws {
+        let (failing, _) = cutTransport(accepting: 0, then: cutShort)
+        let (working, _) = recordingTransport()
+        try await withEngine(transport: failing) { engine, _ throws in
+            await engine.setCameOnlineRetryDelaysForTesting([])
+            await engine.runCameOnlineForTesting(on: failing)
+            await engine.useTransportForTesting(working)
+            await failing.close()
+            await engine.runCameOnlineForTesting(on: working)
+            await engine.close()
+            var coreErrors: [String] = []
+            var serverErrors: [String] = []
+            var recovered = 0
+            for await event in engine.events {
+                switch event {
+                case .coreError(let m): coreErrors.append(m)
+                case .serverCheckError(let m): serverErrors.append(m)
+                case .serverCheckRecovered: recovered += 1
+                default: break
+                }
+            }
+            #expect(coreErrors.isEmpty)
+            #expect(serverErrors == ["coming online: the write was cut short"])
+            #expect(recovered == 1)
+        }
+    }
 }
 
 private extension Engine {

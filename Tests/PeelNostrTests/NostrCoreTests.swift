@@ -21,11 +21,11 @@ struct NostrCoreTests {
         return nil
     }
 
-    // MARK: - 1. Migration `v47` from `v46`
+    // MARK: - 1. Migration `v48` from `v47`
 
-    @Test func v47MigratesV46ContactLinksLosslesslyAndAddsNostrEventId() throws {
+    @Test func v48MigratesV47ContactLinksLosslesslyAndAddsNostrEventId() throws {
         let queue = try profile.queue()
-        try Storage.migrator.migrate(queue, upTo: "v46")
+        try Storage.migrator.migrate(queue, upTo: "v47")
         try queue.write { db in
             try db.execute(
                 sql: """
@@ -228,7 +228,7 @@ struct NostrCoreTests {
         #expect(try deviceA.contactLink(for: sphinxAlice) == nil)
 
         // 3. Backward compatibility: a legacy `peel.signal_links` item from an older device
-        //    materializes cleanly into `contact_link` on a fresh v47 device.
+        //    materializes cleanly into `contact_link` on a fresh v48 device.
         let profileC = TempProfile()
         let deviceC = try profileC.storage()
         let legacyEntry = SyncedSignalLink.Entry(sphinxPubkey: sphinxAlice, signalChatId: signalAlice, defaultTransport: .signal)

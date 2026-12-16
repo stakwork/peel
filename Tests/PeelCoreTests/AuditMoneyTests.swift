@@ -235,6 +235,23 @@ struct AuditMoneyTests {
             try await engine.checkPayment(.max, .unasked, reserveMsat: 1)
         }
         #expect(Engine.feeReserveMsat(for: .max) == UInt64.max / 100)
+        #expect(Engine.maxInvoiceMsat(spendableMsat: .max) <= UInt64.max - Engine.feeReserveMsat(for: Engine.maxInvoiceMsat(spendableMsat: .max)))
+    }
+
+    /// The "up to" Send shows is the largest whole-sat invoice whose fee
+    /// reserve still fits beside it, so an invoice made for it passes the
+    /// balance check and one a sat bigger does not.
+    @Test func theLargestInvoiceTheBalancePays() {
+        let spendable: UInt64 = 69_651_000
+        let max = Engine.maxInvoiceMsat(spendableMsat: spendable)
+        #expect(max == 68_961_000)
+        #expect(max + Engine.feeReserveMsat(for: max) <= spendable)
+        let more = max + Sats.msatPerSat
+        #expect(more + Engine.feeReserveMsat(for: more) > spendable)
+        // Under the 10-sat reserve nothing is payable; just over it, a sat.
+        #expect(Engine.maxInvoiceMsat(spendableMsat: 10_000) == 0)
+        #expect(Engine.maxInvoiceMsat(spendableMsat: 11_000) == 1_000)
+        #expect(Engine.maxInvoiceMsat(spendableMsat: 0) == 0)
     }
 
     /// A confirmation covers exactly the amount confirmed, and nothing at

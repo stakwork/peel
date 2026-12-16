@@ -19,7 +19,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta Mac"
+            "value" : "Este Mac"
           }
         },
         "zh-Hans" : {
@@ -7762,6 +7762,76 @@
         }
       }
     },
+    "Could not save %lld of %lld files." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld von %2$lld Dateien konnten nicht gespeichert werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not save %1$lld of %2$lld files."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron guardar %1$lld de %2$lld archivos."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法保存 %2$lld 个文件中的 %1$lld 个。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法儲存 %2$lld 個檔案中的 %1$lld 個。"
+          }
+        }
+      }
+    },
+    "Could not save the files." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Dateien konnten nicht gespeichert werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not save the files."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron guardar los archivos."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法保存文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法儲存檔案。"
+          }
+        }
+      }
+    },
     "Could not search" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12837,37 +12907,37 @@
         }
       }
     },
-    "Needs %@ plus up to %@ in fees. You have %@." : {
+    "Up to %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Benötigt %1$@ plus bis zu %2$@ Gebühren. Du hast %3$@."
+            "value" : "Bis zu %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Needs %1$@ plus up to %2$@ in fees. You have %3$@."
+            "value" : "Up to %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Necesitas %1$@ más hasta %2$@ en comisiones. Tienes %3$@."
+            "value" : "Hasta %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "需要 %1$@ 外加最高 %2$@ 手续费。你当前有 %3$@。"
+            "value" : "最多 %@"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "需要 %1$@ 外加最高 %2$@ 手續費。你目前有 %3$@。"
+            "value" : "最多 %@"
           }
         }
       }
@@ -13323,41 +13393,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未送達：%@"
-          }
-        }
-      }
-    },
-    "Not enough sats" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht genug sats"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not enough sats"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sats insuficientes"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "sats 不足"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "sats 不足"
           }
         }
       }
@@ -18157,6 +18192,41 @@
         }
       }
     },
+    "Save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sichern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存"
+          }
+        }
+      }
+    },
     "save the file" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18176,6 +18246,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "guardar el archivo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存檔案"
+          }
+        }
+      }
+    },
+    "save the files" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "die Dateien speichern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "save the files"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "guardar los archivos"
           }
         },
         "zh-Hans" : {
@@ -25717,41 +25822,6 @@
         }
       }
     },
-    "This Mac" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser Mac"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This Mac"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este Mac"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Mac"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Mac"
-          }
-        }
-      }
-    },
     "This payment cannot be sent again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32066,6 +32136,216 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此 Mac 無法對 %@ 進行離線轉錄"
+          }
+        }
+      }
+    },
+    "Not enough balance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht genug Guthaben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough balance"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo insuficiente"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "余额不足"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "餘額不足"
+          }
+        }
+      }
+    },
+    "Your %@ sat balance doesn't cover routing fees too. Try an invoice for %@ or less." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Guthaben von %1$@ sat deckt nicht zusätzlich die Weiterleitungsgebühren. Versuche eine Rechnung über höchstens %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your %1$@ sat balance doesn't cover routing fees too. Try an invoice for %2$@ or less."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu saldo de %1$@ sat tampoco cubre las comisiones de enrutamiento. Prueba con una factura de %2$@ o menos."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 %1$@ sat 余额不足以同时支付路由手续费。请尝试 %2$@ 或更少的发票。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 %1$@ sat 餘額不足以同時支付路由手續費。請嘗試 %2$@ 或更少的發票。"
+          }
+        }
+      }
+    },
+    "Your balance is %@. Try an invoice for %@ or less." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Guthaben beträgt %1$@. Versuche eine Rechnung über höchstens %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your balance is %1$@. Try an invoice for %2$@ or less."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu saldo es de %1$@. Prueba con una factura de %2$@ o menos."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的余额为 %1$@。请尝试 %2$@ 或更少的发票。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的餘額為 %1$@。請嘗試 %2$@ 或更少的發票。"
+          }
+        }
+      }
+    },
+    "%@ available (%@ waiting). Try an invoice for %@ or less." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ verfügbar (%2$@ wartend). Versuche eine Rechnung über höchstens %3$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ available (%2$@ waiting). Try an invoice for %3$@ or less."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ disponibles (%2$@ en espera). Prueba con una factura de %3$@ o menos."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可用 %1$@（%2$@ 等待中）。请尝试 %3$@ 或更少的发票。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可用 %1$@（%2$@ 等待中）。請嘗試 %3$@ 或更少的發票。"
+          }
+        }
+      }
+    },
+    "Your balance is %@, which isn't enough for this invoice." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Guthaben beträgt %@, was für diese Rechnung nicht ausreicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your balance is %@, which isn't enough for this invoice."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu saldo es de %@, lo que no alcanza para esta factura."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的余额为 %@，不足以支付此发票。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的餘額為 %@，不足以支付此發票。"
+          }
+        }
+      }
+    },
+    "%@ available (%@ waiting), which isn't enough for this invoice." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ verfügbar (%2$@ wartend), was für diese Rechnung nicht ausreicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ available (%2$@ waiting), which isn't enough for this invoice."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ disponibles (%2$@ en espera), lo que no alcanza para esta factura."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可用 %1$@（%2$@ 等待中），不足以支付此发票。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可用 %1$@（%2$@ 等待中），不足以支付此發票。"
           }
         }
       }

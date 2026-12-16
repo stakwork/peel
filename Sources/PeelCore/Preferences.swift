@@ -345,9 +345,9 @@ public enum Preferences {
     static let agentConfigKey = "ai_agent_config"
     /// Peel-only key for opened public apps (one item per `(seller, app)`).
     static let publicAppKey = "peel.public_app"
-    /// Peel-only key for merged Sphinx + Signal contacts (legacy v46).
+    /// Peel-only key for merged Sphinx + Signal contacts (legacy v47).
     static let signalLinksKey = "peel.signal_links"
-    /// Peel-only key for merged multi-transport contacts across Sphinx, Signal, and Nostr (v47).
+    /// Peel-only key for merged multi-transport contacts across Sphinx, Signal, and Nostr (v48).
     static let contactLinksKey = "peel.contact_links"
     /// Peel-only key for account-wide enabled optional messaging protocols (`EnabledProtocols`).
     static let enabledProtocolsKey = "peel.enabled_protocols"

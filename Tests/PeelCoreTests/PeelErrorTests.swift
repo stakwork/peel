@@ -126,4 +126,43 @@ struct PeelErrorTests {
         #expect(PeelError.readable(PeelError("photo.jpg is too large")) == "photo.jpg is too large")
         #expect(PeelError.readable(Engine.Failure.notConnected) == Engine.Failure.notConnected.description)
     }
+
+    @Test func connectionFailuresAreIdentified() {
+        let transient: [any Error] = [
+            Engine.Failure.notConnected,
+            Engine.Failure.connectionDropped,
+            Engine.Failure.serverTimedOut,
+            Engine.Failure.registrationTimedOut,
+            Engine.Failure.tribeServerTimedOut,
+            URLError(.notConnectedToInternet),
+            URLError(.timedOut),
+            URLError(.networkConnectionLost),
+            URLError(.cannotConnectToHost),
+            URLError(.cannotFindHost),
+            URLError(.dnsLookupFailed),
+            POSIXError(.ECONNREFUSED),
+            POSIXError(.ETIMEDOUT),
+            POSIXError(.ECONNRESET),
+        ]
+        for error in transient {
+            #expect(PeelError.isConnectionFailure(error), "\(error)")
+        }
+
+        let sticky: [any Error] = [
+            Engine.Failure.noServer,
+            Engine.Failure.insufficientBalance,
+            Engine.Failure.emptyName,
+            URLError(.badURL),
+            URLError(.serverCertificateUntrusted),
+            POSIXError(.ENOENT),
+            CocoaError(.fileReadNoSuchFile),
+            DatabaseError(resultCode: .SQLITE_FULL, message: "disk full", sql: nil),
+            DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "bad")),
+            PeelError("refused"),
+            CancellationError(),
+        ]
+        for error in sticky {
+            #expect(!PeelError.isConnectionFailure(error), "\(error)")
+        }
+    }
 }

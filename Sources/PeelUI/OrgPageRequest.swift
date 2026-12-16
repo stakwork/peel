@@ -21,6 +21,16 @@ public struct OrgPageRequest: Identifiable, Equatable, Sendable, CustomStringCon
     /// The app's or artifact's own title, when it has one: what a sheet
     /// shows before the server name. Not part of what makes two requests the same.
     public var title: String? = nil
+    /// An app opened at a version that is not live (`Boxes.page(of:app:title:version:live:)`).
+    public var preview: Preview? = nil
+
+    /// An app's version opened before it is live: the person sees `shown`,
+    /// everyone else `live`.
+    public struct Preview: Sendable, Equatable {
+        public let shown: String
+        /// Nil when the server did not say.
+        public let live: String?
+    }
 
     public var description: String { "org page on \(workspace)" }
     public var debugDescription: String { description }

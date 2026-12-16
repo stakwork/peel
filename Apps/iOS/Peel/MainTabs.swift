@@ -31,6 +31,9 @@ struct MainTabs: View {
                             switch route {
                             case .org(let page):
                                 OrgPageSheet(page: page, leave: leaveApp)
+                                    .safeAreaInset(edge: .top, spacing: 0) {
+                                        if let preview = page.preview { AppPreviewBanner(preview: preview) }
+                                    }
                             case .visit(let page):
                                 OrgPageSheet(page: page, appTitle: model.openedAppTitle(page.link), leave: leaveApp)
                             }

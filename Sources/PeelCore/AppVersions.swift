@@ -58,6 +58,11 @@ public struct AppVersions: Sendable, Equatable {
         versions.first { isWaiting($0.label) }?.label
     }
 
+    /// Whether `label` is a version label strut gives (`v12`).
+    public static func isLabel(_ label: String) -> Bool {
+        label.count <= 12 && label.range(of: #"^v[0-9]+\z"#, options: .regularExpression) != nil
+    }
+
     /// `v12` → 12; nil for a label strut would not give.
     static func number(_ label: String) -> Int? {
         guard label.first == "v" else { return nil }

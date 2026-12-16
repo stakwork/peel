@@ -20,11 +20,11 @@ struct SignalCoreTests {
         return nil
     }
 
-    // MARK: - 1. Migrations (`v46`)
+    // MARK: - 1. Migrations (`v47`)
 
-    @Test func v46MigratesExistingSphinxRowsAndCreatesContactLink() throws {
+    @Test func v47MigratesExistingSphinxRowsAndCreatesContactLink() throws {
         let queue = try profile.queue()
-        try Storage.migrator.migrate(queue, upTo: "v45")
+        try Storage.migrator.migrate(queue, upTo: "v46")
         try queue.write { db in
             try db.execute(
                 sql: "INSERT INTO contact (pubkey, alias, ready) VALUES (?, 'Alice', 1)",

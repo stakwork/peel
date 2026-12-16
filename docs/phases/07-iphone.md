@@ -153,7 +153,7 @@ platform.
 | AgentKit | Already says it builds for iOS | None. The phone does not run it in v1 |
 | PeelAgent | Not portable: `BundledStrut` runs `Process()` (`BundledStrut.swift:89`); `AutomationServer` is a NIO server | Stays Mac-only. The phone does not link it |
 | PeelApp | About 23k lines; 16 files import AppKit; `AppModel` imports AppKit (`NSApp.keyWindow`, `NSApplication.isActive`) | Batch 17 below: `AppModel` and its logic now in `PeelUI`, which builds for the iOS Simulator |
-| LiveKit | 2.10.2 pin; any target importing PeelCore and LiveKit inherits the `RustBuffer` header clash | Calls stay behind `CallProvider`, as on the Mac |
+| LiveKit | 2.16.0; the `RustBuffer` header clash with PeelCore is gone since `build-ffi.sh` renames the core's UniFFI types (06-calls.md, 2026-12-14) | Calls stay behind `CallProvider`, as on the Mac |
 
 ### Batch 17: the iPhone seams
 
@@ -1411,7 +1411,7 @@ Left to do:
 
 1. **Apple portal and Strut setup** as above (nothing here can do it).
 2. **Device check of the names map** (below).
-3. The extension's `CURRENT_PROJECT_VERSION` is a copy of the app's (46): move
+3. The extension's `CURRENT_PROJECT_VERSION` is a copy of the app's (49): move
    them together. The project's `DEVELOPMENT_TEAM` is `8297M44YTW` (shared
    with Sphinx); the Personal Team is only for the Mac's local signing.
 

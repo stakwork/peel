@@ -78,21 +78,21 @@ public struct Message: Codable, Sendable, Identifiable, Equatable, FetchableReco
     /// A control message in a direct message (`control`, v27), as stored:
     /// drawn as a line or not at all, so never unread and never notified.
     public var isControl: Bool?
-    /// Transport owning this message: `"sphinx"` (default), `"signal"` (v46), or `"nostr"` (v47).
+    /// Transport owning this message: `"sphinx"` (default), `"signal"` (v47), or `"nostr"` (v48).
     public var transport: String = MessageTransport.sphinx.rawValue
-    /// JSON array of `SignalReaction` on this message (v46, reused for Nostr).
+    /// JSON array of `SignalReaction` on this message (v47, reused for Nostr).
     public var reactionsJSON: String? = nil
-    /// Epoch milliseconds when this message was edited (v46).
+    /// Epoch milliseconds when this message was edited (v47).
     public var editedAt: Int64? = nil
-    /// JSON object of `SignalSticker` (Signal) or JSON array of `NostrCustomEmoji` (Nostr) (v46).
+    /// JSON object of `SignalSticker` (Signal) or JSON array of `NostrCustomEmoji` (Nostr) (v47).
     public var stickerJSON: String? = nil
-    /// JSON array of `SignalAttachmentRef` for Signal or Nostr attachments (v46).
+    /// JSON array of `SignalAttachmentRef` for Signal or Nostr attachments (v47).
     public var signalAttachmentsJSON: String? = nil
-    /// Local cached file path for a downloaded Signal or Nostr attachment (v46).
+    /// Local cached file path for a downloaded Signal or Nostr attachment (v47).
     public var signalLocalPath: String? = nil
-    /// Signal protocol timestamp (ms) used to match quotes, reactions, edits and deletes (v46).
+    /// Signal protocol timestamp (ms) used to match quotes, reactions, edits and deletes (v47).
     public var signalTimestamp: Int64? = nil
-    /// Nostr event/rumor ID (64-char hex) used to deduplicate and match replies, reactions, and NIP-09 deletes (v47).
+    /// Nostr event/rumor ID (64-char hex) used to deduplicate and match replies, reactions, and NIP-09 deletes (v48).
     public var nostrEventId: String? = nil
 
     public var messageTransport: MessageTransport {

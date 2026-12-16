@@ -145,6 +145,52 @@ public struct PeelError: Error, CustomStringConvertible, Sendable {
             ? String(localized: "something went wrong (\(nsError.domain) error \(String(nsError.code)))", table: "Shared") : text
     }
 
+    /// Whether `error` is a connection, network or timeout failure that
+    /// reconnecting can resolve, as opposed to a refusal, a malformed message
+    /// or a local database error.
+    public static func isConnectionFailure(_ error: any Error) -> Bool {
+        switch error {
+        case let failure as Engine.Failure:
+            switch failure {
+            case .notConnected, .connectionDropped, .serverTimedOut, .registrationTimedOut, .tribeServerTimedOut:
+                return true
+            default:
+                return false
+            }
+        case is MQTTError, is ChannelError:
+            return true
+        case let error as NWError:
+            switch error {
+            case .posix(let code): return isNetworkPOSIX(code)
+            case .tls: return false
+            default: return true
+            }
+        case let error as URLError:
+            switch error.code {
+            case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff,
+                 .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost,
+                 .networkConnectionLost, .timedOut:
+                return true
+            default:
+                return false
+            }
+        case let error as POSIXError:
+            return isNetworkPOSIX(error.code)
+        default:
+            return false
+        }
+    }
+
+    private static func isNetworkPOSIX(_ code: POSIXErrorCode) -> Bool {
+        switch code {
+        case .ECONNREFUSED, .EHOSTUNREACH, .ENETUNREACH, .EHOSTDOWN, .ENETDOWN,
+             .ETIMEDOUT, .ECONNRESET, .ECONNABORTED, .EPIPE, .ENOTCONN:
+            return true
+        default:
+            return false
+        }
+    }
+
     /// A POSIX error code in words.
     static func words(_ code: POSIXErrorCode) -> String {
         switch code {

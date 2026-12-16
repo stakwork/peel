@@ -11,7 +11,6 @@ struct PayInvoicePane: View {
     @Binding var text: String
     let history: [PaymentItem]
     let show: (String) -> Void
-    let receive: () -> Void
     let close: () -> Void
 
     @State private var attempt = PaymentAttempt()
@@ -27,7 +26,7 @@ struct PayInvoicePane: View {
     var body: some View {
         PaymentCard(title: String(localized: "Withdraw")) {
             let unreadable = !text.trimmed.isEmpty && invoice == nil
-            FormItem(label: String(localized: "Invoice"), problem: unreadable ? String(localized: "That isn't an invoice.") : nil) {
+            FormItem(label: String(localized: "Invoice"), helper: model.payUpToText, problem: unreadable ? String(localized: "That isn't an invoice.") : nil) {
                 FormTextField(label: String(localized: "Invoice"), prompt: "lnbc…", text: $text, axis: .vertical, problem: unreadable, monospaced: true)
             }
             if let invoice {
@@ -127,13 +126,8 @@ struct PayInvoicePane: View {
     private func blocker(_ problem: Engine.Failure, invoice: Invoice, paidAt: Date?, sent: PaymentItem?) -> some View {
         let (title, detail) = model.invoiceBlocker(problem, invoice: invoice, paidAt: paidAt)
         var link: (String, () -> Void)?
-        switch problem {
-        case .invoiceAlreadyPaid:
-            if let sent { link = (String(localized: "Show that payment"), { show(sent.id) }) }
-        case .insufficientBalance:
-            link = (String(localized: "Receive sats"), receive)
-        default:
-            break
+        if problem == .invoiceAlreadyPaid, let sent {
+            link = (String(localized: "Show that payment"), { show(sent.id) })
         }
         return Callout(.attention, title, detail: detail) {
             if let link { Button(link.0, action: link.1).buttonStyle(.peel(.link)) }

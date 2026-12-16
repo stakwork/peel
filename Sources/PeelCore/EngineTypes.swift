@@ -25,8 +25,10 @@ extension Engine {
         /// History is being asked for again (`resumeHistory`); `restart`: a
         /// restore's plan from its first page, so its counts start over.
         case historyResumed(restart: Bool)
-        /// An error that belongs to one conversation, such as a send the server refused.
-        case conversationError(chat: String, message: String)
+        /// An error that belongs to one conversation, such as a send the server
+        /// refused. `transient`: caused by a connection failure, so the app
+        /// drops its notice once synced again.
+        case conversationError(chat: String, message: String, transient: Bool = false)
         /// Why the last attempt to connect failed.
         case connectionError(String)
         /// An error that belongs to no conversation in particular.
@@ -35,11 +37,12 @@ extension Engine {
         case coreRecovered(reason: DiagnosticEvent.CoreRecoveryReason, stage: DiagnosticEvent.CoreRecoveryStage)
         /// The core keeps failing and loading new messages is being retried (true), or is working again (false).
         case syncFailing(Bool)
-        /// A background check with the server failed: shown as `coreError`
-        /// is, and gone once connected again.
+        /// A background check or online sync with the server failed: shown as
+        /// `coreError` is, and gone once connected again or recovered.
         case serverCheckError(String)
-        /// The server answered a background check again: takes down the
-        /// `serverCheckError` notice, whether or not the connection changed.
+        /// A background check or online sync with the server worked again:
+        /// takes down the `serverCheckError` notice, whether or not the
+        /// connection changed.
         case serverCheckRecovered
         /// The name or photo this account sends changed (by the user, or
         /// filled in by a restore).

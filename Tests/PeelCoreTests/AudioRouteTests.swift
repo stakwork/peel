@@ -110,9 +110,25 @@ struct AudioRouteTests {
 }
 
 @Suite struct AudioRouteBounceTests {
-    @Test func bounceOfDeviceInUseIsDetected() {
-        #expect(AudioRoute.bounced(picked: nil, current: "AA:BB:input", lost: ["AA:BB"]))
-        #expect(!AudioRoute.bounced(picked: nil, current: "AA:BB:input", lost: ["CC"]))
-        #expect(!AudioRoute.bounced(picked: nil, current: nil, lost: ["AA:BB"]))
+    @Test func bounceOfAPickIsDetected() {
+        #expect(AudioRoute.bounced(picked: "AA:BB:input", lost: ["AA:BB"]))
+        #expect(!AudioRoute.bounced(picked: "AA:BB:input", lost: ["CC"]))
+    }
+
+    /// Following the system default, WebRTC rebinds by itself: nothing to do.
+    @Test func noPickNeverBounces() {
+        #expect(!AudioRoute.bounced(picked: nil, lost: ["AA:BB"]))
+    }
+
+    @Test func profileSwitchLosesNothing() {
+        let hfp = AudioRouteSnapshot(inputs: ["AA:BB:input", "Mac"], outputs: ["AA:BB:output"])
+        let a2dp = AudioRouteSnapshot(inputs: ["Mac"], outputs: ["AA:BB:output"])
+        #expect(AudioRoute.lost(from: hfp, to: a2dp).isEmpty)
+    }
+
+    @Test func removalLosesTheHeadset() {
+        let hfp = AudioRouteSnapshot(inputs: ["AA:BB:input", "Mac"], outputs: ["AA:BB:output", "Speakers"])
+        let mac = AudioRouteSnapshot(inputs: ["Mac"], outputs: ["Speakers"])
+        #expect(AudioRoute.lost(from: hfp, to: mac) == ["AA:BB"])
     }
 }

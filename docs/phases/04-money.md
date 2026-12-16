@@ -831,7 +831,13 @@ The shared pieces, each in one place:
   go through it; the app's `PayButton` + `PaymentAttempt` arm on the
   engine's `needsConfirmation` and confirm only that amount. Invoices add a
   fee reserve to the balance check (`Engine.feeReserveMsat`: 1%, at least 10
-  sats).
+  sats). Send says how big an invoice the balance pays before one is made
+  elsewhere, such as at an exchange: "Up to 68,961 sats" under the invoice
+  field (`Engine.maxInvoiceMsat`, the largest whole-sat amount whose reserve
+  fits in the balance less what waits; `AppModel.payUpToText`), and the same
+  figure in "Not enough balance" (`AppModel.insufficientBalanceBlocker`,
+  plain-language wording across sweep, over-balance, waiting sats and
+  under-minimum cases, with no "Receive sats" link; updated 2026-12-15).
 - **One in-flight tracker and status model:** a send's tag, `PENDING` until
   the server says `COMPLETE` or `FAILED`, statuses only moving forward
   (`Storage.setStatus`, now for messages and invoices we pay alike), and the

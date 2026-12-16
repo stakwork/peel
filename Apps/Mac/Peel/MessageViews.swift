@@ -527,9 +527,15 @@ enum MessageMenu {
             copy.append(.copyText(text))
             if !message.deleted, let link = MessageMarkup.firstLink(in: text) {
                 copy.append(.copy(String(localized: "Copy link"), text: link.absoluteString, systemImage: "link"))
+                if let webLink = WebPage.address(link) {
+                    copy.append(.button(String(localized: "Open in default browser"), systemImage: "arrow.up.right.square") {
+                        model.web.openInBrowser(webLink)
+                    })
+                }
             }
         }
-        // A run of images: what acts on one image is on that tile's own menu.
+        // A run of images: what acts on one image is on that tile's own menu;
+        // the row's menu saves all of them at once.
         let oneMessage = row.images.count < 2
         var file: [MenuEntry] = []
         if oneMessage, message.attachmentKind != nil, message.uploadState != .pending {
@@ -537,6 +543,13 @@ enum MessageMenu {
                 file.append(.copy(String(localized: "Copy image"), systemImage: "photo") { model.copyImage(message) })
             }
             file.append(.button(String(localized: "Save as…"), systemImage: "square.and.arrow.down") { Task { await model.save(message) } })
+        } else if !oneMessage {
+            let saveable = row.images.filter { $0.attachmentKind != nil && $0.uploadState != .pending }
+            if saveable.count > 1 {
+                file.append(.button(String(localized: "Save all…"), systemImage: "square.and.arrow.down.on.square") {
+                    Task { await model.saveAll(saveable) }
+                })
+            }
         }
         if message.isRetryable() {
             return .sections(

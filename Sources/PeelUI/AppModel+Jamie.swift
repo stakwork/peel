@@ -337,7 +337,7 @@ extension AppModel {
                 // An approval that did not go is no longer on its way: the row offers its buttons again.
                 await readJoinAnswers(from: engine)
                 // Still in Members to approve by hand.
-                conversationNotices[tribe] = PeelError.noted(error, couldNot: String(localized: "approve Jamie", table: "Shared"))
+                showConversationError(error, couldNot: String(localized: "approve Jamie", table: "Shared"), in: tribe)
                 return
             }
         }

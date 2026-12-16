@@ -1442,7 +1442,9 @@ extension ChatRow: TableRow {
                 hasToggle = false
             }
             let lines = Self.estimatedLines(shownText, charsPerLine: 70)
-            height += CGFloat(lines) * 18 + (startsRun ? 30 : 6) + (showsMessageFooter ? (endsRun ? 0 : 7) : 0)
+            let runPad: CGFloat = startsRun ? 30 : 6
+            let tailPad: CGFloat = showsMessageFooter ? (endsRun ? 0 : 7) : 0
+            height += CGFloat(lines) * 18 + runPad + tailPad
             if hasToggle { height += 24 }
             if message.attachmentKind != nil { height += 220 }
             if showsMessageFooter {
@@ -1453,7 +1455,8 @@ extension ChatRow: TableRow {
             }
         case .textChunk(_, let text, _, let isLast):
             let lines = Self.estimatedLines(text, charsPerLine: 70)
-            height += CGFloat(lines) * 18 + 8 + (isLast ? (endsRun ? 4 : 9) : 0)
+            let bottomPad: CGFloat = isLast ? (endsRun ? 4 : 9) : 0
+            height += CGFloat(lines) * 18 + 8 + bottomPad
             if isLast {
                 height += 24
                 if summary != nil { height += 28 }

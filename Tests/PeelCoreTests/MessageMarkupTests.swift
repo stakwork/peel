@@ -279,7 +279,7 @@ struct MessageMarkupTests {
 
     @Test func firstLinkFindsLinksOutsideCode() {
         #expect(MessageMarkup.firstLink(in: "plain text with **emphasis** and no address") == nil)
-        #expect(MessageMarkup.firstLink(in: "`https://code.example` then https://real.example/x") == URL(string: "https://real.example/x"))
+        #expect(MessageMarkup.firstLink(in: "`https://code.example.com` then https://example.com/x") == URL(string: "https://example.com/x"))
         #expect(MessageMarkup.firstLink(in: "see [docs](https://a.co/docs) now") == URL(string: "https://a.co/docs"))
     }
 

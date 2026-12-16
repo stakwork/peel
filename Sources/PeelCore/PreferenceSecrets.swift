@@ -115,11 +115,20 @@ public struct PreferenceCapabilities: Sendable {
     /// Where this device keeps the agent's credential, if it has an agent:
     /// `ai_agent_config` syncs.
     public var agentCredential: (any SyncedAgentCredential)?
+    /// Hardware-backed local store for 2FA entries (`Profile.authenticator`),
+    /// synced via inner-encrypted `peel.totp` items without touching SQLite.
+    public var authenticator: (any SecretItem)?
 
-    public init(biometrics: Bool = false, pinTimeout: Bool = false, agentCredential: (any SyncedAgentCredential)? = nil) {
+    public init(
+        biometrics: Bool = false,
+        pinTimeout: Bool = false,
+        agentCredential: (any SyncedAgentCredential)? = nil,
+        authenticator: (any SecretItem)? = nil
+    ) {
         self.biometrics = biometrics
         self.pinTimeout = pinTimeout
         self.agentCredential = agentCredential
+        self.authenticator = authenticator
     }
 
     /// The opt-in keys this device syncs.

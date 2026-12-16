@@ -85,6 +85,14 @@ is a short plan. Update the status and the journal when you finish something.
       `/preferences` file (`syncPreferences`, one at a time; on connect, 2 s
       after a change, `refreshPreferences` when the app comes to the
       front), `.preferencesChanged`
+    - `Engine+Authenticator.swift`, `TOTPUri.swift`, `TOTPGenerator.swift`,
+      `AuthenticatorVault.swift` — RFC 6238 TOTP authenticator: strict
+      `otpauth://totp/...` parser & RFC 4648 Base32 decoder, CryptoKit TOTP
+      generator and HTTP `Date` clock-skew detector, HKDF-SHA256
+      (`"peel authenticator vault v1"`) + AES-256-GCM inner sealing synced
+      under `/preferences` key `peel.totp` with secret-free tombstones and
+      local hardware-backed storage in `Profile.authenticator`
+      (`dev.peel.authenticator`, never SQLite)
     - `Engine+History.swift` — restore and catch-up: asks for the pages
       `HistoryCursor` names, `resumeHistory` (the one way history picks up
       again: on coming online and from Resume after a stall),
@@ -580,7 +588,9 @@ is a short plan. Update the status and the journal when you finish something.
   `ThreadRef`, `AttachmentHandle`, `ListAnchor`), `AppModel+Calls` (a call's
   avatars and its chat's title), `AppModel+Payments` (`PaymentOutcome`, boosts,
   sends, history, invoices and `invoiceBlocker`, buying an attachment),
-  `AppModel+Biometrics` (Face ID: on, off, unlock and the words), `AppModel+Jamie`
+  `AppModel+Biometrics` (Face ID: on, off, unlock and the words), `AppModel+Authenticator`
+  (fresh biometric/passcode gate, immediate re-lock on leave/background/sleep/60s idle,
+  in-memory secret wiping, conflict-safe CRUD, `otpauth://` URL queueing), `AppModel+Jamie`
   (Jamie in tribes: who sees the row, its choices from the linked
   boxes (`jamieChoices`), a pick (`setJamie`), approving each
   of the person's Jamies' request to join unasked, and the other Jamies in
@@ -1416,6 +1426,11 @@ is a short plan. Update the status and the journal when you finish something.
   post by its address and host conversation, a forged or unreadable one
   none, the record the card only from that conversation, `approver`, a
   box's 401 `TokenRefused`);
+  `AuthenticatorTests` (shared cross-platform conformance vectors in
+  `AuthenticatorVectors/vectors.json`: RFC 6238 SHA1/SHA256/SHA512, 6-digit TOTP,
+  Base32, `otpauth://` valid/invalid, HKDF-SHA256 vault key, AES-256-GCM
+  seal/open/tamper; duplicate/conflict rules, encrypted `/preferences` sync,
+  SQLite zero-plaintext-secret proof, clock skew, `Profile.delete()` cleanup);
   `WalletProtocolTests` (strut's wallet vectors, `WalletVectors/vectors.json`,
   a copy from the strut commit docs/app-wallet.md names),
   `WalletHostTests` (the ten scenarios against a scripted wallet and
@@ -1468,9 +1483,11 @@ is a short plan. Update the status and the journal when you finish something.
   an edit to dictated text is done) and `TalkTests` (the live text, where
   Jamie's cards go in it, and the phase from what LiveKit Agents publish;
   a Talk call started on a stand-in home, its refusal, and no group call
-  left unasked) and `InvoiceBlockerTests` (the insufficient-balance notice's
+  left unasked), `InvoiceBlockerTests` (the insufficient-balance notice's
   four cases: full-balance sweep, over-balance, waiting sats and under the
-  minimum fee reserve)
+  minimum fee reserve) and `AuthenticatorStoreTests` (biometric gate fail-closed,
+  auto-lock & memory wipe on background/sleep/idle, deep-link queueing without
+  secret leakage, conflict-safe CRUD)
 - `Tests/PeelTestSupport/` — `Fixtures.swift`, the fixtures PeelCoreTests,
   PeelUITests and PeelAgentTests share (`TempProfile`, `rows`, `uuid`, `dm`,
   `Message.fixture`, `sender`, the keys, `registeredStorage`,

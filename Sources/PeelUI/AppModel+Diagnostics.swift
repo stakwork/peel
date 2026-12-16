@@ -15,6 +15,7 @@ extension AppModel {
     public func leftForeground() {
         Diagnostics.setForeground(false)
         leftForegroundAt = .now
+        if authenticatorUnlocked { lockAuthenticator() }
         // The PIN timeout counts from here, also after the system ends Peel in the background.
         if phase == .ready, !platform.locksOnlyAtLaunch { profile?.rememberedPIN?.touch(activeAt: .now) }
         activeLease.isForeground = false

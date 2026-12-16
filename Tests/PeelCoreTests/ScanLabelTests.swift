@@ -23,6 +23,25 @@ struct ScanLabelTests {
             == ScanLabel(kind: .tribe, text: "Tribe"))
     }
 
+    @Test func anAuthenticatorCodeShowsIssuerAndNeverLeaksSecret() {
+        let secret = "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT"
+        let full = ScanLabel("otpauth://totp/Stadeum%20DevOps:tom%40stakwork.com?secret=\(secret)&issuer=Stadeum%20DevOps")
+        #expect(full == ScanLabel(kind: .authenticator, text: "Authenticator · Stadeum DevOps"))
+        #expect(!full.text.contains(secret) && !full.text.contains("secret="))
+
+        let noIssuer = ScanLabel("otpauth://totp/alice@example.com?secret=\(secret)")
+        #expect(noIssuer == ScanLabel(kind: .authenticator, text: "Authenticator"))
+        #expect(!noIssuer.text.contains(secret))
+
+        let malformed = ScanLabel("otpauth://totp/bad?secret=\(secret)&digits=99")
+        #expect(malformed == ScanLabel(kind: .authenticator, text: "Authenticator"))
+        #expect(!malformed.text.contains(secret))
+
+        let migration = ScanLabel("otpauth-migration://offline?data=\(secret)")
+        #expect(migration == ScanLabel(kind: .authenticator, text: "Authenticator"))
+        #expect(!migration.text.contains(secret))
+    }
+
     @Test func anythingElseIsCutShort() {
         #expect(ScanLabel("hello") == ScanLabel(kind: .text, text: "hello"))
         let long = ScanLabel(String(repeating: "x", count: 80))

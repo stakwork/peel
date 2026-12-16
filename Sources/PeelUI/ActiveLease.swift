@@ -89,8 +89,9 @@ extension AppModel {
             connected: connection == .connected)
     }
 
-    /// The Mac is going to sleep: the lease ends.
+    /// The Mac is going to sleep: the lease ends and Authenticator locks.
     public func systemWillSleep() {
+        lockAuthenticator()
         activeLease.asleep = true
         updateActiveLease()
     }

@@ -205,6 +205,10 @@ public actor Engine {
     /// The memes server's payment templates, fetched once a session (`paymentTemplates`).
     var templateList: (host: String, templates: [PaymentTemplate])?
     var preferencesWork = PreferencesWork()
+    /// Hardware-backed store for 2FA entries (`Profile.authenticator`), never SQLite.
+    var authenticatorStore: (any SecretItem)?
+    /// Latest observed `deviceTime - serverTime` in seconds from server HTTP `Date` headers.
+    var serverClockSkew: TimeInterval?
     /// The call server's ticket endpoint and presence feed; see `callConnection`.
     var calls: CallServer?
     /// Largest attachment downloaded, and the most the cache keeps.

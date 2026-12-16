@@ -38,7 +38,7 @@ enum ChatsRoute: Hashable {
         case .threads: self = .threads
         case .mentions: self = .mentions
         case .chat(let chat): self = .chat(chat)
-        case .payments, .apps, .account, .agent, .app, .boxApp, .segments: return nil
+        case .payments, .authenticator, .apps, .account, .agent, .app, .boxApp, .segments: return nil
         }
     }
 
@@ -82,7 +82,7 @@ enum AppsRoute: Hashable {
 
 /// What You can push.
 enum YouRoute: Hashable {
-    case agent, voice, words, changePIN, boostAmount, server, connectedApps, sitePermissions, diagnostics
+    case authenticator, agent, voice, words, changePIN, boostAmount, server, connectedApps, sitePermissions, diagnostics
 }
 
 /// Which tab is shown and each tab's stack: the one place the phone's
@@ -190,6 +190,15 @@ final class PhoneRouter {
     /// question over You once Peel is unlocked (`MainTabs`), or why Peel
     /// won't sign it there. False for any other link.
     func open(peelLink url: URL) -> Bool {
+        if let scheme = url.scheme?.lowercased(), scheme == "otpauth" || scheme == "otpauth-migration" {
+            model.handleAuthenticatorURL(url)
+            if model.phase == .ready, model.pendingAuthenticatorURI != nil {
+                orgPage = nil
+                tab = .you
+                if you.last != .authenticator { you = [.authenticator] }
+            }
+            return true
+        }
         if let offer = BoxLinkOffer(peelLink: url) {
             model.boxes.take(offer)
             // You's own page, where the boxes are listed.
@@ -225,6 +234,11 @@ final class PhoneRouter {
 
     /// Peel ready: the link that waited for it opens.
     func openWaitingLink() {
+        if model.phase == .ready, model.pendingAuthenticatorURI != nil {
+            orgPage = nil
+            tab = .you
+            if you.last != .authenticator { you = [.authenticator] }
+        }
         if model.phase == .ready, let tribe = waitingTribe {
             waitingTribe = nil
             model.openTribeLink(tribe)
@@ -446,6 +460,9 @@ final class PhoneRouter {
             tab = .apps
         case .account:
             tab = .you
+        case .authenticator:
+            tab = .you
+            if you.last != .authenticator { you = [.authenticator] }
         case .agent, .app, .boxApp, .segments:
             // The Mac's own agent chat and an app in its detail column; on the
             // phone the agent is a DM and an app opens over everything

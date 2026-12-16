@@ -191,14 +191,15 @@ extension Engine {
     /// file was found (`prefs-sync --dry-run`). Waits for a sync running.
     public func previewPreferences() async throws -> PreferencesPreview {
         _ = try? await preferencesWork.current?.value
-        let (merge, found) = try await fetchAndMerge(memesServer(), secret: preferencesKey())
+        let (merge, authMerge, found) = try await fetchAndMerge(memesServer(), secret: preferencesKey())
         // A new date alone (a refused value, `merged`) is not applying anything.
         let changed = merge.apply.filter { $0.row.value != $0.expected?.value }.map {
             PreferenceID(key: $0.row.key, identifier: $0.row.identifier)
         }
         // A secret taken from the file counts too, though its row is a placeholder.
-        let applied = changed + merge.secrets.map(\.pair).filter { !changed.contains($0) }
-        return PreferencesPreview(found: found, applied: applied, uploaded: merge.uploads)
+        let secretApplied = merge.secrets.map(\.pair).filter { !changed.contains($0) }
+        let authApplied = (authMerge?.applied ?? []).filter { !changed.contains($0) }
+        return PreferencesPreview(found: found, applied: changed + secretApplied + authApplied, uploaded: merge.uploads)
     }
 
     public struct PreferencesPreview: Sendable {
@@ -213,20 +214,35 @@ extension Engine {
     /// stored. The memes server says "not found" for any storage error, so
     /// it starts an empty file (bootstrapping) only where `mayStartPreferencesFile`
     /// says; anywhere else it is the server failing.
-    private func fetchAndMerge(_ memes: MemesServer, secret: String) async throws -> (PreferencesFile.Merge, found: Bool) {
+    private func fetchAndMerge(
+        _ memes: MemesServer, secret: String
+    ) async throws -> (PreferencesFile.Merge, AuthenticatorVaultData.SyncMerge?, found: Bool) {
+        let fetched = try await fetchFile(memes, secret: secret)
         let rows = try storage.preferenceRows()
         let (keys, secrets) = syncInputs()
-        guard let file = try await fetchFile(memes, secret: secret) else {
+        var merge: PreferencesFile.Merge
+        let found: Bool
+        if let file = fetched {
+            merge = file.merged(with: rows, keys: keys, secrets: secrets)
+            found = true
+        } else {
             guard try storage.mayStartPreferencesFile(on: memes.seenName) else { throw Failure.preferencesMissing }
             let since = try storage.preference(.preferencesSince).map(Double.init) ?? .greatestFiniteMagnitude
-            return (PreferencesFile().merged(with: rows, bootstrapping: since, keys: keys, secrets: secrets), false)
+            merge = PreferencesFile().merged(with: rows, bootstrapping: since, keys: keys, secrets: secrets)
+            found = false
         }
-        return (file.merged(with: rows, keys: keys, secrets: secrets), true)
+        let authMerge = mergeAuthenticator(into: &merge.file)
+        if let authMerge, !authMerge.uploaded.isEmpty {
+            merge.uploads.append(contentsOf: authMerge.uploaded)
+        }
+        return (merge, authMerge, found)
     }
 
     /// The file as fetched, decrypted and read; nil on the server's "not found".
     private func fetchFile(_ memes: MemesServer, secret: String) async throws -> PreferencesFile? {
-        guard let body = try await withMemes(memes, { try await memes.preferences(token: $0) }) else { return nil }
+        let (body, serverDate) = try await withMemes(memes, { try await memes.preferencesWithDate(token: $0) })
+        noteServerDate(serverDate)
+        guard let body else { return nil }
         guard let sealed = Data(base64Encoded: body.trimmingCharacters(in: .whitespacesAndNewlines)),
               let plain = try? MediaCrypto.decrypt(sealed, key: secret),
               let text = String(data: plain, encoding: .utf8) else { throw Failure.unreadablePreferences }
@@ -256,7 +272,7 @@ extension Engine {
     private func runPreferencesSync() async throws -> PreferencesSync {
         let memes = try memesServer()
         let secret = try preferencesKey()
-        let (merge, found) = try await fetchAndMerge(memes, secret: secret)
+        let (merge, authMerge, found) = try await fetchAndMerge(memes, secret: secret)
         // Closed while it was fetched: an account being forgotten is not written to.
         guard !closed else { throw CancellationError() }
         preferencesWork.lastFetched = .now
@@ -274,8 +290,11 @@ extension Engine {
                 try keep(config, in: credential)
             }
         }
+        if let authMerge {
+            try saveMergedAuthenticator(authMerge)
+        }
         let stored = try storage.applyPreferences(merge.apply)
-        let applied = max(stored, merge.secrets.count)
+        let applied = max(stored, merge.secrets.count) + (authMerge?.applied.count ?? 0)
         let adoptable = merge.differing.contains { $0.key == Preferences.agentConfigKey }
         if applied > 0 || adoptable != preferencesWork.adoptable { emit.yield(.preferencesChanged) }
         preferencesWork.adoptable = adoptable

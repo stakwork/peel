@@ -144,6 +144,7 @@ struct CodeScanner: View {
         case .contact: "person.crop.circle"
         case .tribe: "person.3"
         case .invite: "envelope"
+        case .authenticator: "lock.shield"
         case .text: "text.alignleft"
         }
     }
@@ -186,8 +187,8 @@ struct CodeScanner: View {
         guard let refused = accept(code) else { return }
         let text = code.trimmingCharacters(in: .whitespacesAndNewlines)
         if let url = URL(string: text), let scheme = url.scheme?.lowercased() {
-            if scheme == "peel", ScanLabel(text).kind == .peel {
-                // Peel's own scheme comes back through `onOpenURL`.
+            if (scheme == "peel" && ScanLabel(text).kind == .peel) || scheme == "otpauth" || scheme == "otpauth-migration" {
+                // Peel's own schemes and otpauth come back through `onOpenURL`.
                 openURL(url)
                 cancel()
                 return

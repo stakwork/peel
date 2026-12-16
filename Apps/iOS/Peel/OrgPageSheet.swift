@@ -175,11 +175,13 @@ private struct OrgPageBody<Page: PhonePage>: View {
     /// The camera, the microphone and sound before a tap (`OrgWebView.media`).
     var media = true
     @Environment(AppModel.self) private var model
+    @Environment(PhoneRouter.self) private var router: PhoneRouter?
 
     var body: some View {
         OrgWebView(
             page: page, controller: controller, model: model, wallet: wallet,
-            location: location, mediaPrompts: mediaPrompts, visible: visible, media: media
+            location: location, mediaPrompts: mediaPrompts, visible: visible, media: media,
+            onAuthenticatorLink: { url in _ = router?.open(peelLink: url) }
         )
             .overlay(alignment: .top) {
                 if controller.isLoading {
@@ -439,9 +441,14 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
     /// The camera and microphone for strut's own page, and sound without a
     /// tap; none in a call, which holds them.
     let media: Bool
+    /// Invoked when the person taps an `otpauth://` link inside an embedded app (e.g. Stadeum DevOps).
+    let onAuthenticatorLink: (URL) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(page: page, controller: controller, model: model, location: location, mediaPrompts: mediaPrompts, media: media)
+        Coordinator(
+            page: page, controller: controller, model: model, location: location,
+            mediaPrompts: mediaPrompts, media: media, onAuthenticatorLink: onAuthenticatorLink
+        )
     }
 
     func makeUIView(context: Context) -> TouchWebView {
@@ -509,10 +516,12 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
         /// The sheet is on screen.
         var visible = false
         private let media: Bool
+        private let onAuthenticatorLink: (URL) -> Void
 
         init(
             page: Page, controller: OrgPageController<Page>, model: AppModel,
-            location: PageLocationPrompts, mediaPrompts: PageMediaPrompts, media: Bool
+            location: PageLocationPrompts, mediaPrompts: PageMediaPrompts, media: Bool,
+            onAuthenticatorLink: @escaping (URL) -> Void
         ) {
             self.page = page
             self.controller = controller
@@ -520,6 +529,7 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
             self.location = location
             self.mediaPrompts = mediaPrompts
             self.media = media
+            self.onAuthenticatorLink = onAuthenticatorLink
         }
 
         /// The sheet is going: downloads stop and their folders go.
@@ -556,6 +566,11 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
                 return mainFrame ? .cancel : .allow
             case "http", "https":
                 if action.navigationType == .linkActivated { follow(url, from: action, in: webView) }
+                return .cancel
+            case "otpauth", "otpauth-migration":
+                if action.navigationType == .linkActivated, (webView as? TouchWebView)?.personActed == true {
+                    onAuthenticatorLink(url)
+                }
                 return .cancel
             default:
                 return .cancel
@@ -644,6 +659,10 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
             for action: WKNavigationAction, windowFeatures: WKWindowFeatures
         ) -> WKWebView? {
             guard let url = action.request.url else { return nil }
+            if let scheme = url.scheme?.lowercased(), scheme == "otpauth" || scheme == "otpauth-migration" {
+                if (webView as? TouchWebView)?.personActed == true { onAuthenticatorLink(url) }
+                return nil
+            }
             if page.serves(url) {
                 guard action.sourceFrame.isMainFrame else { return nil }
                 if page.isUIPage(url) {

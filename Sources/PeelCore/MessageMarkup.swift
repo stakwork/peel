@@ -420,8 +420,11 @@ public enum MessageMarkup {
     /// mark is looked at once however the text nests.
     public static func inlines(_ text: String) -> [Inline] {
         // Plain text with none of the marker bytes skips span and emphasis work.
-        let mayHaveMarkup = text.utf8.contains { byte in
-            byte == 0x2A || byte == 0x5F || byte == 0x7E || byte == 0x60 || byte == 0x40 || byte == 0x3A
+        let mayHaveMarkup = text.utf8.contains { (byte: UInt8) -> Bool in
+            switch byte {
+            case 0x2A, 0x5F, 0x7E, 0x60, 0x40, 0x3A: true
+            default: false
+            }
         }
         if !mayHaveMarkup {
             return text.isEmpty ? [] : [Inline(text: text, kind: nil, emphasis: [])]
@@ -700,7 +703,9 @@ extension MessageMarkup {
                 let tail = trimmed[cut.next...]
                 guard tail.contains(where: { !$0.isWhitespace }) else { return nil }
                 if inFence, tail.trimmingCharacters(in: .whitespacesAndNewlines) == fence { return nil }
-                let newlines = tail.utf8.reduce(0) { $0 + ($1 == 0x0A ? 1 : 0) }
+                let newlines = tail.utf8.reduce(0) { (count: Int, byte: UInt8) in
+                    byte == 0x0A ? count + 1 : count
+                }
                 let remainingLines = cut.atNewline ? newlines + 1 : 0
                 return Preview(text: previewText, remainingLines: remainingLines, remainingCharacters: tail.count)
             }

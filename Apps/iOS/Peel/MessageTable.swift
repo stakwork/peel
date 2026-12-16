@@ -1268,7 +1268,9 @@ private extension ChatRow {
 
     private static func estimatedPhoneLines(_ text: String, charsPerLine: Int) -> Int {
         guard !text.isEmpty else { return 1 }
-        let newlines = text.utf8.reduce(0) { $0 + ($1 == 0x0A ? 1 : 0) }
+        let newlines = text.utf8.reduce(0) { (count: Int, byte: UInt8) in
+            byte == 0x0A ? count + 1 : count
+        }
         let wrapped = (text.utf8.count + charsPerLine - 1) / charsPerLine
         return max(1, max(newlines + 1, wrapped))
     }

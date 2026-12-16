@@ -367,17 +367,30 @@ public enum RecordingMedia {
         writer.startSession(atSourceTime: .zero)
         await withTaskGroup(of: Void.self) { group in
             for feed in feeds { group.addTask { await feed.run() } }
-            // A writer or reader that fails stops asking for data: the feeds
-            // are let go, rather than waiting for it forever.
+            // A writer or reader that stops, or a cancelled task, stops asking
+            // for data: the feeds are let go, rather than waiting forever.
             let watched = Watched(reader: reader, writer: writer)
             group.addTask {
                 while !feeds.allSatisfy(\.isDone) {
-                    if watched.failed { return feeds.forEach { $0.giveUp() } }
-                    try? await Task.sleep(for: .milliseconds(250))
+                    if Task.isCancelled || watched.stopped {
+                        feeds.forEach { $0.giveUp() }
+                        return
+                    }
+                    do { try await Task.sleep(for: .milliseconds(250)) }
+                    catch {
+                        feeds.forEach { $0.giveUp() }
+                        return
+                    }
                 }
             }
         }
-        if writer.status != .failed { await writer.finishWriting() }
+        if Task.isCancelled {
+            reader.cancelReading()
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: destination)
+            throw CancellationError()
+        }
+        if writer.status == .writing { await writer.finishWriting() }
         guard writer.status == .completed, reader.status == .completed else {
             try? FileManager.default.removeItem(at: destination)
             throw Failure.unwritable
@@ -385,11 +398,14 @@ public enum RecordingMedia {
     }
 }
 
-/// The reader and writer of a copy, read for whether either failed.
+/// The reader and writer of a copy, read for whether either stopped.
 private struct Watched: @unchecked Sendable {
     let reader: AVAssetReader
     let writer: AVAssetWriter
-    var failed: Bool { reader.status == .failed || writer.status == .failed }
+    var stopped: Bool {
+        reader.status == .failed || reader.status == .cancelled
+            || writer.status == .failed || writer.status == .cancelled
+    }
 }
 
 /// One writer input fed until its source runs dry, on its own queue.
@@ -417,20 +433,24 @@ private final class Feed: @unchecked Sendable {
     }
 
     func run() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let gaveUp = state.withLock { state in
-                if !state.done { state.waiting = continuation }
-                return state.done
-            }
-            if gaveUp { return continuation.resume() }
-            input.requestMediaDataWhenReady(on: queue) { [self] in
-                while input.isReadyForMoreMediaData, !isDone {
-                    guard let buffer = next(), input.append(buffer) else {
-                        input.markAsFinished()
-                        return resume()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let gaveUp = state.withLock { state in
+                    if !state.done { state.waiting = continuation }
+                    return state.done
+                }
+                if gaveUp { return continuation.resume() }
+                input.requestMediaDataWhenReady(on: queue) { [self] in
+                    while input.isReadyForMoreMediaData, !isDone {
+                        guard let buffer = next(), input.append(buffer) else {
+                            input.markAsFinished()
+                            return resume()
+                        }
                     }
                 }
             }
+        } onCancel: {
+            self.giveUp()
         }
     }
 

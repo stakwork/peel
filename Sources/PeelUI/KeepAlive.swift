@@ -40,6 +40,16 @@ public final class KeepAlive<Key: Hashable, Value> {
         return entry.value
     }
 
+    /// The value already kept for `key`, if any, without changing recency.
+    public func existing(for key: Key) -> Value? {
+        entries.first(where: { $0.key == key })?.value
+    }
+
+    /// Whether a value is already kept for `key`, without changing recency.
+    public func contains(_ key: Key) -> Bool {
+        entries.contains(where: { $0.key == key })
+    }
+
     /// Tears down every kept key that `isGone` names.
     public func evict(where isGone: (Key) -> Bool) {
         drop { isGone($0.key) }

@@ -789,7 +789,8 @@ is a short plan. Update the status and the journal when you finish something.
   it was last on (`AppPlace`, `AppModel.appPlaces`); `docs/agent-on-strut.md`, "Built:
   a workspace's apps"), `BoxAppView` (a linked box's app alone in the
   detail column, `Destination.boxApp`: the box's own strut UI as its
-  member in `BoxPageView`, the star and Reload; docs/box-apps.md),
+  member kept alive in `AppModel.appPages` across section switches over
+  `BoxPageView`'s web view and rules, the star and Reload; docs/box-apps.md),
   `AppVersionsViews` (the person's own app's version
   chip in that header and its menu: the newest versions, one picked shown
   in that window only under `AppPreviewBar`, History's releases to roll
@@ -1048,7 +1049,8 @@ is a short plan. Update the status and the journal when you finish something.
   takes calls, its screen a full-screen cover; Recent, the apps opened
   last, one tap each; then the linked
   boxes' apps, A–Z, each opened in `OrgPageSheet` on that box as its
-  member (docs/box-apps.md), pulled to read again), `OrgWallet` (the app wallet on the iPhone: `OrgWalletBridge`, keyed by
+  member (docs/box-apps.md), its live web view kept in `PhoneRouter.appPages`
+  across leaves, pulled to read again), `OrgWallet` (the app wallet on the iPhone: `OrgWalletBridge`, keyed by
   the linked server (`WalletScope.org`), or by the origin of a stranger's page, the main frame at its origin only; `PhoneWalletSheets` and the
   connect sheet with its sign-in choice, the payment and credit sheets with `TouchPayButton`, the toast; You ›
   Connected apps), `OrgPageSheet` (generic over `PhonePage`: a linked server's `OrgPageRequest`,

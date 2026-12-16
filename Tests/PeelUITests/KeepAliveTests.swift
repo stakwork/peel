@@ -55,4 +55,24 @@ struct KeepAliveTests {
         kept.evictAll()
         #expect(torn == 3 && kept.count == 0)
     }
+
+    @Test func existingAndContainsReadWithoutChangingRecency() {
+        var torn: [Item] = []
+        let kept = cache(limit: 2) { torn.append($0) }
+        #expect(!kept.contains("a"))
+        #expect(kept.existing(for: "a") == nil)
+
+        let a = kept.value(for: "a", owner: "a") { Item() }
+        let b = kept.value(for: "b", owner: "b") { Item() }
+        #expect(kept.contains("a"))
+        #expect(kept.existing(for: "a") === a)
+        #expect(kept.existing(for: "b") === b)
+
+        // Reading `a` via `existing`/`contains` must not bump its recency above `b`.
+        _ = kept.value(for: "c", owner: "c") { Item() }
+        #expect(torn.count == 1 && torn[0] === a)
+        #expect(!kept.contains("a"))
+        #expect(kept.contains("b"))
+        #expect(kept.contains("c"))
+    }
 }

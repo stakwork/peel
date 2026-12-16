@@ -109,6 +109,7 @@ struct PeelPhoneApp: App {
                         model.boxes.close()
                         router.orgPage = nil
                         router.apps = []
+                        router.evictAllPages()
                     }
                 }
                 // A tapped push: opened now if an account is open, else it
@@ -121,6 +122,7 @@ struct PeelPhoneApp: App {
                 .onOpenURL { url in _ = router.open(peelLink: url) }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                     Diagnostics.memoryWarning()
+                    router.evictBackgroundPages()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
                     model.willTerminate()

@@ -10,7 +10,7 @@ import Testing
 private let server = "127.0.0.1:9"
 
 /// What the sidebar and the cards know of calls, on a real engine and profile.
-@MainActor
+@MainActor @Suite(.timeLimit(.minutes(1)))
 struct CallStoreTests {
     let profile = TempProfile()
 
@@ -161,10 +161,11 @@ struct CallStoreTests {
             let earlier = OnCall(link: try link(2), chat: "02bb", people: people(2))
             calls.call = earlier
             let attempt = Task { try await calls.join(with: ticket(room), link: room, chat: "02aa", camera: false, engine: engine) }
+            defer { attempt.cancel() }
 
             // Asked first: nothing is connected, and the call you are on is untouched.
             try await until { calls.choosingDevice != nil }
-            #expect(calls.choosingDevice?.link == room)
+            try #require(calls.choosingDevice?.link == room)
             #expect(joins.joined.isEmpty)
             #expect(calls.call === earlier)
             #expect(!earlier.left)

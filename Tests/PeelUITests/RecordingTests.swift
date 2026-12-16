@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreMedia
 import Foundation
+import Synchronization
 import Testing
 @testable import PeelUI
 
@@ -87,7 +88,9 @@ struct RecordingCaptionsTests {
 }
 
 /// The file's audio read out, and captions written in, on a made-up video.
-@Suite(.timeLimit(.minutes(1)))
+/// Serialized so at most one H.264 `AVAssetWriter` session runs at a time on
+/// virtualized CI runners whose VideoToolbox encoder stalls under parallel load.
+@Suite(.serialized, .timeLimit(.minutes(1)))
 struct RecordingMediaTests {
     private func temp(_ name: String) -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("peel-recording-test-\(UUID().uuidString)-\(name)")
@@ -191,13 +194,16 @@ struct RecordingMediaTests {
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
         ])
-        #expect(file.writer.startWriting())
+        try #require(file.writer.startWriting(), "\(String(describing: file.writer.error))")
         file.writer.startSession(atSourceTime: .zero)
         // No sound here: a writer waiting for some would hold the picture back.
         file.audio.markAsFinished()
         // 22 s of a bar moving down the screen, fed as a live capture is.
         for frame in 0..<(22 * fps) {
-            while !file.video.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+            while !file.video.isReadyForMoreMediaData {
+                try #require(file.writer.status == .writing, "writer stopped: \(file.writer.status.rawValue) \(String(describing: file.writer.error))")
+                try await Task.sleep(for: .milliseconds(2))
+            }
             let pool = try #require(pixels.pixelBufferPool)
             var buffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
@@ -208,7 +214,8 @@ struct RecordingMediaTests {
             memset(base, 200, row * height)
             memset(base + row * (frame % (height - 10)), 20, row * 10)
             CVPixelBufferUnlockBaseAddress(pixel, [])
-            #expect(pixels.append(pixel, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps))))
+            try #require(pixels.append(pixel, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps))),
+                         "\(String(describing: file.writer.error))")
             // What a crash at 15 s leaves: the file as it is on disk.
             if frame == 15 * fps { try FileManager.default.copyItem(at: url, to: cut) }
         }
@@ -260,6 +267,54 @@ struct RecordingMediaTests {
         // After 2.0 s the tone is present.
         #expect(pcm.dropFirst(32_000 * 2).contains(where: { $0 != 0 }))
     }
+
+    /// Real frames through the real writer, a two minute pause in the middle.
+    @Test func aPausedRecordingWritesAFileWithoutTheGap() async throws {
+        func at(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 600) }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("peel-pause-test-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let file = try RecordingMedia.recordingWriter(at: url, width: 1280, height: 720)
+        try #require(file.writer.startWriting(), "\(String(describing: file.writer.error))")
+        var pauses = RecordingPauses()
+        var pixels: CVPixelBuffer?
+        CVPixelBufferCreate(
+            nil, 1280, 720, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &pixels)
+        var format: CMVideoFormatDescription?
+        CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: try #require(pixels), formatDescriptionOut: &format)
+        var latest: CMTime?
+        let arrivals = (0..<30).map { at(100 + Double($0) / 30) } + (0..<30).map { at(220 + Double($0) / 30) }
+        for (index, time) in arrivals.enumerated() {
+            if index == 30 {
+                pauses.pause()
+                pauses.resume()
+            }
+            guard let place = pauses.fileTime(of: time, after: latest) else { continue }
+            if latest == nil {
+                file.writer.startSession(atSourceTime: place.time)
+                file.audio.markAsFinished()
+            }
+            var sample: CMSampleBuffer?
+            var timing = CMSampleTimingInfo(duration: at(1.0 / 30), presentationTimeStamp: time, decodeTimeStamp: .invalid)
+            CMSampleBufferCreateReadyWithImageBuffer(
+                allocator: nil, imageBuffer: try #require(pixels), formatDescription: try #require(format),
+                sampleTiming: &timing, sampleBufferOut: &sample)
+            let original = try #require(sample)
+            let moved = try #require(RecordingMedia.shifted(original, by: place.time - time))
+            while !file.video.isReadyForMoreMediaData {
+                try #require(file.writer.status == .writing, "writer stopped: \(file.writer.status.rawValue) \(String(describing: file.writer.error))")
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            try #require(file.video.append(moved), "\(String(describing: file.writer.error))")
+            latest = place.time
+        }
+        file.video.markAsFinished()
+        file.writer.endSession(atSourceTime: try #require(latest))
+        await file.writer.finishWriting()
+        #expect(file.writer.status == .completed)
+        let seconds = try await AVURLAsset(url: url).load(.duration).seconds
+        #expect(seconds > 1.7 && seconds < 2.1)
+    }
 }
 
 /// A small H.264 and AAC MP4: grey frames and a tone.
@@ -278,7 +333,7 @@ private enum SyntheticVideo {
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 64000,
         ])
         if sound { writer.add(audio) }
-        #expect(writer.startWriting())
+        try #require(writer.startWriting(), "\(String(describing: writer.error))")
         writer.startSession(atSourceTime: .zero)
 
         let fps = 10
@@ -291,7 +346,9 @@ private enum SyntheticVideo {
             CVPixelBufferLockBaseAddress(pixel, [])
             memset(CVPixelBufferGetBaseAddress(pixel), 128, CVPixelBufferGetDataSize(pixel))
             CVPixelBufferUnlockBaseAddress(pixel, [])
-            pixels.append(pixel, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps)))
+            guard pixels.append(pixel, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps))) else {
+                return false
+            }
             frame += 1
             return true
         }
@@ -320,29 +377,59 @@ private enum SyntheticVideo {
                 presentationTimeStamp: CMTime(value: CMTimeValue(start), timescale: CMTimeScale(rate)),
                 packetDescriptions: nil, sampleBufferOut: &sample
             )
-            guard let sample else { return false }
-            audio.append(sample)
+            guard let sample, audio.append(sample) else { return false }
             sampleAt += chunk
             return true
         }
 
+        let feeds = sound ? [picture, tune] : [picture]
+        let watched = WatchedWriter(writer: writer)
         // Each track fed whenever it asks, on its own: an encoder that holds
         // frames back (a virtual Mac's, in CI) would stall feeding them in step.
+        // Release the feeds if the writer stops or the test task is cancelled so
+        // `withCheckedContinuation` can never outlive `.timeLimit`.
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { await picture.run() }
-            if sound { group.addTask { await tune.run() } }
+            for feed in feeds { group.addTask { await feed.run() } }
+            group.addTask {
+                while !feeds.allSatisfy(\.isDone) {
+                    if Task.isCancelled || watched.stopped {
+                        feeds.forEach { $0.giveUp() }
+                        return
+                    }
+                    do { try await Task.sleep(for: .milliseconds(250)) }
+                    catch {
+                        feeds.forEach { $0.giveUp() }
+                        return
+                    }
+                }
+            }
         }
-        await writer.finishWriting()
-        #expect(writer.status == .completed)
+        if Task.isCancelled {
+            writer.cancelWriting()
+            throw CancellationError()
+        }
+        if writer.status == .writing { await writer.finishWriting() }
+        try #require(writer.status == .completed, "\(String(describing: writer.error))")
         return url
     }
 
+    private struct WatchedWriter: @unchecked Sendable {
+        let writer: AVAssetWriter
+        var stopped: Bool { writer.status == .failed || writer.status == .cancelled }
+    }
+
     /// One input fed from `next` (which appends one sample, or says there
-    /// are no more) until it is done; `run` returns then.
+    /// are no more) until it is done; `run` returns then or if cancelled / given up.
     private final class Feed: @unchecked Sendable {
         private let input: AVAssetWriterInput
         private let next: () -> Bool
         private let queue = DispatchQueue(label: "peel.synthetic-video")
+        private struct State {
+            var done = false
+            var waiting: CheckedContinuation<Void, Never>?
+        }
+        private let state = Mutex(State())
+        var isDone: Bool { state.withLock { $0.done } }
 
         init(_ input: AVAssetWriterInput, next: @escaping () -> Bool) {
             self.input = input
@@ -350,18 +437,34 @@ private enum SyntheticVideo {
         }
 
         func run() async {
-            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-                var finished = false
-                input.requestMediaDataWhenReady(on: queue) { [self] in
-                    while !finished, input.isReadyForMoreMediaData {
-                        guard next() else {
-                            finished = true
-                            input.markAsFinished()
-                            done.resume()
-                            return
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                    let gaveUp = state.withLock { state in
+                        if !state.done { state.waiting = done }
+                        return state.done
+                    }
+                    if gaveUp { return done.resume() }
+                    input.requestMediaDataWhenReady(on: queue) { [self] in
+                        while !isDone, input.isReadyForMoreMediaData {
+                            guard next() else {
+                                input.markAsFinished()
+                                return resume()
+                            }
                         }
                     }
                 }
+            } onCancel: {
+                self.giveUp()
+            }
+        }
+
+        func giveUp() { resume() }
+
+        private func resume() {
+            state.withLock { state in
+                state.done = true
+                state.waiting?.resume()
+                state.waiting = nil
             }
         }
     }
@@ -439,51 +542,6 @@ struct RecordingPausesTests {
         let moved = try #require(RecordingMedia.shifted(original, by: at(-95)))
         #expect(moved.presentationTimeStamp == at(5))
         #expect(moved.duration == at(0.02))
-    }
-
-    /// Real frames through the real writer, a two minute pause in the middle.
-    @Test func aPausedRecordingWritesAFileWithoutTheGap() async throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("peel-pause-test-\(UUID().uuidString).mp4")
-        defer { try? FileManager.default.removeItem(at: url) }
-        let file = try RecordingMedia.recordingWriter(at: url, width: 1280, height: 720)
-        #expect(file.writer.startWriting())
-        var pauses = RecordingPauses()
-        var pixels: CVPixelBuffer?
-        CVPixelBufferCreate(
-            nil, 1280, 720, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-            [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &pixels)
-        var format: CMVideoFormatDescription?
-        CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: try #require(pixels), formatDescriptionOut: &format)
-        var latest: CMTime?
-        let arrivals = (0..<30).map { at(100 + Double($0) / 30) } + (0..<30).map { at(220 + Double($0) / 30) }
-        for (index, time) in arrivals.enumerated() {
-            if index == 30 {
-                pauses.pause()
-                pauses.resume()
-            }
-            guard let place = pauses.fileTime(of: time, after: latest) else { continue }
-            if latest == nil {
-                file.writer.startSession(atSourceTime: place.time)
-                file.audio.markAsFinished()
-            }
-            var sample: CMSampleBuffer?
-            var timing = CMSampleTimingInfo(duration: at(1.0 / 30), presentationTimeStamp: time, decodeTimeStamp: .invalid)
-            CMSampleBufferCreateReadyWithImageBuffer(
-                allocator: nil, imageBuffer: try #require(pixels), formatDescription: try #require(format),
-                sampleTiming: &timing, sampleBufferOut: &sample)
-            let original = try #require(sample)
-            let moved = try #require(RecordingMedia.shifted(original, by: place.time - time))
-            while !file.video.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
-            let appended = file.video.append(moved)
-            #expect(appended, "\(String(describing: file.writer.error))")
-            latest = place.time
-        }
-        file.video.markAsFinished()
-        file.writer.endSession(atSourceTime: try #require(latest))
-        await file.writer.finishWriting()
-        #expect(file.writer.status == .completed)
-        let seconds = try await AVURLAsset(url: url).load(.duration).seconds
-        #expect(seconds > 1.7 && seconds < 2.1)
     }
 }
 

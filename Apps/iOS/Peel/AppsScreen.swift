@@ -96,6 +96,7 @@ struct AppsScreen: View {
                                 // The app leaves the list; its connection stays under You, so a link someone sent never sticks.
                                 .contextMenu {
                                     Button("Remove from Apps", systemImage: "minus.circle", role: .destructive) {
+                                        router.evictPublicApp(link)
                                         model.forgetOpenedApp(app)
                                     }
                                 }
@@ -195,17 +196,24 @@ struct AppsScreen: View {
         .navigationTitle("Apps")
     }
 
-    /// Opens a linked server's app in Apps, kept for Recent; with `version`,
-    /// that version rather than the live one, as its member.
+    /// Opens a linked server's app in Apps, kept for Recent (reusing its live
+    /// web view when already kept in `router.appPages`); with `version`, that
+    /// version rather than the live one, as its member.
     private func open(_ app: WorkspaceApp, version: String? = nil) {
         guard let box = app.box, opening == nil, let link = model.boxes.links.first(where: { $0.url == box }) else { return }
+        let key = PhoneAppKey.box(box: box, name: app.name, version: version)
+        if let kept = router.keptOrgPage(for: key) {
+            model.noteOpenedApp(app.id)
+            router.openInApps(kept, key: key)
+            return
+        }
         opening = app.id
         Task {
             defer { opening = nil }
             do {
                 let page = try await model.boxes.page(of: link, app: app.name, title: app.title, version: version, live: app.version)
                 model.noteOpenedApp(app.id)
-                router.openInApps(page)
+                router.openInApps(page, key: key)
             } catch is CancellationError {
             } catch {
                 openProblem = PeelError.noted(error, couldNot: String(localized: "open \(app.title)"))

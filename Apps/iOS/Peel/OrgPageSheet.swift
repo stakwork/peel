@@ -86,27 +86,82 @@ extension PublicPage: PhonePage {
 /// history and then to the list, and the tab bar steps aside; or full screen
 /// over everything (a link or a deliverable from a chat), with ✕ to close.
 /// Either way the page's title is the app's, with Refresh in the trailing bar.
+/// A page's live web view and its UI state (`OrgPageSheet`), kept across
+/// leaves when pushed inside Apps (`PhoneRouter.appPages`), or owned by one
+/// full-screen/in-place sheet and torn down when it closes.
+@MainActor
+final class OrgPageState<Page: PhonePage> {
+    let page: Page
+    fileprivate let controller = OrgPageController<Page>()
+    fileprivate let wallet = PhoneWalletSheets()
+    fileprivate let location = PageLocationPrompts()
+    fileprivate let mediaPrompts = PageMediaPrompts()
+    fileprivate var webView: TouchWebView?
+    fileprivate var coordinator: OrgWebView<Page>.Coordinator?
+    fileprivate var tornDown = false
+
+    /// Whether the page is currently showing a load error (evicted on reopen).
+    var hasProblem: Bool { controller.problem != nil }
+
+    init(page: Page) {
+        self.page = page
+    }
+
+    /// Leaving the screen while staying kept: mark invisible, dismiss pending
+    /// prompts and resign keyboard focus, keeping the web view alive.
+    func pause() {
+        coordinator?.visible = false
+        wallet.dismiss()
+        mediaPrompts.answer(.init())
+        location.answer(.init())
+        webView?.resignFirstResponder()
+    }
+
+    /// The page is gone for good: stop loading, drop scripts, detach wallet,
+    /// cancel downloads and release the web view.
+    func tearDown() {
+        tornDown = true
+        if let webView {
+            webView.stopLoading()
+            webView.navigationDelegate = nil
+            webView.uiDelegate = nil
+            webView.configuration.userContentController.removeAllUserScripts()
+            webView.removeFromSuperview()
+        }
+        coordinator?.wallet?.detach()
+        coordinator?.finish()
+        webView = nil
+        coordinator = nil
+    }
+}
+
 struct OrgPageSheet<Page: PhonePage>: View {
     let page: Page
     /// Its title pushed in Apps, when Peel knows the app's own (`openedAppTitle`).
     var appTitle: String? = nil
     /// Pushed inside Apps: how ‹ leaves the page. Nil for full screen.
     var leave: (() -> Void)? = nil
+    /// State kept by `PhoneRouter.appPages` across leaves; nil for one-off sheets.
+    var kept: OrgPageState<Page>? = nil
     @Environment(\.dismiss) private var dismiss
-    @State private var controller = OrgPageController<Page>()
-    /// The app wallet's sheets over this page (`OrgWalletBridge`).
-    @State private var wallet = PhoneWalletSheets()
-    /// Peel's own location question for this page, and its notices.
-    @State private var location = PageLocationPrompts()
-    /// Peel's own camera/microphone question for this page.
-    @State private var mediaPrompts = PageMediaPrompts()
+    @State private var owned: OrgPageState<Page>
     @State private var visible = false
+
+    init(page: Page, appTitle: String? = nil, leave: (() -> Void)? = nil, kept: OrgPageState<Page>? = nil) {
+        self.page = page
+        self.appTitle = appTitle
+        self.leave = leave
+        self.kept = kept
+        self._owned = State(initialValue: OrgPageState(page: page))
+    }
+
+    private var state: OrgPageState<Page> { kept ?? owned }
 
     var body: some View {
         frame
             .onAppear { visible = true }
             .onDisappear { visible = false }
-            .modifier(OrgPagePrompts(controller: controller, wallet: wallet, location: location, mediaPrompts: mediaPrompts))
+            .modifier(OrgPagePrompts(controller: state.controller, wallet: state.wallet, location: state.location, mediaPrompts: state.mediaPrompts))
     }
 
     /// Its own navigation stack full screen; the tab's, pushed in Apps.
@@ -119,18 +174,18 @@ struct OrgPageSheet<Page: PhonePage>: View {
     }
 
     private var title: String {
-        appTitle ?? page.title(showingAnotherApp: controller.showsAnotherApp)
+        appTitle ?? page.title(showingAnotherApp: state.controller.showsAnotherApp)
     }
 
     /// Whether the page paints itself dark (`underPageBackgroundColor`).
     private var pageIsDark: Bool {
         var white: CGFloat = 1
-        guard let color = controller.pageBackground, color.getWhite(&white, alpha: nil) else { return false }
+        guard let color = state.controller.pageBackground, color.getWhite(&white, alpha: nil) else { return false }
         return white < 0.5
     }
 
     private var content: some View {
-            OrgPageBody(page: page, controller: controller, wallet: wallet, location: location, mediaPrompts: mediaPrompts, visible: visible)
+            OrgPageBody(state: state, visible: visible, kept: kept != nil)
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 // The bar reads on the page's own background: a dark page (strut's, with no theme) gets a light title.
@@ -141,22 +196,22 @@ struct OrgPageSheet<Page: PhonePage>: View {
                 .toolbar {
                     if let leave {
                         ToolbarItem(placement: .topBarLeading) {
-                            Button(controller.canGoBack ? String(localized: "Back") : String(localized: "Apps"), systemImage: "chevron.backward") {
-                                if controller.canGoBack { controller.goBack() } else { leave() }
+                            Button(state.controller.canGoBack ? String(localized: "Back") : String(localized: "Apps"), systemImage: "chevron.backward") {
+                                if state.controller.canGoBack { state.controller.goBack() } else { leave() }
                             }
                         }
                     } else {
                         ToolbarItem(placement: .topBarLeading) {
                             Button("Close", systemImage: "xmark") { dismiss() }
                         }
-                        if controller.canGoBack {
+                        if state.controller.canGoBack {
                             ToolbarItem(placement: .topBarLeading) {
-                                Button("Back", systemImage: "chevron.backward") { controller.goBack() }
+                                Button("Back", systemImage: "chevron.backward") { state.controller.goBack() }
                             }
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Refresh", systemImage: "arrow.clockwise") { controller.reload(page) }
+                        Button("Refresh", systemImage: "arrow.clockwise") { state.controller.reload(page) }
                     }
                 }
     }
@@ -166,21 +221,19 @@ struct OrgPageSheet<Page: PhonePage>: View {
 /// progress, why it did not open with Try again, and the app wallet's toast,
 /// on the page's own background.
 private struct OrgPageBody<Page: PhonePage>: View {
-    let page: Page
-    let controller: OrgPageController<Page>
-    let wallet: PhoneWalletSheets
-    let location: PageLocationPrompts
-    let mediaPrompts: PageMediaPrompts
+    let state: OrgPageState<Page>
     let visible: Bool
     /// The camera, the microphone and sound before a tap (`OrgWebView.media`).
     var media = true
+    /// Whether `state` is kept alive in `PhoneRouter.appPages` across leaves.
+    var kept = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        OrgWebView(
-            page: page, controller: controller, model: model, wallet: wallet,
-            location: location, mediaPrompts: mediaPrompts, visible: visible, media: media
-        )
+        let controller = state.controller
+        let wallet = state.wallet
+        OrgWebView(state: state, model: model, visible: visible, media: media, kept: kept)
+            .id(state.page.id)
             .overlay(alignment: .top) {
                 if controller.isLoading {
                     ProgressView(value: controller.progress)
@@ -195,7 +248,7 @@ private struct OrgPageBody<Page: PhonePage>: View {
                     } description: {
                         Text(problem)
                     } actions: {
-                        Button("Try again") { controller.retry(page) }
+                        Button("Try again") { controller.retry(state.page) }
                     }
                     .background(Theme.background)
                 }
@@ -224,18 +277,21 @@ private struct OrgPageBody<Page: PhonePage>: View {
 struct OrgPageInPlace<Page: PhonePage>: View {
     let page: Page
     let failed: () -> Void
-    @State private var controller = OrgPageController<Page>()
-    @State private var wallet = PhoneWalletSheets()
-    @State private var location = PageLocationPrompts()
-    @State private var mediaPrompts = PageMediaPrompts()
+    @State private var state: OrgPageState<Page>
     @State private var visible = false
 
+    init(page: Page, failed: @escaping () -> Void) {
+        self.page = page
+        self.failed = failed
+        self._state = State(initialValue: OrgPageState(page: page))
+    }
+
     var body: some View {
-        OrgPageBody(page: page, controller: controller, wallet: wallet, location: location, mediaPrompts: mediaPrompts, visible: visible, media: false)
+        OrgPageBody(state: state, visible: visible, media: false)
             .onAppear { visible = true }
             .onDisappear { visible = false }
-            .onChange(of: controller.problem != nil) { _, failing in if failing { failed() } }
-            .modifier(OrgPagePrompts(controller: controller, wallet: wallet, location: location, mediaPrompts: mediaPrompts))
+            .onChange(of: state.controller.problem != nil) { _, failing in if failing { failed() } }
+            .modifier(OrgPagePrompts(controller: state.controller, wallet: state.wallet, location: state.location, mediaPrompts: state.mediaPrompts))
     }
 }
 
@@ -288,7 +344,7 @@ private struct OrgPagePrompts<Page: PhonePage>: ViewModifier {
 }
 
 /// A file a page's own download saved, to hand to the share sheet.
-private struct OrgPageSharedFile: Identifiable {
+fileprivate struct OrgPageSharedFile: Identifiable {
     let id = UUID()
     let url: URL
 }
@@ -313,7 +369,7 @@ private let orgDownloadsRoot = FileManager.default.temporaryDirectory
 /// web view weakly and sees it by KVO; owns the temporary folders downloads
 /// are saved in and removes them with the sheet.
 @MainActor @Observable
-private final class OrgPageController<Page: PhonePage> {
+fileprivate final class OrgPageController<Page: PhonePage> {
     var canGoBack = false
     var isLoading = false
     var progress = 0.0
@@ -427,24 +483,45 @@ private final class OrgPageController<Page: PhonePage> {
 /// The web view of an `OrgPageSheet`: a store that keeps nothing, the
 /// token's hand-over script, and a navigation policy that keeps it on the
 /// server's strut (`Coordinator`).
-private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
-    let page: Page
-    let controller: OrgPageController<Page>
+fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
+    let state: OrgPageState<Page>
     let model: AppModel
-    let wallet: PhoneWalletSheets
-    let location: PageLocationPrompts
-    let mediaPrompts: PageMediaPrompts
     /// Whether the sheet is on screen (a page asks only then).
     let visible: Bool
     /// The camera and microphone for strut's own page, and sound without a
     /// tap; none in a call, which holds them.
     let media: Bool
+    /// Whether `state` is kept in `PhoneRouter.appPages` across leaves rather
+    /// than torn down on dismantle.
+    let kept: Bool
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(page: page, controller: controller, model: model, location: location, mediaPrompts: mediaPrompts, media: media)
+    @MainActor final class Holder {
+        let state: OrgPageState<Page>
+        let kept: Bool
+
+        init(state: OrgPageState<Page>, kept: Bool) {
+            self.state = state
+            self.kept = kept
+        }
+    }
+
+    func makeCoordinator() -> Holder {
+        Holder(state: state, kept: kept)
     }
 
     func makeUIView(context: Context) -> TouchWebView {
+        if let existing = state.webView {
+            existing.removeFromSuperview()
+            state.coordinator?.visible = visible
+            return existing
+        }
+        if state.tornDown { return TouchWebView(frame: .zero) }
+        let page = state.page
+        let coordinator = Coordinator(
+            page: page, controller: state.controller, model: model,
+            location: state.location, mediaPrompts: state.mediaPrompts, media: media
+        )
+        coordinator.visible = visible
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = page.websiteDataStore
         // A page's own `<video playsinline>` (strut's camera sheet's
@@ -457,34 +534,37 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
         }
         // The one message handler: the app wallet's, for the main frame at the origin Peel loaded.
         let bridge = OrgWalletBridge(
-            scope: page.walletScope, place: page.walletPlace, origin: page.url, serves: page.serves, model: model, sheets: wallet
+            scope: page.walletScope, place: page.walletPlace, origin: page.url, serves: page.serves, model: model, sheets: state.wallet
         )
         bridge.install(in: configuration)
         let webView = TouchWebView(frame: .zero, configuration: configuration)
         bridge.attach(webView) { [weak webView] in webView?.acted(within: StrutWallet.gestureWindow) ?? false }
-        context.coordinator.wallet = bridge
-        webView.navigationDelegate = context.coordinator
-        webView.uiDelegate = context.coordinator
+        coordinator.wallet = bridge
+        webView.navigationDelegate = coordinator
+        webView.uiDelegate = coordinator
         webView.allowsLinkPreview = false
         // The web view ends at the bottom safe area and carries no inset of its
         // own, so the page's viewport is exactly what is visible.
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         // Back from a file strut's viewer opened in place (`createWebViewWith`).
         webView.allowsBackForwardNavigationGestures = true
-        controller.attach(webView, showing: page)
+        state.controller.attach(webView, showing: page)
+        state.webView = webView
+        state.coordinator = coordinator
         webView.load(page.request)
         return webView
     }
 
     func updateUIView(_ webView: TouchWebView, context: Context) {
-        context.coordinator.visible = visible
+        state.coordinator?.visible = visible
     }
 
-    static func dismantleUIView(_ webView: TouchWebView, coordinator: Coordinator) {
-        webView.stopLoading()
-        webView.configuration.userContentController.removeAllUserScripts()
-        coordinator.wallet?.detach()
-        coordinator.finish()
+    static func dismantleUIView(_ webView: TouchWebView, coordinator: Holder) {
+        if coordinator.kept {
+            coordinator.state.pause()
+        } else {
+            coordinator.state.tearDown()
+        }
     }
 
     /// Where the page may go: anywhere in the server's strut's UI; its own
@@ -527,6 +607,7 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
             // Gone: a question on screen, and any request waiting its turn, end in no.
             visible = false
             mediaPrompts.answer(.init())
+            location.answer(.init())
             for entry in downloads.values { entry.download.cancel(nil) }
             downloads = [:]
             controller.cleanUp()
@@ -806,7 +887,7 @@ private struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
 
 /// A web view that knows when the person last touched it: touches UIKit
 /// delivers, which no script on the page can make.
-private final class TouchWebView: WKWebView {
+fileprivate final class TouchWebView: WKWebView {
     private var lastTouch: ContinuousClock.Instant?
 
     /// The person touched it within the last second.

@@ -253,6 +253,25 @@ struct TribeTests {
         #expect(try await first(storage.pinnedMessage(in: "02t2")) == .some(nil))
     }
 
+    @Test func pinnedAttachmentOutsideLoadedPageIsReadFromStorage() async throws {
+        let profile = TempProfile()
+        let storage = try profile.storage()
+        var tribe = Tribe(pubkey: "02t1")
+        try storage.save([tribe])
+        var oldPDF = Message.fixture(uuid: uuid(1), serverIndex: 1, type: MessageType.attachment, chat: "02t1", content: nil, timestamp: 1_000)
+        oldPDF.mediaType = "application/pdf"
+        oldPDF.fileName = "instructions.pdf"
+        let newer = (2...Storage.pageSize + 50).map { (text($0, chat: "02t1"), false, nil as String?) }
+        _ = try storage.apply(Storage.Commit(messages: [(oldPDF, false, nil)] + newer))
+
+        tribe.pin = uuid(1)
+        try storage.save([tribe])
+        let pinned = try #require(try await first(storage.pinnedMessage(in: "02t1")) ?? nil)
+        #expect(pinned.uuid == uuid(1))
+        #expect(pinned.type == MessageType.attachment)
+        #expect(pinned.preview == "File: instructions.pdf")
+    }
+
     private func first(_ values: some AsyncSequence<Message?, any Error>) async throws -> Message?? {
         for try await value in values { return value }
         return nil

@@ -239,9 +239,34 @@ extension AppModel {
         openThread(ThreadRef(chat: message.chat, uuid: root))
     }
 
+    /// Next `(open, paused)` thread state when `destination` moves from `old`
+    /// to `new`. Leaving a chat for another section (Apps, Payments,
+    /// Automations, Segments, Account) pauses its open thread so its
+    /// observation stops while away, and returning to that same chat reopens
+    /// it; moving between other sections keeps it paused; navigating to
+    /// another chat, Mentions, Threads, the agent, or `nil` clears both.
+    nonisolated static func threadAfterMoving(
+        from old: Destination?, to new: Destination?,
+        open: ThreadRef?, paused: ThreadRef?
+    ) -> (open: ThreadRef?, paused: ThreadRef?) {
+        if let new, !new.isChats {
+            if let oldChat = old?.chat {
+                return (nil, open?.chat == oldChat ? open : nil)
+            }
+            return (nil, paused)
+        }
+        guard let chat = new?.chat else { return (nil, nil) }
+        if let open, open.chat == chat { return (open, nil) }
+        if let paused, paused.chat == chat { return (paused, nil) }
+        return (nil, nil)
+    }
+
     /// Opens a thread from anywhere (the Threads list), in its chat.
     public func openThread(_ thread: ThreadRef) {
-        if selectedChat != thread.chat { destination = .chat(thread.chat) }
+        if selectedChat != thread.chat {
+            pausedThread = nil
+            destination = .chat(thread.chat)
+        }
         openThread = thread
         composerFocus[.thread(thread), default: 0] += 1
     }
@@ -268,6 +293,7 @@ extension AppModel {
     public func closeThread() {
         if let openThread { replyTargets[.thread(openThread)] = nil }
         openThread = nil
+        pausedThread = nil
     }
 
     /// Leaves a tribe, or removes one this account can no longer post in
@@ -278,6 +304,7 @@ extension AppModel {
         let exit = tribes[pubkey]?.exit
         do {
             try await engine.leaveTribe(pubkey)
+            if pausedThread?.chat == pubkey { pausedThread = nil }
             if selectedChat == pubkey { destination = nil }
         } catch {
             showConversationError(error, couldNot: (exit ?? .leave).failure, in: pubkey)

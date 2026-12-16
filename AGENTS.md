@@ -1470,7 +1470,9 @@ is a short plan. Update the status and the journal when you finish something.
   a Talk call started on a stand-in home, its refusal, and no group call
   left unasked), `InvoiceBlockerTests` (the insufficient-balance notice's
   four cases: full-balance sweep, over-balance, waiting sats and under the
-  minimum fee reserve) and `LongMessageRowTests` (a message too long for a
+  minimum fee reserve), `ThreadNavigationTests` (pausing and reopening an
+  open thread across section switches, and clearing it on chat switches or
+  other Chats pages) and `LongMessageRowTests` (a message too long for a
   list row gets a bounded preview for "Show more" and the reader, and no
   link card)
 - `Tests/PeelTestSupport/` — `Fixtures.swift`, the fixtures PeelCoreTests,

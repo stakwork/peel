@@ -41,6 +41,7 @@ extension AppModel {
         try await signedIn().deleteContact(pubkey)
         if calls.call?.chat == pubkey { calls.leave() }
         if openThread?.chat == pubkey { openThread = nil }
+        if pausedThread?.chat == pubkey { pausedThread = nil }
         let composers = Set(drafts.keys).union(replyTargets.keys).union(pendingFiles.keys).union(attachmentPrices.keys)
         for composer in composers where composer.chat == pubkey {
             drafts[composer] = nil

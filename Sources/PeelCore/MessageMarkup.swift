@@ -260,8 +260,8 @@ public enum MessageMarkup {
     /// run again: `code`, ``code``, ```code``` inside a line.
     private static let code = try? NSRegularExpression(pattern: #"(?<!`)(`+)([^`\n]+)\1(?!`)"#)
     /// `[text](address)`: text on one line with no brackets, an address with
-    /// no space or parentheses.
-    static let namedLink = try? NSRegularExpression(pattern: #"\[([^\[\]\n]++)\]\(([^\s()]++)\)"#)
+    /// no space and no unbalanced parentheses (one level of balanced parens allowed).
+    static let namedLink = try? NSRegularExpression(pattern: #"\[([^\[\]\n]++)\]\(((?:[^\s()]++|\([^\s()]*+\))++)\)"#)
     /// What marks emphasis: **bold**, __bold__, *italic*, _italic_, ~~struck~~.
     private static let emphasisMarks: Set<Character> = ["*", "_", "~"]
 
@@ -277,18 +277,26 @@ public enum MessageMarkup {
         // here, as the detector reads only https. They win over an https address inside them.
         let own = (tribeLinks(in: text) + publicAppLinks(in: text)).sorted(by: inOrder)
         if !own.isEmpty { links = (own + links.filter(outside(own))).sorted(by: inOrder) }
-        // A named link opens only an address read as a link above, the whole of it,
-        // so it follows the same rules as one typed out.
-        if !links.isEmpty, text.contains("](") {
+        // A named link opens an address read as a link above (the whole of it), or
+        // an `https://` address whose explicit `(...)` delimiters keep trailing
+        // punctuation/marks (e.g. `.` or `_`) that prose link detection strips.
+        if text.contains("](") {
             var next = links.startIndex
             let named: [Span] = (namedLink?.matches(in: text, range: whole) ?? []).compactMap { match in
                 guard let range = Range(match.range, in: text), let label = Range(match.range(at: 1), in: text),
                       let address = Range(match.range(at: 2), in: text) else { return nil }
                 while next < links.endIndex, links[next].range.lowerBound < address.lowerBound { next += 1 }
-                guard next < links.endIndex, links[next].range == address, case .link(let url) = links[next].kind else { return nil }
-                return Span(kind: .namedLink(url), range: range, text: String(text[label]))
+                if next < links.endIndex, links[next].range == address, case .link(let url) = links[next].kind {
+                    return Span(kind: .namedLink(url), range: range, text: String(text[label]))
+                }
+                if let url = namedLinkURL(String(text[address])) {
+                    return Span(kind: .namedLink(url), range: range, text: String(text[label]))
+                }
+                return nil
             }
-            links = (named + links.filter(outside(named))).sorted(by: inOrder)
+            if !named.isEmpty {
+                links = (named + links.filter(outside(named))).sorted(by: inOrder)
+            }
         }
         // Links, codes and mentions each come in order and never overlap
         // their own kind, so every check below walks forward once: a long
@@ -393,6 +401,20 @@ public enum MessageMarkup {
         guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil, url.host?.isEmpty == false
         else { return nil }
         return Span(kind: .link(url), range: range, text: String(text[range]))
+    }
+
+    /// An `https` address inside `[text](address)` when the prose link detector
+    /// stopped short (e.g. trailing `.` or `_` that is part of the URL, not
+    /// sentence punctuation) or missed it. Keeps the same rules as `link(_:in:)`:
+    /// `https` only, non-empty host, no user or password, and valid URL syntax.
+    private static func namedLinkURL(_ raw: String) -> URL? {
+        guard raw.count >= 8, raw.prefix(8).lowercased() == "https://",
+              let parts = URLComponents(string: raw),
+              let url = parts.url,
+              url.scheme?.lowercased() == "https",
+              url.user == nil, url.password == nil,
+              url.host?.isEmpty == false else { return nil }
+        return url
     }
 
     private static func inOrder(_ a: Span, _ b: Span) -> Bool { a.range.lowerBound < b.range.lowerBound }

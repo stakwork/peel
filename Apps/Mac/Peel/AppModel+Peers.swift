@@ -1,4 +1,5 @@
 import AgentKit
+import AppKit
 import Foundation
 import PeelAgent
 import PeelCore
@@ -26,12 +27,14 @@ extension AppModel {
     /// builds.
     func openPeers(_ profile: Profile) {
         boxes.linksChanged = { [weak self] in self?.serversChanged() }
+        web.openBoxApp = { [weak self] url in self?.openBoxAppLink(url) ?? false }
         try? revokeLegacyWorkspaceRules()
         revokeServerRules()
     }
 
     func closePeers() {
         boxes.linksChanged = nil
+        web.openBoxApp = nil
         let host = macAgent.peerHost
         // What strut took is the closed account's.
         host.syncedServers = []
@@ -230,6 +233,51 @@ extension AppModel {
         guard handle.link(in: boxes.links) != nil else { return false }
         Task { if let page = await boxes.page(showing: handle, title: title) { web.open(box: page) } }
         return true
+    }
+
+    /// Opens a linked box's, Peel Home's, or local strut's app URL
+    /// (`https://<box>/?app=<name>&input=…`) authenticated in a new Peel window
+    /// (`StrutAppWindows`), unless ⌘ is held (which lets the default browser open
+    /// it, as other links do). Returns false if `url` does not match any linked
+    /// box, Peel Home, or installed local app.
+    @discardableResult
+    func openBoxAppLink(_ url: URL) -> Bool {
+        guard !NSEvent.modifierFlags.contains(.command) else { return false }
+        // 1. Linked Stadeum servers (`model.boxes.links`).
+        if let (box, link) = boxes.appLink(for: url) {
+            Task {
+                if let page = await boxes.page(of: box, link: link) {
+                    StrutAppWindows.shared.show(page, link: web.linkAction)
+                } else if let problem = boxes.problem ?? boxes.notice {
+                    notice = problem
+                }
+            }
+            return true
+        }
+        // 2. Peel Home (`Profile.homePeer`) when the agent runs on a home server.
+        if brain?.moved != nil, let homeBox = profile.flatMap({ HomePeer.read($0.homePeer) })?.asBoxLink,
+           let link = homeBox.appLink(from: url), var page = homeBox.home.showing(link) {
+            page.title = link.app.app?.name
+            StrutAppWindows.shared.show(page, link: web.linkAction)
+            return true
+        }
+        // 3. Peel's own local strut (`memoryServer` / `localApps`), matching either
+        //    `memoryServer.base` directly or an app installed in `localApps.apps`.
+        if let server = memoryServer {
+            if let link = server.appLink(url, from: nil), let page = server.page(showing: link.app, input: link.input) {
+                let title = link.app.app.flatMap { self.app(peer: link.app.peer, name: $0.name)?.title ?? $0.name } ?? String(localized: "App")
+                StrutAppWindows.shared.show(StrutPage(url: page, server: server, name: StrutPage.name(title, on: link.app.peer)),
+                                            link: web.linkAction, model: self, openApp: { [weak self] in self?.open($0) })
+                return true
+            }
+            if let (listed, link) = localApps.appLink(for: url),
+               let page = server.page(of: listed, version: link.app.app?.version, input: link.input) {
+                StrutAppWindows.shared.show(StrutPage(url: page, server: server, name: listed.title),
+                                            link: web.linkAction, model: self, openApp: { [weak self] in self?.open($0) })
+                return true
+            }
+        }
+        return false
     }
 
     /// Opens the app a page links to, at the view the link names (its first

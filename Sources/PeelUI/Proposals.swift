@@ -44,6 +44,14 @@ public final class ProposalWatch {
     /// box's open proposals, and those over for less than `shownAfterOver`,
     /// each with what its card shows beside the record.
     public private(set) var orgCards: [OrgCard] = []
+    /// The boxes whose strut, at its last answer here, said the person is
+    /// an admin there (`viewer.admin`, strut#1362: Peel's link was made as
+    /// an admin's), whose cards only an admin accepts then offer Accept
+    /// (`onlyAdminAccepts`, docs/box-proposals.md, D5). Every read of a box
+    /// says it again; an accept refused `admin_required:` (demoted since)
+    /// takes it back. Not kept: the first read after opening says it, and a
+    /// tribe's card it matters to is read each time it opens (`opened`).
+    private var admins: Set<ProposalSource> = []
 
     /// How Peel's own strut's record is read, installed by the Mac
     /// (`DeviceCards`); nil on a device with no strut, whose own cards are
@@ -166,6 +174,7 @@ public final class ProposalWatch {
         unreadHere = []
         refused = [:]
         orgCards = []
+        admins = []
         listedAt = .distantPast
         listSoon = false
         burstUntil = .distantPast
@@ -233,11 +242,13 @@ public final class ProposalWatch {
 
     /// Under a card only an admin accepts (`ProposalRecord.onlyAdminAccepts`),
     /// where Peel decides with the person's own token (a box's, at the end
-    /// of the agent chat or on a tribe's post): why it offers Reject alone
-    /// (docs/box-proposals.md, D5). Nil for any other card, which Peel's
-    /// own strut decides.
+    /// of the agent chat or on a tribe's post) and that box has not said the
+    /// person is an admin there (`admins`): why it offers Reject alone
+    /// (docs/box-proposals.md, D5). Nil for any other card, which offers
+    /// both, and for Peel's own strut's.
     public func onlyAdminAccepts(_ key: ProposalKey) -> String? {
-        guard let proposal = kept[key], proposal.record.onlyAdminAccepts, decidesWithToken(proposal) else { return nil }
+        guard let proposal = kept[key], proposal.record.onlyAdminAccepts, decidesWithToken(proposal),
+              !admins.contains(key.source) else { return nil }
         return Self.adminOnly(orgName(key.source) ?? "")
     }
 
@@ -261,9 +272,13 @@ public final class ProposalWatch {
     }
 
     /// A card on a tribe's post was opened: one still the post's stub is
-    /// read from the box's strut now (`fillCard`).
+    /// read from the box's strut now (`fillCard`), and so, for the one who
+    /// decides it, is a pending one only an admin accepts, whose read says
+    /// whether they are one there now (`admins`): after a restart, or a
+    /// link made again, as an admin's or not.
     public func opened(_ key: ProposalKey) {
-        guard kept[key]?.record.isStub == true else { return }
+        guard let record = kept[key]?.record else { return }
+        guard record.isStub || (record.onlyAdminAccepts && record.status == .pending && tribeDecider(key) == .you) else { return }
         readCard(key)
     }
 
@@ -422,6 +437,21 @@ public final class ProposalWatch {
         return { id in try await remote.call { try await $0.proposal(id) } }
     }
 
+    /// What `source`'s strut said just now of the person reading
+    /// (`viewer.admin`): kept as `admins`, for a box alone. An admin again
+    /// (linked again as one), its cards' notes that said only an admin
+    /// accepts go.
+    private func heard(admin: Bool, from source: ProposalSource) {
+        guard case .box = source, admins.contains(source) != admin else { return }
+        guard admin else {
+            admins.remove(source)
+            return
+        }
+        admins.insert(source)
+        let said = Self.adminOnly(orgName(source) ?? "")
+        for (key, note) in notes where key.source == source && note == said { notes[key] = nil }
+    }
+
     /// Keeps `proposal` in memory and, off the main actor, in the store;
     /// sets its next read; and, for a hand-off just gone through, lists the
     /// boxes often for a while. One read again and the same but for
@@ -557,8 +587,8 @@ public final class ProposalWatch {
         // A box's card on a tribe's post: only by the person its record, read and carried, names.
         if proposal.post != nil, tribeDecider(key) != .you { return }
         let name = orgName(key.source) ?? ""
-        // strut refuses a person token's accept of one only an admin accepts: never sent (D5).
-        if accept, proposal.record.onlyAdminAccepts {
+        // strut refuses the accept of one only an admin accepts unless the box said you are one: never sent (D5).
+        if accept, onlyAdminAccepts(key) != nil {
             notes[key] = Self.adminOnly(name)
             refreshCards(at: now())
             return
@@ -584,7 +614,10 @@ public final class ProposalWatch {
         case .alreadyDecided(nil, _):
             readAgain(key)
         case .adminOnly:
-            notes[key] = Self.adminOnly(name)
+            // Not an admin there after all (demoted since): Reject alone again, which says
+            // why (`onlyAdminAccepts`) on a card that says only an admin accepts it.
+            heard(admin: false, from: key.source)
+            if onlyAdminAccepts(key) == nil { notes[key] = Self.adminOnly(name) }
         case .notYours:
             notes[key] = String(localized: "You can't decide this one here.", table: "Shared")
         case .invalid(let words):
@@ -693,23 +726,24 @@ public final class ProposalWatch {
     /// now.
     private func listPending(_ lists: [PendingList]) async {
         let generation = generation
-        let results = await withTaskGroup(of: (ProposalSource, Result<(mine: [ProposalRecord], others: Int), Error>).self) { group in
+        let results = await withTaskGroup(of: (ProposalSource, Result<(mine: [ProposalRecord], others: Int, admin: Bool), Error>).self) { group in
             for (source, remote, actor) in lists {
                 group.addTask {
                     do { return (source, .success(try await remote.call { try await $0.pending(actor: actor) })) } catch { return (source, .failure(error)) }
                 }
             }
-            var results: [(ProposalSource, Result<(mine: [ProposalRecord], others: Int), Error>)] = []
+            var results: [(ProposalSource, Result<(mine: [ProposalRecord], others: Int, admin: Bool), Error>)] = []
             for await result in group { results.append(result) }
             return results
         }
         guard generation == self.generation else { return }
         let now = now()
         for (source, result) in results {
-            let listed: (mine: [ProposalRecord], others: Int)
+            let listed: (mine: [ProposalRecord], others: Int, admin: Bool)
             switch result {
             case .success(let read):
                 listed = read
+                heard(admin: read.admin, from: source)
                 if unreachable.contains(source) { unreachable.remove(source) }
                 if refused[source] != nil { refused[source] = nil }
             case .failure(let refusal as StrutRefusal) where refusal.isAuth:
@@ -755,10 +789,11 @@ public final class ProposalWatch {
         let now = now()
         reads[key, default: 0] += 1
         switch answer {
-        case .record(let record)?:
+        case .record(let record, let admin)?:
             if unreachable.contains(key.source) { unreachable.remove(key.source) }
             failures[key] = nil
             if notes[key] != nil { notes[key] = nil }
+            heard(admin: admin, from: key.source)
             keep(record, source: key.source)
         case .gone?:
             notes[key] = String(localized: "\(orgName(key.source) ?? "strut") no longer has this proposal.", table: "Shared")
@@ -797,8 +832,10 @@ public final class ProposalWatch {
         let answer = try? await remote.call { try await $0.proposal(key.id) }
         guard generation == self.generation, var proposal = kept[key] else { return }
         let now = now()
+        // Whatever the record, strut said who reads it.
+        if case .record(_, let admin)? = answer { heard(admin: admin, from: key.source) }
         switch answer {
-        case .record(let record)? where proposal.carries(record):
+        case .record(let record, _)? where proposal.carries(record):
             if unreachable.contains(key.source) { unreachable.remove(key.source) }
             failures[key] = nil
             if unreadHere.contains(key) { unreadHere.remove(key) }

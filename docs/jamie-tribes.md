@@ -467,9 +467,13 @@ reads as none of a box's and shows its text, as before.
   could not be reached, so nothing was decided. Try again in a moment."
   `<name>` is the box's short name (`BoxLink.title`).
 - **Only an admin accepts it** (`approver: "admin"`, D5): Reject alone, and
-  "Only an admin of <name> can accept this." (`ProposalWatch.onlyAdminAccepts`);
-  an accept is never sent. The same on a workspace's card at the end of the
-  agent chat, which Peel decides with the person's token too.
+  "Only an admin of <name> can accept this." (`ProposalWatch.onlyAdminAccepts`),
+  with no accept sent, unless the box last said the person is an admin there
+  (`viewer.admin` on its reads, strut#1362: Peel's link made as an admin's).
+  Then Accept, and it goes; a `403 admin_required:` (demoted since) puts
+  Reject alone back. Such a card, still pending, is read again each time
+  its decider opens it. The same on a box's card at the end of the agent chat, which
+  Peel decides with the person's token too.
 - **The outcome** Jamie posts in the post's thread (`{ box, conversation,
   proposals: [{ id, step, title, status, error? }] }`) ends the card for
   everyone, from the post's poster only, as Hive's.

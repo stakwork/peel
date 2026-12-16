@@ -579,27 +579,6 @@ public struct TribeInfo: Decodable, Sendable, Equatable {
         var isGone: Bool { status == 404 || status == 500 }
         var description: String { "the tribes server does not know this tribe" }
     }
-
-    /// The envelope of a `MessageType.tribeRecord` (type 35) message as
-    /// `sphinx/src/tribes/record.rs` (`SignedTribe`) serializes it.
-    private struct SignedRecord: Decodable {
-        let record: String
-        let sig: String
-    }
-
-    /// Reads a signed `TribeRecord` message's content for `tribe`.
-    /// Returns nil when the JSON is malformed, incomplete, or names a
-    /// different tribe pubkey.
-    static func fromSignedRecord(_ content: String?, for tribe: String) -> TribeInfo? {
-        guard let signed = JSON.decode(SignedRecord.self, from: content),
-              !signed.record.isEmpty, !signed.sig.isEmpty,
-              let bytes = MediaToken.base64URLDecode(signed.record),
-              let info = try? JSONDecoder().decode(TribeInfo.self, from: bytes),
-              info.pubkey.lowercased() == tribe.lowercased() else {
-            return nil
-        }
-        return info
-    }
 }
 
 extension Tribe {

@@ -487,7 +487,8 @@ public enum MessageType {
     /// A tribes server's own words, which are no one's message
     /// (stakwork/sphinx `MsgType`, docs/tribe-sender-identity.md): the
     /// tribe's signed record, which an upgraded server sends on a join and
-    /// on every change (`Engine.commit` reads `pin` from live records);
+    /// on every change (treated as a signal only — live records trigger a
+    /// registry refresh for that tribe, never read as data);
     /// an owner's command and the server's answer as onions; and who sent a
     /// message it forwarded, to a member the owner marked (Jamie). Each is
     /// stored as every type is, so a read marker (`Engine.markRead`, the

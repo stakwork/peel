@@ -1414,6 +1414,8 @@ public actor Engine {
         var restorePlan: MessageCounts?
         /// Tribes first seen in this call, whose names are still to be looked up.
         var discoveredTribes = false
+        /// Tribes whose live `TribeRecord` (type 35) signaled a registry refresh.
+        var refreshTribes: Set<String> = []
         /// A tribe another device of this account joined is to be asked of
         /// our own tribes registry (`TribeWork.held`, `confirmTribes`).
         var confirmTribes = false
@@ -1677,19 +1679,12 @@ public actor Engine {
                 // The sender pubkey is the tribe's; the alias and photo are
                 // the member's and must not rename the tribe.
                 trustSender = false
-                // A live signed TribeRecord (type 35) from the tribe updates
-                // the pinned message in place so members see pin/unpin changes
-                // immediately without waiting for a reconnect. Only applied on
-                // live arrival so history replay never reverts a newer pin.
-                if arrival == .live, !message.fromMe, message.type == MessageType.tribeRecord,
-                   let info = TribeInfo.fromSignedRecord(message.content, for: tribe.pubkey) {
-                    let pin = info.pin?.nilIfEmpty
-                    if tribe.pin != pin {
-                        var updated = tribe
-                        updated.pin = pin
-                        knownTribes[tribe.pubkey] = updated
-                        commit.tribes.append(updated)
-                    }
+                // A live TribeRecord (type 35) is treated as a signal only —
+                // never trusted as data, since a member cannot tell a server
+                // record from one another member sent and the tribe relayed.
+                // Queue a coalesced registry refresh for this tribe instead.
+                if arrival == .live, !message.fromMe, message.type == MessageType.tribeRecord {
+                    followUps.refreshTribes.insert(tribe.pubkey)
                 }
                 // Someone else's boost reaches the other members without
                 // sats; only there is the declared amount all there is.
@@ -2094,6 +2089,7 @@ public actor Engine {
             }
         }
         if followUps.discoveredTribes { refreshTribesInBackground() }
+        if !followUps.refreshTribes.isEmpty { refreshTribesInBackground(followUps.refreshTribes) }
         if followUps.confirmTribes { confirmTribesInBackground() }
         if followUps.reconcile { reconcileInBackground() }
         for purchase in followUps.purchases {

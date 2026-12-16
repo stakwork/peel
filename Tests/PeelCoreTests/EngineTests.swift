@@ -707,44 +707,60 @@ struct SenderTests {
         #expect(read.lastRead == 4 && read.unread == 0)
     }
 
-    /// A live `TribeRecord` (type 35) signed for the tribe updates its pin in
-    /// storage immediately (both pin and unpin), while history replay and
-    /// records naming another tribe never overwrite the current pin.
-    @Test func liveTribeRecordUpdatesPinWithoutHistoryRevertingIt() async throws {
+    /// A live `TribeRecord` (type 35) is a signal only: it schedules a registry
+    /// refresh for that tribe without trusting or applying any field from the
+    /// record itself. Replayed and own records do nothing, and the pin changes
+    /// only when the registry refresh returns a new one.
+    @Test func liveTribeRecordSchedulesRefreshWithoutApplyingPinDirectly() async throws {
         let club = "02c1ab"
         let storage = try profile.storage()
-        try storage.save([Tribe(pubkey: club)])
+        try storage.save([Tribe(pubkey: club, host: "tribes.example")])
         _ = try storage.apply(Storage.Commit(state: registeredState.merging(coreContact(club, contactKey: nil)) { $1 }))
         let engine = try testEngine(storage)
 
-        func tribeRecordBody(pubkey: String = club, pin: String?) -> String {
+        func tribeRecordBody(pin: String?) -> String {
             let pinField = pin.map { #""pin":"\#($0)""# } ?? #""pin":null"#
-            let inner = #"{"pubkey":"\#(pubkey)","name":"Club",\#(pinField)}"#
+            let inner = #"{"pubkey":"\#(club)","name":"Club",\#(pinField)}"#
             let encoded = MediaToken.base64URLEncode(Data(inner.utf8)).replacingOccurrences(of: "=", with: "")
             let content = #"{"record":"\#(encoded)","sig":"\#(String(repeating: "ab", count: 65))"}"#
             let escaped = content.replacingOccurrences(of: "\"", with: "\\\"")
             return #"{"content":"\#(escaped)"}"#
         }
 
-        // Seed a message, then pin it via a live TribeRecord.
-        let pinRecord = msg(2, claims: club, type: MessageType.tribeRecord, body: tribeRecordBody(pin: uuid(1)))
-        _ = try await engine.commit(coreResult(msgs: [msg(1, claims: club), pinRecord]), time: "1", expectedSender: club)
+        // Seed a message and deliver a live TribeRecord naming a pin: schedules
+        // a refresh for `club` and leaves the stored pin untouched.
+        let liveRecord = msg(2, claims: club, type: MessageType.tribeRecord, body: tribeRecordBody(pin: uuid(1)))
+        let liveFollowUps = try await engine.commit(coreResult(msgs: [msg(1, claims: club), liveRecord]), time: "1", expectedSender: club)
+        #expect(liveFollowUps.refreshTribes == [club])
+        #expect(try storage.tribes().first { $0.pubkey == club }?.pin == nil)
+        #expect(try await first(storage.pinnedMessage(in: club)) == .some(nil))
+
+        // History replay (msgsTotal != nil) does nothing.
+        let historyRecord = msg(3, claims: club, type: MessageType.tribeRecord, body: tribeRecordBody(pin: uuid(1)))
+        let historyFollowUps = try await engine.commit(coreResult(msgs: [historyRecord], msgsTotal: 3), time: "2", expectedSender: nil)
+        #expect(historyFollowUps.refreshTribes.isEmpty)
+
+        // Our own TribeRecord (fromMe: true) does nothing.
+        let ownRecord = msg(4, claims: club, fromMe: true, type: MessageType.tribeRecord, body: tribeRecordBody(pin: uuid(1)))
+        let ownFollowUps = try await engine.commit(coreResult(msgs: [ownRecord]), time: "3", expectedSender: club)
+        #expect(ownFollowUps.refreshTribes.isEmpty)
+
+        // Running the scheduled registry refresh applies the pin returned by the
+        // registry, and a subsequent refresh with pin: null clears it.
+        let pinInfo = try JSONDecoder().decode(
+            TribeInfo.self, from: Data(#"{"pubkey":"\#(club)","name":"Club","pin":"\#(uuid(1))"}"#.utf8)
+        )
+        await engine.refreshTribes(liveFollowUps.refreshTribes) { pubkey, host in
+            #expect(pubkey == club && host == "tribes.example")
+            return pinInfo
+        }
         #expect(try storage.tribes().first { $0.pubkey == club }?.pin == uuid(1))
         #expect(try await first(storage.pinnedMessage(in: club))??.uuid == uuid(1))
 
-        // History replay of an older TribeRecord (msgsTotal != nil) must not revert the current pin.
-        let oldHistoryRecord = msg(3, claims: club, type: MessageType.tribeRecord, body: tribeRecordBody(pin: nil))
-        _ = try await engine.commit(coreResult(msgs: [oldHistoryRecord], msgsTotal: 3), time: "2", expectedSender: nil)
-        #expect(try storage.tribes().first { $0.pubkey == club }?.pin == uuid(1))
-
-        // A live TribeRecord naming another tribe is ignored.
-        let wrongTribe = msg(4, claims: club, type: MessageType.tribeRecord, body: tribeRecordBody(pubkey: "02other", pin: nil))
-        _ = try await engine.commit(coreResult(msgs: [wrongTribe]), time: "3", expectedSender: club)
-        #expect(try storage.tribes().first { $0.pubkey == club }?.pin == uuid(1))
-
-        // A live TribeRecord with pin: null unpins the message.
-        let unpinRecord = msg(5, claims: club, type: MessageType.tribeRecord, body: tribeRecordBody(pin: nil))
-        _ = try await engine.commit(coreResult(msgs: [unpinRecord]), time: "4", expectedSender: club)
+        let unpinInfo = try JSONDecoder().decode(
+            TribeInfo.self, from: Data(#"{"pubkey":"\#(club)","name":"Club","pin":null}"#.utf8)
+        )
+        await engine.refreshTribes([club]) { _, _ in unpinInfo }
         #expect(try storage.tribes().first { $0.pubkey == club }?.pin == nil)
         #expect(try await first(storage.pinnedMessage(in: club)) == .some(nil))
     }

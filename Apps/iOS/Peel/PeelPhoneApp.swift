@@ -46,7 +46,10 @@ struct PeelPhoneApp: App {
                 .environment(model)
                 .environment(router)
                 .tint(Theme.accent)
-                .task { await model.start() }
+                .task {
+                    await model.registerMessagingPlugins()
+                    await model.start()
+                }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .active: Diagnostics.recordScenePhase(.active)

@@ -10,8 +10,24 @@ public final class Storage: Sendable {
     /// Internal so the payments history (`PaymentHistory.swift`) can read it.
     let pool: DatabasePool
     private let lock: Int32?
-    /// The profile directory; attachments are kept under `media/`.
+    /// The profile directory; attachments and protocol media caches live under here.
     let directory: URL
+
+    /// Public accessor for modular transport plugins (`PeelSignal`, `PeelNostr`) to store
+    /// protocol-specific media caches inside the profile directory.
+    public var storageDirectory: URL { directory }
+
+    /// Runs a synchronous read transaction against the account database.
+    /// Exposed for modular transport plugins (`PeelSignal`, `PeelNostr`).
+    public func readDatabase<T>(_ body: (Database) throws -> T) throws -> T {
+        try pool.read(body)
+    }
+
+    /// Runs a synchronous write transaction against the account database.
+    /// Exposed for modular transport plugins (`PeelSignal`, `PeelNostr`).
+    public func writeDatabase<T>(_ body: (Database) throws -> T) throws -> T {
+        try pool.write(body)
+    }
 
     public init(directory: URL, readOnly: Bool = false) throws {
         self.directory = directory
@@ -85,8 +101,15 @@ extension Storage {
         try value(for: .balanceMsat).flatMap { UInt64($0) }
     }
 
-    /// Internal: the app and the CLI change settings through `Engine`.
-    func set(_ value: String, for setting: Setting) throws {
+    /// Persists a setting value. Exposed for `Engine` and modular transport plugins.
+    public func set(_ value: String, for setting: Setting) throws {
         try pool.write { db in try SettingRow(key: setting.rawValue, value: value).upsert(db) }
+    }
+
+    /// Deletes a persisted setting key (used when wiping a removed transport's cursor).
+    public func removeSetting(_ setting: Setting) throws {
+        try pool.write { db in
+            try db.execute(sql: "DELETE FROM setting WHERE key = ?", arguments: [setting.rawValue])
+        }
     }
 }

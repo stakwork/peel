@@ -76,7 +76,13 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     /// boosted yet (Tom, 2026-10-07; the official apps offer it again). Our
     /// failed boost on it offers Retry and Discard under it instead; the
     /// engine's `quickBoost` holds the same rule.
-    public var canBoost: Bool { message.isBoostable && boosts?.hasOwnBoost != true }
+    public var canBoost: Bool { message.isBoostable && !message.isSignal && !message.isNostr && boosts?.hasOwnBoost != true }
+    /// Whether this row's message arrived from or was sent via Signal.
+    public var isSignal: Bool { message.isSignal }
+    /// Whether this row's message arrived from or was sent via Nostr.
+    public var isNostr: Bool { message.isNostr }
+    /// Whether this row's message was edited (Signal edit).
+    public var isEdited: Bool { message.editedAt != nil }
     public var quote: Quote?
     /// For a request to join: whether the owner approved, once answered.
     public var approved: Bool?
@@ -313,6 +319,7 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
             let startsDay = !Calendar.current.isDate(row.date, inSameDayAs: previous.date)
             let startsRun = startsDay || row.startsNew || row.kind != .message || previous.kind != .message
                 || row.summary != nil || previous.summary != nil || previous.message.fromMe != row.message.fromMe
+                || previous.message.messageTransport != row.message.messageTransport
                 || row.date.timeIntervalSince(previous.date) > 5 * 60 || row.sender.name != previous.sender.name
             rows[index - 1].endsRun = startsRun
             rows[index].startsDay = startsDay

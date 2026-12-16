@@ -74,6 +74,12 @@ public struct HomeParts: Sendable {
     public var strut: URL
     /// The bridge's folder: the agent's account and its inbox.
     public var bridge: URL
+    /// Optional local Signal sidecar folder (`Peel/Signal`), moved as the
+    /// `signal` sidecar when present.
+    public var signal: URL?
+    /// Optional local Nostr sidecar folder (`Peel/Nostr`), moved as the
+    /// `nostr` sidecar when present.
+    public var nostr: URL?
     /// strut's secret key (`Profile.strutKey`): its secret store is encrypted with it.
     public var secretKey: any SecretItem
     /// The bridge's settings that make it this agent (`BundledBridge.identity`).
@@ -86,10 +92,12 @@ public struct HomeParts: Sendable {
     /// The Mac's strut while Peel Home is on the box (`HomeClient`).
     public var client: URL { HomeClient.folder(for: strut) }
 
-    public init(strut: URL, bridge: URL, secretKey: any SecretItem, identity: [String: String] = [:],
+    public init(strut: URL, bridge: URL, signal: URL? = nil, nostr: URL? = nil, secretKey: any SecretItem, identity: [String: String] = [:],
                 peerActor: String? = nil, homePeer: (any SecretItem)? = nil) {
         self.strut = strut
         self.bridge = bridge
+        self.signal = signal
+        self.nostr = nostr
         self.secretKey = secretKey
         self.identity = identity
         self.peerActor = peerActor
@@ -144,10 +152,17 @@ public struct StrutMove: HomeMover {
 
     /// The folders a command names, the same for `send` and `fetch`.
     nonisolated static func folders(_ parts: HomeParts, envFile: URL) -> [String] {
-        ["--data", parts.strut.appending(path: "workspace").path,
-         "--host-config", parts.strut.appending(path: "host-config.json").path,
-         "--sidecar", "bridge=\(parts.bridge.path)",
-         "--env", envFile.path]
+        var args = ["--data", parts.strut.appending(path: "workspace").path,
+                    "--host-config", parts.strut.appending(path: "host-config.json").path,
+                    "--sidecar", "bridge=\(parts.bridge.path)"]
+        if let signal = parts.signal {
+            args += ["--sidecar", "signal=\(signal.path)"]
+        }
+        if let nostr = parts.nostr {
+            args += ["--sidecar", "nostr=\(nostr.path)"]
+        }
+        args += ["--env", envFile.path]
+        return args
     }
 
     /// The env file a send carries: strut's secret key, and the bridge's identity as `bridge.<KEY>`.

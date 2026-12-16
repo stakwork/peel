@@ -87,6 +87,12 @@ public enum Setting: String, Sendable {
     /// docs/jamie-calls.md). This device's; a chat with no pick takes its
     /// tribe's (`AppModel.callJamie(in:)`).
     case callJamie
+
+    /// Last Signal relay event sequence number (`seq`) processed by `SignalEngine`.
+    case signalCursor
+
+    /// Last Nostr relay event sequence number (`seq`) processed by `NostrEngine`.
+    case nostrCursor
 }
 
 /// One chat in the sidebar: a contact or a tribe, plus the newest text message or attachment.
@@ -108,8 +114,30 @@ public struct Conversation: Codable, Sendable, Identifiable, Equatable, Fetchabl
     public var lastMsat: Int64?
     /// For a boost: whether the message it boosts is ours.
     public var lastBoostOnMine: Bool?
+    /// Transport owning this chat row: `"sphinx"` (default), `"signal"`, or `"nostr"`.
+    public var transport: String? = nil
+    /// When merged via `contact_link`: the linked Signal 1:1 chat ID (`signal:dm:<aci>`).
+    public var linkedSignalChatId: String? = nil
+    /// When merged via `contact_link`: the linked Nostr 1:1 chat ID (`nostr:dm:<hex-pubkey>`).
+    public var linkedNostrChatId: String? = nil
+    /// Transport of the newest preview message (`"sphinx"`, `"signal"`, or `"nostr"`).
+    public var lastTransport: String? = nil
 
     public var id: String { chat }
+
+    public var messageTransport: MessageTransport {
+        transport.flatMap(MessageTransport.init(rawValue:)) ?? .sphinx
+    }
+
+    public var isSignal: Bool { messageTransport == .signal }
+    public var isSignalGroup: Bool { isSignal && SignalChatID.isGroup(chat) }
+    public var isNostr: Bool { messageTransport == .nostr }
+    public var isNostrGroup: Bool { isNostr && NostrChatID.isGroup(chat) }
+    public var isNostrNip29: Bool { isNostr && NostrChatID.isNip29(chat) }
+    public var isMerged: Bool { linkedSignalChatId != nil || linkedNostrChatId != nil }
+    public var lastMessageTransport: MessageTransport? {
+        lastTransport.flatMap(MessageTransport.init(rawValue:))
+    }
 
     public var name: String {
         if let alias, !alias.isEmpty { return alias }

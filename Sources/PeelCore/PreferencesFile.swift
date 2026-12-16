@@ -233,6 +233,10 @@ extension Storage {
                 try row.upsert(db)
                 if row.key == Preferences.publicAppKey {
                     try Self.applySyncedPublicApp(identifier: row.identifier, value: row.value, date: row.updatedAt, in: db)
+                } else if row.key == Preferences.contactLinksKey {
+                    try Self.applySyncedContactLink(identifier: row.identifier, value: row.value, date: row.updatedAt, in: db)
+                } else if row.key == Preferences.signalLinksKey {
+                    try Self.applySyncedSignalLink(identifier: row.identifier, value: row.value, date: row.updatedAt, in: db)
                 }
                 if stored?.value != row.value { changed += 1 }
             }

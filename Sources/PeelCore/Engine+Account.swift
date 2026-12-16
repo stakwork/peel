@@ -291,6 +291,59 @@ extension Engine {
         try set(.chatsRecentView, recent)
     }
 
+    /// Account-wide enabled optional messaging protocols (`peel.enabled_protocols`),
+    /// defaulting to empty (`[]`) for pure-Sphinx accounts.
+    public func enabledProtocols() throws -> EnabledProtocols {
+        try storage.preference(.enabledProtocols) ?? .empty
+    }
+
+    /// Replaces the account-wide enabled optional messaging protocols and schedules sync.
+    public func setEnabledProtocols(_ value: EnabledProtocols) throws {
+        try set(.enabledProtocols, value)
+    }
+
+    /// Enables an optional messaging protocol across the account and schedules sync.
+    @discardableResult
+    public func enableProtocol(_ id: MessagingProtocolID, at now: Date = .now) throws -> EnabledProtocols {
+        let next = try enabledProtocols().enabling(id, at: now)
+        try set(.enabledProtocols, next)
+        return next
+    }
+
+    /// Disables an optional messaging protocol across the account and schedules sync.
+    @discardableResult
+    public func disableProtocol(_ id: MessagingProtocolID, at now: Date = .now) throws -> EnabledProtocols {
+        let next = try enabledProtocols().disabling(id, at: now)
+        try set(.enabledProtocols, next)
+        return next
+    }
+
+    /// Upgrade compatibility (plan.md Contracts §1): if `peel.enabled_protocols` has never been
+    /// written yet on this account and the device already has an active linked Signal account
+    /// or connected Nostr identity, seeds `peel.enabled_protocols` with those protocols once so
+    /// existing users are not silently disconnected. If the preference is already set (even to `[]`),
+    /// returns it unchanged.
+    @discardableResult
+    public func migrateExistingProtocolsIfNeeded(
+        hasLinkedSignal: Bool,
+        hasConnectedNostr: Bool,
+        at now: Date = .now
+    ) throws -> EnabledProtocols {
+        if let existing = try storage.preference(.enabledProtocols) {
+            return existing
+        }
+        var detected: [MessagingProtocolID] = []
+        if hasLinkedSignal { detected.append(.signal) }
+        if hasConnectedNostr { detected.append(.nostr) }
+        guard !detected.isEmpty else { return .empty }
+        let value = EnabledProtocols(
+            protocols: detected,
+            updatedAt: Int64((now.timeIntervalSince1970 * 1000).rounded())
+        )
+        try set(.enabledProtocols, value)
+        return value
+    }
+
     /// What an app's notification does; banner and sound unless chosen.
     public func notificationStyle() throws -> NotificationPolicy.Style {
         try storage.preference(.notificationStyle) ?? .default

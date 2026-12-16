@@ -629,14 +629,14 @@ extension Storage {
         }
     }
 
-    /// The server index of the newest message in `chat` that counts as
+    /// The server index of the newest Sphinx message in `chat` that counts as
     /// unread (`countsAsUnreadSQL`): what "Mark as unread" leaves unread.
     public func newestIncomingIndex(in chat: String) throws -> Int64? {
         try pool.read { db in
             try Int64.fetchOne(
                 db,
                 sql: """
-                    SELECT MAX(m.serverIndex) FROM message m WHERE m.chat = ? AND \(Self.countsAsUnreadSQL)
+                    SELECT MAX(m.serverIndex) FROM message m WHERE m.chat = ? AND m.transport = 'sphinx' AND \(Self.countsAsUnreadSQL)
                     """,
                 arguments: [chat]
             )

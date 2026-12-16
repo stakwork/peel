@@ -771,6 +771,66 @@ extension Storage {
             // end of the agent chat (`KeptProposal.dismissedAt`). NULL: not dismissed.
             try db.execute(sql: "ALTER TABLE proposal ADD COLUMN dismissedAt INTEGER")
         }
+        migrator.registerMigration("v47") { db in
+            // Multi-transport messaging (Signal alongside Sphinx):
+            // - `transport` column ('sphinx' default, 'signal' for Signal) on `contact`, `message`, `chatState`.
+            // - `contact_link` table for merged Sphinx + Signal contacts, synced via `peel.signal_links`.
+            // - All-format Signal message fields on `message`: reactions, edit timestamp, sticker,
+            //   Signal attachments JSON, local cached attachment path, and Signal protocol timestamp.
+            try db.execute(sql: """
+                ALTER TABLE contact ADD COLUMN transport TEXT NOT NULL DEFAULT 'sphinx';
+                ALTER TABLE message ADD COLUMN transport TEXT NOT NULL DEFAULT 'sphinx';
+                ALTER TABLE chatState ADD COLUMN transport TEXT NOT NULL DEFAULT 'sphinx';
+
+                ALTER TABLE message ADD COLUMN reactionsJSON TEXT;
+                ALTER TABLE message ADD COLUMN editedAt INTEGER;
+                ALTER TABLE message ADD COLUMN stickerJSON TEXT;
+                ALTER TABLE message ADD COLUMN signalAttachmentsJSON TEXT;
+                ALTER TABLE message ADD COLUMN signalLocalPath TEXT;
+                ALTER TABLE message ADD COLUMN signalTimestamp INTEGER;
+
+                CREATE INDEX message_transport_chat_ts ON message (transport, chat, timestamp);
+                CREATE INDEX message_signal_ts ON message (chat, signalTimestamp)
+                    WHERE transport = 'signal' AND signalTimestamp IS NOT NULL;
+                CREATE INDEX contact_transport ON contact (transport, ready);
+
+                CREATE TABLE contact_link (
+                    unifiedId TEXT PRIMARY KEY NOT NULL,
+                    sphinxPubkey TEXT NOT NULL UNIQUE,
+                    signalChatId TEXT NOT NULL UNIQUE,
+                    defaultTransport TEXT NOT NULL DEFAULT 'last_used',
+                    updatedAt INTEGER NOT NULL
+                );
+                """)
+        }
+        migrator.registerMigration("v48") { db in
+            // N-transport generalization (Sphinx + Signal + Nostr):
+            // - Generalizes `contact_link` so a unified contact holds any 2+ endpoints
+            //   (`sphinxPubkey?`, `signalChatId?`, `nostrChatId?`), migrating existing
+            //   v47 Sphinx+Signal rows losslessly.
+            // - Adds `nostrEventId` on `message` for NIP-17/NIP-04/NIP-29 deduplication,
+            //   replies, reactions, and NIP-09 deletes (reusing `transport`, `reactionsJSON`,
+            //   `stickerJSON`, `signalAttachmentsJSON`, `signalLocalPath`).
+            try db.execute(sql: """
+                CREATE TABLE contact_link_v48 (
+                    unifiedId TEXT PRIMARY KEY NOT NULL,
+                    sphinxPubkey TEXT UNIQUE,
+                    signalChatId TEXT UNIQUE,
+                    nostrChatId TEXT UNIQUE,
+                    defaultTransport TEXT NOT NULL DEFAULT 'last_used',
+                    updatedAt INTEGER NOT NULL,
+                    CHECK ((sphinxPubkey IS NOT NULL) + (signalChatId IS NOT NULL) + (nostrChatId IS NOT NULL) >= 2)
+                );
+                INSERT INTO contact_link_v48 (unifiedId, sphinxPubkey, signalChatId, nostrChatId, defaultTransport, updatedAt)
+                SELECT unifiedId, sphinxPubkey, signalChatId, NULL, defaultTransport, updatedAt FROM contact_link;
+                DROP TABLE contact_link;
+                ALTER TABLE contact_link_v48 RENAME TO contact_link;
+
+                ALTER TABLE message ADD COLUMN nostrEventId TEXT;
+                CREATE INDEX message_nostr_event ON message (chat, nostrEventId)
+                    WHERE transport = 'nostr' AND nostrEventId IS NOT NULL;
+                """)
+        }
         return migrator
     }
 }

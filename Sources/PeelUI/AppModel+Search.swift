@@ -126,7 +126,12 @@ extension AppModel {
         }
         search.began()
         do {
-            let matches = try await storage.searchMessages(query, in: search.chat, limit: ChatSearch.limit)
+            let matches = try await storage.searchMessages(
+                query,
+                in: search.chat,
+                limit: ChatSearch.limit,
+                enabledTransports: enabledProtocols.allowedTransports
+            )
             let syncing = await engine?.isSyncingHistory ?? false
             // Typed on, or closed, meanwhile: a newer search has this.
             guard !Task.isCancelled, self.search === search, search.text == text else { return }

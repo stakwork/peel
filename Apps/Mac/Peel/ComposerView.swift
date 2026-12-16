@@ -41,8 +41,13 @@ struct Composer: View {
     /// until it is set (onboarding asks for one then; this is the backstop).
     private var hasName: Bool { model.myAlias?.nilIfEmpty != nil }
 
+    private var activeTransport: MessageTransport {
+        guard let chat = composer.chat else { return .sphinx }
+        return model.activeTransport(for: chat, in: composer)
+    }
+
     private var canSend: Bool {
-        stop == nil && hasName && (!(model.drafts[composer] ?? "").trimmed.isEmpty || !files.isEmpty)
+        stop == nil && (hasName || activeTransport != .sphinx) && (!(model.drafts[composer] ?? "").trimmed.isEmpty || !files.isEmpty)
     }
 
     private func send() {
@@ -132,6 +137,29 @@ struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let editing = model.transports.editingMessages[composer] {
+                HStack(spacing: 8) {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(SignalBrand.blue)
+                    Text("Editing Signal message")
+                        .font(Theme.font(12, .medium))
+                        .foregroundStyle(Theme.secondaryText)
+                    if let text = editing.content, !text.isEmpty {
+                        Text(text)
+                            .font(Theme.font(12))
+                            .foregroundStyle(Theme.tertiaryText)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    IconButton("xmark", help: "Cancel editing", size: .sm) {
+                        model.cancelEditingMessage(in: composer)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
+                .padding(.bottom, 4)
+            }
             if let target = model.replyTargets[composer] {
                 ReplyBar(message: target) { model.cancelReply(in: composer) }
             }
@@ -190,18 +218,27 @@ struct Composer: View {
 
     private var acceptsFiles: Bool { model.takesFiles(composer) }
 
-    private var hasLeadingButtons: Bool { acceptsFiles || (paysTo != nil && composer.chat != nil) }
+    private var showsSatsButton: Bool {
+        paysTo != nil && composer.chat != nil && model.showsSphinxControls(for: composer)
+    }
+
+    private var showsTransportPill: Bool {
+        guard let chat = composer.chat, composer.thread == nil else { return false }
+        return model.showsComposerTransportPill(for: chat)
+    }
+
+    private var hasLeadingButtons: Bool { acceptsFiles || showsSatsButton || showsTransportPill }
 
     /// Attach (and in a direct message the bolt), left of the text.
     @ViewBuilder private var leadingButtons: some View {
         if hasLeadingButtons {
-            HStack(spacing: 2) {
+            HStack(spacing: 4) {
                 if acceptsFiles {
                     IconButton("paperclip", help: "Attach files") {
                         model.chooseFiles(for: composer)
                     }
                 }
-                if let paysTo, let chat = composer.chat {
+                if let paysTo, let chat = composer.chat, showsSatsButton {
                     let sendingSats = Binding(
                         get: { model.sendingSats == composer },
                         set: { model.sendingSats = $0 ? composer : nil }
@@ -216,6 +253,10 @@ struct Composer: View {
                     // The view stays when another chat opens in its place: the
                     // panel left behind is closed, not opened again on coming back.
                     .onChange(of: composer) { old, _ in if model.sendingSats == old { model.sendingSats = nil } }
+                }
+                if let chat = composer.chat, showsTransportPill {
+                    SignalTransportPill(chat: chat, composer: composer)
+                        .padding(.vertical, 4)
                 }
             }
         }

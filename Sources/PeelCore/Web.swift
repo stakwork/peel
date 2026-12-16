@@ -22,11 +22,11 @@ public enum Web {
     }
 
     /// Where a redirect may go: the request to follow, or nil to stop.
-    typealias RedirectPolicy = @Sendable (_ request: URLRequest, _ original: URLRequest?) -> URLRequest?
+    public typealias RedirectPolicy = @Sendable (_ request: URLRequest, _ original: URLRequest?) -> URLRequest?
 
     /// No cookies and no URL cache; every redirect passes `redirect`.
     /// `direct`: no proxy either, for a request that must stay on this Mac.
-    static func session(
+    public static func session(
         requestTimeout: TimeInterval, resourceTimeout: TimeInterval, direct: Bool = false, redirect: @escaping RedirectPolicy
     ) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral

@@ -128,7 +128,9 @@ extension PaymentItem {
     /// The message a boost was for, or the one a fee was for, and what to call it.
     public var quoted: (label: String, message: Message)? {
         if let boosted { return (incoming ? String(localized: "Boosted your message", table: "Shared") : String(localized: "You boosted", table: "Shared"), boosted) }
-        if kind == .messageFee, let message { return (String(localized: "Your message", table: "Shared"), message) }
+        if kind == .messageFee, let message {
+            return (message.fromMe ? String(localized: "Your message", table: "Shared") : String(localized: "Message", table: "Shared"), message)
+        }
         return nil
     }
 

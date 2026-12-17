@@ -18,6 +18,7 @@ struct PaymentsView: View {
 
     enum Pane: Equatable {
         case detail(String)
+        case messageFees(DailyMessageFees.ID)
         case receive
         case pay
     }
@@ -38,9 +39,12 @@ struct PaymentsView: View {
                 PaymentsColumn(feed: feed, pane: $pane)
             }
             Group {
-                if case .detail(let id) = pane {
+                switch pane {
+                case .detail(let id):
                     detail(id)
-                } else {
+                case .messageFees(let id):
+                    messageFeesDetail(id)
+                default:
                     wallet
                 }
             }
@@ -107,6 +111,18 @@ struct PaymentsView: View {
             }
         }
     }
+    /// A day's summarized message fees picked in the list; its close goes back to the wallet.
+    @ViewBuilder private func messageFeesDetail(_ id: DailyMessageFees.ID) -> some View {
+        if let summary = feed.messageFees(id: id) {
+            MessageFeesDetailPane(summary: summary, openPayment: { pane = .detail($0) }) { pane = nil }
+        } else {
+            PaneFrame(title: String(localized: "Message fees", table: "Shared"), close: { pane = nil }) {
+                Text("This payment is gone.")
+                    .font(Theme.font(13))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+    }
 }
 
 /// The history beside the rail, at the chat list's width: newest first,
@@ -118,7 +134,7 @@ private struct PaymentsColumn: View {
     /// The chat list's width, so the column's edge holds still going between them.
     @AppStorage("sidebarWidth") private var width = PaneDivider.columnStandard
 
-    private var items: [PaymentItem] { feed.items }
+    private var entries: [PaymentListEntry] { feed.entries }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -133,24 +149,34 @@ private struct PaymentsColumn: View {
     }
 
     @ViewBuilder private var list: some View {
-        if items.isEmpty {
+        if entries.isEmpty {
             EmptyState(feed.problem ?? (model.connection == .connected ? String(localized: "No payments yet.") : String(localized: "Not connected.")))
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    let sections = Dictionary(grouping: items) { PaymentSection($0.date) }
+                    let sections = Dictionary(grouping: entries) { PaymentSection($0.date) }
                     ForEach(PaymentSection.allCases, id: \.self) { section in
                         if let rows = sections[section] {
                             SectionHeader(section.title)
                                 .padding(.horizontal, Theme.Space.md)
                                 .padding(.top, 18)
                                 .padding(.bottom, 6)
-                            ForEach(rows) { item in
-                                PaymentListRow(item: item, section: section, selected: pane == .detail(item.id),
-                                               lit: feed.lit.contains(item.id)) {
-                                    pane = pane == .detail(item.id) ? nil : .detail(item.id)
+                            ForEach(rows) { entry in
+                                Group {
+                                    switch entry {
+                                    case .payment(let item):
+                                        PaymentListRow(item: item, section: section, selected: pane == .detail(item.id),
+                                                       lit: entry.isLit(in: feed.lit)) {
+                                            pane = pane == .detail(item.id) ? nil : .detail(item.id)
+                                        }
+                                    case .messageFees(let summary):
+                                        MessageFeesListRow(summary: summary, section: section, selected: pane == .messageFees(summary.id),
+                                                           lit: entry.isLit(in: feed.lit)) {
+                                            pane = pane == .messageFees(summary.id) ? nil : .messageFees(summary.id)
+                                        }
+                                    }
                                 }
-                                .onAppear { if item.id == items.last?.id { Task { await feed.loadOlder() } } }
+                                .onAppear { if entry.id == entries.last?.id { Task { await feed.loadOlder() } } }
                             }
                         }
                     }

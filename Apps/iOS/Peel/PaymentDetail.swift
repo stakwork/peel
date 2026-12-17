@@ -176,3 +176,62 @@ private struct QuotedMessage: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// One calendar day's summarized 3-sat message fees (the Mac's `MessageFeesDetailPane`):
+/// the net inflow or outflow, day facts, and the individual charges underneath.
+struct MessageFeesDetailScreen: View {
+    let summary: DailyMessageFees?
+    @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 34
+
+    var body: some View {
+        Group {
+            if let summary {
+                List {
+                    Section {
+                        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                            Text(summary.headline)
+                                .phoneFont(.secondary)
+                                .foregroundStyle(Theme.tertiaryText)
+                            BigAmount(
+                                amount: Sats.signed(msat: summary.netMagnitudeMsat, incoming: summary.isNetInflow),
+                                size: amountSize,
+                                color: summary.isNetInflow ? Theme.confirmed : Theme.text,
+                                unitSize: amountSize * 15 / 32
+                            )
+                        }
+                        .padding(.vertical, Theme.Space.sm)
+                        .accessibilityElement(children: .combine)
+                    }
+                    .listRowSeparator(.hidden)
+                    .phoneRows()
+                    Section {
+                        FactRow(String(localized: "Day"), Formatting.dayHeading(summary.day))
+                        FactRow(String(localized: "Messages"), "\(summary.count)")
+                        if summary.incomingMsat > 0 && summary.outgoingMsat > 0 {
+                            FactRow(String(localized: "Received"), Sats.format(msat: summary.incomingMsat))
+                            FactRow(String(localized: "Sent"), Sats.format(msat: summary.outgoingMsat))
+                        }
+                    }
+                    .phoneRows(.grouped)
+                    Section {
+                        ForEach(summary.items) { item in
+                            NavigationLink(value: PaymentsRoute.payment(item.id)) {
+                                PaymentRow(item: item)
+                            }
+                        }
+                    }
+                    .phoneRows(.grouped)
+                }
+                .phoneList(.grouped)
+            } else {
+                Text("This payment is gone.")
+                    .phoneFont(.row)
+                    .foregroundStyle(Theme.tertiaryText)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.background)
+            }
+        }
+        .navigationTitle(String(localized: "Message fees", table: "Shared"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

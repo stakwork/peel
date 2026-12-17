@@ -506,10 +506,11 @@ extension Storage {
             AND ((fromMe = 1 AND type != \(MessageType.invoicePayment)) OR (fromMe = 0 AND msat > 0))
         """
 
-    /// Anything of ours posted to a tribe: every tribe message pays the
-    /// tribe (`Engine.deliver`), so the server has a row for it. Free
-    /// messages never match a row, so they never show.
-    private static let tribeMessagesSQL = "fromMe = 1 AND chat IN (\(tribeChats))"
+    /// Messages posted in a tribe: every tribe message pays the tribe
+    /// (`Engine.deliver`), so the server has a row for our posts and for
+    /// incoming fees on tribes we own. Free messages never match a row, so
+    /// they never show.
+    private static let tribeMessagesSQL = "chat IN (\(tribeChats))"
 
     /// The other side's half of a key exchange: their request (type 10)
     /// when they added us, their answer (type 11) when we added them. Each

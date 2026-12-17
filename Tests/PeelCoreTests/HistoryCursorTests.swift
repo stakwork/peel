@@ -167,7 +167,7 @@ struct HistoryCursorTests {
     /// messages run waits for the contacts run to end.
     @Test func aRestoreQueuesMessagesBehindContacts() throws {
         let runs = HistoryCursor.plan(counts(total: 30, highest: 31, keys: 2, keysHighest: 11))
-        #expect(runs == [Run(phase: .contacts, next: 0, end: 11, total: 2), Run(phase: .messages, next: 0, end: 31)])
+        #expect(runs == [Run(phase: .contacts, next: 0, end: 11, total: 2), Run(phase: .messages, next: 0, end: 31, total: 30)])
         var cursor = HistoryCursor()
         let started = cursor.start(runs)
         #expect(started == runs[0])
@@ -190,6 +190,39 @@ struct HistoryCursorTests {
         #expect(cursor.active?.next == 401)
     }
 
+    /// Restore messages progress counts items fetched against `counts.total`,
+    /// not server indices: sparse gaps do not race the progress bar, `reached`
+    /// clamps when fetched exceeds `total` (server off-by-one or mid-restore
+    /// arrivals), and paging still stops on `end` (the highest server index).
+    @Test func restoreMessagesProgressCountsItemsAndStopsOnHighestIndex() throws {
+        let runs = HistoryCursor.plan(counts(total: 4, highest: 124_000, keys: 0, keysHighest: 0))
+        #expect(runs == [Run(phase: .messages, next: 0, end: 124_000, total: 4)])
+        var cursor = HistoryCursor()
+        _ = cursor.start(runs)
+
+        // Sparse indices jump to 100,000, but only 2 items were fetched.
+        let first = try advance(&cursor, [50_000, 100_000], total: 124_000)
+        #expect(first.progress == HistoryCursor.Progress(phase: .messages, reached: 2, end: 4))
+        #expect(cursor.from == 100_001)
+        #expect(first.step == .request(Run(phase: .messages, next: 100_001, end: 124_000, total: 4, fetched: 2)))
+
+        // Fetched (5) exceeds total (4): progress clamps to 4 of 4, yet paging
+        // continues because server index `end` (124,000) has not been reached.
+        let second = try advance(&cursor, [110_000, 120_000, 121_000], total: 124_000)
+        #expect(second.progress == HistoryCursor.Progress(phase: .messages, reached: 4, end: 4))
+        #expect(second.step == .request(Run(phase: .messages, next: 121_001, end: 124_000, total: 4, fetched: 5)))
+
+        // A duplicate/stale page behind `next` is ignored without changing `fetched`.
+        #expect(cursor.advance(indices: [110_000, 120_000], total: 124_000) == nil)
+        #expect(cursor.active == Run(phase: .messages, next: 121_001, end: 124_000, total: 4, fetched: 5))
+
+        // Reaching `end` finishes the run.
+        let last = try advance(&cursor, [124_000], total: 124_000)
+        #expect(last.progress == HistoryCursor.Progress(phase: .messages, reached: 4, end: 4))
+        #expect(last.step == .ended)
+        #expect(!cursor.isSyncing)
+    }
+
     /// A run started while another is in flight waits its turn.
     @Test func aRunStartedDuringAnotherQueues() throws {
         var cursor = catchingUp()
@@ -205,7 +238,7 @@ struct HistoryCursorTests {
     @Test func emptyCountsPlanNothing() {
         #expect(HistoryCursor.plan(counts(total: 0, highest: 0, keys: 0, keysHighest: 0)).isEmpty)
         #expect(HistoryCursor.plan(counts(total: 4, highest: 7, keys: 0, keysHighest: 0))
-            == [Run(phase: .messages, next: 0, end: 7)])
+            == [Run(phase: .messages, next: 0, end: 7, total: 4)])
         var cursor = HistoryCursor()
         let started = cursor.start([])
         #expect(started == nil)

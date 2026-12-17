@@ -13,6 +13,9 @@ struct ScanLabelTests {
         let open = ScanLabel("peel://open?url=https%3A%2F%2Fwww.shop.example%2F")
         #expect(open == ScanLabel(kind: .peel, text: "Open shop.example in Peel"))
         #expect(ScanLabel("peel://strut/link?url=https%3A%2F%2Fbox.example&challenge=x").kind != .web)
+        let signInChallenge = StadeumSignInTests.visitorChallenge(host: "stadeum.example")
+        let signIn = ScanLabel(StadeumSignInTests.link("https://stadeum.example", signInChallenge).absoluteString)
+        #expect(signIn == ScanLabel(kind: .peel, text: "Sign in to stadeum.example"))
     }
 
     @Test func anInvoiceTribeAndInviteAreNamed() {

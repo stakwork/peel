@@ -146,6 +146,19 @@ struct MainView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: model.boxes.asking == nil)
+        // A Stadeum sign-in request (`StadeumSignInConfirm`), centered over the main window.
+        .overlay {
+            if model.stadeumSignIn.isPresented {
+                ZStack {
+                    Color.black.opacity(0.45)
+                        .ignoresSafeArea()
+                        .onTapGesture { model.stadeumSignIn.dismiss() }
+                    StadeumSignInConfirm()
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: model.stadeumSignIn.isPresented)
         // A call being joined that is on another device of yours too: asked
         // here, before anything connects, since the call window is not up yet.
         .overlay(alignment: .top) {

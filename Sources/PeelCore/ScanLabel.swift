@@ -38,6 +38,10 @@ public struct ScanLabel: Sendable, Equatable {
                 self.init(kind: .peel, text: String(localized: "Link a Stadeum server", table: "Shared"))
                 return
             }
+            if let signIn = StadeumSignInOffer(peelLink: url) {
+                self.init(kind: .peel, text: String(localized: "Sign in to \(Self.bare(signIn.host))", table: "Shared"))
+                return
+            }
         }
         if lower.hasPrefix("http://") || lower.hasPrefix("https://"),
            let host = URL(string: trimmed)?.host(), !host.isEmpty {

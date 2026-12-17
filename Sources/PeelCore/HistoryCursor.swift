@@ -11,8 +11,9 @@ struct HistoryCursor: Equatable {
         var phase: Engine.HistoryPhase
         var next: UInt64
         var end: UInt64?
-        /// How many items the run will fetch, when counted (contacts). `end`
-        /// is then only a server index, to know when to stop paging.
+        /// How many items the run will fetch, when counted (a restore's
+        /// contacts and messages). `end` is then only a server index, to know
+        /// when to stop paging.
         var total: UInt64? = nil
         /// Items fetched so far, for a run with a `total`.
         var fetched: UInt64 = 0
@@ -63,7 +64,8 @@ struct HistoryCursor: Equatable {
                             total: counts.firstForEachKey))
         }
         if counts.total > 0 {
-            runs.append(Run(phase: .messages, next: 0, end: counts.totalHighestIndex))
+            runs.append(Run(phase: .messages, next: 0, end: counts.totalHighestIndex,
+                            total: counts.total))
         }
         return runs
     }
@@ -102,10 +104,10 @@ struct HistoryCursor: Equatable {
         }
         run.next = reached + 1
         let progress: Progress
-        if run.phase == .contacts, let total = run.total {
-            // Contacts count items, not server indices.
+        if let total = run.total {
+            // Counted runs report items fetched, not server indices.
             run.fetched += UInt64(indices.count)
-            progress = Progress(phase: .contacts, reached: min(run.fetched, total), end: total)
+            progress = Progress(phase: run.phase, reached: min(run.fetched, total), end: total)
         } else {
             progress = Progress(phase: run.phase, reached: reached, end: run.end)
         }

@@ -2367,14 +2367,7 @@ public actor Engine {
                 emit.yield(.serverCheckRecovered)
             }
         } catch Failure.notConnected {
-            // The connection is already gone (either cleared before we checked,
-            // or the socket reported `noConnection` before `listenerEnded` ran):
-            // drop it so the reconnect loop builds a fresh one, without putting
-            // up a "coming online: not connected to the server" notice.
-            if transport === connection {
-                await connectionClosed(connection)
-            }
-            wakeWaiters()
+            await cameOnlineLostConnection(connection)
             return
         } catch {
             // Only report if this connection is still alive and the task was
@@ -2392,10 +2385,7 @@ public actor Engine {
                         emit.yield(.serverCheckRecovered)
                     }
                 } catch Failure.notConnected {
-                    if transport === connection {
-                        await connectionClosed(connection)
-                    }
-                    wakeWaiters()
+                    await cameOnlineLostConnection(connection)
                     return
                 } catch {
                     if !Task.isCancelled, !(error is CancellationError), transport === connection {
@@ -2424,6 +2414,16 @@ public actor Engine {
             await self?.answerOwedPurchases(on: connection)
             await self?.answerOwedDeviceRequests(on: connection)
         }
+    }
+
+    /// Coming online found the connection already gone: cleared before it
+    /// checked, or the socket said `noConnection` before `listenerEnded` ran.
+    /// Dropped as the listener would (a read failure kept as the reason), so the
+    /// reconnect loop builds a fresh one, and no "coming online: not connected
+    /// to the server" notice goes up.
+    private func cameOnlineLostConnection(_ connection: Transport) async {
+        if transport === connection { await listenerEnded(connection) }
+        wakeWaiters()
     }
 
     /// What coming online asks of the server, each step retried after `cameOnlineRetryDelays`.

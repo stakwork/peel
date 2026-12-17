@@ -2055,17 +2055,9 @@ public final class AppModel {
         await engine.start()
     }
 
-    /// Events that prove the server connection is healthy again, so any
-    /// transient `serverCheckNotice` banner should clear.
-    nonisolated static func clearsServerCheckNotice(_ event: Engine.Event) -> Bool {
-        switch event {
-        case .connection(.connected), .serverCheckRecovered, .caughtUp, .message(_, .live):
-            return true
-        default:
-            return false
-        }
-    }
-
+    /// The server check's banner goes on a new connection, on a recovery, and
+    /// once caught up. Not on a live message: one can arrive while catching up
+    /// keeps failing, and that banner is the only sign of it.
     private func clearServerCheckNotice() {
         if notice != nil, notice == serverCheckNotice { notice = nil }
         serverCheckNotice = nil
@@ -2073,15 +2065,13 @@ public final class AppModel {
 
     private func consumeEvents(_ engine: Engine) async {
         for await event in engine.events where !Task.isCancelled {
-            if Self.clearsServerCheckNotice(event) {
-                clearServerCheckNotice()
-            }
             switch event {
             case .connection(let state):
                 connection = state
                 if state == .connected {
                     caughtUpHere = false
                     connectionError = nil
+                    clearServerCheckNotice()
                     // What failed to download while offline is tried again.
                     retryPendingMedia()
                     // Jamie knowing who is speaking in each tribe: the lists need the connection.
@@ -2119,7 +2109,7 @@ public final class AppModel {
             case .syncFailing(let failing):
                 syncFailing = failing
             case .serverCheckRecovered:
-                break
+                clearServerCheckNotice()
             case .serverCheckError(let message):
                 Diagnostics.note(errorKind: .server, detail: message)
                 notice = PeelError.problem(message)
@@ -2137,6 +2127,7 @@ public final class AppModel {
             case .caughtUp:
                 caughtUpHere = true
                 syncFailing = false
+                clearServerCheckNotice()
                 if notice != nil, notice == syncedNotice { notice = nil }
                 syncedNotice = nil
                 dropStaleConnectionNotices()

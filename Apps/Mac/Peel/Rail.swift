@@ -94,9 +94,9 @@ struct Rail: View {
 /// `ChatSections.Layout.pinnedPages` under their raw values, as the
 /// iPhone's).
 enum PeelPage: String, Identifiable {
-    case automations, mentions, segments, threads
+    case automations, mentions, segments, threads, authenticator
 
-    static let onRail: [PeelPage] = [.automations, .segments]
+    static let onRail: [PeelPage] = [.automations, .segments, .authenticator]
     static let inChats: [PeelPage] = [.mentions, .threads]
 
     /// Chats' pages the person pinned above the chats, in the order pinned.
@@ -112,6 +112,7 @@ enum PeelPage: String, Identifiable {
         case .mentions: .mentions
         case .automations: .automations
         case .segments: .segments
+        case .authenticator: .authenticator
         }
     }
 
@@ -121,6 +122,7 @@ enum PeelPage: String, Identifiable {
         case .mentions: String(localized: "Mentions")
         case .automations: String(localized: "Automations")
         case .segments: String(localized: "Segments")
+        case .authenticator: String(localized: "Authenticator")
         }
     }
 
@@ -130,6 +132,7 @@ enum PeelPage: String, Identifiable {
         case .mentions: "at"
         case .automations: "clock.arrow.circlepath"
         case .segments: "record.circle"
+        case .authenticator: "lock.shield"
         }
     }
 
@@ -140,7 +143,7 @@ enum PeelPage: String, Identifiable {
         case .threads: model.unreadThreads
         case .mentions: model.unreadMentions
         case .automations: model.automations.failed
-        case .segments: 0
+        case .segments, .authenticator: 0
         }
     }
 
@@ -323,7 +326,7 @@ private struct RailButtonStyle: ButtonStyle {
 
     /// The filled form of the rail's symbols, where SF Symbols has one.
     static func filled(_ name: String) -> String {
-        let filled: Set = ["bubble.left.and.bubble.right", "bolt", "square.grid.2x2", "record.circle"]
+        let filled: Set = ["bubble.left.and.bubble.right", "bolt", "square.grid.2x2", "record.circle", "lock.shield"]
         return filled.contains(name) ? name + ".fill" : name
     }
 

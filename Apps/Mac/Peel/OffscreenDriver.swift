@@ -440,6 +440,9 @@ final class OffscreenDriver {
         case "segments":
             // What the rail's Segments sets.
             model.destination = .segments
+        case "authenticator":
+            // What the rail's Authenticator sets.
+            model.destination = .authenticator
         case "apps":
             // What the rail's Apps does: the app last open there, or the store.
             model.openApps()

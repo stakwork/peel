@@ -126,6 +126,27 @@ struct RedactorTests {
         for sample in samples { #expect(redactor.redactText("k \(sample) end") == "k [key] end", "\(sample)") }
     }
 
+    @Test func authenticatorURIsAndSecretsAreScrubbed() {
+        let secret = "JBSWY3DPEHPK3PXP"
+        let totp = "failed parsing otpauth://totp/Stadeum%20DevOps:tom%40stakwork.com?secret=\(secret)&issuer=Stadeum%20DevOps next"
+        let redactedTotp = redactor.redactText(totp)
+        #expect(!redactedTotp.contains(secret))
+        #expect(!redactedTotp.contains("otpauth://"))
+        #expect(redactedTotp == "failed parsing [key] next")
+
+        let migration = "saw otpauth-migration://offline?data=CjEKCkhlbGxvV29ybGQ here"
+        let redactedMigration = redactor.redactText(migration)
+        #expect(!redactedMigration.contains("otpauth-migration://"))
+        #expect(!redactedMigration.contains("CjEKCkhlbGxvV29ybGQ"))
+        #expect(redactedMigration == "saw [key] here")
+
+        let param = "query ?issuer=GitHub&secret=\(secret)&digits=6"
+        let redactedParam = redactor.redactText(param)
+        #expect(!redactedParam.contains(secret))
+        #expect(redactedParam.contains("secret=[key]"))
+        #expect(redactedParam.contains("digits=6"))
+    }
+
     @Test func codeLikeTextIsNotMistakenForKeys() {
         let text = "Peel.AppModel.joinTribe in $s4Peel8AppModelC8joinTribe10agreedJoinMsat9confirmedMsatAA14PaymentOutcomeOSSs6UInt64VAHSgtYaF"
         #expect(redactor.redactText(text) == text)

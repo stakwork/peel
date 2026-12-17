@@ -149,6 +149,18 @@ public struct Profile: Sendable {
         }
     }
 
+    /// Two-factor authenticator secrets (`AuthenticatorVaultData`): in the
+    /// data-protection Keychain (`WhenUnlockedThisDeviceOnly`, never synced to
+    /// iCloud) for an app profile, or an owner-only file beside the words for
+    /// a development profile. Never written to SQLite; wiped on `delete()`.
+    public var authenticator: any SecretItem {
+        switch kind {
+        case .app: KeychainItem(service: "dev.peel.authenticator", account: name,
+                                accessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly)
+        case .development: FileItem(file: directory.appendingPathComponent("authenticator"))
+        }
+    }
+
     /// Where the agent's database lives, beside the account's.
     public var agentDatabase: URL { directory.appendingPathComponent("agent.sqlite") }
 
@@ -202,6 +214,8 @@ public struct Profile: Sendable {
         try homePeer.delete()
         // The boxes' links are this account key's: a restore links again from the box.
         try boxes.delete()
+        // Authenticator secrets live only in the hardware-backed item and go with the account.
+        try authenticator.delete()
         // An earlier build's Hive pairing goes too: one that could not be removed is reported, as the rest.
         try deleteLegacyHive()
         #if canImport(Security)

@@ -12,6 +12,7 @@ public enum Account {
         memesHost: String? = nil
     ) async throws -> Engine {
         let engine = try Engine(mnemonic: profile.loadMnemonic(pin: pin), storage: Storage(directory: profile.directory))
+        await engine.configureAuthenticator(profile.authenticator)
         if let server { try await engine.setServer(server) }
         if let tribeHost { try await engine.setTribeHost(tribeHost) }
         if let memesHost { try await engine.setMemesHost(memesHost) }
@@ -119,6 +120,7 @@ public enum Account {
         // once written down (`Engine.confirmWords`).
         try storage.set(needsRestore ? "1" : "0", for: .wordsConfirmed)
         let engine = try Engine(mnemonic: mnemonic, storage: storage)
+        await engine.configureAuthenticator(profile.authenticator)
         if let alias { try await engine.setAlias(alias) }
         try await engine.setServer(server)
         if let tribeHost { try await engine.setTribeHost(tribeHost) }

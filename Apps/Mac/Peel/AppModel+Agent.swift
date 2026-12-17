@@ -310,6 +310,13 @@ extension AppModel {
     /// (`BoxLinkOffer`), whose question waits over the main window, or a
     /// stranger's public app to open (`PublicAppLink`), a tribe (`TribeLink`), or an invite (`InviteLink`), held for onboarding. False for any other scheme.
     func openPeelLink(_ url: URL) -> Bool {
+        if let scheme = url.scheme?.lowercased(), scheme == "otpauth" || scheme == "otpauth-migration" {
+            handleAuthenticatorURL(url)
+            if phase == .ready, pendingAuthenticatorURI != nil {
+                destination = .authenticator
+            }
+            return true
+        }
         guard url.scheme?.lowercased() == "peel" else { return false }
         if url.host?.lowercased() == "home-setup", let link = HomeLink(url) {
             openHomeLink(link)

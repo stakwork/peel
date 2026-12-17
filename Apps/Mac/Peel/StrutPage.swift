@@ -62,6 +62,11 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
         case "http", "https":
             if action.navigationType == .linkActivated { follow(url, from: webView, open: open) }
             return .cancel
+        case "otpauth", "otpauth-migration":
+            if action.navigationType == .linkActivated, Self.personActed(in: webView) {
+                Task { @MainActor in open(url) }
+            }
+            return .cancel
         default:
             return .cancel
         }
@@ -91,6 +96,10 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
         openApp: (StrutAppLink) -> Void
     ) {
         guard let url = action.request.url else { return }
+        if let scheme = url.scheme?.lowercased(), scheme == "otpauth" || scheme == "otpauth-migration" {
+            if Self.personActed(in: webView) { Task { @MainActor in open(url) } }
+            return
+        }
         if !server.serves(url) {
             Self.follow(url, from: webView, open: open)
         } else if server.servesPage(url) {
@@ -109,6 +118,10 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
         for action: WKNavigationAction, from webView: WKWebView, box: OrgPageRequest, open: OpenURLAction
     ) {
         guard let url = action.request.url, personActed(in: webView) else { return }
+        if let scheme = url.scheme?.lowercased(), scheme == "otpauth" || scheme == "otpauth-migration" {
+            Task { @MainActor in open(url) }
+            return
+        }
         if !box.serves(url) {
             WebPane.follow(url, with: open)
         } else if action.sourceFrame.isMainFrame, let link = box.appLink(url, from: webView.url), let there = box.request(for: link) {

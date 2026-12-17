@@ -1,0 +1,649 @@
+{
+  "version": 1,
+  "totp_rfc6238": [
+    {
+      "name": "rfc6238_sha1_59",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "algorithm": "SHA1",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 59,
+      "expected": "94287082"
+    },
+    {
+      "name": "rfc6238_sha256_59",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "algorithm": "SHA256",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 59,
+      "expected": "46119246"
+    },
+    {
+      "name": "rfc6238_sha512_59",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "secret_hex": "31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334",
+      "algorithm": "SHA512",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 59,
+      "expected": "90693936"
+    },
+    {
+      "name": "rfc6238_sha1_1111111109",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "algorithm": "SHA1",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 1111111109,
+      "expected": "07081804"
+    },
+    {
+      "name": "rfc6238_sha256_1111111109",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "algorithm": "SHA256",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 1111111109,
+      "expected": "68084774"
+    },
+    {
+      "name": "rfc6238_sha512_1111111109",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "secret_hex": "31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334",
+      "algorithm": "SHA512",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 1111111109,
+      "expected": "25091201"
+    },
+    {
+      "name": "rfc6238_sha1_1111111111",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "algorithm": "SHA1",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 1111111111,
+      "expected": "14050471"
+    },
+    {
+      "name": "rfc6238_sha256_1111111111",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "algorithm": "SHA256",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 1111111111,
+      "expected": "67062674"
+    },
+    {
+      "name": "rfc6238_sha512_1111111111",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "secret_hex": "31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334",
+      "algorithm": "SHA512",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 1111111111,
+      "expected": "99943326"
+    },
+    {
+      "name": "rfc6238_sha1_1234567890",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "algorithm": "SHA1",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 1234567890,
+      "expected": "89005924"
+    },
+    {
+      "name": "rfc6238_sha256_1234567890",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "algorithm": "SHA256",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 1234567890,
+      "expected": "91819424"
+    },
+    {
+      "name": "rfc6238_sha512_1234567890",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "secret_hex": "31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334",
+      "algorithm": "SHA512",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 1234567890,
+      "expected": "93441116"
+    },
+    {
+      "name": "rfc6238_sha1_2000000000",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "algorithm": "SHA1",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 2000000000,
+      "expected": "69279037"
+    },
+    {
+      "name": "rfc6238_sha256_2000000000",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "algorithm": "SHA256",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 2000000000,
+      "expected": "90698825"
+    },
+    {
+      "name": "rfc6238_sha512_2000000000",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "secret_hex": "31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334",
+      "algorithm": "SHA512",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 2000000000,
+      "expected": "38618901"
+    },
+    {
+      "name": "rfc6238_sha1_20000000000",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "algorithm": "SHA1",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 20000000000,
+      "expected": "65353130"
+    },
+    {
+      "name": "rfc6238_sha256_20000000000",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "algorithm": "SHA256",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 20000000000,
+      "expected": "77737706"
+    },
+    {
+      "name": "rfc6238_sha512_20000000000",
+      "secret_base32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "secret_hex": "31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334",
+      "algorithm": "SHA512",
+      "digits": 8,
+      "period": 30,
+      "timestamp": 20000000000,
+      "expected": "47863826"
+    }
+  ],
+  "totp_standard_6digit": [
+    {
+      "name": "jbsw_sha1_epoch0",
+      "secret_base32": "JBSWY3DPEHPK3PXP",
+      "secret_hex": "48656c6c6f21deadbeef",
+      "algorithm": "SHA1",
+      "digits": 6,
+      "period": 30,
+      "timestamp": 0,
+      "expected": "282760"
+    },
+    {
+      "name": "jbsw_sha1_t59",
+      "secret_base32": "JBSWY3DPEHPK3PXP",
+      "secret_hex": "48656c6c6f21deadbeef",
+      "algorithm": "SHA1",
+      "digits": 6,
+      "period": 30,
+      "timestamp": 59,
+      "expected": "996554"
+    },
+    {
+      "name": "jbsw_sha1_2026",
+      "secret_base32": "JBSWY3DPEHPK3PXP",
+      "secret_hex": "48656c6c6f21deadbeef",
+      "algorithm": "SHA1",
+      "digits": 6,
+      "period": 30,
+      "timestamp": 1765843200,
+      "expected": "299509"
+    },
+    {
+      "name": "jbsw_sha1_leading_zero",
+      "secret_base32": "JBSWY3DPEHPK3PXP",
+      "secret_hex": "48656c6c6f21deadbeef",
+      "algorithm": "SHA1",
+      "digits": 6,
+      "period": 30,
+      "timestamp": 1700001680,
+      "expected": "003094"
+    },
+    {
+      "name": "strong160_sha1_30s",
+      "secret_base32": "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT",
+      "secret_hex": "00112233445566778899aabbccddeeff00112233",
+      "algorithm": "SHA1",
+      "digits": 6,
+      "period": 30,
+      "timestamp": 1765843200,
+      "expected": "846397"
+    },
+    {
+      "name": "strong160_sha256_30s",
+      "secret_base32": "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT",
+      "secret_hex": "00112233445566778899aabbccddeeff00112233",
+      "algorithm": "SHA256",
+      "digits": 6,
+      "period": 30,
+      "timestamp": 1765843200,
+      "expected": "002754"
+    },
+    {
+      "name": "strong160_sha512_60s",
+      "secret_base32": "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT",
+      "secret_hex": "00112233445566778899aabbccddeeff00112233",
+      "algorithm": "SHA512",
+      "digits": 6,
+      "period": 60,
+      "timestamp": 1765843200,
+      "expected": "572535"
+    },
+    {
+      "name": "strong160_sha256_8digits_15s",
+      "secret_base32": "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT",
+      "secret_hex": "00112233445566778899aabbccddeeff00112233",
+      "algorithm": "SHA256",
+      "digits": 8,
+      "period": 15,
+      "timestamp": 1765843215,
+      "expected": "72781794"
+    }
+  ],
+  "base32": {
+    "valid": [
+      {
+        "name": "rfc4648_f",
+        "input": "MY======",
+        "expected_hex": "66",
+        "normalized": "MY"
+      },
+      {
+        "name": "rfc4648_fo",
+        "input": "MZXQ====",
+        "expected_hex": "666f",
+        "normalized": "MZXQ"
+      },
+      {
+        "name": "rfc4648_foo",
+        "input": "MZXW6===",
+        "expected_hex": "666f6f",
+        "normalized": "MZXW6"
+      },
+      {
+        "name": "rfc4648_foob",
+        "input": "MZXW6YQ=",
+        "expected_hex": "666f6f62",
+        "normalized": "MZXW6YQ"
+      },
+      {
+        "name": "rfc4648_fooba",
+        "input": "MZXW6YTB",
+        "expected_hex": "666f6f6261",
+        "normalized": "MZXW6YTB"
+      },
+      {
+        "name": "rfc4648_foobar",
+        "input": "MZXW6YTBOI======",
+        "expected_hex": "666f6f626172",
+        "normalized": "MZXW6YTBOI"
+      },
+      {
+        "name": "unpadded_lowercase_spaces_hyphens",
+        "input": "  jbsw-y3dp ehpk\t3pxp  ",
+        "expected_hex": "48656c6c6f21deadbeef",
+        "normalized": "JBSWY3DPEHPK3PXP"
+      },
+      {
+        "name": "160bit_key",
+        "input": "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT",
+        "expected_hex": "00112233445566778899aabbccddeeff00112233",
+        "normalized": "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT"
+      }
+    ],
+    "invalid": [
+      {
+        "name": "empty",
+        "input": ""
+      },
+      {
+        "name": "whitespace_only",
+        "input": "   - \t "
+      },
+      {
+        "name": "padding_only",
+        "input": "========"
+      },
+      {
+        "name": "digit_0",
+        "input": "JBSWY3DP0HPK3PXP"
+      },
+      {
+        "name": "digit_1",
+        "input": "JBSWY3DP1HPK3PXP"
+      },
+      {
+        "name": "digit_8",
+        "input": "JBSWY3DP8HPK3PXP"
+      },
+      {
+        "name": "digit_9",
+        "input": "JBSWY3DP9HPK3PXP"
+      },
+      {
+        "name": "symbol_bang",
+        "input": "JBSWY3DP!HPK3PXP"
+      },
+      {
+        "name": "bad_length_mod8_1",
+        "input": "A"
+      },
+      {
+        "name": "bad_length_mod8_3",
+        "input": "MZX"
+      },
+      {
+        "name": "bad_length_mod8_6",
+        "input": "MZXW6Y"
+      },
+      {
+        "name": "mid_string_padding",
+        "input": "MZX=W6=="
+      },
+      {
+        "name": "unaligned_padding",
+        "input": "MZXW6="
+      }
+    ]
+  },
+  "otpauth_uri": {
+    "valid": [
+      {
+        "name": "standard_stadeum_devops",
+        "uri": "otpauth://totp/Stadeum%20DevOps:tom%40stakwork.com?secret=JBSWY3DPEHPK3PXP&issuer=Stadeum%20DevOps",
+        "expected": {
+          "issuer": "Stadeum DevOps",
+          "account": "tom@stakwork.com",
+          "secret": "JBSWY3DPEHPK3PXP",
+          "algorithm": "SHA1",
+          "digits": 6,
+          "period": 30,
+          "weak_secret": true
+        }
+      },
+      {
+        "name": "query_issuer_overrides_path_issuer",
+        "uri": "otpauth://totp/OldIssuer:alice@example.com?secret=AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT&issuer=New%20Issuer",
+        "expected": {
+          "issuer": "New Issuer",
+          "account": "alice@example.com",
+          "secret": "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT",
+          "algorithm": "SHA1",
+          "digits": 6,
+          "period": 30,
+          "weak_secret": false
+        }
+      },
+      {
+        "name": "account_only_with_query_issuer",
+        "uri": "otpauth://totp/alice%40example.com?secret=AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT&issuer=GitHub",
+        "expected": {
+          "issuer": "GitHub",
+          "account": "alice@example.com",
+          "secret": "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT",
+          "algorithm": "SHA1",
+          "digits": 6,
+          "period": 30,
+          "weak_secret": false
+        }
+      },
+      {
+        "name": "account_only_no_issuer",
+        "uri": "otpauth://totp/alice@example.com?secret=AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT",
+        "expected": {
+          "issuer": "",
+          "account": "alice@example.com",
+          "secret": "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT",
+          "algorithm": "SHA1",
+          "digits": 6,
+          "period": 30,
+          "weak_secret": false
+        }
+      },
+      {
+        "name": "uppercase_scheme_host_lowercase_secret_sha256_8digits_60s",
+        "uri": "OTPAUTH://TOTP/AWS:root?secret=aaisem2ekvthpcezvk54zxpo74abcirt&algorithm=sha256&digits=8&period=60",
+        "expected": {
+          "issuer": "AWS",
+          "account": "root",
+          "secret": "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT",
+          "algorithm": "SHA256",
+          "digits": 8,
+          "period": 60,
+          "weak_secret": false
+        }
+      },
+      {
+        "name": "sha512_min_period_15",
+        "uri": "otpauth://totp/Vault%3Aadmin?secret=AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT&algorithm=SHA512&digits=6&period=15",
+        "expected": {
+          "issuer": "Vault",
+          "account": "admin",
+          "secret": "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT",
+          "algorithm": "SHA512",
+          "digits": 6,
+          "period": 15,
+          "weak_secret": false
+        }
+      },
+      {
+        "name": "max_period_300_and_padded_secret",
+        "uri": "otpauth://totp/Acme:ops?secret=MZXW6YTBOI======&period=300",
+        "expected": {
+          "issuer": "Acme",
+          "account": "ops",
+          "secret": "MZXW6YTBOI",
+          "algorithm": "SHA1",
+          "digits": 6,
+          "period": 300,
+          "weak_secret": true
+        }
+      },
+      {
+        "name": "strips_bidi_and_control_chars_and_caps_128",
+        "uri": "otpauth://totp/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA:bob%E2%80%AE%E2%80%8F%0A%09%40example.com?secret=AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT",
+        "expected": {
+          "issuer": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "account": "bob @example.com",
+          "secret": "AAISEM2EKVTHPCEZVK54ZXPO74ABCIRT",
+          "algorithm": "SHA1",
+          "digits": 6,
+          "period": 30,
+          "weak_secret": false
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "name": "hotp_rejected",
+        "uri": "otpauth://hotp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&counter=1",
+        "reason": "hotp_unsupported"
+      },
+      {
+        "name": "migration_uri_rejected",
+        "uri": "otpauth-migration://offline?data=CjEKCkhlbGxv",
+        "reason": "unsupported_scheme"
+      },
+      {
+        "name": "https_rejected",
+        "uri": "https://example.com/totp?secret=JBSWY3DPEHPK3PXP",
+        "reason": "unsupported_scheme"
+      },
+      {
+        "name": "unknown_host",
+        "uri": "otpauth://other/GitHub:alice?secret=JBSWY3DPEHPK3PXP",
+        "reason": "invalid_uri"
+      },
+      {
+        "name": "missing_secret",
+        "uri": "otpauth://totp/GitHub:alice?issuer=GitHub",
+        "reason": "missing_secret"
+      },
+      {
+        "name": "empty_secret",
+        "uri": "otpauth://totp/GitHub:alice?secret=",
+        "reason": "missing_secret"
+      },
+      {
+        "name": "invalid_base32_secret",
+        "uri": "otpauth://totp/GitHub:alice?secret=0189INVALID",
+        "reason": "invalid_secret"
+      },
+      {
+        "name": "unknown_algorithm",
+        "uri": "otpauth://totp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&algorithm=MD5",
+        "reason": "unsupported_algorithm"
+      },
+      {
+        "name": "digits_7_rejected",
+        "uri": "otpauth://totp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&digits=7",
+        "reason": "invalid_digits"
+      },
+      {
+        "name": "digits_5_rejected",
+        "uri": "otpauth://totp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&digits=5",
+        "reason": "invalid_digits"
+      },
+      {
+        "name": "digits_non_numeric",
+        "uri": "otpauth://totp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&digits=six",
+        "reason": "invalid_digits"
+      },
+      {
+        "name": "period_below_min",
+        "uri": "otpauth://totp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&period=14",
+        "reason": "invalid_period"
+      },
+      {
+        "name": "period_above_max",
+        "uri": "otpauth://totp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&period=301",
+        "reason": "invalid_period"
+      },
+      {
+        "name": "period_zero",
+        "uri": "otpauth://totp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&period=0",
+        "reason": "invalid_period"
+      },
+      {
+        "name": "period_negative",
+        "uri": "otpauth://totp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&period=-30",
+        "reason": "invalid_period"
+      },
+      {
+        "name": "empty_label_and_issuer",
+        "uri": "otpauth://totp/?secret=JBSWY3DPEHPK3PXP",
+        "reason": "missing_label"
+      }
+    ]
+  },
+  "hkdf_vault_key": [
+    {
+      "name": "seed_0123_to_ef",
+      "seed": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "info": "peel authenticator vault v1",
+      "expected_key_hex": "5efa5c65850360f21663ce9c201fe73ff5b4c21365f11f92d366d27a1786ac5e"
+    },
+    {
+      "name": "seed_all_zeros",
+      "seed": "0000000000000000000000000000000000000000000000000000000000000000",
+      "info": "peel authenticator vault v1",
+      "expected_key_hex": "af89920b281d1ebaba87f43d77291ed21d4c378dde1f53b0c2e9df650268cd31"
+    }
+  ],
+  "vault_seal": {
+    "live": {
+      "name": "live_entry_seal_open",
+      "seed": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "key_hex": "5efa5c65850360f21663ce9c201fe73ff5b4c21365f11f92d366d27a1786ac5e",
+      "entry_id": "550e8400-e29b-41d4-a716-446655440000",
+      "aad": "peel.totp.v1:550e8400-e29b-41d4-a716-446655440000",
+      "nonce_hex": "000102030405060708090a0b",
+      "plaintext_json": "{\"account\":\"tom@stakwork.com\",\"algorithm\":\"SHA1\",\"createdAt\":1765843200,\"deleted\":false,\"digits\":6,\"id\":\"550e8400-e29b-41d4-a716-446655440000\",\"issuer\":\"Stadeum DevOps\",\"period\":30,\"secret\":\"JBSWY3DPEHPK3PXP\",\"v\":1}",
+      "sealed_value": "v1:AAECAwQFBgcICQoLcXj1266x61jZ6r6ksMO2KDWNBWTk4VPtPfEJ61vq-uC2Ti1y3BLOy75EOE_9PBOpUduMOjiIcXuQEeK9g1aZ96TjThA3FdOQlU5r6A4cr6lily4RVUNCgDi2xhtAcmtluvFIdC3l4DGCy-EfFxfj86vIcBmf-w76MKjWzZXTjvLkr-V85A0fofaOGEq6d0Z8M4eVetVPYhUtIgF7ancHpK4451BuyE4U8jlBgg_WCEGEXUueNAJL7_DblzSohxgT43AcWApaOyEYZLoE6sRWNHb0X0iN1ajnr4H6elPn6cmzBxYcDTzX"
+    },
+    "deleted": {
+      "name": "deleted_tombstone_seal_open",
+      "seed": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "key_hex": "5efa5c65850360f21663ce9c201fe73ff5b4c21365f11f92d366d27a1786ac5e",
+      "entry_id": "550e8400-e29b-41d4-a716-446655440000",
+      "aad": "peel.totp.v1:550e8400-e29b-41d4-a716-446655440000",
+      "nonce_hex": "a0a1a2a3a4a5a6a7a8a9aaab",
+      "plaintext_json": "{\"deleted\":true,\"id\":\"550e8400-e29b-41d4-a716-446655440000\",\"v\":1}",
+      "sealed_value": "v1:oKGio6SlpqeoqaqrN-eBeTxGg_ckrO6qrSi97qGVZ7IX4qjHZtgBhcBSq6xD1mrtCfBzYA4FDIiovWfO9fvRKPJ3iT8hmtit0p2ngIZP0K_hrTW0G-GlRANSYn5fUQ"
+    },
+    "tampered": [
+      {
+        "name": "flipped_ciphertext_bit",
+        "seed": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "entry_id": "550e8400-e29b-41d4-a716-446655440000",
+        "sealed_value": "v1:AAECAwQFBgcICQoLcXj12q6x61jZ6r6ksMO2KDWNBWTk4VPtPfEJ61vq-uC2Ti1y3BLOy75EOE_9PBOpUduMOjiIcXuQEeK9g1aZ96TjThA3FdOQlU5r6A4cr6lily4RVUNCgDi2xhtAcmtluvFIdC3l4DGCy-EfFxfj86vIcBmf-w76MKjWzZXTjvLkr-V85A0fofaOGEq6d0Z8M4eVetVPYhUtIgF7ancHpK4451BuyE4U8jlBgg_WCEGEXUueNAJL7_DblzSohxgT43AcWApaOyEYZLoE6sRWNHb0X0iN1ajnr4H6elPn6cmzBxYcDTzX"
+      },
+      {
+        "name": "flipped_auth_tag_bit",
+        "seed": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "entry_id": "550e8400-e29b-41d4-a716-446655440000",
+        "sealed_value": "v1:AAECAwQFBgcICQoLcXj1266x61jZ6r6ksMO2KDWNBWTk4VPtPfEJ61vq-uC2Ti1y3BLOy75EOE_9PBOpUduMOjiIcXuQEeK9g1aZ96TjThA3FdOQlU5r6A4cr6lily4RVUNCgDi2xhtAcmtluvFIdC3l4DGCy-EfFxfj86vIcBmf-w76MKjWzZXTjvLkr-V85A0fofaOGEq6d0Z8M4eVetVPYhUtIgF7ancHpK4451BuyE4U8jlBgg_WCEGEXUueNAJL7_DblzSohxgT43AcWApaOyEYZLoE6sRWNHb0X0iN1ajnr4H6elPn6cmzBxYcDTxX"
+      },
+      {
+        "name": "wrong_entry_id_aad",
+        "seed": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "entry_id": "550e8400-e29b-41d4-a716-446655440001",
+        "sealed_value": "v1:AAECAwQFBgcICQoLcXj1266x61jZ6r6ksMO2KDWNBWTk4VPtPfEJ61vq-uC2Ti1y3BLOy75EOE_9PBOpUduMOjiIcXuQEeK9g1aZ96TjThA3FdOQlU5r6A4cr6lily4RVUNCgDi2xhtAcmtluvFIdC3l4DGCy-EfFxfj86vIcBmf-w76MKjWzZXTjvLkr-V85A0fofaOGEq6d0Z8M4eVetVPYhUtIgF7ancHpK4451BuyE4U8jlBgg_WCEGEXUueNAJL7_DblzSohxgT43AcWApaOyEYZLoE6sRWNHb0X0iN1ajnr4H6elPn6cmzBxYcDTzX"
+      },
+      {
+        "name": "wrong_seed_key",
+        "seed": "0000000000000000000000000000000000000000000000000000000000000000",
+        "entry_id": "550e8400-e29b-41d4-a716-446655440000",
+        "sealed_value": "v1:AAECAwQFBgcICQoLcXj1266x61jZ6r6ksMO2KDWNBWTk4VPtPfEJ61vq-uC2Ti1y3BLOy75EOE_9PBOpUduMOjiIcXuQEeK9g1aZ96TjThA3FdOQlU5r6A4cr6lily4RVUNCgDi2xhtAcmtluvFIdC3l4DGCy-EfFxfj86vIcBmf-w76MKjWzZXTjvLkr-V85A0fofaOGEq6d0Z8M4eVetVPYhUtIgF7ancHpK4451BuyE4U8jlBgg_WCEGEXUueNAJL7_DblzSohxgT43AcWApaOyEYZLoE6sRWNHb0X0iN1ajnr4H6elPn6cmzBxYcDTzX"
+      },
+      {
+        "name": "wrong_version_prefix",
+        "seed": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "entry_id": "550e8400-e29b-41d4-a716-446655440000",
+        "sealed_value": "v2:AAECAwQFBgcICQoLcXj1266x61jZ6r6ksMO2KDWNBWTk4VPtPfEJ61vq-uC2Ti1y3BLOy75EOE_9PBOpUduMOjiIcXuQEeK9g1aZ96TjThA3FdOQlU5r6A4cr6lily4RVUNCgDi2xhtAcmtluvFIdC3l4DGCy-EfFxfj86vIcBmf-w76MKjWzZXTjvLkr-V85A0fofaOGEq6d0Z8M4eVetVPYhUtIgF7ancHpK4451BuyE4U8jlBgg_WCEGEXUueNAJL7_DblzSohxgT43AcWApaOyEYZLoE6sRWNHb0X0iN1ajnr4H6elPn6cmzBxYcDTzX"
+      },
+      {
+        "name": "missing_version_prefix",
+        "seed": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "entry_id": "550e8400-e29b-41d4-a716-446655440000",
+        "sealed_value": "AAECAwQFBgcICQoLcXj1266x61jZ6r6ksMO2KDWNBWTk4VPtPfEJ61vq-uC2Ti1y3BLOy75EOE_9PBOpUduMOjiIcXuQEeK9g1aZ96TjThA3FdOQlU5r6A4cr6lily4RVUNCgDi2xhtAcmtluvFIdC3l4DGCy-EfFxfj86vIcBmf-w76MKjWzZXTjvLkr-V85A0fofaOGEq6d0Z8M4eVetVPYhUtIgF7ancHpK4451BuyE4U8jlBgg_WCEGEXUueNAJL7_DblzSohxgT43AcWApaOyEYZLoE6sRWNHb0X0iN1ajnr4H6elPn6cmzBxYcDTzX"
+      },
+      {
+        "name": "truncated_payload",
+        "seed": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "entry_id": "550e8400-e29b-41d4-a716-446655440000",
+        "sealed_value": "v1:AAECAwQFBgcICQoLcXj1266x61g"
+      },
+      {
+        "name": "invalid_base64url",
+        "seed": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "entry_id": "550e8400-e29b-41d4-a716-446655440000",
+        "sealed_value": "v1:not!valid@base64url###"
+      }
+    ]
+  }
+}

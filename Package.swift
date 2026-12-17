@@ -95,7 +95,10 @@ let package = Package(
         .testTarget(
             name: "PeelCoreTests",
             dependencies: ["PeelCore", "PeelPush", "PeelTestSupport", .product(name: "GRDB", package: "GRDB.swift")],
-            resources: [.copy("WalletVectors/vectors.json")]
+            resources: [
+                .copy("WalletVectors/vectors.json"),
+                .copy("AuthenticatorVectors"),
+            ]
         ),
         // The app's model, on a real engine and profile; no window, no server.
         .testTarget(name: "PeelUITests", dependencies: ["PeelUI", "PeelCore", "AgentKit", "PeelTestSupport"]),

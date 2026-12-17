@@ -75,7 +75,7 @@ public final class AppModel {
 
     /// What the sidebar has selected.
     public enum Destination: Hashable, Sendable {
-        case threads, segments, mentions, automations, payments, account
+        case threads, segments, mentions, automations, payments, authenticator, account
         /// The agent chat, Peel's own row in Direct messages.
         case agent
         case chat(String)
@@ -100,7 +100,7 @@ public final class AppModel {
         public var isChats: Bool {
             switch self {
             case .chat, .agent, .mentions, .threads: true
-            case .apps, .app, .boxApp, .payments, .automations, .segments, .account: false
+            case .apps, .app, .boxApp, .payments, .automations, .segments, .authenticator, .account: false
             }
         }
     }
@@ -111,11 +111,12 @@ public final class AppModel {
     }
 
     public var phase: Phase = .loading {
-        // Locked, no call is watched.
+        // Locked, no call is watched, and Authenticator re-locks immediately.
         didSet {
             if phase != oldValue {
                 TimelineLog.log("app phase \(oldValue) -> \(phase)")
                 calls.watchesRecent = phase == .ready
+                if phase != .ready { lockAuthenticator() }
                 phaseChanged(phase)
                 updateActiveLease()
             }
@@ -598,24 +599,32 @@ public final class AppModel {
     /// default earlier builds read, else `PINTimeout.unsetDefault`.
     public private(set) var pinTimeoutHours = PINTimeout.unsetDefault
 
-    public init(platform: Platform) {
+    public convenience init(platform: Platform) {
+        var resolved: Profile?
+        var initialNotice: String?
+        do {
+            if let development = UserDefaults.standard.string(forKey: "profile") {
+                resolved = try Profile(name: development, kind: .development)
+            } else {
+                resolved = try Profile(name: "default", kind: .app)
+            }
+        } catch {
+            initialNotice = PeelError.noted(error)
+        }
+        // A reinstall finds the Keychain of the app that was deleted: clear it before the profile is used.
+        #if canImport(Security)
+        if let resolved { FreshInstall.run(profile: resolved, wiper: SystemKeychainWiper()) }
+        #endif
+        self.init(platform: platform, profile: resolved, initialNotice: initialNotice)
+    }
+
+    init(platform: Platform, profile: Profile?, initialNotice: String? = nil) {
         self.platform = platform
         notifier = Notifier(presence: platform.presence)
         calls = CallStore(provider: platform.calls)
         talk = TalkStore(provider: platform.calls)
-        do {
-            if let development = UserDefaults.standard.string(forKey: "profile") {
-                profile = try Profile(name: development, kind: .development)
-            } else {
-                profile = try Profile(name: "default", kind: .app)
-            }
-        } catch {
-            notice = PeelError.noted(error)
-        }
-        // A reinstall finds the Keychain of the app that was deleted: clear it before the profile is used.
-        #if canImport(Security)
-        if let profile { FreshInstall.run(profile: profile, wiper: SystemKeychainWiper()) }
-        #endif
+        self.profile = profile
+        self.notice = initialNotice
         talk.developmentHome = profile.flatMap { TalkHome.development(for: $0) }
         // One call at a time: Talk and a group call each wait for the other.
         talk.otherCall = { [weak self] in self?.calls.call?.title }
@@ -1785,6 +1794,21 @@ public final class AppModel {
     /// The file holds an agent key that differs from the one connected
     /// here; the connect panel offers it (`adoptSyncedAgentKey`).
     public private(set) var agentKeyAvailable = false
+    /// Whether the Authenticator screen is unlocked right now after a fresh
+    /// biometric/passcode check (`AppModel+Authenticator`).
+    public internal(set) var authenticatorUnlocked = false
+    /// Live 2FA entries loaded in memory ONLY while `authenticatorUnlocked` is true.
+    public internal(set) var authenticatorEntries: [AuthenticatorEntry] = []
+    /// Latest observed clock drift (`deviceTime - serverTime`) in seconds, if known.
+    public internal(set) var authenticatorClockSkew: TimeInterval?
+    /// An `otpauth://totp/...` URI waiting for confirmation once Authenticator unlocks.
+    public var pendingAuthenticatorURI: TOTPUri?
+    /// Guard against overlapping biometric prompts while unlocking Authenticator.
+    @ObservationIgnored var authenticatorAuthenticating = false
+    /// 60-second idle auto-lock task for Authenticator.
+    @ObservationIgnored var authenticatorIdleTask: Task<Void, Never>?
+    /// Test seam replacing the system biometric/passcode check for Authenticator.
+    @ObservationIgnored public var authenticatorGate: (@Sendable (String) async -> Bool)?
 
     /// Someone in a boost, a thread or a call: you, or who they said they
     /// are (a tribe member by alias, or the contact, whose key is the chat's).
@@ -1820,6 +1844,8 @@ public final class AppModel {
         guard self.engine === engine else { return }
         if colours != syncedColours { syncedColours = colours }
         agentKeyAvailable = adoptable
+        await refreshAuthenticatorIfUnlocked(engine)
+        guard self.engine === engine else { return }
         guard let biometrics = profile?.biometrics, let wish else {
             biometricsOffered = false
             return
@@ -1857,7 +1883,9 @@ public final class AppModel {
         }
         return PreferenceCapabilities(
             biometrics: platform.syncsBiometrics && profile?.biometrics != nil,
-            pinTimeout: profile?.requiresPIN == true, agentCredential: agentCredential
+            pinTimeout: profile?.requiresPIN == true,
+            agentCredential: agentCredential,
+            authenticator: profile?.authenticator
         )
     }
 
@@ -1964,6 +1992,9 @@ public final class AppModel {
         syncedColours = [:]
         biometricsOffered = false
         agentKeyAvailable = false
+        lockAuthenticator()
+        authenticatorClockSkew = nil
+        pendingAuthenticatorURI = nil
         lastActiveAt = nil
         leftForegroundAt = nil
         lockOffersBiometrics = false
@@ -1971,7 +2002,7 @@ public final class AppModel {
         notifier.reset()
     }
 
-    private func attach(_ engine: Engine) async {
+    func attach(_ engine: Engine) async {
         // An error from before this account opened no longer applies.
         notice = nil
         serverCheckNotice = nil

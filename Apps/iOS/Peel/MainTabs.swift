@@ -72,6 +72,9 @@ struct MainTabs: View {
             SheetStack { JoinTribeSheet(link: model.joiningTribeLink ?? "") }
         }
         .environment(\.openURL, OpenURLAction { url in
+            // Authenticator setup links open Peel's confirmation sheet directly.
+            if let scheme = url.scheme?.lowercased(), scheme == "otpauth" || scheme == "otpauth-migration",
+               router.open(peelLink: url) { return .handled }
             // A tribe link opens in Peel: its chat, or the Join sheet filled in; never the system's.
             if model.openTribeLink(url.absoluteString) { return .handled }
             // A public app's link opens in Peel (queued while locked), never in the system's browser.

@@ -15,6 +15,9 @@ extension AppModel {
     public func leftForeground() {
         Diagnostics.setForeground(false)
         leftForegroundAt = .now
+        // Only where the app is suspended: on the Mac, Cmd-Tab to a browser to type a code
+        // must not lock Authenticator (sleep, idle, Peel's lock and leaving the screen still do).
+        if authenticatorUnlocked, platform.suspendsInBackground { lockAuthenticator() }
         // The PIN timeout counts from here, also after the system ends Peel in the background.
         if phase == .ready, !platform.locksOnlyAtLaunch { profile?.rememberedPIN?.touch(activeAt: .now) }
         activeLease.isForeground = false

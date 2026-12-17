@@ -66,6 +66,17 @@ public struct BiometricUnlock: Sendable {
         default: return nil
         }
     }
+
+    /// Whether the device can verify its owner via biometrics or system passcode/password.
+    public static var deviceOwnerAuthAvailable: Bool {
+        LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+    }
+
+    /// Prompts for a fresh Face ID / Touch ID / device passcode (or Mac system
+    /// password) verification independent of Peel's opt-in app-unlock flag.
+    public static func checkDeviceOwner(reason: String) async -> Bool {
+        await SystemBiometricChecker().check(reason: reason)
+    }
 }
 
 /// Asks for a face: the system on a device, a fake in tests.

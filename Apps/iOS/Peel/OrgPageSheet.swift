@@ -228,12 +228,32 @@ private struct OrgPageBody<Page: PhonePage>: View {
     /// Whether `state` is kept alive in `PhoneRouter.appPages` across leaves.
     var kept = false
     @Environment(AppModel.self) private var model
+    /// Authenticator over the page for a tapped `otpauth://` link: closing the page
+    /// could make the service start its 2FA setup again with a new key.
+    @State private var authenticatorOverPage = false
 
     var body: some View {
         let controller = state.controller
         let wallet = state.wallet
-        OrgWebView(state: state, model: model, visible: visible, media: media, kept: kept)
+        OrgWebView(
+            state: state, model: model, visible: visible, media: media, kept: kept,
+            onAuthenticatorLink: { url in
+                model.handleAuthenticatorURL(url)
+                if model.pendingAuthenticatorURI != nil { authenticatorOverPage = true }
+            }
+        )
             .id(state.page.id)
+            .sheet(isPresented: $authenticatorOverPage) {
+                NavigationStack {
+                    AuthenticatorScreen()
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { authenticatorOverPage = false }
+                            }
+                        }
+                }
+                .environment(model)
+            }
             .overlay(alignment: .top) {
                 if controller.isLoading {
                     ProgressView(value: controller.progress)
@@ -495,6 +515,9 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
     /// Whether `state` is kept in `PhoneRouter.appPages` across leaves rather
     /// than torn down on dismantle.
     let kept: Bool
+    /// Invoked when the person taps an `otpauth://` link inside an embedded app (e.g. Stadeum DevOps).
+    /// Handed to the delegate on every update: a kept page's delegate outlives the view that made it.
+    let onAuthenticatorLink: (URL) -> Void
 
     @MainActor final class Coordinator {
         let state: OrgPageState<Page>
@@ -514,6 +537,7 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
         if let existing = state.webView {
             existing.removeFromSuperview()
             state.coordinator?.visible = visible
+            state.coordinator?.onAuthenticatorLink = onAuthenticatorLink
             return existing
         }
         if state.tornDown { return TouchWebView(frame: .zero) }
@@ -523,6 +547,7 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
             location: state.location, mediaPrompts: state.mediaPrompts, media: media
         )
         coordinator.visible = visible
+        coordinator.onAuthenticatorLink = onAuthenticatorLink
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = page.websiteDataStore
         // A page's own `<video playsinline>` (strut's camera sheet's
@@ -558,6 +583,7 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
 
     func updateUIView(_ webView: TouchWebView, context: Context) {
         state.coordinator?.visible = visible
+        state.coordinator?.onAuthenticatorLink = onAuthenticatorLink
     }
 
     static func dismantleUIView(_ webView: TouchWebView, coordinator: Coordinator) {
@@ -590,6 +616,8 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
         /// The sheet is on screen.
         var visible = false
         private let media: Bool
+        /// Where a tapped `otpauth://` link goes (`OrgWebView.onAuthenticatorLink`).
+        var onAuthenticatorLink: (URL) -> Void = { _ in }
 
         init(
             page: Page, controller: OrgPageController<Page>, model: AppModel,
@@ -638,6 +666,11 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
                 return mainFrame ? .cancel : .allow
             case "http", "https":
                 if action.navigationType == .linkActivated { follow(url, from: action, in: webView) }
+                return .cancel
+            case "otpauth", "otpauth-migration":
+                if action.navigationType == .linkActivated, (webView as? TouchWebView)?.personActed == true {
+                    onAuthenticatorLink(url)
+                }
                 return .cancel
             default:
                 return .cancel
@@ -726,6 +759,10 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
             for action: WKNavigationAction, windowFeatures: WKWindowFeatures
         ) -> WKWebView? {
             guard let url = action.request.url else { return nil }
+            if let scheme = url.scheme?.lowercased(), scheme == "otpauth" || scheme == "otpauth-migration" {
+                if (webView as? TouchWebView)?.personActed == true { onAuthenticatorLink(url) }
+                return nil
+            }
             if page.serves(url) {
                 guard action.sourceFrame.isMainFrame else { return nil }
                 if page.isUIPage(url) {

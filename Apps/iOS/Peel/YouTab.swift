@@ -43,6 +43,7 @@ struct YouTab: View {
                         .listRowBackground(Theme.attention.opacity(0.12))
                 }
                 Section {
+                    NavigationLink("Authenticator", value: YouRoute.authenticator)
                     NavigationLink(value: YouRoute.words) {
                         if model.wordsConfirmed {
                             Text("Recovery words")
@@ -154,6 +155,7 @@ struct YouTab: View {
             .onDisappear { justChecked = false }
             .navigationDestination(for: YouRoute.self) { route in
                 switch route {
+                case .authenticator: AuthenticatorScreen()
                 case .voice: VoiceScreen()
                 case .words:
                     WordsScreen {

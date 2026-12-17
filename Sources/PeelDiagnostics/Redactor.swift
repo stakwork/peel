@@ -192,6 +192,9 @@ public struct Redactor: Sendable {
     ]
 
     private static let keys: [Rule] = [
+        // 2FA authenticator setup URIs and `secret=` parameters must never survive redaction.
+        Rule("\\botpauth(?:-migration)?://\\S+", "[key]", options: .caseInsensitive),
+        Rule("(?<![A-Za-z0-9_])(secret)\\s*=\\s*[^&\\s\"'()\\]}>,;]+", "$1=[key]", options: .caseInsensitive),
         // 12 or more lowercase words in a row: a recovery phrase, or prose.
         Rule("\\b(?:[a-z]{3,8}\\s+){11,}[a-z]{3,8}\\b", "[key]"),
         Rule("\\b[xyz]prv[1-9A-HJ-NP-Za-km-z]{20,}", "[key]"),

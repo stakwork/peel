@@ -93,6 +93,9 @@ struct MainView: View {
             })
         }
         .environment(\.openURL, OpenURLAction { url in
+            // Authenticator setup links open Peel's Authenticator confirmation sheet directly.
+            if let scheme = url.scheme?.lowercased(), scheme == "otpauth" || scheme == "otpauth-migration",
+               model.openPeelLink(url) { return .handled }
             // A tribe link opens in Peel: its chat, or the Join form; never the system's.
             if model.openTribeLink(url.absoluteString) { return .handled }
             // A public app's link opens in Peel's web pane, as an external peel:// link does.
@@ -102,6 +105,17 @@ struct MainView: View {
             model.web.linkAction(url)
             return .handled
         })
+        // An otpauth:// link queued while Peel was locked opens Authenticator once ready.
+        .onAppear {
+            if model.phase == .ready, model.pendingAuthenticatorURI != nil {
+                model.destination = .authenticator
+            }
+        }
+        .onChange(of: model.phase) { _, phase in
+            if phase == .ready, model.pendingAuthenticatorURI != nil {
+                model.destination = .authenticator
+            }
+        }
         // The Join form a tapped tribe link asked for (`AppModel.openTribeLink`).
         .peelPopover(isPresented: Binding(
             get: { model.joiningTribeLink != nil },
@@ -307,6 +321,8 @@ struct Detail: View {
                 AutomationsView()
             case .payments:
                 PaymentsView(model: model)
+            case .authenticator:
+                AuthenticatorView()
             case .account:
                 AccountView()
             case .agent:

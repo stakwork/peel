@@ -166,22 +166,29 @@ struct MemesServer: Sendable {
     /// `success: false` a refusal, anything else the file. The status of
     /// "not found" is unknown, so a 404 is read the same way.
     func preferences(token: Token) async throws -> String? {
+        try await preferencesWithDate(token: token).body
+    }
+
+    /// Same as `preferences(token:)`, also returning the HTTP `Date` header when present
+    /// so `Engine` can detect device clock skew for TOTP codes without an extra request.
+    func preferencesWithDate(token: Token) async throws -> (body: String?, serverDate: Date?) {
         var request = URLRequest(url: base.appendingPathComponent("preferences"))
         request.setValue("Bearer \(token.value)", forHTTPHeaderField: "Authorization")
         let transfer = Web.Transfer(
             limit: Self.preferencesLimit, what: "the preferences file", progress: nil, accepting: [200, 404]
         )
         let (data, response) = try await Self.run(transfer, Self.session.dataTask(with: request))
+        let serverDate = response.value(forHTTPHeaderField: "Date").flatMap(TOTPGenerator.parseHTTPDate)
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             guard Self.success(json["success"]) == false, json["error"] as? String == "Preferences not found" else {
                 throw Failure.refused("the preferences file", response.statusCode)
             }
-            return nil
+            return (nil, serverDate)
         }
         guard response.statusCode == 200, let text = String(data: data, encoding: .utf8) else {
             throw Failure.refused("the preferences file", response.statusCode)
         }
-        return text
+        return (text, serverDate)
     }
 
     /// `POST /preferences`: the whole encrypted file, with the account's

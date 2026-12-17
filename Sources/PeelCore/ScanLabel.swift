@@ -7,7 +7,7 @@ import Foundation
 public struct ScanLabel: Sendable, Equatable {
     /// What the pill's icon shows.
     public enum Kind: Sendable, Equatable {
-        case web, peel, invoice, contact, tribe, invite, text
+        case web, peel, invoice, contact, tribe, invite, authenticator, text
     }
 
     public let kind: Kind
@@ -19,6 +19,16 @@ public struct ScanLabel: Sendable, Equatable {
     public init(_ code: String) {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = trimmed.lowercased()
+        if lower.hasPrefix("otpauth://") || lower.hasPrefix("otpauth-migration://") {
+            // Never expose raw URI parameters (especially `secret=`) on the camera pill.
+            if let parsed = try? TOTPUri.parse(trimmed), !parsed.issuer.isEmpty {
+                let issuer = parsed.issuer.count > Self.maxText ? String(parsed.issuer.prefix(Self.maxText)) + "…" : parsed.issuer
+                self.init(kind: .authenticator, text: String(localized: "Authenticator · \(issuer)", table: "Shared"))
+            } else {
+                self.init(kind: .authenticator, text: String(localized: "Authenticator", table: "Shared"))
+            }
+            return
+        }
         if lower.hasPrefix("peel://"), let url = URL(string: trimmed) {
             if let app = PublicAppLink(peelLink: url) {
                 self.init(kind: .peel, text: String(localized: "Open \(Self.bare(app.host)) in Peel", table: "Shared"))

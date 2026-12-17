@@ -11,12 +11,22 @@ struct PeelApp: App {
     #endif
 
     init() {
-        // First: crash recording starts before anything that could crash, and
+        // Everything this process creates (database, journal) is private to the user.
+        umask(0o077)
+        #if os(macOS)
+        // Before anything reads or writes Peel's folder or settings (crash
+        // recording writes into the folder): the download build brings out
+        // what the sandboxed Peel it replaces left, or the Keychain they
+        // share would be wiped as a fresh install's.
+        if MacUpdate.feed != nil { Self.bringOutSandboxedData() }
+        // A sandboxed Peel (TestFlight) on a Mac where the download holds the
+        // account: stop before `FreshInstall` could wipe its words.
+        if MacUpdate.isSandboxed { Self.stopIfTheDownloadHoldsTheAccount() }
+        #endif
+        // Then crash recording starts before anything that could crash, and
         // before the model, which reads how the last run ended.
         CrashRecorder.install()
         _model = State(initialValue: AppModel(platform: .mac()))
-        // Everything this process creates (database, journal) is private to the user.
-        umask(0o077)
         // At info and below LiveKit logs the server it connects to.
         LiveKitSDK.setLogLevel(.warning)
         #if os(macOS)
@@ -26,6 +36,52 @@ struct PeelApp: App {
         _ = Offscreen.drive
         #endif
     }
+
+    #if os(macOS)
+    /// `SandboxedData.bringOut`, or a stop: opening without the data would
+    /// wipe the account's words from the Keychain the sandboxed Peel shares.
+    private static func bringOutSandboxedData() {
+        let me = ProcessInfo.processInfo.processIdentifier
+        let others = Bundle.main.bundleIdentifier.map {
+            NSRunningApplication.runningApplications(withBundleIdentifier: $0).contains { $0.processIdentifier != me }
+        } ?? false
+        do {
+            try SandboxedData.bringOut(othersRunning: others)
+        } catch {
+            let alert = NSAlert()
+            switch error {
+            case SandboxedData.Stop.otherPeelRunning:
+                alert.messageText = String(localized: "Quit the other Peel first")
+            case SandboxedData.Stop.otherDataOutside:
+                alert.messageText = String(localized: "Couldn't bring over your data")
+                alert.informativeText = String(localized: "Another Peel's data is in ~/Library/Application Support/Peel.")
+            default:
+                alert.messageText = String(localized: "Couldn't bring over your data")
+                alert.informativeText = String(describing: error)
+            }
+            NSApplication.shared.activate()
+            alert.runModal()
+            exit(1)
+        }
+    }
+
+    /// `SandboxedData.heldOutside`: offers the download and quits.
+    private static func stopIfTheDownloadHoldsTheAccount() {
+        guard UserDefaults.standard.string(forKey: "profile") == nil,
+              let profile = try? Profile(name: "default", kind: .app),
+              SandboxedData.heldOutside(profile, sandboxed: true) else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Peel is set up outside the App Store on this Mac")
+        alert.informativeText = String(localized: "Open the Peel you downloaded.")
+        alert.addButton(withTitle: String(localized: "Download"))
+        alert.addButton(withTitle: String(localized: "Quit"))
+        NSApplication.shared.activate()
+        if alert.runModal() == .alertFirstButtonReturn, let download = MacUpdate.download {
+            NSWorkspace.shared.open(download)
+        }
+        exit(0)
+    }
+    #endif
 
     var body: some Scene {
         // One main window (the web pane, the viewer and the selection are
@@ -74,6 +130,14 @@ struct PeelApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 760)
         .commands {
+            // The download build only: TestFlight and the App Store update the others.
+            CommandGroup(after: .appInfo) {
+                if MacUpdater.shared.feed != nil {
+                    Button("Check for Updates…") {
+                        Task { await MacUpdater.shared.check(asked: true) }
+                    }
+                }
+            }
             CommandGroup(replacing: .newItem) {
                 MainWindow.MenuItem()
             }
@@ -207,7 +271,13 @@ enum MainWindow {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var model: AppModel? {
         didSet {
-            model?.phaseChanged = { DictationController.shared.accountChanged(unlocked: $0 == .ready) }
+            model?.phaseChanged = { [weak model] phase in
+                DictationController.shared.accountChanged(unlocked: phase == .ready)
+                // The download marks the account it holds, for a sandboxed Peel (`SandboxedData.heldOutside`).
+                if phase == .ready, MacUpdate.feed != nil, let profile = model?.profile, profile.kind == .app {
+                    try? profile.heldOutsideSandbox.write(Data("1".utf8))
+                }
+            }
             openLinks()
         }
     }
@@ -239,6 +309,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DictationController.shared.history = { [weak self] in self?.model?.unlockedStorage }
         DictationController.shared.start()
         RecordingController.sweepLeftovers()
+        MacUpdater.shared.start()
         // A key press, click or scroll in Peel's windows is use, which puts
         // the PIN timeout off.
         NSEvent.addLocalMonitorForEvents(

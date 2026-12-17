@@ -47,7 +47,7 @@ public enum FreshInstall {
         "dev.peel", "dev.peel.pin", "dev.peel.biometric", "dev.peel.biometric-check",
         "dev.peel.agent", "dev.peel.strut", "dev.peel.brain", "dev.peel.home-peer",
         "dev.peel.boxes", "dev.peel.authenticator", "dev.peel.hive", "dev.peel.memory", "dev.peel.automations",
-        pushKeyService,
+        "dev.peel.outside-sandbox", pushKeyService,
     ]
 
     /// The push key's service (`KeychainPushKeyStore.service`), kept in a group

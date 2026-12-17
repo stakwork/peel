@@ -58,21 +58,57 @@ enum PaymentsRoute: Hashable {
     case payment(PaymentItem.ID)
 }
 
+/// Key for an app's kept web view inside Apps (`PhoneRouter.appPages`).
+enum PhoneAppKey: Hashable {
+    /// A linked Stadeum server's app, at the live version (`version == nil`) or a preview version.
+    case box(box: URL, name: String, version: String?)
+    /// A stranger's public app, by its normalized URL.
+    case visit(url: URL)
+
+    /// Same app across versions/reopens: opening a preview drops the live one (and vice versa).
+    var owner: String {
+        switch self {
+        case .box(let box, let name, _): WorkspaceApp.id(box: box, name: name)
+        case .visit(let url): "public:\(url.absoluteString)"
+        }
+    }
+}
+
+/// A kept app page in `PhoneRouter.appPages`.
+@MainActor
+enum KeptPhonePage {
+    case org(OrgPageState<OrgPageRequest>)
+    case visit(OrgPageState<PublicPage>)
+
+    func tearDown() {
+        switch self {
+        case .org(let state): state.tearDown()
+        case .visit(let state): state.tearDown()
+        }
+    }
+}
+
 /// What Apps can push: an app, opened inside the tab like any screen of
 /// Peel's, with ‹ to leave it, rather than a sheet over everything. Apps is
 /// every app's home, so whichever way one is opened (its row, a worker's
 /// invite, a `peel://open` link) it is shown here.
 enum AppsRoute: Hashable {
     /// A linked Stadeum server's app, with the person's token.
-    case org(OrgPageRequest)
+    case org(OrgPageRequest, keep: PhoneAppKey)
     /// A public app, with no credential (strut's R7).
-    case visit(PublicPage)
+    case visit(PublicPage, keep: PhoneAppKey)
+
+    var keepKey: PhoneAppKey {
+        switch self {
+        case .org(_, let keep), .visit(_, let keep): keep
+        }
+    }
 
     /// One page is one route: the pages are compared by id.
     private var key: String {
         switch self {
-        case .org(let page): "org:\(page.id)"
-        case .visit(let page): "visit:\(page.id)"
+        case .org(let page, _): "org:\(page.id)"
+        case .visit(let page, _): "visit:\(page.id)"
         }
     }
 
@@ -90,15 +126,15 @@ enum YouRoute: Hashable {
 /// it (`openChat`, `open(_:)`, `openThread`, `openPayment`).
 ///
 /// The model's `destination` is still what is open, as on the Mac: it is
-/// what marks a chat read, closes a thread that is not its chat's and
-/// keeps money notifications away from Payments. The router writes it from
-/// what is on screen (`shown`), and follows it when the model moves it
-/// itself (`focus(on:)`, `openThread`, `openFromNotification`, a chat
-/// removed), through `follow`.
+/// what marks a chat read, pauses a thread while on another tab or closes
+/// one that is not its chat's, and keeps money notifications away from
+/// Payments. The router writes it from what is on screen (`shown`), and
+/// follows it when the model moves it itself (`focus(on:)`, `openThread`,
+/// `openFromNotification`, a chat removed), through `follow`.
 @MainActor @Observable
 final class PhoneRouter {
     var tab = PhoneTab.chats {
-        didSet { if tab != oldValue { changedTab(from: oldValue) } }
+        didSet { if tab != oldValue { publish() } }
     }
     var chats: [ChatsRoute] = [] { didSet { publish() } }
     var payments: [PaymentsRoute] = []
@@ -133,15 +169,15 @@ final class PhoneRouter {
     var talkMinimized = false
 
     @ObservationIgnored private let model: AppModel
-    /// The thread open over a chat when its tab (Chats) was
-    /// left, opened again on coming back to that chat: leaving clears the
-    /// model's, as the destination moves.
-    @ObservationIgnored private var threadAway: [PhoneTab: ThreadRef] = [:]
     /// Set while `follow` changes the tab and a stack together, so the
     /// model hears the outcome once rather than the tab with the old stack.
     @ObservationIgnored private var holding = false
     /// The thread whose sheet is going down (`thread`).
     private var closingThread: ThreadRef?
+    /// Apps' web views kept across leaves (three at most, least recent torn
+    /// down), so switching to Chats and returning to an app in Apps resumes
+    /// right where the person left it without reloading.
+    @ObservationIgnored let appPages = KeepAlive<PhoneAppKey, KeptPhonePage>(limit: 3) { $0.tearDown() }
 
     init(model: AppModel) {
         self.model = model
@@ -172,6 +208,7 @@ final class PhoneRouter {
         apps = []
         you = []
         orgPage = nil
+        evictAllPages()
         waitingTribe = nil
         if !keepingInvite {
             pendingInvite = nil
@@ -258,21 +295,98 @@ final class PhoneRouter {
     }
 
     /// Shown inside Apps (`AppsRoute.visit`), its store listed for Forget
-    /// (`PhoneWeb.remember`).
+    /// (`PhoneWeb.remember`), and its web view kept across leaves (`appPages`).
     private func show(_ link: PublicAppLink, invited: Bool) {
         model.openingPublicApp(link, invited: invited)
-        let page = PublicPage(link)
+        let key = PhoneAppKey.visit(url: link.url)
+        let page: PublicPage
+        if !invited, case .visit(let existing)? = appPages.existing(for: key), !existing.hasProblem {
+            _ = appPages.value(for: key, owner: key.owner) { .visit(existing) }
+            page = existing.page
+        } else {
+            if appPages.contains(key) { appPages.evict(where: { $0 == key }) }
+            let fresh = PublicPage(link)
+            _ = appPages.value(for: key, owner: key.owner) { .visit(OrgPageState(page: fresh)) }
+            page = fresh
+        }
         PhoneWeb.remember(page, in: model.profile)
         orgPage = nil
         tab = .apps
-        apps = [.visit(page)]
+        apps = [.visit(page, keep: key)]
     }
 
-    /// A linked server's app from its row in Apps, pushed there.
-    func openInApps(_ page: OrgPageRequest) {
+    /// The kept box-app page for `key` when it is still healthy; evicts and
+    /// returns nil if it failed to load so reopening fetches fresh.
+    func keptOrgPage(for key: PhoneAppKey) -> OrgPageRequest? {
+        guard case .org(let state)? = appPages.existing(for: key) else { return nil }
+        if state.hasProblem {
+            appPages.evict(where: { $0 == key })
+            return nil
+        }
+        return state.page
+    }
+
+    func existingOrgState(for key: PhoneAppKey) -> OrgPageState<OrgPageRequest>? {
+        if case .org(let state)? = appPages.existing(for: key) { state } else { nil }
+    }
+
+    func existingPublicState(for key: PhoneAppKey) -> OrgPageState<PublicPage>? {
+        if case .visit(let state)? = appPages.existing(for: key) { state } else { nil }
+    }
+
+    /// A linked server's app from its row in Apps, pushed there and kept alive.
+    func openInApps(_ page: OrgPageRequest, key: PhoneAppKey) {
+        if case .org(let existing)? = appPages.existing(for: key), existing.page != page || existing.hasProblem {
+            appPages.evict(where: { $0 == key })
+        }
+        _ = appPages.value(for: key, owner: key.owner) { .org(OrgPageState(page: page)) }
         orgPage = nil
         tab = .apps
-        apps = [.org(page)]
+        apps = [.org(page, keep: key)]
+    }
+
+    /// Tears down every kept app web view (lock, sign-out or reset).
+    func evictAllPages() {
+        appPages.evictAll()
+    }
+
+    /// Tears down kept app web views that are not currently pushed in Apps (memory warning).
+    func evictBackgroundPages() {
+        let onStack = Set(apps.map(\.keepKey))
+        appPages.evict(where: { !onStack.contains($0) })
+    }
+
+    /// Tears down kept pages of boxes no longer linked.
+    func evictUnlinkedBoxes(linked: Set<URL>) {
+        appPages.evict(where: {
+            if case .box(let box, _, _) = $0 { !linked.contains(box) } else { false }
+        })
+    }
+
+    /// Pops and tears down kept box apps that are no longer listed.
+    func evictUnlistedBoxApps(listed: Set<String>) {
+        apps.removeAll {
+            if case .org(_, let keep) = $0 { !listed.contains(keep.owner) } else { false }
+        }
+        appPages.evict(where: {
+            if case .box = $0 { !listed.contains($0.owner) } else { false }
+        })
+    }
+
+    /// Pops and tears down a public app removed from Apps.
+    func evictPublicApp(_ link: PublicAppLink) {
+        let key = PhoneAppKey.visit(url: link.url)
+        apps.removeAll { $0.keepKey == key }
+        appPages.evict(where: { $0 == key })
+    }
+
+    /// Pops and tears down kept public apps on an origin whose connection was disconnected.
+    func evictPublicOrigin(_ origin: String) {
+        let matches: (PhoneAppKey) -> Bool = { key in
+            if case .visit(let url) = key { OrgPageRequest.origin(of: url) == origin } else { false }
+        }
+        apps.removeAll { matches($0.keepKey) }
+        appPages.evict(where: matches)
     }
 
     // MARK: Worker invites
@@ -280,23 +394,27 @@ final class PhoneRouter {
     /// A worker's invite (`InviteLink`), tapped as `peel://join?…` or taken
     /// off the clipboard: for a new account it is held for onboarding, which
     /// fills in its invite step, and the app it names (`a=`) waits to open
-    /// once the account is ready; an account already here ignores the invite
-    /// (saying so in a notice) and only opens the app (now if unlocked, else after the PIN), as Android
-    /// does. A tapped link wins over the clipboard, which is then not read.
+    /// once the account is ready with sign-in pre-granted; an account already
+    /// here ignores the invite (saying so in a notice) and opens the app as an
+    /// ordinary public app (consent sheet required, now if unlocked, else
+    /// after the PIN), matching the Mac. A tapped link wins over the
+    /// clipboard, which is then not read.
     func take(invite link: String) {
         clipboardChecked = true
         let hasAccount = model.profile?.hasAccount == true
+        let invited = !hasAccount
         pendingInvite = hasAccount ? nil : link
         if hasAccount {
-            // Said, not dropped silently: the invite only sets up a new account, and the app it names still opens below.
+            // Said, not dropped silently: the invite only sets up a new account, and the app it names still opens below
+            // as an ordinary public app (consent sheet required).
             model.notice = String(localized: "This invite is for setting up a new account. Peel already has an account on this iPhone. To use the invite, go to You → Forget this account first.")
         }
         guard let app = InviteLink.appOf(link) else { return }
         if model.phase == .ready {
-            show(app, invited: true)
+            show(app, invited: invited)
         } else {
             waitingLink = app
-            waitingLinkInvited = true
+            waitingLinkInvited = invited
         }
     }
 
@@ -418,8 +536,7 @@ final class PhoneRouter {
 
     // MARK: Keeping the model and the stacks together
 
-    /// Tells the model what is now on screen, and opens the thread that
-    /// was open over it when its tab was left.
+    /// Tells the model what is now on screen.
     private func publish() {
         guard !holding else { return }
         let shown = shown
@@ -428,16 +545,6 @@ final class PhoneRouter {
             quietly.disablesAnimations = true
             withTransaction(quietly) { model.destination = shown }
         }
-        if let thread = threadAway.removeValue(forKey: tab), model.selectedChat == thread.chat {
-            model.openThread = thread
-        }
-    }
-
-    private func changedTab(from old: PhoneTab) {
-        if old == .chats, let thread = model.openThread {
-            threadAway[old] = thread
-        }
-        publish()
     }
 
     /// The model moved its destination itself (`focus(on:)`, `openThread`,

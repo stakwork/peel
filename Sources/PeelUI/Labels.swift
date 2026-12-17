@@ -88,7 +88,7 @@ extension Message {
     /// Peel's own, and its text as the official apps show it, on one line
     /// as a preview shows it; empty when it has no words.
     public func controlLine(by sender: Sender) -> String {
-        let text = MessageMarkup.plainText(shownText)
+        let text = MessageMarkup.plainText(shownText, maxCharacters: Self.controlLineLength * 2)
         guard !text.isEmpty else { return "" }
         let line = "\(sender.label): \(text)"
         return line.count > Self.controlLineLength ? String(line.prefix(Self.controlLineLength - 1)) + "…" : line

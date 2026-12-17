@@ -31,9 +31,13 @@ struct ProposalCardView: View {
     /// always shows. A tribe's card starts shut: the post is someone else's.
     var details: AgentDisclosure?
     /// Why it offers Reject alone: only an admin of its strut accepts it,
-    /// and Peel decides it with the person's own token
-    /// (`ProposalWatch.onlyAdminAccepts`). Nil offers both.
+    /// Peel decides it with the person's own token, and that strut has not
+    /// said the person is an admin there (`ProposalWatch.onlyAdminAccepts`).
+    /// Nil offers both, and Return accepts as on any card.
     var adminOnly: String?
+    /// Dismisses a finished card from the end of the agent chat; nil where
+    /// the card stays on its line or post, or while it is still open.
+    var dismiss: (() -> Void)?
 
     @Environment(\.listRowExpanding) private var expanding
 
@@ -151,17 +155,23 @@ struct ProposalCardView: View {
                 ProposalStatus(shown: shown)
             }
         }
-        if let details {
-            Button {
-                details.toggle(expanding: expanding)
-            } label: {
-                row.contentShape(Rectangle())
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
+            if let details {
+                Button {
+                    details.toggle(expanding: expanding)
+                } label: {
+                    row.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(open ? String(localized: "Hide the details") : String(localized: "Show the details"))
+                .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
+            } else {
+                row
             }
-            .buttonStyle(.plain)
-            .help(open ? String(localized: "Hide the details") : String(localized: "Show the details"))
-            .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
-        } else {
-            row
+            if let dismiss {
+                IconButton("xmark", help: String(localized: "Dismiss", table: "Shared"), size: .sm, action: dismiss)
+                    .padding(.vertical, -4)
+            }
         }
     }
 }
@@ -264,7 +274,8 @@ struct OrgProposalRow: View {
             proposal: card.kept, org: card.org, stance: card.deciding.map { .deciding(accept: $0) } ?? .waiting, note: card.note,
             input: AgentDisclosures(rowID: rowID, rows: model.agentOpenRows).open("input"),
             answer: card.deciding != nil || card.kept.isOver ? nil : { accept in Task { await watch.decide(card.key, accept: accept) } },
-            adminOnly: watch.onlyAdminAccepts(card.key)
+            adminOnly: watch.onlyAdminAccepts(card.key),
+            dismiss: card.kept.isOver ? { watch.dismiss(card.key) } : nil
         )
         .padding(.horizontal, Theme.Space.xl)
         .padding(.vertical, Theme.Space.sm)

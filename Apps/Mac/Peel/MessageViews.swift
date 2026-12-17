@@ -500,6 +500,11 @@ enum MessageMenu {
         if let call = row.call {
             copy = CallCard.menuEntries(call)
         } else if let text = message.shownText.nilIfEmpty {
+            if row.longPreview != nil {
+                copy.append(.button(String(localized: "Show full message", table: "Shared"), systemImage: "text.alignleft") {
+                    model.openReader(row)
+                })
+            }
             copy.append(.copyText(text))
             if !message.deleted, let link = MessageMarkup.firstLink(in: text) {
                 copy.append(.copy(String(localized: "Copy link"), text: link.absoluteString, systemImage: "link"))
@@ -510,7 +515,8 @@ enum MessageMenu {
                 }
             }
         }
-        // A run of images: what acts on one image is on that tile's own menu.
+        // A run of images: what acts on one image is on that tile's own menu;
+        // the row's menu saves all of them at once.
         let oneMessage = row.images.count < 2
         var file: [MenuEntry] = []
         if oneMessage, message.attachmentKind != nil, message.uploadState != .pending {
@@ -518,6 +524,13 @@ enum MessageMenu {
                 file.append(.copy(String(localized: "Copy image"), systemImage: "photo") { model.copyImage(message) })
             }
             file.append(.button(String(localized: "Save as…"), systemImage: "square.and.arrow.down") { Task { await model.save(message) } })
+        } else if !oneMessage {
+            let saveable = row.images.filter { $0.attachmentKind != nil && $0.uploadState != .pending }
+            if saveable.count > 1 {
+                file.append(.button(String(localized: "Save all…"), systemImage: "square.and.arrow.down.on.square") {
+                    Task { await model.saveAll(saveable) }
+                })
+            }
         }
         if message.isRetryable() {
             return .sections(
@@ -542,7 +555,7 @@ enum MessageMenu {
                                  shortcut: .key("b")) { Task { await model.quickBoost(message) } })
         }
         var pin: [MenuEntry] = []
-        if let tribe = model.tribes[message.chat], tribe.canManage, message.isPinnable {
+        if oneMessage, let tribe = model.tribes[message.chat], tribe.canManage, message.isPinnable {
             if tribe.pin == message.uuid {
                 pin.append(.button(String(localized: "Unpin from top of tribe"), systemImage: "pin.slash") {
                     Task { await model.pin(nil, in: tribe.pubkey) }
@@ -573,6 +586,7 @@ enum MessageMenu {
 
 /// A message's body on the row: the quote, the attachment, then the text.
 struct MessageContent: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.inAgentDM) private var inAgentDM
     let row: ChatRow
 
@@ -608,6 +622,11 @@ struct MessageContent: View {
                 if let call = row.call {
                     CallCard(row: row, link: call)
                         .rowMenu(row.id, menu)
+                } else if let preview = row.longPreview {
+                    // Too long for a list row: its start, and the rest in the reader.
+                    MessageText(text: preview.text, chat: message.chat, agentLinks: inAgentDM && !message.fromMe)
+                        .rowMenu(row.id, menu)
+                    ShowMoreButton(preview: preview) { model.openReader(row) }
                 } else if !text.isEmpty {
                     MessageText(text: text, chat: message.chat, agentLinks: inAgentDM && !message.fromMe)
                         .rowMenu(row.id, menu)

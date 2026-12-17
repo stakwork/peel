@@ -239,9 +239,34 @@ extension AppModel {
         openThread(ThreadRef(chat: message.chat, uuid: root))
     }
 
+    /// Next `(open, paused)` thread state when `destination` moves from `old`
+    /// to `new`. Leaving a chat for another section (Apps, Payments,
+    /// Automations, Segments, Account) pauses its open thread so its
+    /// observation stops while away, and returning to that same chat reopens
+    /// it; moving between other sections keeps it paused; navigating to
+    /// another chat, Mentions, Threads, the agent, or `nil` clears both.
+    nonisolated static func threadAfterMoving(
+        from old: Destination?, to new: Destination?,
+        open: ThreadRef?, paused: ThreadRef?
+    ) -> (open: ThreadRef?, paused: ThreadRef?) {
+        if let new, !new.isChats {
+            if let oldChat = old?.chat {
+                return (nil, open?.chat == oldChat ? open : nil)
+            }
+            return (nil, paused)
+        }
+        guard let chat = new?.chat else { return (nil, nil) }
+        if let open, open.chat == chat { return (open, nil) }
+        if let paused, paused.chat == chat { return (paused, nil) }
+        return (nil, nil)
+    }
+
     /// Opens a thread from anywhere (the Threads list), in its chat.
     public func openThread(_ thread: ThreadRef) {
-        if selectedChat != thread.chat { destination = .chat(thread.chat) }
+        if selectedChat != thread.chat {
+            pausedThread = nil
+            destination = .chat(thread.chat)
+        }
         openThread = thread
         composerFocus[.thread(thread), default: 0] += 1
     }
@@ -261,12 +286,14 @@ extension AppModel {
     /// closing the open thread.
     public func openDetails(of chat: String) {
         closeThread()
+        reader = nil
         detailsChat = chat
     }
 
     public func closeThread() {
         if let openThread { replyTargets[.thread(openThread)] = nil }
         openThread = nil
+        pausedThread = nil
     }
 
     /// Leaves a tribe, or removes one this account can no longer post in
@@ -277,9 +304,10 @@ extension AppModel {
         let exit = tribes[pubkey]?.exit
         do {
             try await engine.leaveTribe(pubkey)
+            if pausedThread?.chat == pubkey { pausedThread = nil }
             if selectedChat == pubkey { destination = nil }
         } catch {
-            conversationNotices[pubkey] = PeelError.noted(error, couldNot: (exit ?? .leave).failure)
+            showConversationError(error, couldNot: (exit ?? .leave).failure, in: pubkey)
         }
     }
 
@@ -347,7 +375,7 @@ extension AppModel {
             try await sendText(text, to: chat)
             return true
         } catch {
-            conversationNotices[chat] = PeelError.noted(error, couldNot: String(localized: "send", table: "Shared"))
+            showConversationError(error, couldNot: String(localized: "send", table: "Shared"), in: chat)
             return false
         }
     }
@@ -387,7 +415,7 @@ extension AppModel {
                 try await sendText(text, to: chat, replyTo: replyTo, inThread: inThread)
                 return true
             } catch {
-                conversationNotices[chat] = PeelError.noted(error, couldNot: String(localized: "send", table: "Shared"))
+                showConversationError(error, couldNot: String(localized: "send", table: "Shared"), in: chat)
                 replyTargets[composer] = reply
                 return false
             }
@@ -614,12 +642,68 @@ extension AppModel {
     /// (Save as…). Quarantined; nothing is opened.
     public func save(_ message: Message) async {
         await download(message)
-        guard let id = message.id, let file = attachment(id).file,
-              let target = platform.files.saveLocation(named: fileName(of: message) ?? file.lastPathComponent) else { return }
+        guard let id = message.id, let file = attachment(id).file else { return }
+        let name = await suggestedSaveName(of: message, file: file)
+        guard let target = platform.files.saveLocation(named: name) else { return }
         do {
             try await Task.detached { try UserFiles.copy(file, to: target, replacing: true) }.value
         } catch {
             conversationNotices[message.chat] = PeelError.noted(error, couldNot: String(localized: "save the file", table: "Shared"))
+        }
+    }
+
+    /// Lets the person pick a folder, then downloads (if needed) and copies
+    /// every attachment in `messages` there under non-colliding names
+    /// (Save all…). Quarantined; nothing is opened.
+    public func saveAll(_ messages: [Message]) async {
+        let saveable = messages.filter { $0.attachmentKind != nil && $0.uploadState != .pending }
+        guard !saveable.isEmpty,
+              let directory = platform.files.saveDirectory(prompt: String(localized: "Save", table: "Shared")) else { return }
+        let chat = saveable[0].chat
+        let now = Date()
+        var items: [(file: URL, fileName: String?, kind: AttachmentKind?, mediaType: String?)] = []
+        var failed = 0
+        for message in saveable {
+            await download(message)
+            guard let id = message.id, let file = attachment(id).file else {
+                failed += 1
+                continue
+            }
+            items.append((file, fileName(of: message), attachmentKind(of: message), message.mediaType))
+        }
+        var lastError: Error?
+        let toSave = items
+        if !toSave.isEmpty {
+            let result = await Task.detached { () -> (failed: Int, error: Error?) in
+                let accessed = directory.startAccessingSecurityScopedResource()
+                defer { if accessed { directory.stopAccessingSecurityScopedResource() } }
+                var copyFailed = 0
+                var last: Error?
+                for item in toSave {
+                    do {
+                        let name = UserFiles.suggestedName(
+                            fileName: item.fileName, kind: item.kind, mediaType: item.mediaType,
+                            file: item.file, date: now
+                        )
+                        _ = try UserFiles.save(item.file, named: name, in: directory)
+                    } catch {
+                        copyFailed += 1
+                        last = error
+                    }
+                }
+                return (copyFailed, last)
+            }.value
+            failed += result.failed
+            lastError = result.error
+        }
+        if failed > 0 {
+            if let lastError, failed == saveable.count {
+                conversationNotices[chat] = PeelError.noted(lastError, couldNot: String(localized: "save the files", table: "Shared"))
+            } else if failed == saveable.count {
+                conversationNotices[chat] = String(localized: "Could not save the files.", table: "Shared")
+            } else {
+                conversationNotices[chat] = String(localized: "Could not save \(failed) of \(saveable.count) files.", table: "Shared")
+            }
         }
     }
 
@@ -629,11 +713,21 @@ extension AppModel {
     public func saveToDownloads(_ message: Message) async {
         await download(message)
         guard let id = message.id, let file = attachment(id).file else { return }
+        let name = await suggestedSaveName(of: message, file: file)
         do {
-            attachment(id).savedTo = try await UserFiles.saveToDownloads(file, named: fileName(of: message) ?? file.lastPathComponent)
+            attachment(id).savedTo = try await UserFiles.saveToDownloads(file, named: name)
         } catch {
             conversationNotices[message.chat] = PeelError.noted(error, couldNot: String(localized: "save to Downloads", table: "Shared"))
         }
+    }
+
+    private func suggestedSaveName(of message: Message, file: URL) async -> String {
+        let rawName = fileName(of: message)
+        let kind = attachmentKind(of: message)
+        let mediaType = message.mediaType
+        return await Task.detached {
+            UserFiles.suggestedName(fileName: rawName, kind: kind, mediaType: mediaType, file: file)
+        }.value
     }
 
     /// Shows a saved file in the Finder, selected. Never opens it.

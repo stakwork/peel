@@ -109,6 +109,7 @@ struct PeelPhoneApp: App {
                         model.boxes.close()
                         router.orgPage = nil
                         router.apps = []
+                        router.evictAllPages()
                     }
                 }
                 // A tapped push: opened now if an account is open, else it
@@ -121,6 +122,7 @@ struct PeelPhoneApp: App {
                 .onOpenURL { url in _ = router.open(peelLink: url) }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                     Diagnostics.memoryWarning()
+                    router.evictBackgroundPages()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
                     model.willTerminate()
@@ -209,9 +211,14 @@ struct RootView: View {
         ZStack {
             switch model.phase {
             case .loading:
-                PeelSpinner(size: 28)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Theme.background.ignoresSafeArea())
+                // Full-screen centre, matching `LaunchScreen.storyboard`'s
+                // empty wheel so the hand-off has no jump; `delayed: false`
+                // keeps the wheel on screen from frame 1.
+                ZStack {
+                    Theme.background
+                    PeelSpinner(size: 28, delayed: false)
+                }
+                .ignoresSafeArea()
             case .locked:
                 LockScreen()
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))

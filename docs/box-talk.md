@@ -92,7 +92,7 @@ recognizer for each turn and does not wait for the streaming one that
   \<name\>", the context menu (New conversation, History) and the screen
   are Talk's as they are. History is kept by the home's id (below), so a
   box has its own.
-- **The home's id** is `box:<BoxLink.url>`, the same way `Setting.callJamie`
+- **The home's id** is `box:<BoxLink.url>`, the same way `CallStartSettings.jamie`
   and `BoxLink.home` name a box. A workspace's id is a slug and the dev
   home's is `@development`, so no two can be the same.
 - **The Mac's button** is the Hive row's `TalkButton`, moved out of

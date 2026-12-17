@@ -459,7 +459,7 @@ public struct DeviceActions: Sendable {
         while true {
             do {
                 switch try await reader.read(id) {
-                case .record(let record): return record
+                case .record(let record, _): return record
                 case .gone: throw ProposalRefused("strut has no proposal \(id).")
                 case .forbidden: throw ProposalRefused("strut's proposal \(id) is not this Mac's to read.")
                 }

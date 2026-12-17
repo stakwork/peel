@@ -98,6 +98,7 @@ struct PhonePresence: AppPresence {
 struct PhoneFiles: FilePicking {
     func open(prompt: String?, multiple: Bool, directories: Bool, types: [UTType]) -> [URL]? { nil }
     func saveLocation(named name: String) -> URL? { nil }
+    func saveDirectory(prompt: String?) -> URL? { nil }
     func reveal(_ file: URL) {}
 }
 
@@ -160,7 +161,7 @@ final class PhoneWeb: WebPresenting {
 
 /// Calls over LiveKit, each an `IOSCallSession`, and Talk calls, each a `TalkSession`.
 struct LiveKitCalls: CallProvider {
-    func join(_ ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool) -> any OngoingCall {
+    func join(_ ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool, includePeelWindows: Bool) -> any OngoingCall {
         IOSCallSession(ticket: ticket, link: link, chat: chat, title: title, camera: camera, stay: stay)
     }
 

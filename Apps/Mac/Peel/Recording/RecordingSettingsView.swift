@@ -158,8 +158,9 @@ private struct RecordPage: View {
     private var stateText: String? {
         switch recording.phase {
         case .idle: nil
-        case .starting: String(localized: "Choose a screen to record")
+        case .picking: String(localized: "Choose a screen to record")
         case .ready: String(localized: "Press Record on the bar at the bottom of the screen")
+        case .starting: String(localized: "Starting…")
         case .recording: String(localized: "Recording: stop it from the bar at the bottom of the screen")
         case .paused: String(localized: "Paused: resume or stop it from the bar at the bottom of the screen")
         case .stopping: String(localized: "Saving…")

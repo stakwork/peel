@@ -212,9 +212,9 @@ struct ProposalTests {
         }
         defer { strut.stop() }
         let client = try StrutProposalClient(strut: try #require(URL(string: "http://127.0.0.1:\(strut.port)/lab")), token: "person-token", name: "Acme")
-        let (listed, others) = try await client.pending(actor: "tom")
-        #expect(listed.map(\.id) == ["p3f9aKq2xy"] && others == 1)
-        #expect(try await client.proposal("p3f9aKq2xy") == .record(listed[0]))
+        let (listed, others, admin) = try await client.pending(actor: "tom")
+        #expect(listed.map(\.id) == ["p3f9aKq2xy"] && others == 1 && !admin, "a strut from before says nothing of who reads it")
+        #expect(try await client.proposal("p3f9aKq2xy") == .record(listed[0], admin: false))
         #expect(try await client.proposal("kates-record") == .gone)
         #expect(try await client.proposal("secret-one") == .forbidden)
         await #expect(throws: PeelError.self) { try await client.proposal("../etc") }
@@ -251,6 +251,35 @@ struct ProposalTests {
         await #expect(throws: refused) { try await box.proposal("p3f9aKq2xy") }
         await #expect(throws: refused) { try await box.decide("p3f9aKq2xy", accept: false) }
         #expect(!"\(box)".contains("old-token") && !String(reflecting: box).contains("old-token"), "never described with its token")
+    }
+
+    /// Whether the person reading is an admin there (strut#1362's `viewer`,
+    /// beside the pending list and on a record): only `admin` as JSON's
+    /// `true`. No `viewer`, as a strut from before sends, or any other
+    /// value, is not an admin.
+    @Test(arguments: [
+        (#""viewer":{"admin":true},"#, true),
+        ("", false),
+        (#""viewer":{"admin":false},"#, false),
+        (#""viewer":{"admin":"true"},"#, false),
+        (#""viewer":{"admin":1},"#, false),
+        (#""viewer":{},"#, false),
+        (#""viewer":true,"#, false),
+    ])
+    func whetherTheReaderIsAnAdminIsStrutsViewerAlone(viewer: String, admin: Bool) async throws {
+        let plain = String(decoding: Self.json(#""status":"pending","#), as: UTF8.self)
+        let read = String(decoding: Self.json(#""status":"pending",\#(viewer)"#), as: UTF8.self)
+        let strut = try await HTTPStub { _, request in
+            let line = request.prefix { $0 != "\r" }
+            if line.hasPrefix("GET /lab/proposals?status=pending ") { return (200, #"{\#(viewer)"proposals":[\#(plain)]}"#) }
+            if line.hasPrefix("GET /lab/proposals/p3f9aKq2xy ") { return (200, read) }
+            return (500, "{}")
+        }
+        defer { strut.stop() }
+        let client = try StrutProposalClient(strut: try #require(URL(string: "http://127.0.0.1:\(strut.port)/lab")), token: "person-token", name: "Acme")
+        let listed = try await client.pending(actor: "tom")
+        #expect(listed.admin == admin && listed.mine.map(\.id) == ["p3f9aKq2xy"])
+        #expect(try await client.proposal("p3f9aKq2xy") == .record(listed.mine[0], admin: admin))
     }
 }
 
@@ -601,5 +630,31 @@ extension ProposalTests {
         let back = try #require(try profile.storage().proposals().first)
         #expect(back.source == box && back.post?.conversation == "host/sphinx/3f9a0c21b7e4" && back.record.onlyAdminAccepts)
         #expect(back.record.by.conversation == "host/sphinx/3f9a0c21b7e4")
+    }
+
+    /// Dismissing a finished proposal persists `dismissedAt`; updating it with a final record
+    /// keeps it dismissed, while reopening it clears `dismissedAt` along with `ending`.
+    @Test func aDismissedProposalRoundTripsAndReopensCleanly() throws {
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let t1 = t0.addingTimeInterval(30)
+        let rejected = try ProposalRecord(strut: Data(#"""
+            {"id":"p-dismiss-1","step":"app/grant","title":"Grant access","status":"rejected",
+             "by":{"workflow":"orchestrator","runId":"r1","actor":"ada-3f9a"}}
+            """#.utf8))
+        let kept = KeptProposal(source: Self.acmeBox, record: rejected, readAt: t0, ending: .final(t0), dismissedAt: t1)
+        #expect(kept.isOver && kept.isDismissed)
+
+        let profile = TempProfile()
+        try profile.storage().keepProposal(kept)
+        let back = try #require(try profile.storage().proposals().first)
+        #expect(back.dismissedAt == t1 && back.isDismissed)
+
+        let stillRejected = back.updated(with: rejected, at: t1.addingTimeInterval(10))
+        #expect(stillRejected.dismissedAt == t1 && stillRejected.isDismissed)
+
+        var reopened = rejected
+        reopened.status = .pending
+        let open = back.updated(with: reopened, at: t1.addingTimeInterval(20))
+        #expect(!open.isOver && !open.isDismissed && open.dismissedAt == nil)
     }
 }

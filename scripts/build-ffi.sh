@@ -146,7 +146,18 @@ IOS_SIM_LIB="${SPHINX_IOS_SIM_LIB:-}"
 STAGE="$CACHE/xcframework-stage"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/Headers"
-cp "$HEADER" "$STAGE/Headers/sphinxrsFFI.h"
+# LiveKit's Rust library (RustLiveKitUniFFI, from LiveKit 2.11) declares the
+# same UniFFI helper types, RustBuffer, ForeignBytes and RustCallStatus, with
+# a newer layout (RustBuffer's capacity and len are 64-bit there, 32-bit
+# here), behind the same header guard. Clang refuses two modules defining one
+# struct differently, so any Swift file that sees both fails to compile. The
+# core's copies get a Sphinxrs prefix, in the header and in the bindings
+# alike: C type names are not part of any symbol, so the library is
+# unchanged, and the lock still checks the files as downloaded.
+unclash() { # source destination
+  perl -pe 's/\b(RustBuffer|ForeignBytes|RustCallStatus|UNIFFI_SHARED_H)\b/Sphinxrs$1/g' "$1" > "$2"
+}
+unclash "$HEADER" "$STAGE/Headers/sphinxrsFFI.h"
 cat > "$STAGE/Headers/module.modulemap" <<'EOF'
 module sphinxrsFFI {
     header "sphinxrsFFI.h"
@@ -191,6 +202,6 @@ mv "$STAGE/sphinxrsFFI.xcframework" "$XCF"
 rm -rf "$STAGE"
 
 mkdir -p "$ROOT/Sources/Sphinxrs"
-cp "$BINDINGS" "$ROOT/Sources/Sphinxrs/sphinxrs.swift"
+unclash "$BINDINGS" "$ROOT/Sources/Sphinxrs/sphinxrs.swift"
 
 echo "bindings ready: sphinx-rs $TAG (core ${CORE_REV:-unknown})"

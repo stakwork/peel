@@ -175,6 +175,9 @@ struct ImageViewer: View {
                     .disabled(image == nil)
             }
             Button { Task { await model.save(current) } } label: { Label("Save as…", systemImage: "square.and.arrow.down") }
+            if state.messages.count > 1 {
+                Button { Task { await model.saveAll(state.messages) } } label: { Label("Save all…", systemImage: "square.and.arrow.down.on.square") }
+            }
             IconButton("xmark", help: "Close (Escape)", action: close)
         }
         // IconButton keeps its own style.

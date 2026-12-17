@@ -14,28 +14,31 @@ extension AppModel {
         )
     }
 
-    /// Where a call started in `chat` brings Jamie from: the box picked there
-    /// for calls (while Peel is linked to it), else, in a tribe, where its
-    /// Jamie answers from (tribe details, "Answers from"), else none.
+    /// Where a call started in `chat` brings Jamie from: the Jamie the last
+    /// call brought, or the one chosen since, in any chat (`CallStore.startSettings`,
+    /// No Jamie included), while Peel is linked to its box. Before any was
+    /// chosen, in a tribe, where its Jamie answers from (tribe details,
+    /// "Answers from"); else none.
     public func callJamie(in chat: String) -> CallJamie? {
         let tribe = tribes[chat]
-        let picked = Self.callSource(pick: calls.jamiePicks[chat], answersFrom: tribe.flatMap { jamieChoices.pick(of: $0.pubkey) })
+        let picked = Self.callSource(
+            chosen: calls.startSettings.jamie,
+            answersFrom: tribe.flatMap { jamieChoices.pick(of: $0.pubkey) }
+        )
         if let picked, case .box(let url) = JamieSource(id: picked) {
             return boxes.links.first { $0.url.absoluteString == url }.map(CallJamie.box)
         }
         return nil
     }
 
-    /// The source a call's Jamie comes from, as a `JamieSource` id: the
-    /// call pick (`calls.jamiePicks`, "" for no Jamie) whenever one was
-    /// made, else the tribe Jamie's "Answers from" when it names a source
-    /// (not while its sources are still being asked, nor for no Jamie). A
-    /// pick that names no box (one an earlier build kept for a Hive
-    /// workspace, by its peer id) is no pick: read as one it would say No
-    /// Jamie for a chat whose tribe has a Jamie.
-    static func callSource(pick: String?, answersFrom: JamieSource?) -> String? {
-        let pick = pick.flatMap { $0.isEmpty || JamieSource(id: $0).isBox ? $0 : nil }
-        return pick ?? answersFrom.flatMap { $0 == .noJamie ? nil : $0.id }
+    /// The source a call's Jamie comes from, as a `JamieSource` id: the one
+    /// `chosen` for every chat ("" for No Jamie) once one was, else the tribe
+    /// Jamie's "Answers from" when it names a source (not while its sources
+    /// are still being asked, nor for no Jamie). A choice that names no box
+    /// (a Hive workspace's peer id) is no choice.
+    static func callSource(chosen: String?, answersFrom: JamieSource?) -> String? {
+        let chosen = chosen.flatMap { $0.isEmpty || JamieSource(id: $0).isBox ? $0 : nil }
+        return chosen ?? answersFrom.flatMap { $0 == .noJamie ? nil : $0.id }
     }
 
     /// Whether a call in `chat` may record on the canvas: its Jamie is a
@@ -47,7 +50,7 @@ extension AppModel {
 
     /// What a chat's call menu offers to bring Jamie from: each box Peel is
     /// linked to whose Jamie can join a call on this account's call server
-    /// (`BoxCalls.joins`), and the one picked in `chat` even while it cannot,
+    /// (`BoxCalls.joins`), and the one a call in `chat` brings even while it cannot,
     /// so the menu says what is true.
     public func callJamies(in chat: String) -> [CallJamie] {
         let picked = callJamie(in: chat)

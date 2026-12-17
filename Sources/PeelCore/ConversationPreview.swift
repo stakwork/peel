@@ -57,7 +57,7 @@ extension Conversation {
     static func previewLine(type: Int, content: String?, mediaType: String?, deleted: Bool) -> String {
         if deleted { return String(localized: "Message deleted", table: "Shared") }
         if type == MessageType.text, let giphy = Giphy(content: content) {
-            let caption = MessageMarkup.plainText(giphy.text)
+            let caption = MessageMarkup.plainText(giphy.text, maxCharacters: 500)
             return caption.isEmpty ? "GIF" : String(localized: "GIF: \(caption)", table: "Shared")
         }
         switch type {
@@ -66,7 +66,7 @@ extension Conversation {
         case MessageType.call: return String(localized: "Call", table: "Shared")
         default: break
         }
-        if let text = content.map(MessageMarkup.plainText), !text.isEmpty { return text }
+        if let text = content.map({ MessageMarkup.plainText($0, maxCharacters: 500) }), !text.isEmpty { return text }
         guard type == MessageType.attachment else { return "" }
         switch AttachmentKind(mediaType: mediaType) {
         case .image: return String(localized: "Photo", table: "Shared")

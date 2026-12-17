@@ -317,9 +317,10 @@ extension ProposalWatchTests {
         #expect(state.decisions == ["p-box-1 reject"] && state.seen.filter { $0.hasPrefix("POST /people/token") }.count == 1)
     }
 
-    /// One only an admin accepts (`approver: "admin"`): Reject alone, and
-    /// why (D5); an accept is never sent, and one strut refuses as an
-    /// admin's (its step gained it since) says the same.
+    /// One only an admin accepts (`approver: "admin"`), on a box that says
+    /// nothing of who reads it (a strut from before): Reject alone, and why
+    /// (D5); an accept is never sent, and one strut refuses as an admin's
+    /// (its step gained it since) says the same.
     @Test func anAdminOnlyCardOffersRejectAloneAndNeverSendsAnAccept() async throws {
         let storage = try profile.storage()
         let (state, stub, url) = try await standInBox()
@@ -355,6 +356,80 @@ extension ProposalWatchTests {
 
     }
 
+    /// A box whose list says the person is an admin there (`viewer.admin`:
+    /// Peel's link was made as an admin's) takes their accept of one only an
+    /// admin accepts: Accept is offered and goes. Demoted since, the box
+    /// refuses it (`admin_required:`) and Reject alone is back, said why
+    /// once, until its list says they are an admin again.
+    @Test func anAdminsAcceptGoesUntilTheBoxRefusesIt() async throws {
+        let storage = try profile.storage()
+        let (state, stub, url) = try await standInBox()
+        defer { stub.stop() }
+        state.add("p-grant", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7", adminOnly: true)
+        state.add("p-later", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7", adminOnly: true)
+        state.say(admin: true)
+        let boxes = try linkedBoxes([url])
+        defer { boxes.close() }
+        let watch = await makeWatch(storage)
+        watch.boxes = boxes
+        await watch.tick()
+        let source = ProposalSource.box(try #require(URL(string: url)))
+        let grant = ProposalKey(source: source, id: "p-grant"), later = ProposalKey(source: source, id: "p-later")
+        #expect(Set(watch.orgCards.map(\.key)) == [grant, later])
+        #expect(watch.onlyAdminAccepts(grant) == nil && watch.onlyAdminAccepts(later) == nil)
+        await watch.decide(grant, accept: true)
+        #expect(state.decisions == ["p-grant accept"] && watch.kept[grant]?.record.status == .applied)
+        // Demoted on the box since its last list: the accept goes, and is refused.
+        state.say(admin: false)
+        await watch.decide(later, accept: true)
+        #expect(state.seen.contains { $0.hasPrefix("POST /proposals/p-later/decide ") })
+        #expect(state.decisions == ["p-grant accept"] && watch.kept[later]?.record.status == .pending)
+        #expect(watch.onlyAdminAccepts(later) == "Only an admin of 127.0.0.1 can accept this." && watch.notes[later] == nil,
+                "said once, by Reject alone")
+        // Linked again as an admin's: the next list says so.
+        state.say(admin: true)
+        watch.cameToFront()
+        await watch.tick()
+        #expect(watch.onlyAdminAccepts(later) == nil && watch.orgCards.first { $0.key == later }?.note == nil)
+    }
+
+    /// On a tribe's post, a pending card only an admin accepts is read again
+    /// each time its decider opens it (after a restart, or once Peel is
+    /// linked again, as an admin's or not): Accept is offered while the box
+    /// says they are an admin, Reject alone once it says they are not, and
+    /// the accept goes.
+    @Test func anAdminOnlyTribeCardIsReadAgainAsItOpens() async throws {
+        let storage = try profile.storage()
+        let (state, stub, url) = try await standInBox()
+        defer { stub.stop() }
+        state.add("p-admin", actor: "ada-3f9a", conversation: Self.boxConversation, adminOnly: true)
+        let boxes = try linkedBoxes([url])
+        defer { boxes.close() }
+        let watch = await makeWatch(storage)
+        watch.boxes = boxes
+        watch.listsPending = false
+        let key = ProposalKey(source: .box(try #require(URL(string: url))), id: "p-admin")
+        let reads = { state.seen.filter { $0.hasPrefix("GET /proposals/p-admin ") }.count }
+        watch.noticed(try Self.boxPost(uuid: uuid(98), in: "02tribe", box: url, proposals: Self.boxStub("p-admin"), at: 1_800_000_000_000))
+        await watch.tick()
+        #expect(reads() == 1 && watch.onlyAdminAccepts(key) == "Only an admin of 127.0.0.1 can accept this.")
+        // Linked again as an admin's: opening the card reads it, and the box says so.
+        state.say(admin: true)
+        watch.opened(key)
+        await watch.tick()
+        #expect(reads() == 2 && watch.onlyAdminAccepts(key) == nil)
+        // Linked again as a member's: the next open says so, before any accept is tried.
+        state.say(admin: false)
+        watch.opened(key)
+        await watch.tick()
+        #expect(reads() == 3 && watch.onlyAdminAccepts(key) != nil && state.decisions.isEmpty)
+        state.say(admin: true)
+        watch.opened(key)
+        await watch.tick()
+        await watch.answerInTribe(key, accept: true)
+        #expect(state.decisions == ["p-admin accept"] && watch.kept[key]?.record.status == .applied)
+    }
+
     /// On the Mac, the person's own pending proposals on each linked box
     /// show at the end of the agent chat, under its short name, decided
     /// there; the iPhone reads no list (D6).
@@ -384,6 +459,49 @@ extension ProposalWatchTests {
         #expect(state.decisions == ["p-mine accept"] && watch.kept[key]?.record.status == .applied)
     }
 
+    /// Dismissing a finished box proposal removes its card from the end of the
+    /// agent chat immediately and keeps it hidden across polls and restarts;
+    /// dismissing a pending proposal does nothing.
+    @Test func aDismissedOrgProposalStaysHiddenAcrossPollsAndReopen() async throws {
+        let storage = try profile.storage()
+        let clock = Clock(Date(timeIntervalSince1970: 1_800_000_000))
+        let (state, stub, url) = try await standInBox()
+        defer { stub.stop() }
+        state.add("p-dismiss", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7")
+        let boxes = try linkedBoxes([url])
+        defer { boxes.close() }
+
+        let watch = await makeWatch(storage) { clock.now }
+        watch.boxes = boxes
+        await watch.tick()
+        let key = ProposalKey(source: .box(try #require(URL(string: url))), id: "p-dismiss")
+        #expect(watch.orgCards.map(\.key) == [key])
+
+        // Pending: dismiss is ignored.
+        watch.dismiss(key)
+        #expect(watch.orgCards.map(\.key) == [key] && watch.kept[key]?.isDismissed == false)
+
+        // Rejected: still visible until dismissed.
+        await watch.decide(key, accept: false)
+        #expect(watch.kept[key]?.record.status == .rejected && watch.kept[key]?.isOver == true)
+        #expect(watch.orgCards.map(\.key) == [key])
+
+        // Dismissed: gone immediately, and stays gone across another poll and a reopen.
+        clock.advance(5)
+        watch.dismiss(key)
+        #expect(watch.orgCards.isEmpty && watch.kept[key]?.dismissedAt == clock.now)
+
+        clock.advance(60)
+        await watch.tick()
+        #expect(watch.orgCards.isEmpty)
+
+        watch.close()
+        await watch.open(storage)
+        watch.boxes = boxes
+        await watch.tick()
+        #expect(watch.kept[key]?.isDismissed == true && watch.orgCards.isEmpty)
+    }
+
     /// A box as the watch reads it: its proposals by id, the token it takes
     /// (a renewal makes another), the decisions taken, and every request
     /// as "<method> <path> <bearer>" ("-" for none).
@@ -398,6 +516,8 @@ extension ProposalWatchTests {
         private let lock = NSLock()
         private var proposals: [String: Proposal] = [:]
         private var adminRequired: Set<String> = []
+        /// What its reads say of the reader (`viewer.admin`); nil, nothing (a strut from before).
+        private var admin: Bool?
         private var token = ""
         private var decided: [String] = []
         private var requests: [String] = []
@@ -411,10 +531,15 @@ extension ProposalWatchTests {
         func set(_ id: String, status: String) { lock.withLock { proposals[id]?.status = status } }
         /// strut refuses an accept of `id` as an admin's, though its record says nothing of it.
         func requireAdmin(_ id: String) { lock.withLock { _ = adminRequired.insert(id) } }
+        /// The person's link is an admin's (true), or not (false), from now on; and its reads say so.
+        func say(admin: Bool?) { lock.withLock { self.admin = admin } }
 
-        private func json(_ id: String, _ p: Proposal) -> String {
+        /// `viewer` as the reads put it, the comma after; nothing from a strut from before.
+        private var viewer: String { admin.map { #""viewer":{"admin":\#($0)},"# } ?? "" }
+
+        private func json(_ id: String, _ p: Proposal, read: Bool = false) -> String {
             """
-            {"id":"\(id)","step":"app/grant","title":"Let Board read your calendar","status":"\(p.status)",\(p.adminOnly ? #""approver":"admin","# : "")
+            {\(read ? viewer : "")"id":"\(id)","step":"app/grant","title":"Let Board read your calendar","status":"\(p.status)",\(p.adminOnly ? #""approver":"admin","# : "")
              "by":{"workflow":"orchestrator","runId":"r1","actor":"\(p.actor)","conversation":"\(p.conversation)"},"input":{"app":"board"},
              "card":{"v":1,"title":"Let Board read your calendar","fields":[{"label":"Reads","value":"Your calendar","danger":true}],
                      "actions":{"accept":"Grant","reject":"Don't grant"},"full":true}}
@@ -439,14 +564,14 @@ extension ProposalWatchTests {
                 if parts[0] == "GET", parts[1] == "/proposals?status=pending" {
                     // A person token lists its own threads alone.
                     let own = proposals.filter { $0.value.status == "pending" && !$0.value.conversation.hasPrefix("host/") }
-                    return (200, #"{"proposals":[\#(own.sorted { $0.key < $1.key }.map { json($0.key, $0.value) }.joined(separator: ","))]}"#)
+                    return (200, #"{\#(viewer)"proposals":[\#(own.sorted { $0.key < $1.key }.map { json($0.key, $0.value) }.joined(separator: ","))]}"#)
                 }
                 let path = parts[1].split(separator: "/").map(String.init)
                 guard path.count >= 2, path[0] == "proposals", var p = proposals[path[1]] else { return (404, #"{"error":"No proposal"}"#) }
-                if parts[0] == "GET", path.count == 2 { return (200, json(path[1], p)) }
+                if parts[0] == "GET", path.count == 2 { return (200, json(path[1], p, read: true)) }
                 guard parts[0] == "POST", path.count == 3, path[2] == "decide" else { return (404, "{}") }
                 let accept = request.contains(#""action":"accept""#)
-                if accept, p.adminOnly || adminRequired.contains(path[1]) {
+                if accept, (p.adminOnly && admin != true) || adminRequired.contains(path[1]) {
                     return (403, #"{"error":"admin_required: only an admin of this strut server accepts \"Let Board read your calendar\" (app/grant) — ask one to accept it. You may still reject it."}"#)
                 }
                 guard p.status == "pending" else { return (409, #"{"error":"decided","proposal":\#(json(path[1], p))}"#) }

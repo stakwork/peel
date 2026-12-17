@@ -49,6 +49,121 @@ public struct RecordingPauses: Sendable {
     }
 }
 
+/// Gates a recording's start so the file begins only once both the picture
+/// and live microphone sound are arriving (or a fallback deadline passes for
+/// a muted or absent mic). Tracks per-track timestamps so nothing is ever
+/// appended before the session start or out of order.
+public struct RecordingStart: Sendable {
+    public enum Action: Equatable, Sendable {
+        /// Not started yet; keep this complete screen frame as the latest.
+        case holdFrame
+        /// Not started yet; keep this live mic buffer until the first frame arrives.
+        case holdAudio
+        /// Ignore this sample (warmup silence, idle frame before start, or out-of-order).
+        case drop
+        /// Start the writer session at `sessionStart`. When `emitHeldFrame` is true,
+        /// shift and append the held screen frame to `sessionStart`; when `flushHeldAudio`
+        /// is true, append any buffered live mic samples at or after `sessionStart`;
+        /// when `appendCurrent` is true, append the triggering sample.
+        case begin(sessionStart: CMTime, emitHeldFrame: Bool, flushHeldAudio: Bool, appendCurrent: Bool)
+        /// Session is live and the timestamp is in order; append this sample.
+        case append
+    }
+
+    /// How long to wait for live microphone audio after capture starts before
+    /// beginning video-only (e.g. a hardware-muted or unavailable headset mic).
+    public static let micTimeout: TimeInterval = 3
+
+    private var expectsMic: Bool
+    private var heldFrameTime: CMTime?
+    private var liveMicSeen = false
+    private var hasHeldAudio = false
+    public private(set) var sessionStart: CMTime?
+    private var lastVideoTime: CMTime?
+    private var lastAudioTime: CMTime?
+
+    public init(expectsMic: Bool) {
+        self.expectsMic = expectsMic
+    }
+
+    public var started: Bool { sessionStart != nil }
+
+    /// Handles a `.screen` sample at `time` (already pause-adjusted once live).
+    public mutating func screen(at time: CMTime, complete: Bool) -> Action {
+        if let start = sessionStart {
+            guard complete, time >= start else { return .drop }
+            if let last = lastVideoTime, time <= last { return .drop }
+            lastVideoTime = time
+            return .append
+        }
+        guard complete else { return .drop }
+        if !expectsMic || liveMicSeen {
+            sessionStart = time
+            lastVideoTime = time
+            let flush = hasHeldAudio
+            heldFrameTime = nil
+            hasHeldAudio = false
+            return .begin(sessionStart: time, emitHeldFrame: false, flushHeldAudio: flush, appendCurrent: true)
+        }
+        heldFrameTime = time
+        return .holdFrame
+    }
+
+    /// Handles a `.microphone` sample at `time` (already pause-adjusted once live).
+    /// `hasSound` is true when the buffer contains any non-zero sample byte.
+    public mutating func microphone(at time: CMTime, hasSound: Bool) -> Action {
+        if let start = sessionStart {
+            guard time >= start else { return .drop }
+            if let last = lastAudioTime, time <= last { return .drop }
+            lastAudioTime = time
+            return .append
+        }
+        guard expectsMic else { return .drop }
+        if !hasSound && !liveMicSeen { return .drop }
+        liveMicSeen = true
+        if heldFrameTime != nil {
+            sessionStart = time
+            lastVideoTime = time
+            lastAudioTime = time
+            heldFrameTime = nil
+            hasHeldAudio = false
+            return .begin(sessionStart: time, emitHeldFrame: true, flushHeldAudio: false, appendCurrent: true)
+        }
+        hasHeldAudio = true
+        return .holdAudio
+    }
+
+    /// Records a video frame written outside normal arrival (the screen held
+    /// across a pause, emitted on resume) so monotonicity holds after it.
+    public mutating func noteEmittedVideo(at time: CMTime) {
+        if let last = lastVideoTime, time <= last { return }
+        lastVideoTime = time
+    }
+
+    /// Checks and records one buffered live mic sample flushed on `begin`.
+    public mutating func acceptFlushedAudio(at time: CMTime) -> Bool {
+        guard let start = sessionStart, time >= start else { return false }
+        if let last = lastAudioTime, time <= last { return false }
+        lastAudioTime = time
+        return true
+    }
+
+    /// Fallback when no live microphone audio arrives within `micTimeout`:
+    /// begins immediately at `max(heldFrameTime, fallbackTime)` if a screen
+    /// frame is already held, or stops waiting for the mic for the next frame.
+    public mutating func allowWithoutMic(at fallbackTime: CMTime?) -> Action? {
+        guard sessionStart == nil else { return nil }
+        expectsMic = false
+        guard let heldFrameTime else { return nil }
+        let start = fallbackTime.map { max(heldFrameTime, $0) } ?? heldFrameTime
+        sessionStart = start
+        lastVideoTime = start
+        self.heldFrameTime = nil
+        hasHeldAudio = false
+        return .begin(sessionStart: start, emitHeldFrame: true, flushHeldAudio: false, appendCurrent: false)
+    }
+}
+
 /// A recording's file (docs/recording.md): how it is written, then its
 /// audio read out for strut and its captions written into it. Nothing is
 /// re-encoded after it is written but that audio.
@@ -110,10 +225,17 @@ public enum RecordingMedia {
     }
 
     /// The recording's sound as 16 kHz mono PCM16 in a WAV at `wav`, as
-    /// dictation sends it; its length in seconds.
+    /// dictation sends it; its length in seconds. Leading silence or track
+    /// gaps are padded so sample offsets match the video's presentation clock.
     public static func extractAudio(from video: URL, to wav: URL) async throws -> TimeInterval {
         let asset = AVURLAsset(url: video)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw Failure.noAudio }
+        let assetDuration = try? await asset.load(.duration)
+        let maxDuration: TimeInterval = if let assetDuration, assetDuration.isNumeric, assetDuration.seconds > 0 {
+            assetDuration.seconds
+        } else {
+            3600
+        }
         let rate = Int(DictationDefaults.sampleRate)
         return try await Task.detached {
             let reader = try AVAssetReader(asset: asset)
@@ -126,9 +248,26 @@ public enum RecordingMedia {
             reader.add(output)
             let writer = try WAVFileWriter(url: wav, sampleRate: rate)
             guard reader.startReading() else { writer.discard(); throw Failure.unreadable }
+            let silenceThreshold = rate / 20
+            let maxSamples = Int((maxDuration * Double(rate)).rounded())
+            let zeroChunk = [UInt8](repeating: 0, count: 32_768)
             do {
                 while let buffer = output.copyNextSampleBuffer() {
                     guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
+                    let pts = buffer.presentationTimeStamp
+                    if pts.isValid, pts.isNumeric, pts.seconds > 0 {
+                        let expected = min(Int((pts.seconds * Double(rate)).rounded()), maxSamples)
+                        if expected > writer.sampleCount + silenceThreshold {
+                            var remainingBytes = (expected - writer.sampleCount) * 2
+                            try zeroChunk.withUnsafeBytes { raw in
+                                while remainingBytes > 0 {
+                                    let count = min(remainingBytes, zeroChunk.count)
+                                    try writer.append(UnsafeRawBufferPointer(rebasing: raw[..<count]))
+                                    remainingBytes -= count
+                                }
+                            }
+                        }
+                    }
                     // The reader's own bytes, made contiguous only if they are not.
                     var contiguous: CMBlockBuffer?
                     guard CMBlockBufferCreateContiguous(
@@ -228,17 +367,30 @@ public enum RecordingMedia {
         writer.startSession(atSourceTime: .zero)
         await withTaskGroup(of: Void.self) { group in
             for feed in feeds { group.addTask { await feed.run() } }
-            // A writer or reader that fails stops asking for data: the feeds
-            // are let go, rather than waiting for it forever.
+            // A writer or reader that stops, or a cancelled task, stops asking
+            // for data: the feeds are let go, rather than waiting forever.
             let watched = Watched(reader: reader, writer: writer)
             group.addTask {
                 while !feeds.allSatisfy(\.isDone) {
-                    if watched.failed { return feeds.forEach { $0.giveUp() } }
-                    try? await Task.sleep(for: .milliseconds(250))
+                    if Task.isCancelled || watched.stopped {
+                        feeds.forEach { $0.giveUp() }
+                        return
+                    }
+                    do { try await Task.sleep(for: .milliseconds(250)) }
+                    catch {
+                        feeds.forEach { $0.giveUp() }
+                        return
+                    }
                 }
             }
         }
-        if writer.status != .failed { await writer.finishWriting() }
+        if Task.isCancelled {
+            reader.cancelReading()
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: destination)
+            throw CancellationError()
+        }
+        if writer.status == .writing { await writer.finishWriting() }
         guard writer.status == .completed, reader.status == .completed else {
             try? FileManager.default.removeItem(at: destination)
             throw Failure.unwritable
@@ -246,11 +398,14 @@ public enum RecordingMedia {
     }
 }
 
-/// The reader and writer of a copy, read for whether either failed.
+/// The reader and writer of a copy, read for whether either stopped.
 private struct Watched: @unchecked Sendable {
     let reader: AVAssetReader
     let writer: AVAssetWriter
-    var failed: Bool { reader.status == .failed || writer.status == .failed }
+    var stopped: Bool {
+        reader.status == .failed || reader.status == .cancelled
+            || writer.status == .failed || writer.status == .cancelled
+    }
 }
 
 /// One writer input fed until its source runs dry, on its own queue.
@@ -278,20 +433,24 @@ private final class Feed: @unchecked Sendable {
     }
 
     func run() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let gaveUp = state.withLock { state in
-                if !state.done { state.waiting = continuation }
-                return state.done
-            }
-            if gaveUp { return continuation.resume() }
-            input.requestMediaDataWhenReady(on: queue) { [self] in
-                while input.isReadyForMoreMediaData, !isDone {
-                    guard let buffer = next(), input.append(buffer) else {
-                        input.markAsFinished()
-                        return resume()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let gaveUp = state.withLock { state in
+                    if !state.done { state.waiting = continuation }
+                    return state.done
+                }
+                if gaveUp { return continuation.resume() }
+                input.requestMediaDataWhenReady(on: queue) { [self] in
+                    while input.isReadyForMoreMediaData, !isDone {
+                        guard let buffer = next(), input.append(buffer) else {
+                            input.markAsFinished()
+                            return resume()
+                        }
                     }
                 }
             }
+        } onCancel: {
+            self.giveUp()
         }
     }
 

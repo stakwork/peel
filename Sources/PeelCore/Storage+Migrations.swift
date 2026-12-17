@@ -766,6 +766,25 @@ extension Storage {
                 WHERE noWords = 0 AND (type IN (0, 6) OR (type IN (5, 19, 29, 32) AND deleted = 0));
                 """)
         }
+        migrator.registerMigration("v46") { db in
+            // When the person dismissed a finished box proposal card from the
+            // end of the agent chat (`KeptProposal.dismissedAt`). NULL: not dismissed.
+            try db.execute(sql: "ALTER TABLE proposal ADD COLUMN dismissedAt INTEGER")
+        }
+        migrator.registerMigration("v47") { db in
+            // Contacts created during a restore before this fix had `addedAt`
+            // stamped with the restore's wall-clock time instead of their
+            // earliest message, putting empty restored chats above recent ones.
+            // Pull `addedAt` back whenever an earlier message exists; contacts
+            // with no messages at all (including genuinely new live ones) are
+            // left untouched.
+            try db.execute(sql: """
+                UPDATE contact
+                SET addedAt = (SELECT MIN(timestamp) FROM message WHERE chat = contact.pubkey)
+                WHERE addedAt IS NOT NULL
+                  AND (SELECT MIN(timestamp) FROM message WHERE chat = contact.pubkey) < addedAt
+                """)
+        }
         return migrator
     }
 }

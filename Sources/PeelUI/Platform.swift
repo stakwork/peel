@@ -130,6 +130,8 @@ public protocol FilePicking {
     func open(prompt: String?, multiple: Bool, directories: Bool, types: [UTType]) -> [URL]?
     /// Where to save a file, starting with `name`; nil when cancelled.
     func saveLocation(named name: String) -> URL?
+    /// A folder to save multiple files into; nil when cancelled.
+    func saveDirectory(prompt: String?) -> URL?
     /// Shows a file in the file browser, selected. Never opens it.
     func reveal(_ file: URL)
 }
@@ -161,8 +163,8 @@ public protocol WebPresenting: AnyObject {
     func forgetWebsiteData() async
 }
 
-/// Joins a call's room. The media (LiveKit) stays in the app: a target that
-/// imports both it and PeelCore inherits the `RustBuffer` header clash.
+/// Joins a call's room. The media (LiveKit) stays in the app, so PeelUI and
+/// PeelCore build without it.
 @MainActor
 public protocol CallProvider {
     /// Why this device cannot join calls at all; nil where it can (the Mac
@@ -171,8 +173,10 @@ public protocol CallProvider {
     var unavailable: String? { get }
     /// Throws where this device cannot join calls (see `unavailable`). With
     /// `stay`, the person chose to keep another device of theirs on the call
-    /// too: it is announced as staying, so that device does not leave.
-    func join(_ ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool) throws -> any OngoingCall
+    /// too: it is announced as staying, so that device does not leave. With
+    /// `includePeelWindows`, screen sharing starts with Peel's own windows
+    /// included.
+    func join(_ ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool, includePeelWindows: Bool) throws -> any OngoingCall
     /// Joins a Talk call: the room `home` named for a call with its agent
     /// (`TalkStore`, docs/talk.md).
     func talk(_ ticket: TalkTicket, home: TalkHome) throws -> any TalkMedia

@@ -545,7 +545,7 @@ extension Engine {
             throw Failure.notConnected
         case .unknown(let error):
             let message = Self.mayHaveGone(error)
-            if let chat { emit.yield(.conversationError(chat: chat, message: message)) } else { emit.yield(.coreError(message)) }
+            if let chat { emit.yield(.conversationError(chat: chat, message: message, transient: true)) } else { emit.yield(.coreError(message)) }
         }
         return record
     }

@@ -109,7 +109,7 @@ struct PeersTests {
         func link(_ url: String) -> BoxLink {
             BoxLink(url: URL(string: url)!, actor: "alice", name: "Evan", token: "strut-person.t", exp: .distantFuture, linkedAt: Date(), renewedAt: Date())
         }
-        guard case .record(let toPeel) = try await client.readProposal("p-peel"), case .record(let toAcme) = try await client.readProposal("p-acme") else {
+        guard case .record(let toPeel, _) = try await client.readProposal("p-peel"), case .record(let toAcme, _) = try await client.readProposal("p-acme") else {
             Issue.record("not read")
             return
         }
@@ -626,7 +626,7 @@ struct PeersTests {
         }
         defer { strut.stop() }
         let client = AutomationsClient(server: try #require(MemoryServer(base: URL(string: "http://127.0.0.1:\(strut.port)")!, key: "k")))
-        guard case .record(let record) = try await client.readProposal("p1") else {
+        guard case .record(let record, _) = try await client.readProposal("p1") else {
             Issue.record("not read")
             return
         }

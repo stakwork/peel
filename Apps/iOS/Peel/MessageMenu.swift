@@ -26,6 +26,22 @@ struct MessageActions {
 
     var canBoost: Bool { model != nil && !isRetryable && row.canBoost }
 
+    /// The tribe this message can be pinned or unpinned in (owner only).
+    var pinnableTribe: Tribe? {
+        guard let model, !isRetryable, message.isPinnable,
+              let tribe = model.tribes[message.chat], tribe.canManage else { return nil }
+        return tribe
+    }
+
+    var isPinned: Bool {
+        pinnableTribe?.pin == message.uuid
+    }
+
+    func togglePin() {
+        guard let model, let tribe = pinnableTribe else { return }
+        Task { await model.pin(tribe.pin == message.uuid ? nil : message.uuid, in: tribe.pubkey) }
+    }
+
     var text: String? {
         if message.deleted { return nil }
         if row.kind == .payment { return message.content?.trimmed.nilIfEmpty }
@@ -126,6 +142,11 @@ private struct MenuItems: View {
 
     var body: some View {
         let message = actions.row.message
+        if actions.row.longPreview != nil {
+            Button(String(localized: "Show full message", table: "Shared"), systemImage: "text.alignleft") {
+                model.openReader(actions.row)
+            }
+        }
         if actions.isRetryable {
             Button(message.uploadState == .failed ? String(localized: "Retry upload") : String(localized: "Retry sending"),
                    systemImage: "arrow.clockwise", action: actions.retry)
@@ -147,6 +168,13 @@ private struct MenuItems: View {
         }
         if let link = actions.link {
             Button("Copy link", systemImage: "link") { actions.copy(link.absoluteString) }
+        }
+        if actions.pinnableTribe != nil {
+            if actions.isPinned {
+                Button("Unpin from top of tribe", systemImage: "pin.slash", action: actions.togglePin)
+            } else {
+                Button("Pin to top of tribe", systemImage: "pin", action: actions.togglePin)
+            }
         }
         if !forVoiceOver, actions.model != nil, !actions.isRetryable {
             Section { DeleteItem(row: actions.row) }

@@ -508,7 +508,8 @@ is a short plan. Update the status and the journal when you finish something.
     `StrutProposalClient`, strut's proposals as one person with their token
     (`pending(actor:)`, filtered by actor so another person's is never
     shown; `proposal(_:)`, `ProposalRead`; `decide`, `ProposalDecided`:
-    200, 409, 403 (`admin_required:` its own), 400, 404 each their own),
+    200, 409, 403 (`admin_required:` its own), 400, 404 each their own;
+    `viewer.admin` beside both reads, strictly JSON's `true`),
     made for a linked box as its member
     (`BoxClient.proposals`, whose 401 `Boxes.asMember` renews), and
     `StrutProposals`, what Jamie's post in a tribe says of them
@@ -625,7 +626,10 @@ is a short plan. Update the status and the journal when you finish something.
   `refused` (the token no longer taken); `orgCards`, each
   linked box's open and lately over ones as `OrgCard` (the record, the
   box's name, deciding, its note) for the end of the agent chat;
-  `onlyAdminAccepts`, Reject alone where Peel decides with the person's token;
+  `onlyAdminAccepts`, Reject alone where Peel decides with the person's token
+  and the box has not last said they are an admin there (`viewer.admin`,
+  strut#1362, from its list and its records; a `403 admin_required:` takes
+  it back; `opened` reads such a card again for its decider);
   `kept(request:)` for a card on its request's line; in a tribe
   (`isTribe`), `noticed`, what a post says of them (kept from the post,
   ended only by the same member's reply in its thread, in any order),
@@ -789,7 +793,8 @@ is a short plan. Update the status and the journal when you finish something.
   it was last on (`AppPlace`, `AppModel.appPlaces`); `docs/agent-on-strut.md`, "Built:
   a workspace's apps"), `BoxAppView` (a linked box's app alone in the
   detail column, `Destination.boxApp`: the box's own strut UI as its
-  member in `BoxPageView`, the star and Reload; docs/box-apps.md),
+  member kept alive in `AppModel.appPages` across section switches over
+  `BoxPageView`'s web view and rules, the star and Reload; docs/box-apps.md),
   `AppVersionsViews` (the person's own app's version
   chip in that header and its menu: the newest versions, one picked shown
   in that window only under `AppPreviewBar`, History's releases to roll
@@ -1048,7 +1053,8 @@ is a short plan. Update the status and the journal when you finish something.
   takes calls, its screen a full-screen cover; Recent, the apps opened
   last, one tap each; then the linked
   boxes' apps, A–Z, each opened in `OrgPageSheet` on that box as its
-  member (docs/box-apps.md), pulled to read again), `OrgWallet` (the app wallet on the iPhone: `OrgWalletBridge`, keyed by
+  member (docs/box-apps.md), its live web view kept in `PhoneRouter.appPages`
+  across leaves, pulled to read again), `OrgWallet` (the app wallet on the iPhone: `OrgWalletBridge`, keyed by
   the linked server (`WalletScope.org`), or by the origin of a stranger's page, the main frame at its origin only; `PhoneWalletSheets` and the
   connect sheet with its sign-in choice, the payment and credit sheets with `TouchPayButton`, the toast; You ›
   Connected apps), `OrgPageSheet` (generic over `PhonePage`: a linked server's `OrgPageRequest`,
@@ -1424,8 +1430,8 @@ is a short plan. Update the status and the journal when you finish something.
   without a card, the words cleaned, the store, a strut asked
   with the person's token (`StrutProposalClient`), a tribe post's proposals and outcomes; a box's
   post by its address and host conversation, a forged or unreadable one
-  none, the record the card only from that conversation, `approver`, a
-  box's 401 `TokenRefused`);
+  none, the record the card only from that conversation, `approver`,
+  `viewer.admin` from the list and a record, a box's 401 `TokenRefused`);
   `AuthenticatorTests` (shared cross-platform conformance vectors in
   `AuthenticatorVectors/vectors.json`: RFC 6238 SHA1/SHA256/SHA512, 6-digit TOTP,
   Base32, `otpauth://` valid/invalid, HKDF-SHA256 vault key, AES-256-GCM
@@ -1464,8 +1470,10 @@ is a short plan. Update the status and the journal when you finish something.
   draws after a reopen; a box Jamie's post in a tribe on a stand-in box with a
   real `Boxes`: filled and decided as the member, a 401 renewed once,
   nothing sent to a box not linked here, the decider by actor, another
-  thread's record never the card, Reject alone for an admin's, the
-  outcome ending it, the Mac's list and none on the iPhone),
+  thread's record never the card, Reject alone for an admin's, Accept
+  where the box says you are an admin until it refuses one, such a card
+  read again as it opens, the outcome ending it, the Mac's list and none
+  on the iPhone),
   `JamieTests.swift` (`JamieSweepTests`: the sweep that keeps each Jamie
   knowing who is speaking waits for the connection and marks each box's
   Jamie; `JamieLeavingTests`: a Jamie just taken out of a tribe is leaving
@@ -1485,7 +1493,11 @@ is a short plan. Update the status and the journal when you finish something.
   a Talk call started on a stand-in home, its refusal, and no group call
   left unasked), `InvoiceBlockerTests` (the insufficient-balance notice's
   four cases: full-balance sweep, over-balance, waiting sats and under the
-  minimum fee reserve) and `AuthenticatorStoreTests` (biometric gate fail-closed,
+  minimum fee reserve), `ThreadNavigationTests` (pausing and reopening an
+  open thread across section switches, and clearing it on chat switches or
+  other Chats pages), `LongMessageRowTests` (a message too long for a
+  list row gets a bounded preview for "Show more" and the reader, and no
+  link card) and `AuthenticatorStoreTests` (biometric gate fail-closed,
   auto-lock & memory wipe on background/sleep/idle, deep-link queueing without
   secret leakage, conflict-safe CRUD)
 - `Tests/PeelTestSupport/` — `Fixtures.swift`, the fixtures PeelCoreTests,

@@ -150,10 +150,7 @@ enum PeelPage: String, Identifiable {
     /// Whether `destination` belongs to Chats: a chat, the agent, Mentions,
     /// Threads, or none open.
     static func isChats(_ destination: AppModel.Destination?) -> Bool {
-        switch destination {
-        case .chat?, .agent?, .mentions?, .threads?, nil: true
-        default: false
-        }
+        destination?.isChats ?? true
     }
 
     /// Whether `destination` belongs to Apps: the store or an app open.

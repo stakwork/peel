@@ -196,6 +196,12 @@ struct BoxPageView: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> KeyedWebView {
+        Self.makeWebView(page: page, coordinator: context.coordinator, keys: keys)
+    }
+
+    static func makeWebView(
+        page: OrgPageRequest, coordinator: Coordinator, keys: @escaping (Bool) -> Void
+    ) -> KeyedWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.addUserScript(
@@ -203,8 +209,8 @@ struct BoxPageView: NSViewRepresentable {
         WebPane.limit(configuration)
         let view = KeyedWebView(frame: .zero, configuration: configuration)
         view.keys = keys
-        view.navigationDelegate = context.coordinator
-        view.uiDelegate = context.coordinator
+        view.navigationDelegate = coordinator
+        view.uiDelegate = coordinator
         // A force click's preview would load a link outside these rules.
         view.allowsLinkPreview = false
         view.load(page.request)
@@ -217,6 +223,7 @@ struct BoxPageView: NSViewRepresentable {
         view.keys = nil
         view.navigationDelegate = nil
         view.uiDelegate = nil
+        view.configuration.userContentController.removeAllUserScripts()
         view.stopLoading()
     }
 
@@ -224,7 +231,7 @@ struct BoxPageView: NSViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         private let page: OrgPageRequest
         private let open: OpenURLAction
-        private let failed: () -> Void
+        var failed: () -> Void
         private var crashes = CrashReload()
 
         init(page: OrgPageRequest, open: OpenURLAction, failed: @escaping () -> Void) {

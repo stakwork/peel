@@ -21,16 +21,26 @@ extension AppModel {
     }
 
     /// A public app is about to come on screen, whichever way it was reached:
-    /// kept for Apps, and, when a worker's invite link named it (`invited`),
-    /// its sign-in granted as you before it loads
-    /// (`WalletHost.grantInvitePage`), so its sign-in asks nothing. Only that
-    /// link is granted: never a `peel://open` link or an open from Apps.
+    /// kept for Apps, and, when a worker's invite link named it (`invited`)
+    /// during new-account onboarding, its sign-in granted as you before it
+    /// loads (`WalletHost.grantInvitePage`), so its sign-in asks nothing. Only
+    /// that link on a newly created account is granted: never a `peel://open`
+    /// link, an open from Apps, or a link tapped on an existing account.
     public func openingPublicApp(_ link: PublicAppLink, invited: Bool) {
         guard let engine else { return }
         let storage = engine.storage
+        let grantInvite = invited && onboardingInviteOrigin == link.origin
+        if invited { onboardingInviteOrigin = nil }
         do {
             let synced = try storage.rememberPublicApp(link, at: Int64(Date().timeIntervalSince1970))
-            if invited { try WalletHost.grantInvitePage(link, storage: storage, now: Int64(Date().timeIntervalSince1970)) }
+            if grantInvite {
+                try WalletHost.grantInvitePage(
+                    link,
+                    forNewAccount: true,
+                    storage: storage,
+                    now: Int64(Date().timeIntervalSince1970)
+                )
+            }
             if synced { Task { await engine.publicAppsChanged() } }
         } catch {
             notice = PeelError.noted(error, couldNot: String(localized: "keep the app", table: "Shared"))

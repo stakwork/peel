@@ -19,6 +19,12 @@ reads as none; a proposal the Mac's list gave never becomes a post's card;
 and Peel decides a box's tribe card only for the reader the record names,
 whatever asks.
 
+Revised 2026-12-16 (D5): an admin accepts an admin-only proposal from
+Peel. The host names the person's role on the challenge that links Peel,
+strut keeps it on the link and says it as `viewer.admin` on the proposal
+reads (stakwork/strut#1362), and Peel offers Accept where the box last
+said so (§1.1). Admins who linked Peel before link once more.
+
 ## Why
 
 A strut proposal is a tool call that waits for a person's yes before it
@@ -58,9 +64,15 @@ stakwork/sphinx `wasm/daemon/src/strutservice.ts` on `master`.
     `by.conversation` is `<actor>` or `<actor>/…`. That covers the person's
     Jamie app chats on the box, and a launch their own strut makes there.
   - **reads any proposal by id** (`GET /proposals/:id`).
-  - **decides** only a proposal whose `by.actor` is its actor. It never
-    accepts one only an admin accepts (`approver: "admin"`): that is a
+  - **decides** only a proposal whose `by.actor` is its actor. It accepts
+    one only an admin accepts (`approver: "admin"`) only when its link was
+    made as an admin's (strut#1362: the host names the person's role on the
+    challenge Peel signs, and strut keeps it on the link). Any other is a
     `403 admin_required:`, and a reject still goes.
+  - **is told whether it is an admin's**: `GET /proposals` answers
+    `{ proposals, viewer: { admin } }`, and `GET /proposals/:id` the record
+    with `viewer` on it (strut#1362). A strut from before sends no
+    `viewer`.
 - **A box Jamie's tribe proposals** are made in host conversations
   (`host/sphinx/…`). So the person token never lists them. It reads them
   by id, and the person the turn ran as (`by.actor`) decides them.
@@ -135,9 +147,14 @@ person's proposal.
 
 **Only an admin accepts it** (`approver: "admin"`, which Peel reads from
 now on): the decider sees Reject alone and "Only an admin of <name> can
-accept this." (D5). The same rule holds wherever Peel decides with a
-person token, so a Hive workspace's card at the end of the agent chat
-stops offering an Accept that always fails.
+accept this.", unless the box last said they are an admin there
+(`viewer.admin`, `ProposalWatch.onlyAdminAccepts`). Then they get Accept,
+and Return, as on any card (D5). Every read of a box says it again: the
+pending list, and a card read from the box. A tribe's pending card only an
+admin accepts is read again each time its decider opens it
+(`ProposalWatch.opened`). That covers a restart and a link made again, on
+the iPhone too, which reads no lists. The same rule holds wherever Peel decides with
+a person token, as on a box's card at the end of the agent chat.
 
 ### 1.2 The person's pending proposals on each box (Mac)
 
@@ -171,16 +188,18 @@ get none for a box (D6).
   compared with `Seller.base` on both sides, as #637 does, and the request
   goes to the kept `BoxLink.url`. A forged `box` gets nothing: no read, no
   decide, no token.
-- **Strut is the gate:** only `by.actor`'s token decides, and never an
-  admin-only accept. Peel offering the buttons to the right reader is a
-  courtesy, not the check.
+- **Strut is the gate:** only `by.actor`'s token decides, and an
+  admin-only accept only from a link made as an admin's. Peel offering
+  the buttons to the right reader is a courtesy, not the check.
 - **The answer:** the same cases as a workspace's (`ProposalDecided`).
   - 200 is the record after the decision. The decider's card moves at once
     to Applied, Rejected or Failed (`KeptProposal.take(read:)`, which never
     moves a card back behind the posts).
   - 409 takes the record as it stands.
   - 403 says "Only an admin of <name> can accept this." for
-    `admin_required:`, else "You can't decide this one here."
+    `admin_required:` (demoted since: the box is not taken as saying they
+    are an admin until it says so again; on a card only an admin accepts,
+    Reject alone says it), else "You can't decide this one here."
   - 400 is strut's words. 404 is "<name> no longer has this proposal."
   - No answer is "<name> could not be reached, so nothing was decided. Try
     again in a moment."
@@ -350,7 +369,8 @@ check waits for all four.
    it for everyone.
 4. The same once from the Jamie app: the outcome reply comes, and Peel's
    cards end.
-5. An admin-only step: Reject alone.
+5. An admin-only step: Reject alone for a member; Accept for an admin who
+   linked Peel since strut#1362.
 
 ## 9. Decided (Evan, 2026-11-30: every default, in bold)
 
@@ -360,7 +380,7 @@ check waits for all four.
 | D2 | The post's text | **"in Peel or the Jamie app"** where it says "in the Jamie app"; otherwise unchanged | It tells the decider where they can answer. The alternative is to leave the text as it is |
 | D3 | The daemon's reply-to-decide | **Kept**, for the official apps; its outcome gains metadata | Already built, and the only path for a reader without Peel. Peel never uses it for a box |
 | D4 | Mac and iPhone | **One PR** | The model is shared; the iPhone adds a card and a tap. The alternative is two PRs, the iPhone's after the Mac's merges |
-| D5 | An admin-only proposal | **Reject alone, and "Only an admin of <name> can accept this."** | A person token never accepts one, so a button that always fails is worse than none. The alternative is offering both and showing strut's refusal |
+| D5 | An admin-only proposal | **Reject alone, and "Only an admin of <name> can accept this.", unless the box says you are an admin there.** Revised 2026-12-16: an admin gets Accept | A button that always fails is worse than none. The host names the person's role on the challenge that links Peel, strut keeps it on the link and says it as `viewer.admin` on the proposal reads (strut#1362), so an admin's accept goes; the token and its renewal are unchanged. Admins who linked Peel before link once more. A signed challenge for each accept, with a sync of roles, was the alternative, and was rejected |
 | D6 | The person's pending proposals on a box | **Mac only, at the end of the agent chat, as a workspace's** | It mirrors Hive, which the iPhone and Android don't list either. The alternative is not listing a box's at all, leaving them to the Jamie app |
 | D7 | Hive's tribe cards on the iPhone | **They come with it**: the iPhone's new card draws any tribe proposal | The watch and the card are shared, and skipping them would take a filter. The alternative is box cards only on the iPhone |
 | D8 | Android | **A box's tribe cards only** | Android has no proposals at all yet, and Hive will go away in time. The alternative is to port Hive's tribe cards too |

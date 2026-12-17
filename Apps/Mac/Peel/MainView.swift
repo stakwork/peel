@@ -81,7 +81,17 @@ struct MainView: View {
         }
         .background(WindowButtonsInBand())
         // A box's page goes with its link.
-        .onChange(of: model.boxes.links) { model.web.boxesChanged(model.boxes) }
+        .onAppear {
+            model.web.openBoxApp = { [weak model] url in model?.openBoxAppLink(url) ?? false }
+        }
+        .onChange(of: model.boxes.links) {
+            model.web.boxesChanged(model.boxes)
+            StrutAppWindows.shared.boxesChanged(model.boxes)
+            let linked = Set(model.boxes.links.map(\.url))
+            model.appPages.evict(where: {
+                if case .box(let id) = $0 { !linked.contains(id.box) } else { false }
+            })
+        }
         .environment(\.openURL, OpenURLAction { url in
             // Authenticator setup links open Peel's Authenticator confirmation sheet directly.
             if let scheme = url.scheme?.lowercased(), scheme == "otpauth" || scheme == "otpauth-migration",
@@ -90,6 +100,8 @@ struct MainView: View {
             if model.openTribeLink(url.absoluteString) { return .handled }
             // A public app's link opens in Peel's web pane, as an external peel:// link does.
             if PublicAppLink(peelLink: url) != nil, model.openPeelLink(url) { return .handled }
+            // A linked box's app link (?app=...) opens authenticated in a new Peel window.
+            if model.openBoxAppLink(url) { return .handled }
             model.web.linkAction(url)
             return .handled
         })
@@ -120,25 +132,31 @@ struct MainView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: model.viewer == nil)
-        // A box's link waiting for a yes (`BoxLinkConfirm`), and the call
-        // being joined that is on another device of yours too: asked here,
-        // before anything connects, since the call window is not up yet.
-        .overlay(alignment: .top) {
-            VStack(spacing: 0) {
-                if let offer = model.boxes.asking {
+        // A box's link waiting for a yes (`BoxLinkConfirm`), centered over the
+        // main window.
+        .overlay {
+            if let offer = model.boxes.asking {
+                ZStack {
+                    Color.black.opacity(0.45)
+                        .ignoresSafeArea()
+                        .onTapGesture { model.boxes.decline() }
                     BoxLinkConfirm(offer: offer)
-                        .frame(maxWidth: 460)
-                        .padding(Theme.Space.md)
                 }
-                if model.calls.choosingDevice != nil {
-                    CallDeviceConfirm(
-                        cancel: { model.calls.cancelDeviceChoice() },
-                        stay: { model.calls.stayOnBothDevices() },
-                        switchHere: { model.calls.switchToThisDevice() }
-                    )
-                    .frame(maxWidth: 460)
-                    .padding(Theme.Space.md)
-                }
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: model.boxes.asking == nil)
+        // A call being joined that is on another device of yours too: asked
+        // here, before anything connects, since the call window is not up yet.
+        .overlay(alignment: .top) {
+            if model.calls.choosingDevice != nil {
+                CallDeviceConfirm(
+                    cancel: { model.calls.cancelDeviceChoice() },
+                    stay: { model.calls.stayOnBothDevices() },
+                    switchHere: { model.calls.switchToThisDevice() }
+                )
+                .frame(maxWidth: 460)
+                .padding(Theme.Space.md)
             }
         }
         .peelMenuHost(main: true)
@@ -336,7 +354,8 @@ struct Detail: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background.ignoresSafeArea())
         // An app no longer listed keeps no page.
-        .onChange(of: model.localApps.apps.map(\.id)) { _, listed in
+        .onChange(of: model.apps.map(\.id)) { _, listed in
+            let listed = Set(listed)
             model.appPages.evict(owners: { !listed.contains($0) })
         }
     }

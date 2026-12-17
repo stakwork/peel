@@ -181,7 +181,7 @@ either, inserting `@peel`, its id, as a workspace's row inserts its own
 
 - `Stadeum.live`, `HiveLink` and `Profile.hive`: no server in them, ever.
   So nothing that reads them sees a server: Hive's calls (`callLink`,
-  `CallStore.jamiePicks`), a tribe's Jamie (`jamieOptions`, `setJamie`),
+  `CallStore.startSettings`), a tribe's Jamie (`jamieOptions`, `setJamie`),
   Talk (`talkHomes`), the workspaces' apps (`refreshApps`,
   `pinnedApps(of:)`, `Stadeum.apps`), the iPhone's `Stadeum.opening`.
 - `personalOrchestratorSystem` is rendered for the Hive actor only, as

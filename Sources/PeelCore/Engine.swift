@@ -47,6 +47,9 @@ public actor Engine {
     private(set) var closed = false
     /// `cameOnline` has run on this connection; see `waitUntilRegistered`.
     private var cameOnlineHere = false
+    /// `cameOnline` failed on a live connection and put up a `.serverCheckError`:
+    /// the next successful `cameOnline` or catch-up emits `.serverCheckRecovered`.
+    var cameOnlineFailed = false
     /// History caught up on this connection (`CatchUpTracker`).
     var catchUp = CatchUpTracker()
     /// A register naming an invite may have reached the server: the account
@@ -347,7 +350,10 @@ public actor Engine {
         let stored = try storage.highestMessageID() ?? 0
         money.judgedThrough = stored
         history.from = persisted.historyFrom
-        _ = try storage.apply(Storage.Commit(contacts: contacts.map { ($0.pubkey, $0.contactKey != nil) }))
+        _ = try storage.apply(Storage.Commit(
+            contacts: contacts.map { ($0.pubkey, $0.contactKey != nil) },
+            stampsContactAddedAt: !persisted.restoring
+        ))
     }
 
     /// Everything the engine keeps in memory that storage holds the truth of: read by `init`, which
@@ -1354,6 +1360,13 @@ public actor Engine {
     /// Tests only: this connection came up `age` ago.
     func backdateConnectionForTesting(by age: Duration) { connectedAt = .now - age }
 
+    /// Tests only: shortens `cameOnlineRetryDelays` so retry tests do not sleep seconds.
+    private var cameOnlineRetryDelaysOverride: [Duration]?
+    func setCameOnlineRetryDelaysForTesting(_ delays: [Duration]) { cameOnlineRetryDelaysOverride = delays }
+
+    /// Tests only: runs `cameOnline` on `connection`.
+    func runCameOnlineForTesting(on connection: Transport) async { await cameOnline(on: connection) }
+
     /// Tests only: the connection every connect in this task makes, such
     /// as `Transport(publishing:)`, in place of one to the server.
     @TaskLocal static var connectingForTesting: Transport?
@@ -1408,6 +1421,8 @@ public actor Engine {
         var restorePlan: MessageCounts?
         /// Tribes first seen in this call, whose names are still to be looked up.
         var discoveredTribes = false
+        /// Tribes whose live `TribeRecord` (type 35) signaled a registry refresh.
+        var refreshTribes: Set<String> = []
         /// A tribe another device of this account joined is to be asked of
         /// our own tribes registry (`TribeWork.held`, `confirmTribes`).
         var confirmTribes = false
@@ -1566,6 +1581,7 @@ public actor Engine {
         // Only history pages carry a total.
         let arrival: Arrival = result.msgsTotal == nil ? .live : restoring ? .restore : .history
         commit.marksNewContacts = arrival != .restore
+        commit.stampsContactAddedAt = arrival == .live
         // A send the asynchronous way lists the payment first, then its ping.
         if result.asyncpayTopic != nil, let main = result.msgs.first?.paymentHash {
             commit.pings = result.msgs.dropFirst().compactMap(\.paymentHash).filter { $0 != main }.map { ($0, main) }
@@ -1671,6 +1687,13 @@ public actor Engine {
                 // The sender pubkey is the tribe's; the alias and photo are
                 // the member's and must not rename the tribe.
                 trustSender = false
+                // A live TribeRecord (type 35) is treated as a signal only —
+                // never trusted as data, since a member cannot tell a server
+                // record from one another member sent and the tribe relayed.
+                // Queue a coalesced registry refresh for this tribe instead.
+                if arrival == .live, !message.fromMe, message.type == MessageType.tribeRecord {
+                    followUps.refreshTribes.insert(tribe.pubkey)
+                }
                 // Someone else's boost reaches the other members without
                 // sats; only there is the declared amount all there is.
                 if message.type == MessageType.boost, message.amountMsat == nil {
@@ -2074,20 +2097,25 @@ public actor Engine {
             }
         }
         if followUps.discoveredTribes { refreshTribesInBackground() }
+        if !followUps.refreshTribes.isEmpty { refreshTribesInBackground(followUps.refreshTribes) }
         if followUps.confirmTribes { confirmTribesInBackground() }
         if followUps.reconcile { reconcileInBackground() }
         for purchase in followUps.purchases {
             do {
                 try await answerPurchase(purchase)
             } catch {
-                emit.yield(.conversationError(chat: purchase.chat, message: String(localized: "A purchase could not be answered: \(PeelError.readable(error))", table: "Shared")))
+                emit.yield(.conversationError(
+                    chat: purchase.chat,
+                    message: String(localized: "A purchase could not be answered: \(PeelError.readable(error))", table: "Shared"),
+                    transient: PeelError.isConnectionFailure(error)
+                ))
             }
         }
         if let (agent, messages) = followUps.deviceRequests {
             for message in messages { await answerDeviceRequest(in: message, from: agent) }
         }
-        if followUps.justRegistered {
-            await cameOnline()
+        if followUps.justRegistered, let transport {
+            await cameOnline(on: transport)
         }
         if let counts = followUps.restorePlan {
             try await startRestore(counts)
@@ -2257,9 +2285,18 @@ public actor Engine {
 
     private func report(_ error: any Error, kind: String, expectedSender: String?) {
         if let expectedSender {
-            emit.yield(.conversationError(chat: expectedSender, message: String(localized: "A message could not be read: \(PeelError.readable(error))", table: "Shared")))
-        } else {
-            emit.yield(.coreError("\(kind): \(PeelError.readable(error))"))
+            emit.yield(.conversationError(
+                chat: expectedSender,
+                message: String(localized: "A message could not be read: \(PeelError.readable(error))", table: "Shared"),
+                transient: PeelError.isConnectionFailure(error)
+            ))
+        } else if !Task.isCancelled, !(error is CancellationError) {
+            if PeelError.isConnectionFailure(error) {
+                guard transport != nil else { return }
+                emit.yield(.serverCheckError("\(kind): \(PeelError.readable(error))"))
+            } else {
+                emit.yield(.coreError("\(kind): \(PeelError.readable(error))"))
+            }
         }
     }
 
@@ -2269,15 +2306,16 @@ public actor Engine {
     /// cancelled and its connection dropped, so the loop connects again and
     /// the next `cameOnline` catches up.
     private func cameOnlineWithinTimeout() async {
-        let connection = transport
-        let online = Task { [weak self] in await self?.cameOnline() }
+        guard let connection = transport else { return }
+        let online = Task { [weak self] in await self?.cameOnline(on: connection) }
+        defer { online.cancel() }
         do {
             try await poll(timeout: Self.cameOnlineTimeout, failure: .registrationTimedOut) {
                 cameOnlineHere || transport !== connection ? () : nil
             }
         } catch {
             online.cancel()
-            if let connection { await dropOnPurpose(connection, reason: .cameOnlineTimeout, retryAt: 1) }
+            await dropOnPurpose(connection, reason: .cameOnlineTimeout, retryAt: 1)
         }
     }
 
@@ -2285,16 +2323,21 @@ public actor Engine {
     /// `cameOnlineRetryDelays`, until it works; the last failure is thrown.
     /// Stops at once when the task is cancelled or the connection it was
     /// for has gone (the next one comes online by itself).
-    private func retrying(on connection: Transport?, _ step: () async throws -> Void) async throws {
-        var delays = Self.cameOnlineRetryDelays[...]
+    private func retrying(on connection: Transport, _ step: () async throws -> Void) async throws {
+        #if DEBUG
+        let retryDelays = cameOnlineRetryDelaysOverride ?? Self.cameOnlineRetryDelays
+        #else
+        let retryDelays = Self.cameOnlineRetryDelays
+        #endif
+        var delays = retryDelays[...]
         while true {
+            guard !Task.isCancelled, transport === connection else { throw Failure.notConnected }
             do {
                 try await step()
                 return
             } catch {
                 guard let delay = delays.popFirst(), !Task.isCancelled, transport === connection else { throw error }
                 try? await Task.sleep(for: delay)
-                guard !Task.isCancelled, transport === connection else { throw error }
             }
         }
     }
@@ -2307,8 +2350,11 @@ public actor Engine {
     /// (`resendRecent`), answers purchases still owed their key
     /// (`answerOwedPurchases`) and finishes the agent's requests a stop cut
     /// short (`answerOwedDeviceRequests`).
-    private func cameOnline() async {
-        let connection = transport
+    private func cameOnline(on connection: Transport) async {
+        guard transport === connection else {
+            wakeWaiters()
+            return
+        }
         emit.yield(.registered(contactInfo: try? storage.value(for: .contactInfo)))
         refreshTribesInBackground()
         if tribeWork.held.values.contains(where: { $0.host != nil }) { confirmTribesInBackground() }
@@ -2318,20 +2364,33 @@ public actor Engine {
         schedulePreferencesSync(after: .zero)
         do {
             try await cameOnlineSteps(on: connection)
+            if cameOnlineFailed {
+                cameOnlineFailed = false
+                emit.yield(.serverCheckRecovered)
+            }
         } catch {
-            emit.yield(.coreError("coming online: \(PeelError.readable(error))"))
-            Diagnostics.recordCoreFailure(site: .cameOnline, kind: nil, detail: PeelError.readable(error))
-            // The fetches failed past their retries: the engine's state may be what they trip on.
-            // Read it again, as a relaunch would, and go through the steps once more.
-            if !Task.isCancelled, !(error is CancellationError), let connection, transport === connection {
+            // Only report if this connection is still alive and the task was
+            // not cancelled: a connection that went meanwhile has its own
+            // `cameOnline` to come.
+            if !Task.isCancelled, !(error is CancellationError), transport === connection {
+                Diagnostics.recordCoreFailure(site: .cameOnline, kind: nil, detail: PeelError.readable(error))
+                // The fetches failed past their retries: the engine's state may be what they trip on.
+                // Read it again, as a relaunch would, and go through the steps once more.
                 await recoverCore(reason: .cameOnline)
                 do {
                     try await cameOnlineSteps(on: connection)
+                    if cameOnlineFailed {
+                        cameOnlineFailed = false
+                        emit.yield(.serverCheckRecovered)
+                    }
                 } catch {
-                    emit.yield(.coreError("coming online: \(PeelError.readable(error))"))
-                    Diagnostics.recordCoreFailure(
-                        site: .cameOnline, kind: nil, detail: "after recovery: \(PeelError.readable(error))")
-                    if !Task.isCancelled, !(error is CancellationError) { await noteCoreFailure() }
+                    if !Task.isCancelled, !(error is CancellationError), transport === connection {
+                        cameOnlineFailed = true
+                        emit.yield(.serverCheckError("coming online: \(PeelError.readable(error))"))
+                        Diagnostics.recordCoreFailure(
+                            site: .cameOnline, kind: nil, detail: "after recovery: \(PeelError.readable(error))")
+                        await noteCoreFailure()
+                    }
                 }
             }
         }
@@ -2339,7 +2398,7 @@ public actor Engine {
         // Only on the connection this ran for: one that went meanwhile has
         // its own `cameOnline` to come (and one that was given up on, by
         // `cameOnlineWithinTimeout`, must not mark the next one online).
-        guard let connection, transport === connection else {
+        guard transport === connection else {
             wakeWaiters()
             return
         }
@@ -2354,7 +2413,7 @@ public actor Engine {
     }
 
     /// What coming online asks of the server, each step retried after `cameOnlineRetryDelays`.
-    private func cameOnlineSteps(on connection: Transport?) async throws {
+    private func cameOnlineSteps(on connection: Transport) async throws {
         try await retrying(on: connection) {
             _ = try await run { time, state in
                 try Sphinxrs.fetchPings(seed: seed, uniqueTime: time, state: state)
@@ -2365,8 +2424,10 @@ public actor Engine {
         do {
             try await checkPendingSends()
         } catch {
-            Diagnostics.recordCoreFailure(site: .checkPending, kind: nil, detail: PeelError.readable(error))
-            emit.yield(.coreError("checking pending sends: \(PeelError.readable(error))"))
+            if !Task.isCancelled, !(error is CancellationError), transport === connection {
+                Diagnostics.recordCoreFailure(site: .checkPending, kind: nil, detail: PeelError.readable(error))
+                emit.yield(.serverCheckError("checking pending sends: \(PeelError.readable(error))"))
+            }
         }
         try await retrying(on: connection) { try await resumeHistory(reason: .cameOnline) }
     }

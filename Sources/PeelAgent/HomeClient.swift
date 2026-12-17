@@ -86,6 +86,12 @@ public struct HomePeer: Sendable, Equatable, Codable, CustomStringConvertible, C
         try item.write(JSONEncoder().encode(self))
     }
 
+    /// Views this Peel Home peer as a `BoxLink` so app URLs targeting it open
+    /// authenticated with its person token, just like a linked Stadeum box.
+    public var asBoxLink: BoxLink {
+        BoxLink(url: baseUrl, actor: actor, name: nil, token: token, exp: expires, linkedAt: expires, renewedAt: expires)
+    }
+
     /// The address; never the token.
     public var description: String { "Peel Home at \(baseUrl.absoluteString)" }
     public var debugDescription: String { description }

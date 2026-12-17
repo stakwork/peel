@@ -125,8 +125,13 @@ final class VoiceAudioFeed: @unchecked Sendable {
 
     /// Taps `node` into this feed (made here, not in an actor's method,
     /// so the tap's closure is not tied to the main actor).
-    func install(on node: AVAudioInputNode, format: AVAudioFormat) {
-        node.installTap(onBus: 0, bufferSize: 2048, format: format) { [self] buffer, _ in append(buffer) }
+    /// No format: the tap takes the bus's own. One read from the node can be
+    /// stale after the input changes, and a tap asked for a format the
+    /// hardware no longer has throws an Objective-C exception Swift cannot
+    /// catch (it aborted dictation, which taps the same way). The
+    /// recognition request takes the input's format as it comes.
+    func install(on node: AVAudioInputNode) {
+        node.installTap(onBus: 0, bufferSize: 2048, format: nil) { [self] buffer, _ in append(buffer) }
     }
 }
 
@@ -276,7 +281,7 @@ final class VoiceListener: SpeechListening {
             AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw VoiceListenerError.noInput }
-        feed.install(on: input, format: format)
+        feed.install(on: input)
         configurationObserver.map(NotificationCenter.default.removeObserver)
         configurationObserver = Self.observeConfiguration(of: engine) { [weak self] in
             Task { @MainActor in self?.rebuildSoon() }

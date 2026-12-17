@@ -241,6 +241,11 @@ final class MessageTableEngine: NSObject, ChatListEngine, UITableViewDataSource,
     /// The rows change: the controller says where the list goes, and the
     /// table takes them in the same pass, from where the rows were on the screen.
     private func change(to new: [ChatRow], reachesNewest: Bool, hasOlder: Bool) {
+        // Any layout the table still owes happens now, against the rows it
+        // has. performBatchUpdates lays the table out before it applies the
+        // updates, and by then `rows` would already be the new list: a
+        // shorter one made it ask for a row past the end.
+        adjust { table.layoutIfNeeded() }
         // Where the rows are, before anything (the header too) moves them.
         let visual = captureVisual()
         // The same rows in the same order (a reply growing, a reaction):
@@ -1012,6 +1017,9 @@ final class MessageTableEngine: NSObject, ChatListEngine, UITableViewDataSource,
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        // A row the table still counts but the rows no longer have: a blank
+        // cell, which the pending batch update throws away.
+        guard rows.indices.contains(indexPath.row) else { return HostRowCell() }
         let row = rows[indexPath.row]
         let cell = tableView.dequeueReusableCell(withIdentifier: row.reuseKind, for: indexPath) as? HostRowCell ?? HostRowCell()
         show(row, in: cell)

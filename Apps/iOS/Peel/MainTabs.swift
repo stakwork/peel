@@ -29,13 +29,17 @@ struct MainTabs: View {
                         .onCallBannerInset()
                         .navigationDestination(for: AppsRoute.self) { route in
                             switch route {
-                            case .org(let page):
-                                OrgPageSheet(page: page, leave: leaveApp)
-                                    .safeAreaInset(edge: .top, spacing: 0) {
-                                        if let preview = page.preview { AppPreviewBanner(preview: preview) }
-                                    }
-                            case .visit(let page):
-                                OrgPageSheet(page: page, appTitle: model.openedAppTitle(page.link), leave: leaveApp)
+                            case .org(let page, let key):
+                                if let state = router.existingOrgState(for: key) {
+                                    OrgPageSheet(page: page, leave: leaveApp, kept: state)
+                                        .safeAreaInset(edge: .top, spacing: 0) {
+                                            if let preview = page.preview { AppPreviewBanner(preview: preview) }
+                                        }
+                                }
+                            case .visit(let page, let key):
+                                if let state = router.existingPublicState(for: key) {
+                                    OrgPageSheet(page: page, appTitle: model.openedAppTitle(page.link), leave: leaveApp, kept: state)
+                                }
                             }
                         }
                 }
@@ -56,6 +60,10 @@ struct MainTabs: View {
         .fullScreenCover(item: $router.orgPage) { page in
             OrgPageSheet(page: page)
         }
+        // A long message whole (`AppModel.openReader`): over the chat or thread it is in.
+        .sheet(item: Binding(get: { model.reader }, set: { if $0 == nil { model.closeReader() } })) { message in
+            SheetStack { MessageReaderSheet(message: message) }
+        }
         // The Join sheet a tapped tribe link asked for (`AppModel.openTribeLink`).
         .sheet(isPresented: Binding(
             get: { model.joiningTribeLink != nil },
@@ -71,21 +79,27 @@ struct MainTabs: View {
             if model.openTribeLink(url.absoluteString) { return .handled }
             // A public app's link opens in Peel (queued while locked), never in the system's browser.
             if PublicAppLink(peelLink: url) != nil, router.open(peelLink: url) { return .handled }
+            // A linked box's app link (?app=...) opens authenticated in Peel's OrgPageSheet.
+            if let (box, link) = model.boxes.appLink(for: url) {
+                Task { if let page = await model.boxes.page(of: box, link: link) { router.orgPage = page } }
+                return .handled
+            }
             return .systemAction
         })
         // Its box no longer linked: the page and its token go.
         .onChange(of: model.boxes.links) { closeGoneOrgPage() }
+        // An app no longer listed keeps no page.
+        .onChange(of: model.boxes.listedApps.map(\.id)) { _, listed in
+            router.evictUnlistedBoxApps(listed: Set(listed))
+        }
         // A box's link waiting for the person's yes (`Boxes.asking`): nothing
         // is signed without it. The alert's buttons answer it; no other way shuts it.
         .alert(
             model.boxes.asking.map(BoxWords.title) ?? "",
-            isPresented: Binding(get: { model.boxes.asking != nil }, set: { _ in }),
-            presenting: model.boxes.asking
-        ) { _ in
+            isPresented: Binding(get: { model.boxes.asking != nil }, set: { _ in })
+        ) {
             Button("Link") { model.boxes.accept() }
             Button("Cancel", role: .cancel) { model.boxes.decline() }
-        } message: { offer in
-            Text(BoxWords.question(offer))
         }
     }
 
@@ -98,9 +112,10 @@ struct MainTabs: View {
         let gone = { (page: OrgPageRequest) in !model.stillShows(page) }
         if let page = router.orgPage, gone(page) { router.orgPage = nil }
         // One pushed in Apps leaves the stack the same way.
-        if router.apps.contains(where: { if case .org(let page) = $0 { gone(page) } else { false } }) {
-            router.apps.removeAll { if case .org(let page) = $0 { gone(page) } else { false } }
+        if router.apps.contains(where: { if case .org(let page, _) = $0 { gone(page) } else { false } }) {
+            router.apps.removeAll { if case .org(let page, _) = $0 { gone(page) } else { false } }
         }
+        router.evictUnlinkedBoxes(linked: Set(model.boxes.links.map(\.url)))
     }
 }
 

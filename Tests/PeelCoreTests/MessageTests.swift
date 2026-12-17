@@ -150,4 +150,62 @@ struct MessageTests {
         gone.deleted = true
         #expect(gone.threadReplyPreview == "Message deleted")
     }
+
+    /// Any delivered user message (text, attachments of every kind, GIFs, calls)
+    /// can be pinned; deleted, undelivered own, and non-user messages cannot.
+    @Test func anyDeliveredUserMessageIsPinnable() {
+        #expect(Message.fixture(type: MessageType.text).isPinnable)
+        #expect(Message.fixture(type: MessageType.attachment, content: nil).isPinnable)
+        var pdf = Message.fixture(type: MessageType.attachment, content: nil)
+        pdf.mediaType = "application/pdf"
+        pdf.fileName = "guide.pdf"
+        #expect(pdf.isPinnable)
+        var audio = Message.fixture(type: MessageType.attachment, content: nil)
+        audio.mediaType = "audio/wav"
+        #expect(audio.isPinnable)
+        var video = Message.fixture(type: MessageType.attachment, content: nil)
+        video.mediaType = "video/mp4"
+        #expect(video.isPinnable)
+        #expect(Message.fixture(type: MessageType.call, content: "https://meet.example/sphinx.call.1").isPinnable)
+        // Own messages must be delivered by the tribe first.
+        #expect(Message.fixture(type: MessageType.attachment, fromMe: true, status: "COMPLETE").isPinnable)
+        #expect(!Message.fixture(type: MessageType.text, fromMe: true, status: "PENDING").isPinnable)
+        #expect(!Message.fixture(type: MessageType.attachment, fromMe: true, status: "FAILED").isPinnable)
+        #expect(!Message.fixture(type: MessageType.text, fromMe: true, status: nil).isPinnable)
+        // Missing/empty uuid and deleted messages are never pinnable.
+        #expect(!Message.fixture(uuid: nil).isPinnable)
+        #expect(!Message.fixture(uuid: "").isPinnable)
+        var deleted = Message.fixture(type: MessageType.attachment)
+        deleted.deleted = true
+        #expect(!deleted.isPinnable)
+        // Membership notes, payments, boosts and requests are never pinnable.
+        for type in [MessageType.groupJoin, MessageType.groupLeave, MessageType.groupKick,
+                     MessageType.memberRequest, MessageType.memberApprove, MessageType.memberReject,
+                     MessageType.tribeDelete, MessageType.directPayment, MessageType.boost,
+                     MessageType.invoice, MessageType.tribeRecord] {
+            #expect(!Message.fixture(type: type).isPinnable, "type \(type)")
+        }
+    }
+
+    @Test func previewCoversEveryPinnableMessageType() {
+        #expect(Message.fixture(type: MessageType.text, content: "Read **this**").preview == "Read this")
+        var image = Message.fixture(type: MessageType.attachment, content: nil)
+        image.mediaType = "image/png"
+        #expect(image.preview == "Image")
+        var video = Message.fixture(type: MessageType.attachment, content: nil)
+        video.mediaType = "video/mp4"
+        #expect(video.preview == "Video")
+        var audio = Message.fixture(type: MessageType.attachment, content: nil)
+        audio.mediaType = "audio/wav"
+        #expect(audio.preview == "Audio")
+        var pdf = Message.fixture(type: MessageType.attachment, content: nil)
+        pdf.mediaType = "application/pdf"
+        pdf.fileName = "handbook.pdf"
+        #expect(pdf.preview == "File: handbook.pdf")
+        #expect(Message.fixture(type: MessageType.call, content: nil).preview == "Call")
+        #expect(Message.fixture(type: MessageType.call, content: "   ").preview == "Call")
+        var gone = Message.fixture(type: MessageType.attachment, content: "handbook")
+        gone.deleted = true
+        #expect(gone.preview == "Message deleted")
+    }
 }

@@ -90,14 +90,21 @@ public final class CallStore {
     /// Why no call can be joined or started now, in words: a Talk call is on
     /// (`TalkStore.isOn`). Nil when one can.
     @ObservationIgnored var busy: () -> String? = { nil }
-    /// The Jamie picked for calls in each chat, by `JamieSource.id`
-    /// (`box:<address>`), "" for none (`Engine.callJamie`): this device's. A
-    /// chat with no pick takes its tribe's (`AppModel.callJamie(in:)`).
-    public private(set) var jamiePicks: [String: String] = [:]
-    /// The chats whose calls with a box's Jamie record on the canvas from
-    /// the start (call-canvas.md §4): this device's, for this run of Peel.
-    /// Off unless chosen, since everything said then reaches the box's model.
-    public private(set) var recordsOnCanvas: Set<String> = []
+    /// The start-call pulldown's options, one set for every chat
+    /// (`Engine.callStartSettings`, this device's): the Jamie a call brings
+    /// (`jamie`: a box's `JamieSource.id`, "" for No Jamie, nil before any
+    /// was chosen, when a tribe's "Answers from" decides), whether it records
+    /// on the canvas, and whether screen sharing includes Peel's windows.
+    /// Kept as they are changed and as a call starts, so the next call, in
+    /// any chat, starts the way the last one did (`AppModel.callJamie(in:)`).
+    public private(set) var startSettings = CallStartSettings()
+    /// The latest write of `startSettings` (`save`).
+    @ObservationIgnored private var saving: Task<Void, Never>?
+    /// Whether calls with a box's Jamie record on the canvas: everything said
+    /// then reaches the box's model (call-canvas.md §7).
+    public var recordsOnCanvas: Bool { startSettings.recordOnCanvas }
+    /// Whether screen sharing includes Peel's own windows.
+    public var includePeelWindows: Bool { startSettings.includePeelWindows }
 
     /// A join waiting for the person's choice about their other device.
     public struct PendingJoin {
@@ -123,20 +130,20 @@ public final class CallStore {
 
     // MARK: Account
 
-    /// The account's engine and call server, once it opens, and the Jamie
-    /// picked in each chat.
-    func attach(_ engine: Engine, server: String?, jamiePicks: [String: String] = [:]) {
+    /// The account's engine and call server, once it opens, and the
+    /// start-call options kept from the last call.
+    func attach(_ engine: Engine, server: String?, startSettings: CallStartSettings = CallStartSettings()) {
         self.engine = engine
         self.server = server
-        self.jamiePicks = jamiePicks
+        self.startSettings = startSettings
     }
 
     /// The account is gone: no watch, no failure, and the call is left.
     func reset() {
         engine = nil
         server = nil
-        jamiePicks = [:]
-        recordsOnCanvas = []
+        startSettings = CallStartSettings()
+        saving = nil
         presence = [:]
         watchers = [:]
         recentMessages = []
@@ -338,7 +345,9 @@ public final class CallStore {
             guard self.engine === engine else { return false }
         }
         leave()
-        let joined = try provider.join(ticket, link: link, chat: chat, title: title, camera: camera, stay: stay)
+        let joined = try provider.join(
+            ticket, link: link, chat: chat, title: title, camera: camera, stay: stay, includePeelWindows: includePeelWindows
+        )
         joined.movedAway = { [weak self, weak joined] in if let joined { self?.movedAway(joined) } }
         (joined as? any SystemEndingCall)?.onSystemEnd = { [weak self, weak joined] in
             if let joined, self?.call === joined { self?.leave() }
@@ -399,9 +408,17 @@ public final class CallStore {
         // One prompt at a time (`joiningRoom` keeps a second join out): a
         // stray earlier one is cancelled rather than left hanging.
         answerDeviceChoice(.cancel)
-        return await withCheckedContinuation { continuation in
-            deviceChoice = continuation
-            choosingDevice = pending
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard !Task.isCancelled else {
+                    continuation.resume(returning: .cancel)
+                    return
+                }
+                deviceChoice = continuation
+                choosingDevice = pending
+            }
+        } onCancel: {
+            Task { @MainActor in self.answerDeviceChoice(.cancel) }
         }
     }
 
@@ -412,25 +429,42 @@ public final class CallStore {
         waiting?.resume(returning: choice)
     }
 
-    /// Calls in `chat` bring Jamie from `source` (a box), or none
-    /// (`.noJamie`), kept with the account on this device.
-    public func pickJamie(_ source: JamieSource, in chat: String) {
-        jamiePicks[chat] = source.id
-        guard let engine else { return }
-        let picks = jamiePicks
-        Task { try? await engine.setCallJamie(picks) }
+    /// Calls, in every chat, bring Jamie from `source` (a box), or none (`.noJamie`).
+    public func pickJamie(_ source: JamieSource) {
+        save { $0.jamie = source.id }
     }
 
-    /// Whether calls in `chat` with a box's Jamie record on the canvas.
-    public func setRecordsOnCanvas(_ on: Bool, in chat: String) {
-        if on { recordsOnCanvas.insert(chat) } else { recordsOnCanvas.remove(chat) }
+    /// Whether calls with a box's Jamie record on the canvas, in every chat.
+    public func setRecordsOnCanvas(_ on: Bool) {
+        save { $0.recordOnCanvas = on }
+    }
+
+    /// Whether screen sharing includes Peel's own windows.
+    public func setIncludePeelWindows(_ on: Bool) {
+        save { $0.includePeelWindows = on }
+    }
+
+    /// Changes the start-call options and keeps them with the account.
+    /// Writes go in order, each after the one before, so the last change is
+    /// the one kept.
+    private func save(_ change: (inout CallStartSettings) -> Void) {
+        var settings = startSettings
+        change(&settings)
+        guard settings != startSettings else { return }
+        startSettings = settings
+        guard let engine else { return }
+        let before = saving
+        saving = Task {
+            await before?.value
+            try? await engine.setCallStartSettings(settings)
+        }
     }
 
     /// Starts a call in `chat` (the call message, free in a DM and 3 sats
     /// in a tribe) and joins it, with your camera on for a video call.
     /// With Jamie from a box, the call is encrypted: a new room and key,
     /// the box's Jamie asked in with them (recording on the canvas if
-    /// `chat` says so), and only then the link posted with its key
+    /// `recordsOnCanvas`), and only then the link posted with its key
     /// (docs/jamie-calls.md, "From a box"). Nothing is posted if Jamie
     /// cannot come, never a call without Jamie in its place. Nothing is
     /// sent while a join or another start runs.
@@ -446,11 +480,12 @@ public final class CallStore {
         startingIn = chat
         defer { startingIn = nil }
         do {
+            let record = recordsOnCanvas
             let link: CallLink
             switch jamie {
             case .box(let box):
                 let call = try await engine.newCall(in: chat, audioOnly: audioOnly, encrypted: true)
-                try await boxCall(box, call, recordsOnCanvas.contains(chat))
+                try await boxCall(box, call, record)
                 guard self.engine === engine else { return false }
                 // A Talk call begun while the box was asked: nothing posted.
                 // The box's Jamie leaves a room no one joins within a minute.
@@ -460,6 +495,10 @@ public final class CallStore {
             case nil:
                 link = try await engine.startCall(in: chat, audioOnly: audioOnly).link
             }
+            // The next call, in any chat, starts as this one did: its Jamie
+            // (No Jamie included) and the options as they are.
+            save { $0.jamie = jamie?.source.id ?? JamieSource.noJamie.id }
+            await saving?.value
             return await join(link, in: chat, camera: !audioOnly, failureInChat: true)
         } catch {
             let notice = PeelError.noted(error, couldNot: String(localized: "start the call", table: "Shared"))
@@ -542,7 +581,7 @@ public final class CallStore {
 public enum CallJamie: Equatable, Identifiable, Sendable {
     case box(BoxLink)
 
-    /// What `CallStore.jamiePicks` keeps for it.
+    /// What `CallStore.startSettings` keeps for it.
     public var source: JamieSource {
         switch self {
         case .box(let box): JamieSource(box)

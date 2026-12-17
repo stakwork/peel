@@ -245,6 +245,14 @@ final class PhoneRouter {
             you = []
             return true
         }
+        if url.scheme?.lowercased() == "peel", url.host?.lowercased() == "stadeum" {
+            if let offer = StadeumSignInOffer(peelLink: url) {
+                model.stadeumSignIn.take(offer)
+            } else {
+                model.stadeumSignIn.takeInvalidLink()
+            }
+            return true
+        }
         if let invite = InviteLink.fromPeelLink(url) {
             take(invite: invite)
             return true

@@ -471,6 +471,7 @@ public final class AppModel {
     public let localApps = LocalApps()
     /// The strut boxes this account is linked to (`Boxes`).
     public let boxes = Boxes()
+    public let stadeumSignIn = StadeumSignInController()
     /// The proposals shown as cards: in the agent chat, Peel's own strut's
     /// and the person's on each linked box; in a tribe, under Jamie's
     /// post; as last read (`ProposalWatch`).
@@ -1908,6 +1909,9 @@ public final class AppModel {
         closeWallet()
         boxes.close()
         boxes.sign = nil
+        stadeumSignIn.close()
+        stadeumSignIn.sign = nil
+        stadeumSignIn.allowsLoopback = nil
         siteLocations = []
         sitePermissions = []
         agentHost?.close(in: self)
@@ -2026,6 +2030,9 @@ public final class AppModel {
         )
         boxes.sign = { try await engine.signBoxLink($0) }
         boxes.accountName = { [weak self] in self?.myAlias }
+        stadeumSignIn.sign = { try await engine.signStadeumSignIn($0) }
+        stadeumSignIn.accountName = { [weak self] in self?.myAlias }
+        stadeumSignIn.allowsLoopback = { [weak self] in self?.profile?.kind == .development }
         if let profile { boxes.open(profile) }
         pinTimeoutHours = settings.pinTimeoutHours ?? UserDefaults.standard.object(forKey: "pinTimeoutHours") as? Int
             ?? PINTimeout.unsetDefault

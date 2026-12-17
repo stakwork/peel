@@ -24,6 +24,7 @@ struct AuthenticatorStoreTests {
     private struct StubFiles: FilePicking {
         func open(prompt: String?, multiple: Bool, directories: Bool, types: [UTType]) -> [URL]? { nil }
         func saveLocation(named name: String) -> URL? { nil }
+        func saveDirectory(prompt: String?) -> URL? { nil }
         func reveal(_ file: URL) {}
     }
 
@@ -45,7 +46,7 @@ struct AuthenticatorStoreTests {
 
     private struct StubCalls: CallProvider {
         var unavailable: String? { "no calls in test" }
-        func join(_ ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool) throws -> any OngoingCall {
+        func join(_ ticket: CallTicket, link: CallLink, chat: String, title: String, camera: Bool, stay: Bool, includePeelWindows: Bool) throws -> any OngoingCall {
             throw PeelError("no calls")
         }
     }

@@ -1996,41 +1996,6 @@
         }
       }
     },
-    "%@ will know your Sphinx account as %@: your @jamie in its tribes runs as %@, and Peel opens its apps as %@. Link only if you just asked for this there." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ kennt dein Sphinx-Konto als %2$@: Dein @jamie in dessen Tribes läuft als %3$@, und Peel öffnet dessen Apps als %4$@. Verknüpfe nur, wenn du dies dort gerade angefordert hast."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ will know your Sphinx account as %2$@: your @jamie in its tribes runs as %3$@, and Peel opens its apps as %4$@. Link only if you just asked for this there."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ conocerá tu cuenta de Sphinx como %2$@: tu @jamie en sus tribus funciona como %3$@, y Peel abre sus apps como %4$@. Vincula solo si acabas de pedirlo allí."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ 会将你的 Sphinx 账户识别为 %2$@：你在其部落中的 @jamie 将以 %3$@ 身份运行，Peel 也会以 %4$@ 身份打开其应用。仅在你刚刚于该处发起此操作时关联。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ 會將你的 Sphinx 帳戶識別為 %2$@：你在其部落中的 @jamie 將以 %3$@ 身分執行，Peel 也會以 %4$@ 身分開啟其應用程式。僅在你剛剛於該處發起此操作時連結。"
-          }
-        }
-      }
-    },
     "%@ your time · %@ for %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8777,6 +8742,41 @@
         }
       }
     },
+    "Do you want to link your Peel account to \"%@\"?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Möchtest du dein Peel-Konto mit „%@“ verknüpfen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do you want to link your Peel account to \"%@\"?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quieres vincular tu cuenta de Peel a \"%@\"?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要将你的 Peel 账户关联到“%@”吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要將你的 Peel 帳戶連結到「%@」嗎？"
+          }
+        }
+      }
+    },
     "Don't connect" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11433,41 +11433,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "將 Peel 連結到 %@"
-          }
-        }
-      }
-    },
-    "Link Peel to %@ as %@?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel als %2$@ mit %1$@ verknüpfen?"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link Peel to %1$@ as %2$@?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Vincular Peel a %1$@ como %2$@?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "以 %2$@ 身份将 Peel 关联到 %1$@？"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "以 %2$@ 身分將 Peel 連結到 %1$@？"
           }
         }
       }

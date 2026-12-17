@@ -4,26 +4,51 @@ import PeelCore
 import PeelUI
 import SwiftUI
 
-/// A box's link waiting for the person's yes (`Boxes.asking`), over the
-/// main window: "Link Peel to <host> as <name>?", Link or Cancel. Nothing
-/// is signed without the click.
+/// A box's link waiting for the person's yes (`Boxes.asking`), centered over
+/// the main window: "Do you want to link your Peel account to \"<host>\"?",
+/// Link or Cancel. Nothing is signed without the click.
 struct BoxLinkConfirm: View {
     @Environment(AppModel.self) private var model
     let offer: BoxLinkOffer
 
     var body: some View {
-        Callout(.neutral, BoxWords.title(offer), detail: BoxWords.question(offer)) {
-            HStack(spacing: Theme.Space.sm) {
-                Button("Cancel") { model.boxes.decline() }
-                    .buttonStyle(.peel(.ghost, size: .sm))
-                Button("Link") {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
+        VStack(alignment: .leading, spacing: Theme.Space.lg) {
+            HStack(alignment: .top, spacing: Theme.Space.sm) {
+                Text(BoxWords.title(offer))
+                    .font(Theme.font(16, .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Theme.Space.xs)
+                IconButton("xmark", help: String(localized: "Close")) { model.boxes.decline() }
+                    .padding(.top, -4)
+                    .padding(.trailing, -6)
+            }
+            VStack(spacing: Theme.Space.sm) {
+                Button {
                     model.boxes.accept()
                     model.openAccount(.connections)
+                } label: {
+                    Text("Link").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.peel(.primary, size: .sm))
+                .buttonStyle(.peel(.primary))
+                Button {
+                    model.boxes.decline()
+                } label: {
+                    Text("Cancel").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.peel(.outline))
+                .keyboardShortcut(.cancelAction)
             }
+            .padding(.top, Theme.Space.sm)
         }
-        .background(Theme.background, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .padding(24)
+        .frame(width: 320)
+        .background {
+            shape
+                .fill(Theme.sidebar)
+                .shadow(color: Theme.popoverShadow, radius: 10, y: 4)
+        }
+        .overlay(shape.strokeBorder(Theme.formEdge))
         .accessibilityElement(children: .contain)
     }
 }

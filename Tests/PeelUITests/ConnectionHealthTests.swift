@@ -100,4 +100,5 @@ struct ConnectionHealthTests {
         let current = ["a": "Set your name before sending messages"]
         #expect(notices.staleChats(in: current, synced: true, at: now).isEmpty)
     }
+
 }

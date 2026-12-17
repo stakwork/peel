@@ -2335,6 +2335,8 @@ public actor Engine {
             do {
                 try await step()
                 return
+            } catch Failure.notConnected {
+                throw Failure.notConnected
             } catch {
                 guard let delay = delays.popFirst(), !Task.isCancelled, transport === connection else { throw error }
                 try? await Task.sleep(for: delay)
@@ -2368,6 +2370,9 @@ public actor Engine {
                 cameOnlineFailed = false
                 emit.yield(.serverCheckRecovered)
             }
+        } catch Failure.notConnected {
+            await cameOnlineLostConnection(connection)
+            return
         } catch {
             // Only report if this connection is still alive and the task was
             // not cancelled: a connection that went meanwhile has its own
@@ -2383,6 +2388,9 @@ public actor Engine {
                         cameOnlineFailed = false
                         emit.yield(.serverCheckRecovered)
                     }
+                } catch Failure.notConnected {
+                    await cameOnlineLostConnection(connection)
+                    return
                 } catch {
                     if !Task.isCancelled, !(error is CancellationError), transport === connection {
                         cameOnlineFailed = true
@@ -2412,6 +2420,16 @@ public actor Engine {
         }
     }
 
+    /// Coming online found the connection already gone: cleared before it
+    /// checked, or the socket said `noConnection` before `listenerEnded` ran.
+    /// Dropped as the listener would (a read failure kept as the reason), so the
+    /// reconnect loop builds a fresh one, and no "coming online: not connected
+    /// to the server" notice goes up.
+    private func cameOnlineLostConnection(_ connection: Transport) async {
+        if transport === connection { await listenerEnded(connection) }
+        wakeWaiters()
+    }
+
     /// What coming online asks of the server, each step retried after `cameOnlineRetryDelays`.
     private func cameOnlineSteps(on connection: Transport) async throws {
         try await retrying(on: connection) {
@@ -2423,6 +2441,8 @@ public actor Engine {
         // Best effort: catching up must not wait on it.
         do {
             try await checkPendingSends()
+        } catch Failure.notConnected {
+            throw Failure.notConnected
         } catch {
             if !Task.isCancelled, !(error is CancellationError), transport === connection {
                 Diagnostics.recordCoreFailure(site: .checkPending, kind: nil, detail: PeelError.readable(error))

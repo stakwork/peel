@@ -1009,6 +1009,33 @@ struct ConnectionDropTests {
             #expect(recovered == 1)
         }
     }
+
+    /// When a transport's publish throws `notConnected` (`MQTTError.noConnection`)
+    /// while `engine.transport` has not been cleared yet, `cameOnline` drops the
+    /// dead connection cleanly without emitting `"coming online: not connected to the server"`.
+    @Test func cameOnlineNotConnectedOnLiveTransportDropsAndEmitsNoNotice() async throws {
+        let (dead, _) = cutTransport(accepting: 0, then: Engine.Failure.notConnected)
+        try await withEngine(transport: dead) { engine, _ throws in
+            await engine.setConnectedForTesting(caughtUp: false)
+            await engine.setCameOnlineRetryDelaysForTesting([])
+            await engine.runCameOnlineForTesting(on: dead)
+            await engine.close()
+            var coreErrors: [String] = []
+            var serverErrors: [String] = []
+            var wentOffline = false
+            for await event in engine.events {
+                switch event {
+                case .coreError(let m): coreErrors.append(m)
+                case .serverCheckError(let m): serverErrors.append(m)
+                case .connection(.offline): wentOffline = true
+                default: break
+                }
+            }
+            #expect(coreErrors.isEmpty)
+            #expect(serverErrors.isEmpty)
+            #expect(wentOffline)
+        }
+    }
 }
 
 private extension Engine {

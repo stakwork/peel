@@ -56,6 +56,8 @@ enum ChatsRoute: Hashable {
 enum PaymentsRoute: Hashable {
     /// One payment's detail, by `PaymentItem.id`.
     case payment(PaymentItem.ID)
+    /// One calendar day's summarized 3-sat message fees, by `DailyMessageFees.id`.
+    case messageFees(DailyMessageFees.ID)
 }
 
 /// Key for an app's kept web view inside Apps (`PhoneRouter.appPages`).

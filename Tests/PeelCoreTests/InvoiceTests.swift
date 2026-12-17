@@ -147,6 +147,28 @@ struct InvoiceTests {
         #expect(fee.message?.content == "gm" && fee.status == .complete)
     }
 
+    /// An incoming tribe message fee (for a tribe this account owns) joins its
+    /// server row by `msg_idx` and is labelled `.messageFee` with `incoming == true`.
+    @Test func incomingTribeMessageFeeIsLabelled() async throws {
+        let storage = try profile.storage()
+        let tribe = "02tribe"
+        var commit = Storage.Commit(tribes: [Tribe(pubkey: tribe, name: "hive")])
+        commit.messages = [
+            (.fixture(uuid: uuid(1), serverIndex: 42, chat: tribe, fromMe: false, content: "hello",
+                      msat: 3000, timestamp: 10_000), false, nil),
+        ]
+        commit.payments = PaymentRecord.decode("""
+            [{"amt_msat":3000,"rhash":"\(hash(1))","ts":10000,"msg_idx":42}]
+            """)
+        _ = try storage.apply(commit)
+
+        let items = try #require(try await first(storage.paymentHistory(limit: 50)))
+        #expect(items.count == 1)
+        let fee = items[0]
+        #expect(fee.kind == .messageFee && fee.incoming == true && fee.amountMsat == 3000)
+        #expect(fee.isTribe && fee.chatName == "hive" && fee.status == .complete)
+    }
+
     /// A key exchange's sats (review F6), as the local stack records them:
     /// their half of each exchange joins its row by hash; our half, which
     /// the core reports no hash for, pairs with it by time and amount, with

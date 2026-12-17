@@ -35,6 +35,7 @@ public final class PaymentsFeed {
             guard let updates = model.paymentHistoryUpdates(limit: paging.limit) else { return }
             for try await rows in updates {
                 items = rows
+                entries = PaymentListEntry.summarize(rows)
                 lightArrived()
             }
         } catch {

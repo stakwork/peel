@@ -234,3 +234,61 @@ struct PaymentRow: View {
         }
     }
 }
+
+/// One calendar day's summarized 3-sat message fees, showing net inflow or outflow.
+struct MessageFeesRow: View {
+    let summary: DailyMessageFees
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var amountSize: CGFloat = 15
+    @ScaledMetric(relativeTo: .body) private var icon: CGFloat = 36
+
+    var body: some View {
+        HStack(spacing: Theme.Space.md) {
+            Image(systemName: "bolt.fill")
+                .font(.system(size: icon * 0.42, weight: .semibold))
+                .foregroundStyle(Theme.attention)
+                .frame(width: icon, height: icon)
+                .background(Theme.attention.opacity(0.14), in: Circle())
+                .accessibilityHidden(true)
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                    words
+                    amount(alignment: .leading)
+                }
+                Spacer(minLength: 0)
+            } else {
+                words
+                Spacer(minLength: Theme.Space.sm)
+                amount(alignment: .trailing)
+            }
+        }
+        .padding(.vertical, 5)
+        .frame(minHeight: Theme.touchTarget)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(summary.title)
+                .phoneFont(PhoneFont(size: 15, weight: .semibold, style: .body))
+                .foregroundStyle(Theme.text)
+                .lineLimit(1)
+            Text(summary.subtitle)
+                .phoneFont(.secondary)
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+        }
+    }
+
+    private func amount(alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 2) {
+            SignedAmount(msat: summary.netMagnitudeMsat, incoming: summary.isNetInflow, size: amountSize)
+                .fixedSize()
+            Text(Formatting.time(summary.date))
+                .phoneFont(.time)
+                .monospacedDigit()
+                .foregroundStyle(Theme.tertiaryText)
+                .fixedSize()
+        }
+    }
+}

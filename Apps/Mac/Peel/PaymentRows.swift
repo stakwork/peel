@@ -68,6 +68,76 @@ struct PaymentListRow: View {
     }
 }
 
+/// One calendar day's summarized 3-sat message fees, showing net inflow or outflow.
+struct MessageFeesListRow: View {
+    let summary: DailyMessageFees
+    let section: PaymentSection
+    let selected: Bool
+    var lit = false
+    let action: () -> Void
+
+    var body: some View {
+        ListRow(size: .md, selected: selected, tint: lit ? Theme.confirmed.opacity(0.14) : nil, action: action) {
+            BoltRingAvatar(size: Theme.AvatarSize.lg)
+        } title: {
+            Text(summary.title)
+                .font(Theme.font(14, .semibold))
+                .foregroundStyle(Theme.text)
+                .lineLimit(1)
+        } detail: {
+            Text(summary.subtitle)
+                .font(Theme.font(12))
+                .lineLimit(1)
+        } trailing: {
+            VStack(alignment: .trailing, spacing: 2) {
+                SignedAmount(msat: summary.netMagnitudeMsat, incoming: summary.isNetInflow)
+                    .fixedSize()
+                Text(Formatting.paymentTime(summary.date, in: section))
+                    .font(Theme.font(12))
+                    .monospacedDigit()
+                    .fixedSize()
+            }
+        }
+    }
+}
+
+// MARK: - A day's message fees detail
+
+struct MessageFeesDetailPane: View {
+    let summary: DailyMessageFees
+    let openPayment: (PaymentItem.ID) -> Void
+    let close: () -> Void
+
+    var body: some View {
+        PaneFrame(title: summary.title, close: close) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(summary.headline)
+                    .muted()
+                BigAmount(
+                    amount: Sats.signed(msat: summary.netMagnitudeMsat, incoming: summary.isNetInflow),
+                    color: summary.isNetInflow ? Theme.confirmed : Theme.text
+                )
+            }
+            FactList {
+                Fact(String(localized: "Day"), text: Formatting.dayHeading(summary.day))
+                Fact(String(localized: "Messages"), text: "\(summary.count)")
+                if summary.incomingMsat > 0 && summary.outgoingMsat > 0 {
+                    Fact(String(localized: "Received"), text: Sats.format(msat: summary.incomingMsat))
+                    Fact(String(localized: "Sent"), text: Sats.format(msat: summary.outgoingMsat))
+                }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                let section = PaymentSection(summary.day)
+                ForEach(summary.items) { item in
+                    PaymentListRow(item: item, section: section, selected: false) {
+                        openPayment(item.id)
+                    }
+                }
+            }
+        }
+    }
+}
+
 // MARK: - A payment's detail
 
 struct PaymentDetailPane: View {

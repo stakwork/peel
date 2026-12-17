@@ -11,6 +11,19 @@ private extension AppModel {
     }
 }
 
+/// Dashed circle with a bolt: for a payment with no known person, or a daily message-fee summary.
+private struct BoltRingAvatar: View {
+    let size: CGFloat
+
+    var body: some View {
+        Image(systemName: "bolt")
+            .font(.system(size: size * 0.45))
+            .foregroundStyle(Theme.secondaryText)
+            .frame(width: size, height: size)
+            .overlay(Circle().strokeBorder(Theme.secondaryText.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])))
+    }
+}
+
 /// Who a payment was with: their photo, or for nobody known a dashed ring with a bolt.
 private struct PaymentAvatar: View {
     @Environment(AppModel.self) private var model
@@ -21,11 +34,7 @@ private struct PaymentAvatar: View {
         if let name = item.counterpart {
             Avatar(name: name, url: item.counterpartPhotoURL, size: size, hue: model.hue(of: item))
         } else {
-            Image(systemName: "bolt")
-                .font(.system(size: size * 0.45))
-                .foregroundStyle(Theme.secondaryText)
-                .frame(width: size, height: size)
-                .overlay(Circle().strokeBorder(Theme.secondaryText.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])))
+            BoltRingAvatar(size: size)
         }
     }
 }

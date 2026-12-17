@@ -26,6 +26,7 @@ struct PaymentsTab: View {
     }
 
     private var items: [PaymentItem] { feed.items }
+    private var entries: [PaymentListEntry] { feed.entries }
 
     var body: some View {
         @Bindable var router = router
@@ -47,6 +48,7 @@ struct PaymentsTab: View {
             .navigationDestination(for: PaymentsRoute.self) { route in
                 switch route {
                 case .payment(let id): PaymentDetailScreen(item: items.first { $0.id == id })
+                case .messageFees(let id): MessageFeesDetailScreen(summary: feed.messageFees(id: id))
                 }
             }
         }
@@ -70,7 +72,7 @@ struct PaymentsTab: View {
 
     /// The days, newest first, each under its heading.
     @ViewBuilder private var history: some View {
-        if items.isEmpty {
+        if entries.isEmpty {
             Section {
                 Text(feed.problem ?? (model.connection == .connected ? String(localized: "No payments yet.") : String(localized: "Not connected.")))
                     .phoneFont(.row)
@@ -82,12 +84,21 @@ struct PaymentsTab: View {
         } else {
             ForEach(days, id: \.day) { group in
                 Section {
-                    ForEach(group.items) { item in
-                        NavigationLink(value: PaymentsRoute.payment(item.id)) {
-                            PaymentRow(item: item)
+                    ForEach(group.entries) { entry in
+                        Group {
+                            switch entry {
+                            case .payment(let item):
+                                NavigationLink(value: PaymentsRoute.payment(item.id)) {
+                                    PaymentRow(item: item)
+                                }
+                            case .messageFees(let summary):
+                                NavigationLink(value: PaymentsRoute.messageFees(summary.id)) {
+                                    MessageFeesRow(summary: summary)
+                                }
+                            }
                         }
-                        .listRowBackground(feed.lit.contains(item.id) ? Theme.confirmed.opacity(0.14) : Theme.background)
-                        .onAppear { if item.id == items.last?.id { Task { await feed.loadOlder() } } }
+                        .listRowBackground(entry.isLit(in: feed.lit) ? Theme.confirmed.opacity(0.14) : Theme.background)
+                        .onAppear { if entry.id == entries.last?.id { Task { await feed.loadOlder() } } }
                     }
                 } header: {
                     PhoneSectionHeader(Formatting.dayHeading(group.day))
@@ -109,13 +120,13 @@ struct PaymentsTab: View {
         }
     }
 
-    /// The items by calendar day, in the list's order (newest first).
-    private var days: [(day: Date, items: [PaymentItem])] {
+    /// The entries by calendar day, in the list's order (newest first).
+    private var days: [(day: Date, entries: [PaymentListEntry])] {
         let calendar = Calendar.current
-        var days: [(day: Date, items: [PaymentItem])] = []
-        for item in items {
-            let day = calendar.startOfDay(for: item.date)
-            if days.last?.day == day { days[days.count - 1].items.append(item) } else { days.append((day, [item])) }
+        var days: [(day: Date, entries: [PaymentListEntry])] = []
+        for entry in entries {
+            let day = calendar.startOfDay(for: entry.date)
+            if days.last?.day == day { days[days.count - 1].entries.append(entry) } else { days.append((day, [entry])) }
         }
         return days
     }

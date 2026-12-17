@@ -18,6 +18,7 @@ struct PaymentsView: View {
 
     enum Pane: Equatable {
         case detail(String)
+        case messageFees(DailyMessageFees.ID)
         case receive
         case pay
     }
@@ -38,9 +39,12 @@ struct PaymentsView: View {
                 PaymentsColumn(feed: feed, pane: $pane)
             }
             Group {
-                if case .detail(let id) = pane {
+                switch pane {
+                case .detail(let id):
                     detail(id)
-                } else {
+                case .messageFees(let id):
+                    messageFeesDetail(id)
+                default:
                     wallet
                 }
             }

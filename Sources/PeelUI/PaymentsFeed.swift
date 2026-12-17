@@ -15,6 +15,8 @@ import SwiftUI
 @MainActor @Observable
 public final class PaymentsFeed {
     public private(set) var items: [PaymentItem] = []
+    /// The list's rows, with settled 3-sat message fees summarized into one row per day.
+    public private(set) var entries: [PaymentListEntry] = []
     public private(set) var paging = PaymentPaging()
     public private(set) var loadingOlder = false
     public private(set) var problem: String?
@@ -89,6 +91,16 @@ public final class PaymentsFeed {
         } catch {
             problem = PeelError.noted(error, couldNot: String(localized: "load older payments", table: "Shared"))
         }
+    }
+
+    /// One day's summarized 3-sat message fees, by `DailyMessageFees.id`.
+    public func messageFees(id: DailyMessageFees.ID) -> DailyMessageFees? {
+        for entry in entries {
+            if case .messageFees(let summary) = entry, summary.id == id {
+                return summary
+            }
+        }
+        return nil
     }
 
     /// Payments is in front: what was received since it was last seen is

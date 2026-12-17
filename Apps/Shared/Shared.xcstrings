@@ -1996,41 +1996,6 @@
         }
       }
     },
-    "%@ will know your Peel account as %@: your @jamie in its tribes runs as %@, and Peel opens its apps as %@. Link only if you just asked for this there." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ kennt dein Peel-Konto als %2$@: Dein @jamie in dessen Tribes läuft als %3$@, und Peel öffnet dessen Apps als %4$@. Verknüpfe nur, wenn du dies dort gerade angefordert hast."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ will know your Peel account as %2$@: your @jamie in its tribes runs as %3$@, and Peel opens its apps as %4$@. Link only if you just asked for this there."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ conocerá tu cuenta de Peel como %2$@: tu @jamie en sus tribus funciona como %3$@, y Peel abre sus apps como %4$@. Vincula solo si acabas de pedirlo allí."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ 会将你的 Peel 账户识别为 %2$@：你在其部落中的 @jamie 将以 %3$@ 身份运行，Peel 也会以 %4$@ 身份打开其应用。仅在你刚刚于该处发起此操作时关联。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ 會將你的 Peel 帳戶識別為 %2$@：你在其部落中的 @jamie 將以 %3$@ 身分執行，Peel 也會以 %4$@ 身分開啟其應用程式。僅在你剛剛於該處發起此操作時連結。"
-          }
-        }
-      }
-    },
     "%@ your time · %@ for %@" : {
       "extractionState" : "manual",
       "localizations" : {

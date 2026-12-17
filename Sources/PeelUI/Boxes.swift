@@ -843,12 +843,6 @@ public enum BoxWords {
         String(localized: "Do you want to link your Peel account to \"\(offer.host)\"?", table: "Shared")
     }
 
-    /// Under it: what the yes does.
-    public static func question(_ offer: BoxLinkOffer) -> String {
-        let who = offer.challenge.person ?? String(localized: "you", table: "Shared")
-        return String(localized: "\(offer.host) will know your Peel account as \(who): your @jamie in its tribes runs as \(who), and Peel opens its apps as \(who). Link only if you just asked for this there.", table: "Shared")
-    }
-
     /// Where a box is linked from, for the rows.
     public static var howToLink: String { String(localized: "To link Peel to a Stadeum server, choose Link Peel in Connect in its Jamie app.", table: "Shared") }
 }

@@ -93,13 +93,10 @@ struct MainTabs: View {
         // is signed without it. The alert's buttons answer it; no other way shuts it.
         .alert(
             model.boxes.asking.map(BoxWords.title) ?? "",
-            isPresented: Binding(get: { model.boxes.asking != nil }, set: { _ in }),
-            presenting: model.boxes.asking
-        ) { _ in
+            isPresented: Binding(get: { model.boxes.asking != nil }, set: { _ in })
+        ) {
             Button("Link") { model.boxes.accept() }
             Button("Cancel", role: .cancel) { model.boxes.decline() }
-        } message: { offer in
-            Text(BoxWords.question(offer))
         }
     }
 

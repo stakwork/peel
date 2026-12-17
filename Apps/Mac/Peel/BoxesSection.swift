@@ -23,11 +23,6 @@ struct BoxLinkConfirm: View {
                     .padding(.top, -4)
                     .padding(.trailing, -6)
             }
-            Text(BoxWords.question(offer))
-                .font(Theme.font(13))
-                .foregroundStyle(Theme.secondaryText)
-                .lineSpacing(3)
-                .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: Theme.Space.sm) {
                 Button {
                     model.boxes.accept()

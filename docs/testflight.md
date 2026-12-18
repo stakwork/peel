@@ -4,7 +4,8 @@
 on a clean `macos-26` runner with Xcode 26.2 and uploads them to App Store Connect, where they
 show up in TestFlight once Apple has processed them. Run it from the Actions
 tab ("TestFlight", Run workflow): pick the branch (normally `main`) and the
-platform (`both`, `ios` or `mac`).
+platform (`both`, `ios` or `mac`). The Mac download outside the App Store has
+its own workflow, `mac-download.yml` (docs/mac-download.md).
 
 ## What a run does
 

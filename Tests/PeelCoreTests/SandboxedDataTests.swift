@@ -1,0 +1,121 @@
+#if os(macOS)
+import Foundation
+import Testing
+@testable import PeelCore
+
+/// The Mac download replaces a sandboxed Peel with the same bundle ID
+/// (`SandboxedData`): it must open that Peel's account, and nothing it does,
+/// or fails to do, may leave the shared Keychain to `FreshInstall`'s wipe.
+struct SandboxedDataTests {
+    private final class Wiper: KeychainWiping, @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        var wipes: Int { lock.withLock { count } }
+        func deleteAll(services: [String]) throws { lock.withLock { count += 1 } }
+    }
+
+    /// A home with a sandboxed Peel's container: one account's database,
+    /// its settings with the install marker, and the web pane's store.
+    private struct Home {
+        let url = FileManager.default.temporaryDirectory.appending(path: "sandboxed-\(UUID().uuidString)")
+        let bundleID = "test.peel.sandboxed-\(UUID().uuidString)"
+        var container: URL { url.appending(path: "Library/Containers/\(bundleID)/Data/Library") }
+        var outside: URL { url.appending(path: "Library/Application Support/Peel") }
+        let defaults: UserDefaults
+
+        init() throws {
+            defaults = UserDefaults(suiteName: bundleID)!
+            let fm = FileManager.default
+            let peel = container.appending(path: "Application Support/Peel")
+            try fm.createDirectory(at: peel.appending(path: "default"), withIntermediateDirectories: true)
+            try Data("db".utf8).write(to: peel.appending(path: "default/peel.sqlite"))
+            try fm.createDirectory(at: container.appending(path: "WebKit/WebsiteData"), withIntermediateDirectories: true)
+            try Data("cookie".utf8).write(to: container.appending(path: "WebKit/WebsiteData/store"))
+            let prefs = container.appending(path: "Preferences")
+            try fm.createDirectory(at: prefs, withIntermediateDirectories: true)
+            try PropertyListSerialization.data(fromPropertyList: [FreshInstall.markerKey: true, "pin": 4], format: .binary, options: 0)
+                .write(to: prefs.appending(path: "\(bundleID).plist"))
+        }
+
+        func bringOut(othersRunning: Bool = false) throws -> Bool {
+            try SandboxedData.bringOut(home: url, bundleID: bundleID, defaults: defaults, othersRunning: othersRunning)
+        }
+
+        func remove() {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: container.appending(path: "Application Support").path)
+            defaults.removePersistentDomain(forName: bundleID)
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    @Test func theAccountComesOutAndTheKeychainIsNeverWiped() throws {
+        let home = try Home()
+        defer { home.remove() }
+        #expect(try home.bringOut())
+        #expect(FileManager.default.contents(atPath: home.outside.appending(path: "default/peel.sqlite").path) == Data("db".utf8))
+        #expect(home.defaults.integer(forKey: "pin") == 4)
+        // A sandboxed WebKit's stores are at the container's WebKit; outside, under the bundle ID.
+        #expect(FileManager.default.fileExists(atPath: home.url.appending(path: "Library/WebKit/\(home.bundleID)/WebsiteData/store").path))
+        // The container keeps its copy: the sandboxed Peel still opens.
+        #expect(FileManager.default.fileExists(atPath: home.container.appending(path: "Application Support/Peel/default/peel.sqlite").path))
+        let wiper = Wiper()
+        #expect(!FreshInstall.run(directory: home.outside.appending(path: "default"), defaults: home.defaults, wiper: wiper))
+        #expect(wiper.wipes == 0)
+    }
+
+    /// A container it may not read must stop the launch, never pass for
+    /// "nothing to bring out" (after which the wipes would run).
+    @Test func anUnreadableContainerStopsTheLaunch() throws {
+        let home = try Home()
+        defer { home.remove() }
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: home.container.appending(path: "Application Support").path)
+        #expect(throws: PeelError.self) { try home.bringOut() }
+        #expect(!home.defaults.bool(forKey: SandboxedData.doneKey))
+    }
+
+    /// Stops with something the person can act on, copying nothing: another
+    /// build's data where Peel's folder goes, or the sandboxed Peel still
+    /// running (its database mid-write).
+    @Test(arguments: [SandboxedData.Stop.otherDataOutside, .otherPeelRunning])
+    func stops(_ stop: SandboxedData.Stop) throws {
+        let home = try Home()
+        defer { home.remove() }
+        if stop == .otherDataOutside {
+            try FileManager.default.createDirectory(at: home.outside.appending(path: "default"), withIntermediateDirectories: true)
+        }
+        #expect(throws: stop) { try home.bringOut(othersRunning: stop == .otherPeelRunning) }
+        #expect(!FileManager.default.fileExists(atPath: home.outside.appending(path: "default/peel.sqlite").path))
+        #expect(!home.defaults.bool(forKey: SandboxedData.doneKey))
+    }
+
+    /// TestFlight Peel on a Mac where the download holds the account stops
+    /// before `FreshInstall` could wipe the words they share; the download
+    /// never stops on its own marker; an erased account leaves none.
+    @Test(arguments: [(true, true, true), (false, true, false), (true, false, false)])
+    func aSandboxedPeelStopsWhereTheDownloadHoldsTheAccount(sandboxed: Bool, marked: Bool, stops: Bool) throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "held-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let profile = Profile(developmentAt: dir)
+        if marked { try profile.heldOutsideSandbox.write(Data("1".utf8)) }
+        #expect(SandboxedData.heldOutside(profile, sandboxed: sandboxed) == stops)
+        try profile.delete()
+        #expect(!SandboxedData.heldOutside(profile, sandboxed: true))
+    }
+
+    /// An account erased in the download does not come back from the
+    /// container, and a launch that stopped after the copy landed but
+    /// before it was recorded knows the copy for its own.
+    @Test func itRunsOnce() throws {
+        let home = try Home()
+        defer { home.remove() }
+        #expect(try home.bringOut())
+        home.defaults.removeObject(forKey: SandboxedData.doneKey)
+        #expect(try !home.bringOut())
+        #expect(home.defaults.bool(forKey: SandboxedData.doneKey))
+        try FileManager.default.removeItem(at: home.outside)
+        #expect(try !home.bringOut())
+        #expect(!FileManager.default.fileExists(atPath: home.outside.path))
+    }
+}
+#endif

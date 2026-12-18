@@ -89,7 +89,10 @@ struct BundledStrutTests {
         defer { try? FileManager.default.removeItem(atPath: shell) }
         let started = ContinuousClock.now
         #expect(await BundledStrut.loginShellPath(shell: shell) == "/opt/agents/bin:/usr/bin")
-        #expect(ContinuousClock.now - started < .seconds(3))
+        // Well short of the 30 s the shell holds its output open. Past the 5 s
+        // timeout the path is nil, which the line above catches; a loaded CI
+        // runner took 3.7 s to start and read the shell.
+        #expect(ContinuousClock.now - started < .seconds(10))
     }
 
     @Test func aShellThatDoesNotAnswerLeavesPeelsPath() async throws {

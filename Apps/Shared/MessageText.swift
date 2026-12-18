@@ -2,6 +2,11 @@ import AgentKit
 import SwiftUI
 import PeelCore
 import PeelUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 // Message text, for the Mac and the iPhone: the iPhone app compiles this
 // file too (docs/design/iphone.md, "Components"). Plain SwiftUI over
@@ -88,19 +93,331 @@ struct MessageText: View {
         .selectableOnMac()
     }
 
-    /// A line of text, with what the chat's search `found` lit.
+    /// A line of text, with what the chat's search `found` lit. Web links
+    /// render as tinted link objects (favicon, hostname, shortened page title,
+    /// sidebar + external browser icons) rather than raw URLs.
+    @ViewBuilder
     private func styled(_ line: String, _ myAliases: Set<String>, _ found: [String], font: Font? = nil) -> some View {
+        let segments = LinkSegment.split(MessageMarkup.inlines(line), agentLinks: agentLinks)
+        if segments.allSatisfy({ if case .text = $0 { return true }; return false }) {
+            #if os(macOS)
+            let externalLinkIcon = true
+            #else
+            let externalLinkIcon = false
+            #endif
+            Text(LinkText.attributed(line, myAliases: myAliases, agentLinks: agentLinks, size: size,
+                                     externalLinkIcon: externalLinkIcon).highlighting(found))
+                .font(font ?? Theme.font(size))
+                .lineSpacing(3)
+                .foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                    switch segment {
+                    case .text(let inlines):
+                        #if os(macOS)
+                        let externalLinkIcon = true
+                        #else
+                        let externalLinkIcon = false
+                        #endif
+                        Text(LinkText.attributed(inlines: inlines, myAliases: myAliases, agentLinks: agentLinks, size: size,
+                                                 externalLinkIcon: externalLinkIcon).highlighting(found))
+                            .font(font ?? Theme.font(size))
+                            .lineSpacing(3)
+                            .foregroundStyle(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    case .links(let items):
+                        LinkFlowLayout(spacing: 6) {
+                            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                                LinkObjectBlock(url: item.url, customLabel: item.label)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Splits a line's inlines into prose runs and groups of web links so each web
+/// link renders as a tinted `LinkObjectBlock` while prose keeps its formatting.
+private enum LinkSegment {
+    struct Item {
+        let url: URL
+        let label: String?
+    }
+
+    case text([MessageMarkup.Inline])
+    case links([Item])
+
+    static func split(_ inlines: [MessageMarkup.Inline], agentLinks: Bool) -> [LinkSegment] {
+        var result: [LinkSegment] = []
+        var textBuffer: [MessageMarkup.Inline] = []
+        var linkBuffer: [Item] = []
+
+        func flushText() {
+            let trimmed = trimEdgeWhitespace(textBuffer)
+            if !trimmed.isEmpty { result.append(.text(trimmed)) }
+            textBuffer.removeAll()
+        }
+
+        func flushLinks() {
+            if !linkBuffer.isEmpty {
+                result.append(.links(linkBuffer))
+                linkBuffer.removeAll()
+            }
+        }
+
+        for inline in inlines {
+            if let item = webLinkItem(for: inline, agentLinks: agentLinks) {
+                if !textBuffer.isEmpty {
+                    let onlySpace = textBuffer.allSatisfy {
+                        $0.kind == nil && $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    }
+                    if onlySpace && !linkBuffer.isEmpty {
+                        textBuffer.removeAll()
+                    } else {
+                        flushLinks()
+                        flushText()
+                    }
+                }
+                linkBuffer.append(item)
+            } else {
+                if !linkBuffer.isEmpty {
+                    let onlySpace = inline.kind == nil && inline.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    if onlySpace {
+                        textBuffer.append(inline)
+                        continue
+                    }
+                    flushLinks()
+                }
+                textBuffer.append(inline)
+            }
+        }
+        flushLinks()
+        flushText()
+        return result
+    }
+
+    private static func webLinkItem(for inline: MessageMarkup.Inline, agentLinks: Bool) -> Item? {
+        switch inline.kind {
+        case .link(let url):
+            guard WebPage.address(url) != nil, PublicAppLink(peelLink: url) == nil else { return nil }
+            return Item(url: url, label: nil)
+        case .namedLink(let url):
+            if agentLinks && AgentMessageLink(url) != nil { return nil }
+            guard WebPage.address(url) != nil, PublicAppLink(peelLink: url) == nil else { return nil }
+            let trimmed = inline.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return Item(url: url, label: trimmed.isEmpty ? nil : trimmed)
+        default:
+            return nil
+        }
+    }
+
+    private static func trimEdgeWhitespace(_ inlines: [MessageMarkup.Inline]) -> [MessageMarkup.Inline] {
+        var items = inlines
+        while let first = items.first, first.kind == nil {
+            let trimmed = String(first.text.drop(while: \.isWhitespace))
+            if trimmed.isEmpty {
+                items.removeFirst()
+            } else {
+                items[0] = MessageMarkup.Inline(text: trimmed, kind: nil, emphasis: first.emphasis)
+                break
+            }
+        }
+        while let last = items.last, last.kind == nil {
+            let trimmed = String(last.text.reversed().drop(while: \.isWhitespace).reversed())
+            if trimmed.isEmpty {
+                items.removeLast()
+            } else {
+                items[items.count - 1] = MessageMarkup.Inline(text: trimmed, kind: nil, emphasis: last.emphasis)
+                break
+            }
+        }
+        return items
+    }
+}
+
+/// A tinted link object block: favicon (with clean globe fallback), hostname,
+/// shortened page title, sidebar button (opens in WebPane / in-app sheet), and
+/// external browser arrow (opens in default browser tab).
+private struct LinkObjectBlock: View {
+    @Environment(\.openURL) private var openURL
+    let url: URL
+    let customLabel: String?
+
+    @State private var hovering = false
+
+    private var cache: LinkPreviewCache { LinkPreviewCache.shared }
+
+    var body: some View {
+        let entry = cache.entry(for: url)
+        let host = LinkMetadata.displayHost(for: url)
+        let rawTitle = customLabel ?? entry?.title ?? LinkMetadata.fallbackPath(for: url)
+        let shownTitle = rawTitle.map { LinkMetadata.shortenedTitle($0, limit: 44) }
+        let isFallbackPath = customLabel == nil && entry?.title == nil && shownTitle != nil
+
+        HStack(spacing: 0) {
+            Button {
+                openURL(url)
+            } label: {
+                HStack(spacing: 6) {
+                    faviconView(data: entry?.faviconData)
+                    Text(host)
+                        .font(Theme.font(13, .semibold))
+                        .foregroundStyle(Theme.link)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    if let shownTitle, !shownTitle.isEmpty {
+                        Text("·")
+                            .font(Theme.font(13))
+                            .foregroundStyle(Theme.secondaryText.opacity(0.6))
+                        Text(shownTitle)
+                            .font(Theme.font(13))
+                            .foregroundStyle(isFallbackPath ? Theme.secondaryText : Theme.text)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            #if os(macOS)
+                            .frame(maxWidth: 230, alignment: .leading)
+                            #else
+                            .frame(maxWidth: 165, alignment: .leading)
+                            #endif
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(shownTitle.map { "\(host) — \($0)" } ?? host)
+
+            Rectangle()
+                .fill(Theme.linkBlockDivider)
+                .frame(width: 1, height: 16)
+
+            HStack(spacing: 2) {
+                Button {
+                    openURL(url)
+                } label: {
+                    Image(systemName: "sidebar.right")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Theme.secondaryText)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Open in sidebar")
+                .accessibilityLabel("Open \(host) in sidebar")
+
+                Button {
+                    openURL(WebPage.externalLink(for: url) ?? url)
+                } label: {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Open in browser tab")
+                .accessibilityLabel("Open \(host) in browser tab")
+            }
+            .padding(.horizontal, 3)
+        }
+        .background(
+            hovering ? Theme.linkBlockHover : Theme.linkBlockFill,
+            in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+                .strokeBorder(Theme.linkBlockBorder, lineWidth: 1)
+        )
         #if os(macOS)
-        let externalLinkIcon = true
-        #else
-        let externalLinkIcon = false
+        .onHover { hovering = $0 }
         #endif
-        return Text(LinkText.attributed(line, myAliases: myAliases, agentLinks: agentLinks, size: size,
-                                        externalLinkIcon: externalLinkIcon).highlighting(found))
-            .font(font ?? Theme.font(size))
-            .lineSpacing(3)
-            .foregroundStyle(Theme.text)
-            .fixedSize(horizontal: false, vertical: true)
+        .task(id: url) {
+            cache.load(url)
+        }
+    }
+
+    @ViewBuilder
+    private func faviconView(data: Data?) -> some View {
+        #if os(macOS)
+        if let data, let image = NSImage(data: data) {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 14, height: 14)
+                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+        } else {
+            globeFallback
+        }
+        #else
+        if let data, let image = UIImage(data: data) {
+            Image(uiImage: image)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 14, height: 14)
+                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+        } else {
+            globeFallback
+        }
+        #endif
+    }
+
+    private var globeFallback: some View {
+        Image(systemName: "globe")
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(Theme.secondaryText)
+            .frame(width: 14, height: 14)
+    }
+}
+
+/// Wraps multiple link blocks onto new lines cleanly when a message contains
+/// several links side by side.
+private struct LinkFlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var totalWidth: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+            if x > 0, x + size.width > maxWidth {
+                y += rowHeight + spacing
+                x = 0
+                rowHeight = 0
+            }
+            x += size.width + spacing
+            totalWidth = max(totalWidth, min(x - spacing, maxWidth))
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: totalWidth, height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+            if x > bounds.minX, x + size.width > bounds.maxX {
+                y += rowHeight + spacing
+                x = bounds.minX
+                rowHeight = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
     }
 }
 
@@ -129,8 +446,14 @@ enum LinkText {
     /// is the text's, which a mention matches and code sits a point under.
     static func attributed(_ text: String, myAliases: Set<String>, agentLinks: Bool = false,
                            size: CGFloat = 14, externalLinkIcon: Bool = false) -> AttributedString {
+        attributed(inlines: MessageMarkup.inlines(text), myAliases: myAliases, agentLinks: agentLinks,
+                   size: size, externalLinkIcon: externalLinkIcon)
+    }
+
+    static func attributed(inlines: [MessageMarkup.Inline], myAliases: Set<String>, agentLinks: Bool = false,
+                           size: CGFloat = 14, externalLinkIcon: Bool = false) -> AttributedString {
         var result = AttributedString()
-        for inline in MessageMarkup.inlines(text) {
+        for inline in inlines {
             var shown = AttributedString(inline.text)
             var externalURL: URL?
             switch inline.kind {

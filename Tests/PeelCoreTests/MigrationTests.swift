@@ -748,6 +748,27 @@ struct MigrationTests {
         #expect(try storage.message(uuid: uuid(2), in: keyG) == nil)
     }
 
+    /// v48 adds `allowAnyonePin` to `tribe`, defaulting existing rows to false,
+    /// and persists updates cleanly.
+    @Test func tribeAllowAnyonePinMigratesToFalseAndPersists() throws {
+        let queue = try profile.queue()
+        try Storage.migrator.migrate(queue, upTo: "v47")
+        try queue.write { db in
+            try db.execute(
+                sql: "INSERT INTO tribe (pubkey, name, isOwner) VALUES (?, ?, 0)",
+                arguments: ["02aa", "Club"]
+            )
+        }
+        try queue.close()
+
+        let storage = try profile.storage()
+        var tribe = try #require(try storage.tribes().first { $0.pubkey == "02aa" })
+        #expect(!tribe.allowAnyonePin)
+        tribe.allowAnyonePin = true
+        try storage.save([tribe])
+        #expect(try storage.tribes().first { $0.pubkey == "02aa" }?.allowAnyonePin == true)
+    }
+
     /// What the earlier builds' preferences migration left: the table with
     /// a row and a chat's switch, `chatTimeZone` gone.
     private static func earlierPreferences(_ db: Database) throws {

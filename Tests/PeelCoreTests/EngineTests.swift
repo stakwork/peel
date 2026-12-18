@@ -718,50 +718,54 @@ struct SenderTests {
         _ = try storage.apply(Storage.Commit(state: registeredState.merging(coreContact(club, contactKey: nil)) { $1 }))
         let engine = try testEngine(storage)
 
-        func tribeRecordBody(pin: String?) -> String {
+        func tribeRecordBody(pin: String?, allowAnyonePin: Bool? = nil) -> String {
             let pinField = pin.map { #""pin":"\#($0)""# } ?? #""pin":null"#
-            let inner = #"{"pubkey":"\#(club)","name":"Club",\#(pinField)}"#
+            let allowField = allowAnyonePin.map { #","allow_anyone_pin":\#($0)"# } ?? ""
+            let inner = #"{"pubkey":"\#(club)","name":"Club",\#(pinField)\#(allowField)}"#
             let encoded = MediaToken.base64URLEncode(Data(inner.utf8)).replacingOccurrences(of: "=", with: "")
             let content = #"{"record":"\#(encoded)","sig":"\#(String(repeating: "ab", count: 65))"}"#
             let escaped = content.replacingOccurrences(of: "\"", with: "\\\"")
             return #"{"content":"\#(escaped)"}"#
         }
 
-        // Seed a message and deliver a live TribeRecord naming a pin: schedules
-        // a refresh for `club` and leaves the stored pin untouched.
-        let liveRecord = msg(2, claims: club, type: MessageType.tribeRecord, body: tribeRecordBody(pin: uuid(1)))
+        // Seed a message and deliver a live TribeRecord naming a pin and allow_anyone_pin:
+        // schedules a refresh for `club` and leaves both stored fields untouched.
+        let liveRecord = msg(2, claims: club, type: MessageType.tribeRecord, body: tribeRecordBody(pin: uuid(1), allowAnyonePin: true))
         let liveFollowUps = try await engine.commit(coreResult(msgs: [msg(1, claims: club), liveRecord]), time: "1", expectedSender: club)
         #expect(liveFollowUps.refreshTribes == [club])
         #expect(try storage.tribes().first { $0.pubkey == club }?.pin == nil)
+        #expect(try storage.tribes().first { $0.pubkey == club }?.allowAnyonePin == false)
         #expect(try await first(storage.pinnedMessage(in: club)) == .some(nil))
 
         // History replay (msgsTotal != nil) does nothing.
-        let historyRecord = msg(3, claims: club, type: MessageType.tribeRecord, body: tribeRecordBody(pin: uuid(1)))
+        let historyRecord = msg(3, claims: club, type: MessageType.tribeRecord, body: tribeRecordBody(pin: uuid(1), allowAnyonePin: true))
         let historyFollowUps = try await engine.commit(coreResult(msgs: [historyRecord], msgsTotal: 3), time: "2", expectedSender: nil)
         #expect(historyFollowUps.refreshTribes.isEmpty)
 
         // Our own TribeRecord (fromMe: true) does nothing.
-        let ownRecord = msg(4, claims: club, fromMe: true, type: MessageType.tribeRecord, body: tribeRecordBody(pin: uuid(1)))
+        let ownRecord = msg(4, claims: club, fromMe: true, type: MessageType.tribeRecord, body: tribeRecordBody(pin: uuid(1), allowAnyonePin: true))
         let ownFollowUps = try await engine.commit(coreResult(msgs: [ownRecord]), time: "3", expectedSender: club)
         #expect(ownFollowUps.refreshTribes.isEmpty)
 
-        // Running the scheduled registry refresh applies the pin returned by the
-        // registry, and a subsequent refresh with pin: null clears it.
+        // Running the scheduled registry refresh applies both pin and allow_anyone_pin
+        // returned by the registry, and a subsequent refresh clears both.
         let pinInfo = try JSONDecoder().decode(
-            TribeInfo.self, from: Data(#"{"pubkey":"\#(club)","name":"Club","pin":"\#(uuid(1))"}"#.utf8)
+            TribeInfo.self, from: Data(#"{"pubkey":"\#(club)","name":"Club","pin":"\#(uuid(1))","allow_anyone_pin":true}"#.utf8)
         )
         await engine.refreshTribes(liveFollowUps.refreshTribes) { pubkey, host in
             #expect(pubkey == club && host == "tribes.example")
             return pinInfo
         }
         #expect(try storage.tribes().first { $0.pubkey == club }?.pin == uuid(1))
+        #expect(try storage.tribes().first { $0.pubkey == club }?.allowAnyonePin == true)
         #expect(try await first(storage.pinnedMessage(in: club))??.uuid == uuid(1))
 
         let unpinInfo = try JSONDecoder().decode(
-            TribeInfo.self, from: Data(#"{"pubkey":"\#(club)","name":"Club","pin":null}"#.utf8)
+            TribeInfo.self, from: Data(#"{"pubkey":"\#(club)","name":"Club","pin":null,"allow_anyone_pin":false}"#.utf8)
         )
         await engine.refreshTribes([club]) { _, _ in unpinInfo }
         #expect(try storage.tribes().first { $0.pubkey == club }?.pin == nil)
+        #expect(try storage.tribes().first { $0.pubkey == club }?.allowAnyonePin == false)
         #expect(try await first(storage.pinnedMessage(in: club)) == .some(nil))
     }
 

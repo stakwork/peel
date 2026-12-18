@@ -26,10 +26,10 @@ struct MessageActions {
 
     var canBoost: Bool { model != nil && !isRetryable && row.canBoost }
 
-    /// The tribe this message can be pinned or unpinned in (owner only).
+    /// The tribe this message can be pinned or unpinned in.
     var pinnableTribe: Tribe? {
         guard let model, !isRetryable, message.isPinnable,
-              let tribe = model.tribes[message.chat], tribe.canManage else { return nil }
+              let tribe = model.tribes[message.chat], tribe.canPin else { return nil }
         return tribe
     }
 

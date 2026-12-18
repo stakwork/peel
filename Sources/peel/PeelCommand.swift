@@ -83,7 +83,7 @@ struct PeelCommand {
           tribe-edit <pubkey>         change a tribe this account owns; options left out stay as they are
                                       (both take --name (edit), --description, --image <https url>,
                                       --price-per-message, --price-to-join, --escrow in sats,
-                                      --escrow-hours, --private <yes|no>, --unlisted <yes|no>)
+                                      --escrow-hours, --private <yes|no>, --unlisted <yes|no>, --allow-anyone-pin <yes|no>)
           tribe-info <pubkey>         a tribe's details from its registry: owner, created, members, prices
           tribe-alias <pubkey> [name|-] [https photo url|-]
                                       how this account appears in one tribe ("-" for the account's own;

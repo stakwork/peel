@@ -1717,13 +1717,15 @@ public actor Engine {
         if let json = result.newTribe, let info = JSON.decode(TribeInfo.self, from: json),
            Self.isPerson(info.pubkey, in: newState) != true {
             newTribe = info.pubkey
-            // Replies on the management topic are only ever about this account's own tribes.
+            // Replies on the management topic are about this account's own
+            // tribes; `TribeRes::Updated` from `TribeCmd::Pin` also reaches
+            // a non-owner member for a tribe already in `knownTribes`.
             var tribe = try knownTribes[info.pubkey] ?? Tribe(
                 pubkey: info.pubkey, host: try storage.value(for: .tribeHost), isOwner: true,
                 createdAt: info.createdMillis.flatMap { $0 > 0 ? $0 : nil } ?? Date().millisecondsSince1970
             )
-            // This account's own tribe, as its own tribes server says.
-            tribe.update(from: info, trustingPrivacy: true)
+            // Trust `private` only for this account's own tribes or its own tribes host.
+            tribe.update(from: info, trustingPrivacy: tribe.isOwner || isOwnTribeHost(tribe.host))
             knownTribes[tribe.pubkey] = tribe
             commit.tribes.append(tribe)
         }

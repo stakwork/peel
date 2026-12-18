@@ -23,8 +23,10 @@ public struct Tribe: Codable, Sendable, Identifiable, Equatable, FetchableRecord
     public var left: Bool
     /// Where this account stands in the tribe, as the tribe last told it.
     public var status: Status
-    /// The uuid of the message the owner pinned, from the registry.
+    /// The uuid of the message pinned to the tribe, from the registry.
     public var pin: String?
+    /// Whether any confirmed member may pin or unpin messages, from the registry.
+    public var allowAnyonePin: Bool
     /// The tribe's web app and second brain, from the registry: http or
     /// https only (`WebPage.address`), opened in the web pane.
     public var appURL: String?
@@ -60,6 +62,10 @@ public struct Tribe: Codable, Sendable, Identifiable, Equatable, FetchableRecord
 
     /// Whether this account can run the tribe: its owner, and still in it.
     public var canManage: Bool { isOwner && canPost }
+
+    /// Whether this account can pin or unpin a message in the tribe: the owner,
+    /// or any active member when `allowAnyonePin` is enabled.
+    public var canPin: Bool { canManage || (canPost && allowAnyonePin) }
 
     /// How this account can go from a tribe (`Engine.leaveTribe`).
     public enum Exit: Sendable {
@@ -116,6 +122,16 @@ public struct Tribe: Codable, Sendable, Identifiable, Equatable, FetchableRecord
         Self.messageAmount(pricePerMessage: pricePerMessageMsat, escrow: escrowMsat, floor: 0)
     }
 
+    /// What pinning or unpinning a message costs to send (`TribeCmd::Pin`):
+    /// the owner is exempt from `price_per_message` and pays only the 1-sat
+    /// onion floor; any other member pays at least `pricePerMessageMsat` (and
+    /// at least the 1-sat floor), without escrow since the command is settled
+    /// directly and never forwarded.
+    public var pinAmountMsat: UInt64 {
+        let floor = UInt64(TribePrice.joinFloorMsat)
+        return isOwner ? floor : max(UInt64(max(pricePerMessageMsat, 0)), floor)
+    }
+
     /// Prices come from the tribes server, so the sum saturates rather than overflows.
     static func messageAmount(pricePerMessage: Int64, escrow: Int64, floor: Int64 = TribePrice.messageFloorMsat) -> UInt64 {
         let (sum, overflow) = max(pricePerMessage, 0).addingReportingOverflow(max(escrow, 0))
@@ -128,7 +144,7 @@ public struct Tribe: Codable, Sendable, Identifiable, Equatable, FetchableRecord
         pubkey: String, name: String? = nil, photoURL: String? = nil, summary: String? = nil, host: String? = nil,
         pricePerMessageMsat: Int64 = 0, escrowMsat: Int64 = 0, isPrivate: Bool = false,
         isOwner: Bool = false, left: Bool = false, status: Status = .active, pin: String? = nil,
-        createdAt: Int64? = nil
+        allowAnyonePin: Bool = false, createdAt: Int64? = nil
     ) {
         self.pubkey = pubkey
         self.name = name
@@ -142,6 +158,7 @@ public struct Tribe: Codable, Sendable, Identifiable, Equatable, FetchableRecord
         self.left = left
         self.status = status
         self.pin = pin
+        self.allowAnyonePin = allowAnyonePin
         self.createdAt = createdAt
     }
 
@@ -339,11 +356,13 @@ public struct TribeSettings: Codable, Sendable, Equatable {
     public var isPrivate: Bool
     /// Not shown in the tribes server's public listing.
     public var unlisted: Bool
+    /// Any confirmed member can pin or unpin messages.
+    public var allowAnyonePin: Bool
 
     public init(
         name: String, summary: String? = nil, photoURL: String? = nil, pricePerMessageMsat: UInt64 = 0,
         priceToJoinMsat: UInt64 = 0, escrowMsat: UInt64 = 0, escrowMillis: UInt64 = 0,
-        isPrivate: Bool = false, unlisted: Bool = false
+        isPrivate: Bool = false, unlisted: Bool = false, allowAnyonePin: Bool = false
     ) {
         self.name = name
         self.summary = summary
@@ -354,6 +373,7 @@ public struct TribeSettings: Codable, Sendable, Equatable {
         self.escrowMillis = escrowMillis
         self.isPrivate = isPrivate
         self.unlisted = unlisted
+        self.allowAnyonePin = allowAnyonePin
     }
 
     /// What members will pay to join and for each message with these
@@ -405,6 +425,7 @@ public struct TribeSettings: Codable, Sendable, Equatable {
         case escrowMsat = "escrow_amount"
         case escrowMillis = "escrow_millis"
         case isPrivate = "private"
+        case allowAnyonePin = "allow_anyone_pin"
     }
 }
 
@@ -490,8 +511,10 @@ public struct TribeInfo: Decodable, Sendable, Equatable {
     public let deleted: Bool?
     public let escrowMillis: Int64?
     public let unlisted: Bool?
-    /// The uuid of the message the owner pinned.
+    /// The uuid of the message pinned to the tribe.
     public let pin: String?
+    /// Whether any confirmed member can pin or unpin messages.
+    public let allowAnyonePin: Bool?
     /// The tribe's web app and second brain, as the owner typed them. Only
     /// read: an edit sends back the record as the server had it
     /// (`TribeSettings.fields(over:)`).
@@ -520,6 +543,7 @@ public struct TribeInfo: Decodable, Sendable, Equatable {
         case priceToJoin = "price_to_join"
         case escrowAmount = "escrow_amount"
         case isPrivate = "private"
+        case allowAnyonePin = "allow_anyone_pin"
     }
 
     /// What joining costs, and why (`TribePrice.join`).
@@ -542,7 +566,7 @@ public struct TribeInfo: Decodable, Sendable, Equatable {
             name: name, summary: summary?.nilIfEmpty, photoURL: img?.nilIfEmpty,
             pricePerMessageMsat: amount(pricePerMessage), priceToJoinMsat: amount(priceToJoin),
             escrowMsat: amount(escrowAmount), escrowMillis: amount(escrowMillis),
-            isPrivate: isPrivate ?? false, unlisted: unlisted ?? false
+            isPrivate: isPrivate ?? false, unlisted: unlisted ?? false, allowAnyonePin: allowAnyonePin ?? false
         )
     }
 
@@ -596,6 +620,7 @@ extension Tribe {
         escrowMsat = max(info.escrowAmount ?? 0, 0)
         isPrivate = trustingPrivacy && info.isPrivate == true
         pin = info.pin?.nilIfEmpty
+        allowAnyonePin = info.allowAnyonePin == true
         appURL = WebPage.address(info.appURL)?.absoluteString
         secondBrainURL = WebPage.address(info.secondBrainURL)?.absoluteString
     }

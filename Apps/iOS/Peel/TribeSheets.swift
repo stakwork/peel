@@ -171,6 +171,7 @@ struct TribeSettingsSheet: View {
             PhoneSectionHeader(String(localized: "Access"))
             SwitchRow(label: String(localized: "Private"), detail: String(localized: "You approve who joins."), isOn: $draft.isPrivate)
             SwitchRow(label: String(localized: "Unlisted"), detail: String(localized: "Only people with the link can join."), isOn: $draft.unlisted)
+            SwitchRow(label: String(localized: "Allow anyone to pin messages"), detail: String(localized: "Any member can pin or unpin a message."), isOn: $draft.allowAnyonePin)
         }
     }
 

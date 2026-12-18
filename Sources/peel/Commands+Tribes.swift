@@ -159,6 +159,7 @@ struct TribeOptions {
     var escrowMillis: UInt64?
     var isPrivate: Bool?
     var unlisted: Bool?
+    var allowAnyonePin: Bool?
 
     init(_ arguments: inout Arguments) throws {
         name = arguments.option("--name")
@@ -173,6 +174,7 @@ struct TribeOptions {
         escrowMillis = try option("--escrow-hours", unit: Sats.millisecondsPerHour, of: "escrow time")
         isPrivate = try arguments.option("--private").map(yesNo)
         unlisted = try arguments.option("--unlisted").map(yesNo)
+        allowAnyonePin = try arguments.option("--allow-anyone-pin").map(yesNo)
     }
 
     func apply(to settings: TribeSettings) -> TribeSettings {
@@ -186,6 +188,7 @@ struct TribeOptions {
         if let escrowMillis { settings.escrowMillis = escrowMillis }
         if let isPrivate { settings.isPrivate = isPrivate }
         if let unlisted { settings.unlisted = unlisted }
+        if let allowAnyonePin { settings.allowAnyonePin = allowAnyonePin }
         return settings
     }
 }

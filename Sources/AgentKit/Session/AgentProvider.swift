@@ -91,7 +91,12 @@ public struct AgentProvider: Codable, Sendable, Hashable, Identifiable, CustomSt
     private static let bundledModels: [String: [Model]] = [
         "anthropic": [Model(id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5"), Model(id: "claude-opus-5-5", name: "Claude Opus 5.5")],
         "openai": [Model(id: "gpt-5", name: "GPT-5"), Model(id: "gpt-5-mini", name: "GPT-5 mini")],
-        "google": [Model(id: "gemini-4-argon", name: "Gemini 4 Argon"), Model(id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen")],
+        "google": [
+            Model(id: "gemini-4-argon", name: "Gemini 4 Argon"),
+            Model(id: "gemini-4-carbon", name: "Gemini 4 Carbon"),
+            Model(id: "gemini-4-neon", name: "Gemini 4 Neon"),
+            Model(id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen"),
+        ],
         "openrouter": [Model(id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5"), Model(id: "openai/gpt-5", name: "GPT-5")],
     ]
 

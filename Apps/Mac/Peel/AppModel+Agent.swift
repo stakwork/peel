@@ -328,6 +328,12 @@ extension AppModel {
             } else {
                 notice = String(localized: "That link to a Stadeum server doesn't work. Choose Link Peel in Connect on the server again.")
             }
+        } else if url.host?.lowercased() == "stadeum" {
+            if let offer = StadeumSignInOffer(peelLink: url) {
+                stadeumSignIn.take(offer)
+            } else {
+                stadeumSignIn.takeInvalidLink()
+            }
         } else if url.host?.lowercased() == "open" {
             if let link = PublicAppLink(peelLink: url) {
                 openPublicApp(link)

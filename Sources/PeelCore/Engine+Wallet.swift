@@ -145,6 +145,12 @@ extension Engine {
         try signWithAccountKey(Data(challenge.text.utf8))
     }
 
+    /// Signs a Stadeum sign-in challenge (`peel://stadeum/signin`): its UTF-8
+    /// bytes with the account's own root key as a Lightning Signed Message.
+    public func signStadeumSignIn(_ challenge: VisitorChallenge) throws -> VisitorSignature {
+        try signWithAccountKey(Data(challenge.text.utf8))
+    }
+
     /// The account's own Sphinx address for a sign-in with its key: the
     /// contact info the core reported at registering (`myContactInfo`,
     /// `<pubkey>_<lsp_pubkey>_<scid>`, the one Peel shows as yours), whose

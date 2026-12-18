@@ -1,0 +1,321 @@
+name: Mac download
+
+# Peel for Mac outside the App Store (docs/mac-download.md): the Release build
+# signed for Developer ID, unsandboxed, notarized and stapled, packed as
+# Peel.zip (what the app's updater unpacks), Peel.dmg (what a person opens)
+# and latest.json (the feed the app reads). TestFlight's workflow
+# (testflight.yml) is left as it is, so both ship until the Mac leaves
+# TestFlight.
+#
+# Run it on the branch to build ("Use workflow from", or
+# `gh workflow run mac-download.yml --ref <branch>`): the run checks out that
+# branch and uses its copy of this file, so the branch must have it too.
+# Without `publish` the files stay as the run's artifact (download-mac). With
+# it they become the GitHub Release `mac-<build>`, marked latest, and every
+# installed download updates itself to that build, whatever branch it came
+# from: publish only what you want everyone on.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish as the latest release (every installed download updates to it)"
+        type: boolean
+        default: false
+
+# The same group as testflight.yml: both take the Mac's next build number,
+# so a download and a TestFlight upload run one after the other.
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      mac_build: ${{ steps.plan.outputs.mac_build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # main's number too: a branch behind main must not reuse a build
+      # number TestFlight already took.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: .build/main
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            Apps/Peel.xcodeproj
+      - id: plan
+        run: |
+          if [ ! -f Apps/Config/DeveloperID.xcconfig ]; then
+            echo "::error::$GITHUB_REF_NAME has no Apps/Config/DeveloperID.xcconfig: run this on a branch with the Mac download's changes"
+            exit 1
+          fi
+          here=$(scripts/build-number.py mac)
+          main=$(python3 .build/main/scripts/build-number.py mac)
+          mac=$(( (here > main ? here : main) + 1 ))
+          echo "mac_build=$mac" >> "$GITHUB_OUTPUT"
+          echo "Mac download from $GITHUB_REF_NAME: build $mac (publish: ${{ inputs.publish }})" >> "$GITHUB_STEP_SUMMARY"
+
+  archive:
+    needs: prepare
+    # The Xcode TestFlight's Mac builds are archived with (testflight.yml).
+    runs-on: macos-26
+    timeout-minutes: 180
+    env:
+      BUILD_NUMBER: ${{ needs.prepare.outputs.mac_build }}
+      # A build that ships stops on a core without upstream's client security fixes (build-ffi.sh).
+      PEEL_REQUIRE_CORE_FIXES: 1
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: xcodebuild -version && swift --version
+
+      # The Sphinx core: the Mac slice and its bindings from the pinned sphinx-rs release.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .build/sphinx-core
+            .build/sphinx-core-ios
+          key: sphinx-core-${{ hashFiles('Vendor/sphinxrs.lock', 'Vendor/sphinxrs-ios.lock') }}
+      - run: scripts/build-ffi.sh
+        env:
+          GITHUB_TOKEN: ${{ secrets.SPHINX_REPO_TOKEN }}
+
+      # The Mac's agent: its bridge (sphinx's runner) and strut, staged from
+      # the commits Vendor/runner.lock and Vendor/strut.lock pin, with the
+      # same caches as testflight.yml.
+      - id: pins
+        run: |
+          echo "runner=$(awk '!/^#/ && NF { print $1; exit }' Vendor/runner.lock)" >> "$GITHUB_OUTPUT"
+          echo "strut=$(awk '!/^#/ && NF { print $1; exit }' Vendor/strut.lock)" >> "$GITHUB_OUTPUT"
+          echo "PEEL_BRIDGE_STAGE=$PWD/.build/stage/bridge" >> "$GITHUB_ENV"
+          echo "PEEL_STRUT_STAGE=$PWD/.build/stage/strut" >> "$GITHUB_ENV"
+      - id: bridge-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .build/stage/bridge
+          key: bridge-rust1.99.1-${{ hashFiles('Vendor/runner.lock', 'Vendor/runner.Cargo.lock') }}
+      - if: steps.bridge-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: stakwork/sphinx
+          ref: ${{ steps.pins.outputs.runner }}
+          token: ${{ secrets.SPHINX_REPO_TOKEN }}
+          path: .build/src/sphinx
+          persist-credentials: false
+      - if: steps.bridge-cache.outputs.cache-hit != 'true'
+        # Rust pinned, as in testflight.yml (lightning 0.0.121 stops compiling on newer ones).
+        env:
+          RUSTUP_TOOLCHAIN: 1.99.1
+        run: |
+          if ! command -v rustup > /dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustc --version
+          scripts/stage-bridge.sh .build/src/sphinx
+      - if: steps.bridge-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .build/stage/bridge
+          key: ${{ steps.bridge-cache.outputs.cache-primary-key }}
+      - id: strut-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .build/stage/strut
+            .build/stage/strut.node
+          key: strut-${{ hashFiles('Vendor/strut.lock', 'scripts/stage-strut.sh') }}
+      - if: steps.strut-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: stakwork/strut
+          ref: ${{ steps.pins.outputs.strut }}
+          path: .build/src/strut
+          persist-credentials: false
+      - if: steps.strut-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: steps.strut-cache.outputs.cache-hit != 'true'
+        run: |
+          command -v yarn > /dev/null || npm install --global yarn
+          # Ladybug's extensions build against it (stage-strut.sh).
+          brew list openssl@3 > /dev/null 2>&1 || brew install openssl@3
+          scripts/stage-strut.sh .build/src/strut
+      - if: steps.strut-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .build/stage/strut
+            .build/stage/strut.node
+          key: ${{ steps.strut-cache.outputs.cache-primary-key }}
+
+      # Signing: the certificates in a keychain of this run only, and the
+      # App Store Connect key, with which Xcode fetches the profiles and,
+      # for the export below, the team's Developer ID certificate.
+      - name: Signing
+        env:
+          CERTIFICATES_P12: ${{ secrets.SIGNING_CERTIFICATES_P12 }}
+          CERTIFICATES_PASSWORD: ${{ secrets.SIGNING_CERTIFICATES_PASSWORD }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          printf '%s' "$CERTIFICATES_P12" | base64 --decode > "$RUNNER_TEMP/certificates.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificates.p12" -P "$CERTIFICATES_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/certificates.p12"
+          security find-identity -v -p codesigning "$keychain"
+          printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+
+      - uses: actions/cache@v4
+        with:
+          path: .build/xcode-packages
+          key: xcode-packages-${{ hashFiles('Apps/Peel.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: xcode-packages-
+      # The Release with Apps/Config/DeveloperID.xcconfig: Peel.entitlements
+      # (no sandbox), strut's Node and the bridge without the sandbox's
+      # entitlements, and the update feed in Info.plist.
+      - name: Archive
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          xcodebuild archive -project Apps/Peel.xcodeproj -scheme "Peel macOS" -configuration Release \
+            -destination generic/platform=macOS -archivePath "$RUNNER_TEMP/Peel-mac-download.xcarchive" \
+            -derivedDataPath .build/xcode-archive -clonedSourcePackagesDirPath .build/xcode-packages \
+            -xcconfig Apps/Config/DeveloperID.xcconfig \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" PEEL_REQUIRE_STRUT=1 \
+            PEEL_BRIDGE_STAGE="$PEEL_BRIDGE_STAGE" PEEL_STRUT_STAGE="$PEEL_STRUT_STAGE" \
+            2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: |\*\* ARCHIVE"
+      - name: Keep the dSYMs
+        run: ditto -c -k --keepParent "$RUNNER_TEMP/Peel-mac-download.xcarchive/dSYMs" "$RUNNER_TEMP/dSYMs.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dSYMs-mac-download-${{ env.BUILD_NUMBER }}
+          path: ${{ runner.temp }}/dSYMs.zip
+          retention-days: 90
+
+      - name: Export for Developer ID
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Peel-mac-download.xcarchive" \
+            -exportOptionsPlist Apps/Config/ExportOptions-DeveloperID.plist -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/export.log"
+          codesign -dvv "$RUNNER_TEMP/export/Peel.app" 2>&1 | grep -E "^(Authority|TeamIdentifier|Identifier)=" || true
+      - name: Notarize
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          app="$RUNNER_TEMP/export/Peel.app"
+          key=(--key "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID")
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" "${key[@]}" --wait --timeout 2h \
+            --output-format json | tee "$RUNNER_TEMP/notary.json"
+          id="$(plutil -extract id raw -o - "$RUNNER_TEMP/notary.json")"
+          if [ "$(plutil -extract status raw -o - "$RUNNER_TEMP/notary.json")" != Accepted ]; then
+            xcrun notarytool log "$id" "${key[@]}" "$RUNNER_TEMP/notary-log.json" || true
+            cat "$RUNNER_TEMP/notary-log.json" || true
+            exit 1
+          fi
+          xcrun stapler staple "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+      - name: Package the download
+        run: |
+          app="$RUNNER_TEMP/export/Peel.app" out="$RUNNER_TEMP/download" image="$RUNNER_TEMP/image"
+          mkdir -p "$out" "$image"
+          ditto -c -k --keepParent "$app" "$out/Peel.zip"
+          ditto "$app" "$image/Peel.app"
+          ln -s /Applications "$image/Applications"
+          hdiutil create -volname Peel -srcfolder "$image" -format UDZO -ov "$out/Peel.dmg"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/mac-$BUILD_NUMBER"
+          printf '{"build": %s, "zip": "%s/Peel.zip", "dmg": "%s/Peel.dmg"}\n' "$BUILD_NUMBER" "$base" "$base" > "$out/latest.json"
+          echo "Mac download build $BUILD_NUMBER from $GITHUB_REF_NAME: artifact download-mac" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: download-mac
+          path: ${{ runner.temp }}/download
+          retention-days: 14
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-mac-download
+          path: |
+            ${{ runner.temp }}/archive.log
+            ${{ runner.temp }}/export.log
+            ${{ runner.temp }}/notary-log.json
+          if-no-files-found: ignore
+      - if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2> /dev/null || true
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8
+
+  # Only when asked: the release every installed download updates itself to.
+  # The disk image's link stays .../releases/latest/download/Peel.dmg.
+  publish:
+    needs: [prepare, archive]
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      BUILD_NUMBER: ${{ needs.prepare.outputs.mac_build }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: download-mac
+          path: download
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "mac-$BUILD_NUMBER" download/Peel.dmg download/Peel.zip download/latest.json \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Peel for Mac, build $BUILD_NUMBER" \
+            --notes "Peel for Mac outside the App Store, with the coding agents installed on your Mac. Open Peel.dmg and drag Peel into Applications. Built from $GITHUB_REF_NAME at $GITHUB_SHA."
+          echo "Mac download build $BUILD_NUMBER published" >> "$GITHUB_STEP_SUMMARY"
+
+  # A published build's number, committed to the branch the run started
+  # from, so the next download is newer (the updater takes only a higher
+  # build). An unpublished run commits nothing.
+  commit-build-number:
+    needs: [prepare, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      BUILD_NUMBER: ${{ needs.prepare.outputs.mac_build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - run: |
+          scripts/build-number.py mac "$BUILD_NUMBER"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "New Mac download build $BUILD_NUMBER [skip ci]"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+          echo "Committed: Mac build $BUILD_NUMBER" >> "$GITHUB_STEP_SUMMARY"

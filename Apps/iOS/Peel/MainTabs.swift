@@ -79,6 +79,9 @@ struct MainTabs: View {
             if model.openTribeLink(url.absoluteString) { return .handled }
             // A public app's link opens in Peel (queued while locked), never in the system's browser.
             if PublicAppLink(peelLink: url) != nil, router.open(peelLink: url) { return .handled }
+            // A Stadeum sign-in link opens Peel's confirmation sheet directly.
+            if url.scheme?.lowercased() == "peel", url.host?.lowercased() == "stadeum",
+               router.open(peelLink: url) { return .handled }
             // A linked box's app link (?app=...) opens authenticated in Peel's OrgPageSheet.
             if let (box, link) = model.boxes.appLink(for: url) {
                 Task { if let page = await model.boxes.page(of: box, link: link) { router.orgPage = page } }
@@ -100,6 +103,15 @@ struct MainTabs: View {
         ) {
             Button("Link") { model.boxes.accept() }
             Button("Cancel", role: .cancel) { model.boxes.decline() }
+        }
+        .sheet(isPresented: Binding(
+            get: { model.stadeumSignIn.isPresented },
+            set: { if !$0 { model.stadeumSignIn.dismiss() } }
+        )) {
+            StadeumSignInSheet()
+                .environment(model)
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
         }
     }
 

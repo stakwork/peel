@@ -82,17 +82,18 @@ public enum Setting: String, Sendable {
     /// until the agent's bridge is launched (PR 4).
     case deviceAgent
 
-    /// The start-call options, one set for every chat (`CallStartSettings`
-    /// as JSON, docs/jamie-calls.md): the Jamie a call brings (No Jamie
+    /// The start-call options for each chat (`[chat: CallStartSettings]` as
+    /// JSON, docs/jamie-calls.md): the Jamie a call brings (No Jamie
     /// included), whether it records on the canvas, and whether screen
-    /// sharing includes Peel's windows. This device's; kept as they are
-    /// changed and as each call starts. (`callJamie`, the Jamie picked per
+    /// sharing includes Peel's windows. This device's; kept per chat as they
+    /// are changed and as each call starts. (`callJamie`, the Jamie picked per
     /// chat in earlier builds, is no longer read.)
     case callStartSettings
 }
 
-/// The start-call pulldown's options, one set for every chat on this device
-/// (`Setting.callStartSettings`): as the last call started, or as changed since.
+/// The start-call pulldown's options for one chat on this device
+/// (`Setting.callStartSettings`, keyed by chat): as the last call in that chat
+/// started, or as changed since.
 public struct CallStartSettings: Codable, Equatable, Sendable {
     /// `JamieSource.id` (`box:<address>`, or `""` for No Jamie); nil before
     /// any was chosen or a call started.

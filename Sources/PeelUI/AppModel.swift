@@ -2026,7 +2026,7 @@ public final class AppModel {
         myServer = settings.server
         calls.attach(
             engine, server: settings.callServer,
-            startSettings: settings.callStartSettings ?? CallStartSettings()
+            startSettings: settings.callStartSettings ?? [:]
         )
         boxes.sign = { try await engine.signBoxLink($0) }
         boxes.accountName = { [weak self] in self?.myAlias }

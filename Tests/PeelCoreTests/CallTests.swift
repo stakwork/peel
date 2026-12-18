@@ -210,15 +210,22 @@ struct StartCallTests {
         #expect(await engine.callLink(in: deleted) == nil)
     }
 
-    /// The start-call pulldown options remembered from the last call stay with the account.
+    /// The start-call pulldown options remembered per chat stay with the account.
     @Test func callStartSettingsAreKept() async throws {
         let engine = try engine(server: "mqtts://lsp.example.com:8883")
-        #expect(try await engine.callStartSettings() == CallStartSettings())
-        let saved = CallStartSettings(
-            jamie: "box:https://lab.example.com",
-            includePeelWindows: true,
-            recordOnCanvas: true
-        )
+        #expect(try await engine.callStartSettings().isEmpty)
+        let saved: [String: CallStartSettings] = [
+            "tribe-a": CallStartSettings(
+                jamie: "box:https://lab.example.com",
+                includePeelWindows: true,
+                recordOnCanvas: true
+            ),
+            "tribe-b": CallStartSettings(
+                jamie: "",
+                includePeelWindows: false,
+                recordOnCanvas: false
+            ),
+        ]
         try await engine.setCallStartSettings(saved)
         #expect(try await engine.callStartSettings() == saved)
         #expect(await engine.settings().callStartSettings == saved)

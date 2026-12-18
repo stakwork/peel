@@ -1,5 +1,6 @@
 import PeelCore
 import PeelUI
+import SafariServices
 import SwiftUI
 import UIKit
 
@@ -60,6 +61,10 @@ struct MainTabs: View {
         .fullScreenCover(item: $router.orgPage) { page in
             OrgPageSheet(page: page)
         }
+        .sheet(item: $router.webSheet) { target in
+            SafariSheet(url: target.url)
+                .ignoresSafeArea()
+        }
         // A long message whole (`AppModel.openReader`): over the chat or thread it is in.
         .sheet(item: Binding(get: { model.reader }, set: { if $0 == nil { model.closeReader() } })) { message in
             SheetStack { MessageReaderSheet(message: message) }
@@ -72,6 +77,13 @@ struct MainTabs: View {
             SheetStack { JoinTribeSheet(link: model.joiningTribeLink ?? "") }
         }
         .environment(\.openURL, OpenURLAction { url in
+            // External browser button on a link block opens directly in Safari.
+            if WebPage.isExternalLink(url) {
+                if let target = WebPage.externalTarget(from: url) {
+                    UIApplication.shared.open(target)
+                }
+                return .handled
+            }
             // Authenticator setup links open Peel's confirmation sheet directly.
             if let scheme = url.scheme?.lowercased(), scheme == "otpauth" || scheme == "otpauth-migration",
                router.open(peelLink: url) { return .handled }
@@ -85,6 +97,11 @@ struct MainTabs: View {
             // A linked box's app link (?app=...) opens authenticated in Peel's OrgPageSheet.
             if let (box, link) = model.boxes.appLink(for: url) {
                 Task { if let page = await model.boxes.page(of: box, link: link) { router.orgPage = page } }
+                return .handled
+            }
+            // Regular web links open in Peel's in-app Safari sheet.
+            if let web = WebPage.address(url) {
+                router.webSheet = WebSheetTarget(url: web)
                 return .handled
             }
             return .systemAction
@@ -197,3 +214,15 @@ private struct YouTabIcon: View {
         return renderer.uiImage?.withRenderingMode(.alwaysOriginal)
     }
 }
+
+/// In-app web sheet presented when opening a message link block's sidebar/in-app action on iOS.
+private struct SafariSheet: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        SFSafariViewController(url: url)
+    }
+
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+}
+

@@ -123,6 +123,12 @@ enum YouRoute: Hashable {
     case authenticator, agent, voice, words, changePIN, boostAmount, server, connectedApps, sitePermissions, diagnostics
 }
 
+/// An external web link shown inside Peel's in-app Safari sheet.
+struct WebSheetTarget: Identifiable, Equatable {
+    let url: URL
+    var id: String { url.absoluteString }
+}
+
 /// Which tab is shown and each tab's stack: the one place the phone's
 /// navigation lives, so a screen, a notification or a link can open any of
 /// it (`openChat`, `open(_:)`, `openThread`, `openPayment`).
@@ -146,6 +152,9 @@ final class PhoneRouter {
     /// deliverable from the agent's DM, or a link tapped in a message. An
     /// app opened from Apps is pushed there instead (`openInApps`).
     var orgPage: OrgPageRequest?
+    /// An external web link opened in Peel's in-app Safari sheet from a
+    /// message link block's sidebar/in-app action.
+    var webSheet: WebSheetTarget?
     /// Such a link that came while Peel was locked (or, for a new account,
     /// before it exists): opened once Peel is ready.
     var waitingLink: PublicAppLink?

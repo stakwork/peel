@@ -44,6 +44,12 @@ enum Theme {
     static let hudWarning = Color(light: 0xEF9F27, dark: 0xEF9F27)
     /// Links in messages.
     static let link = Color(light: 0x3F68E0, dark: 0x8FB0FF)
+    /// Tinted link object blocks in messages: distinct from plain text,
+    /// mentions, and inline code.
+    static let linkBlockFill = Color(light: 0xEEF3FF, dark: 0x1C2B42)
+    static let linkBlockHover = Color(light: 0xE3ECFF, dark: 0x223552)
+    static let linkBlockBorder = Color(light: 0x3F68E0, lightOpacity: 0.18, dark: 0x8FB0FF, darkOpacity: 0.22)
+    static let linkBlockDivider = Color(light: 0x3F68E0, lightOpacity: 0.14, dark: 0x8FB0FF, darkOpacity: 0.16)
     /// An @mention: a soft chip.
     static let mentionFill = Color(light: 0xDDE6FF, dark: 0x2A3A5E)
     static let mentionText = Color(light: 0x1E3D99, dark: 0xB4C8FF)

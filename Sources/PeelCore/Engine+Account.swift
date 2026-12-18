@@ -358,12 +358,12 @@ extension Engine {
         try storage.set(String(decoding: try JSONEncoder().encode(workflows.sorted()), as: UTF8.self), for: .systemAutomationsOn)
     }
 
-    /// The start-call options, one set for every chat (`Setting.callStartSettings`).
-    public func callStartSettings() throws -> CallStartSettings {
-        JSON.decode(CallStartSettings.self, from: try storage.value(for: .callStartSettings)) ?? CallStartSettings()
+    /// The start-call options for each chat (`Setting.callStartSettings`).
+    public func callStartSettings() throws -> [String: CallStartSettings] {
+        JSON.decode([String: CallStartSettings].self, from: try storage.value(for: .callStartSettings)) ?? [:]
     }
 
-    public func setCallStartSettings(_ settings: CallStartSettings) throws {
+    public func setCallStartSettings(_ settings: [String: CallStartSettings]) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         try storage.set(String(decoding: try encoder.encode(settings), as: UTF8.self), for: .callStartSettings)
@@ -390,7 +390,7 @@ extension Engine {
         public let notificationSound: String?
         public let sidebarLayout: ChatSections.Layout?
         public let chatsRecentView: Bool?
-        public let callStartSettings: CallStartSettings?
+        public let callStartSettings: [String: CallStartSettings]?
         public let wordsConfirmed: Bool?
         public let connection: ConnectionState
         /// A restore from the words has not finished (`Setting.needsRestore`).

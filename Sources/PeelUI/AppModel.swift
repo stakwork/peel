@@ -1696,6 +1696,7 @@ public final class AppModel {
 
     public func deleteTribe(_ pubkey: String) async throws {
         try await signedIn().deleteTribe(pubkey)
+        calls.forgetStartSettings(in: pubkey)
         if pausedThread?.chat == pubkey { pausedThread = nil }
         if selectedChat == pubkey { destination = nil }
     }
@@ -2026,7 +2027,7 @@ public final class AppModel {
         myServer = settings.server
         calls.attach(
             engine, server: settings.callServer,
-            startSettings: settings.callStartSettings ?? CallStartSettings()
+            startSettings: settings.callStartSettings ?? [:]
         )
         boxes.sign = { try await engine.signBoxLink($0) }
         boxes.accountName = { [weak self] in self?.myAlias }

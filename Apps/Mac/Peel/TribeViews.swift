@@ -100,6 +100,7 @@ struct TribeSettingsForm: View {
         FormSection(String(localized: "Access")) {
             FormSwitchRow(label: String(localized: "Private"), detail: String(localized: "You approve who joins."), isOn: $draft.isPrivate)
             FormSwitchRow(label: String(localized: "Unlisted"), detail: String(localized: "Only people with the link can join."), isOn: $draft.unlisted)
+            FormSwitchRow(label: String(localized: "Allow anyone to pin messages"), detail: String(localized: "Any member can pin or unpin a message."), isOn: $draft.allowAnyonePin)
         }
     }
 
@@ -263,7 +264,7 @@ struct PinnedMessageBar: View {
                 .lineLimit(1)
                 .help(message.shownText.nilIfEmpty ?? message.preview)
             Spacer(minLength: 8)
-            if tribe.canManage {
+            if tribe.canPin {
                 Button("Unpin") { Task { await model.pin(nil, in: tribe.pubkey) } }
                     .buttonStyle(.plain)
                     .font(Theme.font(12, .medium))
@@ -282,7 +283,7 @@ struct PinnedMessageBar: View {
             if let text = message.shownText.nilIfEmpty {
                 entries.append(.copyText(text))
             }
-            if tribe.canManage {
+            if tribe.canPin {
                 entries.append(.button("Unpin from top of tribe", systemImage: "pin.slash") {
                     Task { await model.pin(nil, in: tribe.pubkey) }
                 })

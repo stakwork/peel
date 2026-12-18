@@ -2,9 +2,9 @@ import Testing
 @testable import PeelCore
 @testable import PeelUI
 
-/// Where a call's Jamie comes from: the one chosen for every chat (the last
-/// call's, or changed since), else, before any was chosen, a tribe's
-/// "Answers from".
+/// Where a call's Jamie comes from in a chat: the one chosen for that chat
+/// (the last call's, or changed since), else, before any was chosen there,
+/// a tribe's "Answers from".
 @MainActor
 struct CallJamieSourceTests {
     @Test func theChosenJamieWinsOverAnswersFrom() {

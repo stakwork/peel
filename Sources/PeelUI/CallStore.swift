@@ -90,21 +90,33 @@ public final class CallStore {
     /// Why no call can be joined or started now, in words: a Talk call is on
     /// (`TalkStore.isOn`). Nil when one can.
     @ObservationIgnored var busy: () -> String? = { nil }
-    /// The start-call pulldown's options, one set for every chat
+    /// The start-call pulldown's options for each chat, keyed by `chat`
     /// (`Engine.callStartSettings`, this device's): the Jamie a call brings
     /// (`jamie`: a box's `JamieSource.id`, "" for No Jamie, nil before any
-    /// was chosen, when a tribe's "Answers from" decides), whether it records
-    /// on the canvas, and whether screen sharing includes Peel's windows.
-    /// Kept as they are changed and as a call starts, so the next call, in
-    /// any chat, starts the way the last one did (`AppModel.callJamie(in:)`).
-    public private(set) var startSettings = CallStartSettings()
+    /// was chosen in that chat, when a tribe's "Answers from" decides),
+    /// whether it records on the canvas, and whether screen sharing includes
+    /// Peel's windows. Kept per chat as they are changed and as a call starts,
+    /// so the next call in that chat starts the way the last one did
+    /// (`AppModel.callJamie(in:)`).
+    public private(set) var startSettings: [String: CallStartSettings] = [:]
     /// The latest write of `startSettings` (`save`).
     @ObservationIgnored private var saving: Task<Void, Never>?
-    /// Whether calls with a box's Jamie record on the canvas: everything said
-    /// then reaches the box's model (call-canvas.md §7).
-    public var recordsOnCanvas: Bool { startSettings.recordOnCanvas }
-    /// Whether screen sharing includes Peel's own windows.
-    public var includePeelWindows: Bool { startSettings.includePeelWindows }
+
+    /// The start-call options kept for `chat`, or the defaults if none yet.
+    public func startSettings(in chat: String) -> CallStartSettings {
+        startSettings[chat] ?? CallStartSettings()
+    }
+
+    /// Whether calls in `chat` with a box's Jamie record on the canvas:
+    /// everything said then reaches the box's model (call-canvas.md §7).
+    public func recordsOnCanvas(in chat: String) -> Bool {
+        startSettings(in: chat).recordOnCanvas
+    }
+
+    /// Whether screen sharing in `chat` includes Peel's own windows.
+    public func includePeelWindows(in chat: String) -> Bool {
+        startSettings(in: chat).includePeelWindows
+    }
 
     /// A join waiting for the person's choice about their other device.
     public struct PendingJoin {
@@ -131,8 +143,8 @@ public final class CallStore {
     // MARK: Account
 
     /// The account's engine and call server, once it opens, and the
-    /// start-call options kept from the last call.
-    func attach(_ engine: Engine, server: String?, startSettings: CallStartSettings = CallStartSettings()) {
+    /// start-call options kept per chat.
+    func attach(_ engine: Engine, server: String?, startSettings: [String: CallStartSettings] = [:]) {
         self.engine = engine
         self.server = server
         self.startSettings = startSettings
@@ -142,7 +154,7 @@ public final class CallStore {
     func reset() {
         engine = nil
         server = nil
-        startSettings = CallStartSettings()
+        startSettings = [:]
         saving = nil
         presence = [:]
         watchers = [:]
@@ -346,7 +358,7 @@ public final class CallStore {
         }
         leave()
         let joined = try provider.join(
-            ticket, link: link, chat: chat, title: title, camera: camera, stay: stay, includePeelWindows: includePeelWindows
+            ticket, link: link, chat: chat, title: title, camera: camera, stay: stay, includePeelWindows: includePeelWindows(in: chat)
         )
         joined.movedAway = { [weak self, weak joined] in if let joined { self?.movedAway(joined) } }
         (joined as? any SystemEndingCall)?.onSystemEnd = { [weak self, weak joined] in
@@ -429,34 +441,52 @@ public final class CallStore {
         waiting?.resume(returning: choice)
     }
 
-    /// Calls, in every chat, bring Jamie from `source` (a box), or none (`.noJamie`).
-    public func pickJamie(_ source: JamieSource) {
-        save { $0.jamie = source.id }
+    /// Calls in `chat` bring Jamie from `source` (a box), or none (`.noJamie`).
+    public func pickJamie(_ source: JamieSource, in chat: String) {
+        save(in: chat) { $0.jamie = source.id }
     }
 
-    /// Whether calls with a box's Jamie record on the canvas, in every chat.
-    public func setRecordsOnCanvas(_ on: Bool) {
-        save { $0.recordOnCanvas = on }
+    /// Whether calls in `chat` with a box's Jamie record on the canvas.
+    public func setRecordsOnCanvas(_ on: Bool, in chat: String) {
+        save(in: chat) { $0.recordOnCanvas = on }
     }
 
-    /// Whether screen sharing includes Peel's own windows.
-    public func setIncludePeelWindows(_ on: Bool) {
-        save { $0.includePeelWindows = on }
+    /// Whether screen sharing in `chat` includes Peel's own windows.
+    public func setIncludePeelWindows(_ on: Bool, in chat: String) {
+        save(in: chat) { $0.includePeelWindows = on }
     }
 
-    /// Changes the start-call options and keeps them with the account.
-    /// Writes go in order, each after the one before, so the last change is
-    /// the one kept.
-    private func save(_ change: (inout CallStartSettings) -> Void) {
-        var settings = startSettings
-        change(&settings)
-        guard settings != startSettings else { return }
-        startSettings = settings
+    /// Changes the start-call options for `chat` and keeps them with the
+    /// account. Writes go in order, each after the one before, so the last
+    /// change is the one kept.
+    private func save(in chat: String, _ change: (inout CallStartSettings) -> Void) {
+        var entry = startSettings[chat] ?? CallStartSettings()
+        change(&entry)
+        guard entry != startSettings[chat] else { return }
+        var all = startSettings
+        all[chat] = entry
+        keep(all)
+    }
+
+    /// Drops the start-call options kept for `chat`: a tribe this account
+    /// left or deleted (`AppModel.leave`, `AppModel.deleteTribe`), so the
+    /// map holds only chats still here.
+    public func forgetStartSettings(in chat: String) {
+        guard startSettings[chat] != nil else { return }
+        var all = startSettings
+        all[chat] = nil
+        keep(all)
+    }
+
+    /// Takes `all` as the start-call options and writes them with the
+    /// account, each write after the one before, so the last is the one kept.
+    private func keep(_ all: [String: CallStartSettings]) {
+        startSettings = all
         guard let engine else { return }
         let before = saving
         saving = Task {
             await before?.value
-            try? await engine.setCallStartSettings(settings)
+            try? await engine.setCallStartSettings(all)
         }
     }
 
@@ -464,7 +494,7 @@ public final class CallStore {
     /// in a tribe) and joins it, with your camera on for a video call.
     /// With Jamie from a box, the call is encrypted: a new room and key,
     /// the box's Jamie asked in with them (recording on the canvas if
-    /// `recordsOnCanvas`), and only then the link posted with its key
+    /// `recordsOnCanvas(in: chat)`), and only then the link posted with its key
     /// (docs/jamie-calls.md, "From a box"). Nothing is posted if Jamie
     /// cannot come, never a call without Jamie in its place. Nothing is
     /// sent while a join or another start runs.
@@ -480,7 +510,7 @@ public final class CallStore {
         startingIn = chat
         defer { startingIn = nil }
         do {
-            let record = recordsOnCanvas
+            let record = recordsOnCanvas(in: chat)
             let link: CallLink
             switch jamie {
             case .box(let box):
@@ -495,9 +525,9 @@ public final class CallStore {
             case nil:
                 link = try await engine.startCall(in: chat, audioOnly: audioOnly).link
             }
-            // The next call, in any chat, starts as this one did: its Jamie
+            // The next call in `chat` starts as this one did: its Jamie
             // (No Jamie included) and the options as they are.
-            save { $0.jamie = jamie?.source.id ?? JamieSource.noJamie.id }
+            save(in: chat) { $0.jamie = jamie?.source.id ?? JamieSource.noJamie.id }
             await saving?.value
             return await join(link, in: chat, camera: !audioOnly, failureInChat: true)
         } catch {

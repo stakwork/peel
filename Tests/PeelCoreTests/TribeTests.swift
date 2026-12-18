@@ -128,7 +128,8 @@ struct TribeTests {
     @Test func settingsAreSentWithTheOfficialKeysInMsat() throws {
         let settings = TribeSettings(
             name: "Club", summary: "About", photoURL: "https://x/p.png", pricePerMessageMsat: 2000,
-            priceToJoinMsat: 5000, escrowMsat: 1000, escrowMillis: 7_200_000, isPrivate: true, unlisted: true
+            priceToJoinMsat: 5000, escrowMsat: 1000, escrowMillis: 7_200_000, isPrivate: true, unlisted: true,
+            allowAnyonePin: true
         )
         let fields = try settings.fields()
         #expect(fields["name"] as? String == "Club")
@@ -140,6 +141,8 @@ struct TribeTests {
         #expect(fields["escrow_millis"] as? Int == 7_200_000)
         #expect(fields["private"] as? Bool == true)
         #expect(fields["unlisted"] as? Bool == true)
+        #expect(fields["allow_anyone_pin"] as? Bool == true)
+        #expect(try TribeSettings(name: "Default").fields()["allow_anyone_pin"] as? Bool == false)
     }
 
     @Test func anUpdateKeepsWhatPeelDoesNotEditAndClearsWhatWasCleared() throws {
@@ -170,14 +173,16 @@ struct TribeTests {
         let json = #"""
             {"pubkey":"02ab","name":"Club","description":"About","img":"https://x/p.png","price_per_message":2000,
              "price_to_join":5000,"escrow_amount":1000,"escrow_millis":7200000,"private":true,"unlisted":false,
-             "pin":"uuid1","member_count":42}
+             "allow_anyone_pin":true,"pin":"uuid1","member_count":42}
             """#
         let info = try JSONDecoder().decode(TribeInfo.self, from: Data(json.utf8))
         #expect(info.pin == "uuid1")
+        #expect(info.allowAnyonePin == true)
         #expect(info.memberCount == 42)
         #expect(info.settings == TribeSettings(
             name: "Club", summary: "About", photoURL: "https://x/p.png", pricePerMessageMsat: 2000,
-            priceToJoinMsat: 5000, escrowMsat: 1000, escrowMillis: 7_200_000, isPrivate: true, unlisted: false
+            priceToJoinMsat: 5000, escrowMsat: 1000, escrowMillis: 7_200_000, isPrivate: true, unlisted: false,
+            allowAnyonePin: true
         ))
     }
 
@@ -283,6 +288,87 @@ struct TribeTests {
         for status in [Tribe.Status.pending, .rejected, .removed, .deleted] {
             #expect(!Tribe(pubkey: "02ab", status: status).canPost)
         }
+    }
+
+    @Test func canPinGatesOwnerAndConfirmedMembers() {
+        // Owner can always pin while active, regardless of allowAnyonePin.
+        #expect(Tribe(pubkey: "02ab", isOwner: true, allowAnyonePin: false).canPin)
+        #expect(Tribe(pubkey: "02ab", isOwner: true, allowAnyonePin: true).canPin)
+        #expect(!Tribe(pubkey: "02ab", isOwner: true, left: true, allowAnyonePin: true).canPin)
+        #expect(!Tribe(pubkey: "02ab", isOwner: true, status: .deleted, allowAnyonePin: true).canPin)
+
+        // Confirmed active member can pin only when allowAnyonePin is enabled.
+        #expect(!Tribe(pubkey: "02ab", isOwner: false, allowAnyonePin: false).canPin)
+        #expect(Tribe(pubkey: "02ab", isOwner: false, allowAnyonePin: true).canPin)
+
+        // Left or non-active members cannot pin even when allowAnyonePin is enabled.
+        #expect(!Tribe(pubkey: "02ab", isOwner: false, left: true, allowAnyonePin: true).canPin)
+        for status in [Tribe.Status.pending, .rejected, .removed, .deleted] {
+            #expect(!Tribe(pubkey: "02ab", isOwner: false, status: status, allowAnyonePin: true).canPin)
+        }
+    }
+
+    @Test func pinAmountMsatCoversPricePerMessageForMembersOnly() {
+        // Owner is exempt from price_per_message and pays the 1-sat onion floor.
+        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 0, escrowMsat: 0, isOwner: true).pinAmountMsat == 1_000)
+        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 5_000, escrowMsat: 10_000, isOwner: true).pinAmountMsat == 1_000)
+
+        // Non-owner covers price_per_message with a 1-sat floor, without escrow.
+        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 0, escrowMsat: 10_000, isOwner: false).pinAmountMsat == 1_000)
+        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 500, escrowMsat: 10_000, isOwner: false).pinAmountMsat == 1_000)
+        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 5_000, escrowMsat: 10_000, isOwner: false).pinAmountMsat == 5_000)
+    }
+
+    @Test func allowAnyonePinDecodesUpdatesAndPersists() throws {
+        let profile = TempProfile()
+        let storage = try profile.storage()
+        var tribe = Tribe(pubkey: "02ab")
+        #expect(!tribe.allowAnyonePin)
+
+        let absent = try JSONDecoder().decode(TribeInfo.self, from: Data(#"{"pubkey":"02ab","name":"Club"}"#.utf8))
+        #expect(absent.allowAnyonePin == nil)
+        #expect(!absent.settings.allowAnyonePin)
+        tribe.update(from: absent, trustingPrivacy: true)
+        #expect(!tribe.allowAnyonePin)
+
+        let enabled = try JSONDecoder().decode(TribeInfo.self, from: Data(#"{"pubkey":"02ab","name":"Club","allow_anyone_pin":true}"#.utf8))
+        #expect(enabled.allowAnyonePin == true)
+        #expect(enabled.settings.allowAnyonePin)
+        tribe.update(from: enabled, trustingPrivacy: false)
+        #expect(tribe.allowAnyonePin)
+
+        try storage.save([tribe])
+        #expect(try storage.tribes().first { $0.pubkey == "02ab" }?.allowAnyonePin == true)
+
+        let disabled = try JSONDecoder().decode(TribeInfo.self, from: Data(#"{"pubkey":"02ab","name":"Club","allow_anyone_pin":false}"#.utf8))
+        tribe.update(from: disabled, trustingPrivacy: false)
+        #expect(!tribe.allowAnyonePin)
+        try storage.save([tribe])
+        #expect(try storage.tribes().first { $0.pubkey == "02ab" }?.allowAnyonePin == false)
+    }
+
+    @Test func pinMessageRejectsUnauthorizedAndUnpinnableMessages() async throws {
+        let profile = TempProfile()
+        let storage = try profile.storage()
+        let locked = "02aa"
+        let open = "02bb"
+        let pending = "02cc"
+        try storage.save([
+            Tribe(pubkey: locked, isOwner: false, allowAnyonePin: false),
+            Tribe(pubkey: open, isOwner: false, allowAnyonePin: true),
+            Tribe(pubkey: pending, isOwner: false, status: .pending, allowAnyonePin: true),
+        ])
+        let engine = try testEngine(storage)
+        await #expect(throws: Engine.Failure.notTribeOwner) {
+            try await engine.pinMessage(nil, in: locked)
+        }
+        await #expect(throws: Engine.Failure.notTribeOwner) {
+            try await engine.pinMessage(nil, in: pending)
+        }
+        await #expect(throws: Engine.Failure.notPinnable) {
+            try await engine.pinMessage("missing-uuid", in: open)
+        }
+        await engine.close()
     }
 
     /// What a member is shown is what the engine sends: the 3-sat and 1-sat
@@ -422,8 +508,8 @@ struct TribeSendersTests {
 
     /// The mark's answer is waited for outside the tribe's change lock: on a
     /// tribes server from before the command, which never answers, an
-    /// owner's edit (here a pin taken off) meanwhile goes through rather
-    /// than being refused as another change still being saved.
+    /// owner's edit meanwhile goes through rather than being refused as
+    /// another change still being saved.
     @Test func anEditWhileTheMarkWaitsIsNotRefused() async throws {
         let registry = try await HTTPStub(status: 200) { _ in #"{"pubkey":"\#(strangerKey)","name":"Club","owner_alias":"Owner"}"# }
         defer { registry.stop() }
@@ -432,7 +518,7 @@ struct TribeSendersTests {
             let mark = Task { [club, jamie] in try await engine.showSenders(jamie, in: club, on: true, patience: .seconds(3)) }
             for _ in 0..<100 where server.commands.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
             #expect(server.commands == ["ShowSenders on"])
-            try await engine.pinMessage(nil, in: club)
+            try await engine.updateTribe(club, settings: TribeSettings(name: "Club"))
             #expect(server.commands == ["ShowSenders on", "Update"])
             await #expect(throws: Engine.Failure.sendersNotShown) { try await mark.value }
         }

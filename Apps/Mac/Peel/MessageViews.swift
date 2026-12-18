@@ -555,7 +555,7 @@ enum MessageMenu {
                                  shortcut: .key("b")) { Task { await model.quickBoost(message) } })
         }
         var pin: [MenuEntry] = []
-        if oneMessage, let tribe = model.tribes[message.chat], tribe.canManage, message.isPinnable {
+        if oneMessage, let tribe = model.tribes[message.chat], tribe.canPin, message.isPinnable {
             if tribe.pin == message.uuid {
                 pin.append(.button(String(localized: "Unpin from top of tribe"), systemImage: "pin.slash") {
                     Task { await model.pin(nil, in: tribe.pubkey) }

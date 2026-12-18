@@ -109,14 +109,17 @@ build number, plus one.
 
 ### Signing
 
-No secret is new. The export asks Xcode for the team's Developer ID
-certificate through the App Store Connect key, as the App Store export does
-for its distribution certificate. Not yet checked: if the export says there
-is no Developer ID certificate, the team's Account Holder creates a
-"Developer ID Application" certificate (Certificates, Identifiers & Profiles),
-exports it with its key from Keychain Access, and it goes into
-`SIGNING_CERTIFICATES_P12` beside the Apple Development identity (one `.p12`
-holds both; Keychain Access exports two selected identities together).
+The App Store Connect key may not use Apple's cloud-managed Developer ID
+certificate (the first run's export: "Cloud signing permission error", "No
+signing certificate \"Developer ID Application\" found"). So the team's
+Account Holder, the only role that may, creates a "Developer ID Application"
+certificate (Xcode > Settings > Accounts > Manage Certificates, or
+Certificates, Identifiers & Profiles), exports it with its private key from
+Keychain Access as a `.p12`, and it goes into two repository secrets apart
+from TestFlight's: `DEVELOPER_ID_P12` (the `.p12`, base64) and
+`DEVELOPER_ID_PASSWORD`. Without them the workflow stops at its Signing step,
+before the archive. The export then signs with it and makes the Developer ID
+provisioning profile through the App Store Connect key.
 
 The archive job installs and builds third-party code (strut's `yarn install`,
 the bridge's Cargo build) in the job that holds the signing identity and the

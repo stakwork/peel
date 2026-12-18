@@ -233,16 +233,55 @@ jobs:
           path: ${{ runner.temp }}/dSYMs.zip
           retention-days: 90
 
+      # Signed by hand with the team's Developer ID identity (Signing above)
+      # and the Developer ID provisioning profile for the app's bundle ID,
+      # from DEVELOPER_ID_PROFILE (the .provisionprofile, base64): the App
+      # Store Connect key may not make either through cloud signing ("Cloud
+      # signing permission error", "No profiles for 'com.sphinx.peel'").
       - name: Export for Developer ID
         env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          DEVELOPER_ID_PROFILE: ${{ secrets.DEVELOPER_ID_PROFILE }}
         run: |
           set -o pipefail
+          if [ -z "$DEVELOPER_ID_PROFILE" ]; then
+            echo "::error::No DEVELOPER_ID_PROFILE secret: add the Developer ID provisioning profile for com.sphinx.peel, base64 (docs/mac-download.md, Signing)"
+            exit 1
+          fi
+          profile="$RUNNER_TEMP/developer-id.provisionprofile"
+          printf '%s' "$DEVELOPER_ID_PROFILE" | base64 --decode > "$profile"
+          security cms -D -i "$profile" > "$RUNNER_TEMP/profile.plist"
+          name="$(plutil -extract Name raw -o - "$RUNNER_TEMP/profile.plist")"
+          uuid="$(plutil -extract UUID raw -o - "$RUNNER_TEMP/profile.plist")"
+          app_id="$(plutil -extract Entitlements.com\\.apple\\.application-identifier raw -o - "$RUNNER_TEMP/profile.plist")"
+          echo "Profile: $name ($uuid) for $app_id"
+          # Where Xcode 16 and later look, and where earlier ones did.
+          for dir in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+            mkdir -p "$dir" && cp "$profile" "$dir/$uuid.provisionprofile"
+          done
+          bundle_id="$(plutil -extract CFBundleIdentifier raw -o - "$RUNNER_TEMP/Peel-mac-download.xcarchive/Products/Applications/Peel.app/Contents/Info.plist")"
+          if [ "$app_id" != "8297M44YTW.$bundle_id" ]; then
+            echo "::error::DEVELOPER_ID_PROFILE is for $app_id, not 8297M44YTW.$bundle_id"
+            exit 1
+          fi
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>method</key><string>developer-id</string>
+              <key>destination</key><string>export</string>
+              <key>teamID</key><string>8297M44YTW</string>
+              <key>signingStyle</key><string>manual</string>
+              <key>signingCertificate</key><string>Developer ID Application</string>
+              <key>provisioningProfiles</key>
+              <dict><key>$bundle_id</key><string>$name</string></dict>
+              <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Peel-mac-download.xcarchive" \
-            -exportOptionsPlist Apps/Config/ExportOptions-DeveloperID.plist -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8" \
-            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/export.log"
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            2>&1 | tee "$RUNNER_TEMP/export.log"
           codesign -dvv "$RUNNER_TEMP/export/Peel.app" 2>&1 | grep -E "^(Authority|TeamIdentifier|Identifier)=" || true
       - name: Notarize
         env:

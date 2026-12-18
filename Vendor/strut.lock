@@ -1,2 +1,2 @@
-# stakwork/strut main at #1374 (f5446a8), 2026-12-17: after #1362, 6 merged PRs: #1363 (token counts on Jamie's job cards), #1365 (a writing-style rule for Jamie), #1361 (Knowledge search by keyword and node type), #1364 and #1374 (Knowledge graph and trace fixes) and #1367. Main's head (a7ce82b, #1368) adds only a plan and has no image.
-f5446a88aa7e3f1a3ea7ab6f4827649d7d221566
+# stakwork/strut main at #1405 (eef2050), 2026-12-17: after #1374, 32 merged PRs, among them #1387 (Peel sign-in on a Stadeum server), #1386 and #1397 (a job's plan in the graph and as a chart), #1383, #1391 and #1392 (Jamie's Trace panel), #1333 (robot pairing) and #1369 (a run's tokens stay its starter's). Main's head (eefdea1, #1401) changes only the browser image and has no strut image.
+eef2050ef974cd6af64237c9cf17f3d25dc004f0

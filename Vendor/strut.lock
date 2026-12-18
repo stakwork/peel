@@ -1,2 +1,2 @@
-# stakwork/strut main at #1405 (eef2050), 2026-12-17: after #1374, 32 merged PRs, among them #1387 (Peel sign-in on a Stadeum server), #1386 and #1397 (a job's plan in the graph and as a chart), #1383, #1391 and #1392 (Jamie's Trace panel), #1333 (robot pairing) and #1369 (a run's tokens stay its starter's). Main's head (eefdea1, #1401) changes only the browser image and has no strut image.
-eef2050ef974cd6af64237c9cf17f3d25dc004f0
+# stakwork/strut main at #1420 (5c07a9c), 2026-12-18: after #1405, 15 merged PRs, among them #1420 (provider-aware prompt cache), #1422 (a file of any size downloads), #1376 and #1415 (the knowledge query step and Cypher console), #1371 (a Concept proposal's diff) and #1413 and #1419 (Jamie's For You).
+5c07a9cb0a6cc4ba5f383628a8da6775201f7e62

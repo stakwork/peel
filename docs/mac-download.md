@@ -118,8 +118,12 @@ Certificates, Identifiers & Profiles), exports it with its private key from
 Keychain Access as a `.p12`, and it goes into two repository secrets apart
 from TestFlight's: `DEVELOPER_ID_P12` (the `.p12`, base64) and
 `DEVELOPER_ID_PASSWORD`. Without them the workflow stops at its Signing step,
-before the archive. The export then signs with it and makes the Developer ID
-provisioning profile through the App Store Connect key.
+before the archive. The key may not make the Developer ID provisioning profile
+either, so the Account Holder also creates one (Profiles, +, Distribution >
+Developer ID, the App ID `com.sphinx.peel`, that certificate), and it goes
+into `DEVELOPER_ID_PROFILE` (the `.provisionprofile`, base64). The export signs
+by hand with the two (`signingStyle` manual). Both last until the certificate
+expires, five years after it was made; a new certificate needs a new profile.
 
 The archive job installs and builds third-party code (strut's `yarn install`,
 the bridge's Cargo build) in the job that holds the signing identity and the

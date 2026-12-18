@@ -162,26 +162,40 @@ jobs:
           key: ${{ steps.strut-cache.outputs.cache-primary-key }}
 
       # Signing: the certificates in a keychain of this run only, and the
-      # App Store Connect key, with which Xcode fetches the profiles and,
-      # for the export below, the team's Developer ID certificate.
+      # App Store Connect key, with which Xcode fetches the profiles. The
+      # team's "Developer ID Application" identity comes from its own secrets
+      # (DEVELOPER_ID_P12, DEVELOPER_ID_PASSWORD): the key may not use Apple's
+      # cloud-managed one ("Cloud signing permission error" in the export).
       - name: Signing
         env:
           CERTIFICATES_P12: ${{ secrets.SIGNING_CERTIFICATES_P12 }}
           CERTIFICATES_PASSWORD: ${{ secrets.SIGNING_CERTIFICATES_PASSWORD }}
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_PASSWORD: ${{ secrets.DEVELOPER_ID_PASSWORD }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
         run: |
           keychain="$RUNNER_TEMP/signing.keychain-db"
           password="$(uuidgen)"
-          printf '%s' "$CERTIFICATES_P12" | base64 --decode > "$RUNNER_TEMP/certificates.p12"
           security create-keychain -p "$password" "$keychain"
           security set-keychain-settings -lut 21600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$CERTIFICATES_P12" | base64 --decode > "$RUNNER_TEMP/certificates.p12"
           security import "$RUNNER_TEMP/certificates.p12" -P "$CERTIFICATES_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          rm "$RUNNER_TEMP/certificates.p12"
+          if [ -n "$DEVELOPER_ID_P12" ]; then
+            printf '%s' "$DEVELOPER_ID_P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+            security import "$RUNNER_TEMP/developer-id.p12" -P "$DEVELOPER_ID_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+            rm "$RUNNER_TEMP/developer-id.p12"
+          fi
           security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          rm "$RUNNER_TEMP/certificates.p12"
-          security find-identity -v -p codesigning "$keychain"
+          identities="$(security find-identity -v -p codesigning "$keychain")"
+          echo "$identities"
+          if ! grep -q "Developer ID Application" <<< "$identities"; then
+            echo "::error::No Developer ID Application identity: add it as the DEVELOPER_ID_P12 and DEVELOPER_ID_PASSWORD secrets (docs/mac-download.md, Signing)"
+            exit 1
+          fi
           printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
 
       - uses: actions/cache@v4

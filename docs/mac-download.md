@@ -84,9 +84,12 @@ disk image instead.
 
 ## How it is built
 
-The TestFlight workflow (docs/testflight.md) builds it beside every Mac
-TestFlight upload, at the same build number (`mac` and `both`), or alone
-(`mac-download`):
+Its own workflow, `.github/workflows/mac-download.yml` ("Mac download" in
+the Actions tab), builds it from the branch it runs on. TestFlight's workflow
+(docs/testflight.md) is unchanged, so both ship until the Mac leaves
+TestFlight. The two share a concurrency group and one Mac build-number
+sequence: the download takes the higher of its branch's and `main`'s Mac
+build number, plus one.
 
 1. `xcodebuild archive` of the Release with `-xcconfig
    Apps/Config/DeveloperID.xcconfig`: `Peel.entitlements` (no sandbox),
@@ -98,10 +101,11 @@ TestFlight upload, at the same build number (`mac` and `both`), or alone
    (`developer-id`, automatic signing, the App Store Connect key).
 3. `notarytool` with the same key, `stapler`, and a check with `spctl`.
 4. `Peel.zip` (what an update unpacks), `Peel.dmg` and `latest.json`: the
-   run's artifact `download-mac`. From `main` only, the next job publishes
-   them as the GitHub Release `mac-<build>`, marked latest, and the build
-   number is committed as for TestFlight. Every download updates itself to
-   what is published, so a run on another branch publishes nothing.
+   run's artifact `download-mac`. Only with the `publish` input does the next
+   job publish them as the GitHub Release `mac-<build>`, marked latest, and
+   commit the build number to the branch the run started from. Every
+   installed download updates itself to what is published, from whatever
+   branch, so publish only a build everyone should be on.
 
 ### Signing
 

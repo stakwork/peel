@@ -4,17 +4,14 @@ name: TestFlight
 # clean runner, and uploads them to App Store Connect for TestFlight. Each gets
 # the next build number (scripts/build-number.py), committed back to that
 # branch once its upload succeeded. docs/testflight.md lists the secrets.
-# The Mac app also ships as a download outside the App Store, at the same
-# build number (`mac-download`, docs/mac-download.md): signed for Developer ID,
-# notarized, and published as a GitHub Release.
 
 on:
   workflow_dispatch:
     inputs:
       platform:
-        description: "Which app to ship (mac: TestFlight and the download)"
+        description: Which app to upload
         type: choice
-        options: [both, ios, mac, mac-download]
+        options: [both, ios, mac]
         default: both
 
 # One release at a time: two runs would take the same build number.
@@ -41,10 +38,9 @@ jobs:
           PLATFORM: ${{ inputs.platform }}
         run: |
           case "$PLATFORM" in
-            both) platforms='["ios","mac","mac-download"]' ;;
+            both) platforms='["ios","mac"]' ;;
             ios) platforms='["ios"]' ;;
-            mac) platforms='["mac","mac-download"]' ;;
-            mac-download) platforms='["mac-download"]' ;;
+            mac) platforms='["mac"]' ;;
             *) echo "unknown platform $PLATFORM" >&2; exit 1 ;;
           esac
           ios=$(( $(scripts/build-number.py ios) + 1 ))
@@ -77,8 +73,6 @@ jobs:
       # A build that ships stops on a core without upstream's client security fixes (build-ffi.sh).
       PEEL_REQUIRE_CORE_FIXES: 1
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-      # The download: Release outside the sandbox, with its update feed.
-      XCCONFIG: ${{ matrix.platform == 'mac-download' && '-xcconfig Apps/Config/DeveloperID.xcconfig' || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -104,7 +98,7 @@ jobs:
       # The Mac's agent: its bridge (sphinx's runner) and strut, staged from
       # the commits Vendor/runner.lock and Vendor/strut.lock pin, and cached
       # by them, so a run builds them again only when a pin moves.
-      - if: matrix.platform != 'ios'
+      - if: matrix.platform == 'mac'
         id: pins
         run: |
           echo "runner=$(awk '!/^#/ && NF { print $1; exit }' Vendor/runner.lock)" >> "$GITHUB_OUTPUT"
@@ -112,13 +106,13 @@ jobs:
           echo "PEEL_BRIDGE_STAGE=$PWD/.build/stage/bridge" >> "$GITHUB_ENV"
           echo "PEEL_STRUT_STAGE=$PWD/.build/stage/strut" >> "$GITHUB_ENV"
       # Restored and saved apart, so a stage survives a run that fails later.
-      - if: matrix.platform != 'ios'
+      - if: matrix.platform == 'mac'
         id: bridge-cache
         uses: actions/cache/restore@v4
         with:
           path: .build/stage/bridge
           key: bridge-rust1.99.1-${{ hashFiles('Vendor/runner.lock', 'Vendor/runner.Cargo.lock') }}
-      - if: matrix.platform != 'ios' && steps.bridge-cache.outputs.cache-hit != 'true'
+      - if: matrix.platform == 'mac' && steps.bridge-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with:
           repository: stakwork/sphinx
@@ -126,7 +120,7 @@ jobs:
           token: ${{ secrets.SPHINX_REPO_TOKEN }}
           path: .build/src/sphinx
           persist-credentials: false
-      - if: matrix.platform != 'ios' && steps.bridge-cache.outputs.cache-hit != 'true'
+      - if: matrix.platform == 'mac' && steps.bridge-cache.outputs.cache-hit != 'true'
         # Rust pinned (also in the cache key above): newer compilers change the
         # never-type fallback and lightning 0.0.121, which the runner pulls in,
         # stops compiling (E0277, `!: Readable`). 1.99.1 is what stages it locally.
@@ -140,12 +134,12 @@ jobs:
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           rustc --version
           scripts/stage-bridge.sh .build/src/sphinx
-      - if: matrix.platform != 'ios' && steps.bridge-cache.outputs.cache-hit != 'true'
+      - if: matrix.platform == 'mac' && steps.bridge-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .build/stage/bridge
           key: ${{ steps.bridge-cache.outputs.cache-primary-key }}
-      - if: matrix.platform != 'ios'
+      - if: matrix.platform == 'mac'
         id: strut-cache
         uses: actions/cache/restore@v4
         with:
@@ -153,24 +147,24 @@ jobs:
             .build/stage/strut
             .build/stage/strut.node
           key: strut-${{ hashFiles('Vendor/strut.lock', 'scripts/stage-strut.sh') }}
-      - if: matrix.platform != 'ios' && steps.strut-cache.outputs.cache-hit != 'true'
+      - if: matrix.platform == 'mac' && steps.strut-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with:
           repository: stakwork/strut
           ref: ${{ steps.pins.outputs.strut }}
           path: .build/src/strut
           persist-credentials: false
-      - if: matrix.platform != 'ios' && steps.strut-cache.outputs.cache-hit != 'true'
+      - if: matrix.platform == 'mac' && steps.strut-cache.outputs.cache-hit != 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - if: matrix.platform != 'ios' && steps.strut-cache.outputs.cache-hit != 'true'
+      - if: matrix.platform == 'mac' && steps.strut-cache.outputs.cache-hit != 'true'
         run: |
           command -v yarn > /dev/null || npm install --global yarn
           # Ladybug's extensions build against it (stage-strut.sh).
           brew list openssl@3 > /dev/null 2>&1 || brew install openssl@3
           scripts/stage-strut.sh .build/src/strut
-      - if: matrix.platform != 'ios' && steps.strut-cache.outputs.cache-hit != 'true'
+      - if: matrix.platform == 'mac' && steps.strut-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -215,7 +209,7 @@ jobs:
           [ "$PLATFORM" = ios ] || set -- PEEL_REQUIRE_STRUT=1 PEEL_BRIDGE_STAGE="$PEEL_BRIDGE_STAGE" PEEL_STRUT_STAGE="$PEEL_STRUT_STAGE"
           xcodebuild archive -project Apps/Peel.xcodeproj -scheme "$SCHEME" -configuration Release \
             -destination "$DESTINATION" -archivePath "$RUNNER_TEMP/Peel-$PLATFORM.xcarchive" \
-            -derivedDataPath .build/xcode-archive -clonedSourcePackagesDirPath .build/xcode-packages $XCCONFIG \
+            -derivedDataPath .build/xcode-archive -clonedSourcePackagesDirPath .build/xcode-packages \
             -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8" \
             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" "$@" 2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: |\*\* ARCHIVE"
@@ -229,7 +223,6 @@ jobs:
           path: ${{ runner.temp }}/dSYMs.zip
           retention-days: 90
       - name: Upload to App Store Connect
-        if: matrix.platform != 'mac-download'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -241,61 +234,8 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/export.log"
           echo "$SCHEME build $BUILD_NUMBER uploaded to App Store Connect" >> "$GITHUB_STEP_SUMMARY"
           mkdir -p "$RUNNER_TEMP/uploaded" && echo "$BUILD_NUMBER" > "$RUNNER_TEMP/uploaded/$PLATFORM"
-
-      # The download: signed for Developer ID, notarized with the same App
-      # Store Connect key, stapled, then zipped (what the app's update
-      # unpacks) and put on a disk image (what a person opens), with the
-      # feed the app reads (MacUpdate). The next job publishes them.
-      - name: Export for Developer ID
-        if: matrix.platform == 'mac-download'
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: |
-          set -o pipefail
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Peel-$PLATFORM.xcarchive" \
-            -exportOptionsPlist Apps/Config/ExportOptions-DeveloperID.plist -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8" \
-            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/export.log"
-      - name: Notarize
-        if: matrix.platform == 'mac-download'
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: |
-          app="$RUNNER_TEMP/export/Peel.app"
-          key=(--key "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID")
-          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/notarize.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" "${key[@]}" --wait --timeout 2h \
-            --output-format json | tee "$RUNNER_TEMP/notary.json"
-          id="$(plutil -extract id raw -o - "$RUNNER_TEMP/notary.json")"
-          if [ "$(plutil -extract status raw -o - "$RUNNER_TEMP/notary.json")" != Accepted ]; then
-            xcrun notarytool log "$id" "${key[@]}" "$RUNNER_TEMP/notary-log.json" || true
-            cat "$RUNNER_TEMP/notary-log.json" || true
-            exit 1
-          fi
-          xcrun stapler staple "$app"
-          spctl --assess --type execute --verbose=2 "$app"
-      - name: Package the download
-        if: matrix.platform == 'mac-download'
-        run: |
-          app="$RUNNER_TEMP/export/Peel.app" out="$RUNNER_TEMP/download" image="$RUNNER_TEMP/image"
-          mkdir -p "$out" "$image"
-          ditto -c -k --keepParent "$app" "$out/Peel.zip"
-          ditto "$app" "$image/Peel.app"
-          ln -s /Applications "$image/Applications"
-          hdiutil create -volname Peel -srcfolder "$image" -format UDZO -ov "$out/Peel.dmg"
-          base="https://github.com/$GITHUB_REPOSITORY/releases/download/mac-$BUILD_NUMBER"
-          printf '{"build": %s, "zip": "%s/Peel.zip", "dmg": "%s/Peel.dmg"}\n' "$BUILD_NUMBER" "$base" "$base" > "$out/latest.json"
-      - if: matrix.platform == 'mac-download'
-        uses: actions/upload-artifact@v4
-        with:
-          name: download-mac
-          path: ${{ runner.temp }}/download
-          retention-days: 7
       # What the last job needs to commit this platform's build number.
-      - if: matrix.platform != 'mac-download'
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: uploaded-${{ matrix.platform }}
           path: ${{ runner.temp }}/uploaded/${{ matrix.platform }}
@@ -306,48 +246,16 @@ jobs:
           path: |
             ${{ runner.temp }}/archive.log
             ${{ runner.temp }}/export.log
-            ${{ runner.temp }}/notary-log.json
           if-no-files-found: ignore
       - if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2> /dev/null || true
           rm -f "$RUNNER_TEMP"/AuthKey_*.p8
 
-  # The Mac download, published as a GitHub Release of this repository, marked
-  # latest: the app's feed is the latest release's latest.json, and the disk
-  # image's link stays https://github.com/stakwork/peel/releases/latest/download/Peel.dmg.
-  # From main only: every download updates itself to what is published. A run
-  # on another branch keeps its download as the run's artifact (download-mac).
-  publish-download:
-    needs: [prepare, archive]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && contains(needs.prepare.outputs.platforms, 'mac-download') }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      BUILD_NUMBER: ${{ needs.prepare.outputs.mac_build }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: download-mac
-          path: download
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "mac-$BUILD_NUMBER" download/Peel.dmg download/Peel.zip download/latest.json \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Peel for Mac, build $BUILD_NUMBER" \
-            --notes "Peel for Mac outside the App Store, with the coding agents installed on your Mac. Open Peel.dmg and drag Peel into Applications."
-          echo "Mac download build $BUILD_NUMBER published" >> "$GITHUB_STEP_SUMMARY"
-          mkdir -p uploaded && echo "$BUILD_NUMBER" > uploaded/mac-download
-      - uses: actions/upload-artifact@v4
-        with:
-          name: uploaded-mac-download
-          path: uploaded/mac-download
-
-  # The build numbers of what reached App Store Connect or was published,
-  # committed to the branch the run started from: as the manual bumps did, one commit.
+  # The build numbers of what reached App Store Connect, committed to the
+  # branch the run started from: as the manual bumps did, one commit.
   commit-build-numbers:
-    needs: [prepare, archive, publish-download]
+    needs: [prepare, archive]
     if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
@@ -371,11 +279,9 @@ jobs:
             scripts/build-number.py ios "$(cat ../uploaded/ios)"
             message="New iOS build $(cat ../uploaded/ios)"
           fi
-          # The App Store's and the download's Mac builds share a number.
-          mac="$(cat ../uploaded/mac ../uploaded/mac-download 2> /dev/null | head -1)"
-          if [ -n "$mac" ]; then
-            scripts/build-number.py mac "$mac"
-            message="${message:+$message }New Mac build $mac"
+          if [ -f ../uploaded/mac ]; then
+            scripts/build-number.py mac "$(cat ../uploaded/mac)"
+            message="${message:+$message }New Mac build $(cat ../uploaded/mac)"
           fi
           [ -n "$message" ] || { echo "Nothing was uploaded: no build number to commit."; exit 0; }
           git config user.name "github-actions[bot]"

@@ -1670,8 +1670,9 @@ and Product > Archive for a build to distribute: the scheme's Release signs
 with the team in `Apps/Config`, and `scripts/stage-strut.sh` must have run.
 The TestFlight workflow does the same on GitHub Actions for the Mac, the
 iPhone or both, and commits the build numbers it used (docs/testflight.md).
-Each Mac build also ships as a download outside the App Store, signed for
-Developer ID, notarized and unsandboxed, so Jamie offers the coding agents
+The Mac app also ships as a download outside the App Store (its own
+workflow, `mac-download.yml`), signed for Developer ID, notarized and
+unsandboxed, so Jamie offers the coding agents
 installed on the Mac; it copies TestFlight Peel's data out of the sandbox at
 its first launch and updates itself (docs/mac-download.md).
 

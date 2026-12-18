@@ -210,18 +210,41 @@ struct StartCallTests {
         #expect(await engine.callLink(in: deleted) == nil)
     }
 
-    /// The start-call pulldown options remembered from the last call stay with the account.
+    /// The start-call pulldown options remembered per chat stay with the account.
     @Test func callStartSettingsAreKept() async throws {
         let engine = try engine(server: "mqtts://lsp.example.com:8883")
-        #expect(try await engine.callStartSettings() == CallStartSettings())
-        let saved = CallStartSettings(
-            jamie: "box:https://lab.example.com",
-            includePeelWindows: true,
-            recordOnCanvas: true
-        )
+        #expect(try await engine.callStartSettings().isEmpty)
+        let saved: [String: CallStartSettings] = [
+            "tribe-a": CallStartSettings(
+                jamie: "box:https://lab.example.com",
+                includePeelWindows: true,
+                recordOnCanvas: true
+            ),
+            "tribe-b": CallStartSettings(
+                jamie: "",
+                includePeelWindows: false,
+                recordOnCanvas: false
+            ),
+        ]
         try await engine.setCallStartSettings(saved)
         #expect(try await engine.callStartSettings() == saved)
         #expect(await engine.settings().callStartSettings == saved)
+    }
+
+    /// The one set for every chat that builds from 2026-12-16 kept reads as
+    /// nothing kept: each chat starts from its defaults (a tribe from its
+    /// "Answers from"), and opening the account does not fail on it.
+    @Test(arguments: [
+        #"{"includePeelWindows":true,"jamie":"box:https://lab.example.com","recordOnCanvas":true}"#,
+        #"{"includePeelWindows":false,"recordOnCanvas":true}"#,
+    ])
+    func callStartSettingsFromAnEarlierBuildReadAsNone(stored: String) async throws {
+        let storage = try profile.storage()
+        _ = try storage.apply(Storage.Commit(state: [:], settings: [.server: "mqtts://lsp.example.com:8883"]))
+        try storage.set(stored, for: .callStartSettings)
+        let engine = try testEngine(storage)
+        #expect(try await engine.callStartSettings().isEmpty)
+        #expect(await engine.settings().callStartSettings?.isEmpty == true)
     }
 }
 

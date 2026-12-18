@@ -279,16 +279,16 @@ struct CallHeaderButton: View {
         let jamies = model.callJamies(in: chat)
         let picks: [MenuEntry] = jamies.isEmpty ? [] : [.header("Jamie")]
             + jamies.map { choice in
-                .button(model.name(of: choice), checked: choice == jamie, keepOpen: true) { model.calls.pickJamie(choice.source) }
+                .button(model.name(of: choice), checked: choice == jamie, keepOpen: true) { model.calls.pickJamie(choice.source, in: chat) }
             }
-            + [.button("No Jamie", checked: jamie == nil, keepOpen: true) { model.calls.pickJamie(.noJamie) }]
+            + [.button("No Jamie", checked: jamie == nil, keepOpen: true) { model.calls.pickJamie(.noJamie, in: chat) }]
         // A box's Jamie may keep what is said on its canvas; screen sharing can include Peel windows.
-        let records = model.calls.recordsOnCanvas
-        let includePeel = model.calls.includePeelWindows
+        let records = model.calls.recordsOnCanvas(in: chat)
+        let includePeel = model.calls.includePeelWindows(in: chat)
         let options: [MenuEntry] = (model.offersRecording(in: chat)
-            ? [.button("Record on the canvas", checked: records, keepOpen: true) { model.calls.setRecordsOnCanvas(!records) }]
+            ? [.button("Record on the canvas", checked: records, keepOpen: true) { model.calls.setRecordsOnCanvas(!records, in: chat) }]
             : [])
-            + [.button("Include Peel windows", checked: includePeel, keepOpen: true) { model.calls.setIncludePeelWindows(!includePeel) }]
+            + [.button("Include Peel windows", checked: includePeel, keepOpen: true) { model.calls.setIncludePeelWindows(!includePeel, in: chat) }]
         return .sections((header ? [.header("Start a new call")] : []) + items, picks, options)
     }
 
@@ -467,7 +467,7 @@ struct JamiePickCard: View {
                         Task { await call.removeJamie() }
                     } else if !call.jamieInCall {
                         // Not in the call: only what the next call brings.
-                        model.calls.pickJamie(JamieSource(id: id))
+                        model.calls.pickJamie(JamieSource(id: id), in: call.chat)
                     }
                 }
             }

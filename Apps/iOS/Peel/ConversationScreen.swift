@@ -184,7 +184,7 @@ struct ConversationScreen: View {
         if !jamies.isEmpty {
             Picker("Jamie", selection: Binding(
                 get: { model.callJamie(in: chat)?.id ?? "" },
-                set: { id in model.calls.pickJamie(JamieSource(id: id)) }
+                set: { id in model.calls.pickJamie(JamieSource(id: id), in: chat) }
             )) {
                 ForEach(jamies) { Text(model.name(of: $0)).tag($0.id) }
                 Text("No Jamie").tag("")
@@ -192,8 +192,8 @@ struct ConversationScreen: View {
             .pickerStyle(.inline)
             if model.offersRecording(in: chat) {
                 Toggle("Record on the canvas", isOn: Binding(
-                    get: { model.calls.recordsOnCanvas },
-                    set: { model.calls.setRecordsOnCanvas($0) }
+                    get: { model.calls.recordsOnCanvas(in: chat) },
+                    set: { model.calls.setRecordsOnCanvas($0, in: chat) }
                 ))
             }
         }

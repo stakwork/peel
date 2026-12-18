@@ -428,22 +428,27 @@ that Jamie in that call only (`BoxesTests.jamiesScreenOpensOnTheBoxInTheCallAsIt
 an impostor and a keyless repost included, and the ticket's box),
 `record` (`aBoxSaysWhetherItRecords`, `aBoxThatCantRecordIsNeverAskedTo`).
 
-## One choice for every chat (2026-12-16)
+## Per-chat start-call settings
 
-The start-call pulldown's options are one set for every chat, kept as the
-last call left them (`CallStartSettings`, `Setting.callStartSettings`, on
-this device): the Jamie it brought, No Jamie included, "Record on the
+The start-call pulldown's options are kept per chat on this device
+(`[String: CallStartSettings]` in `Setting.callStartSettings`): the Jamie
+the last call in that chat brought (No Jamie included), "Record on the
 canvas" on or off, and the Mac's "Include Peel windows". A change in the
-pulldown is kept at once, and starting a call keeps the Jamie it used
-(`CallStore.pickJamie`, `setRecordsOnCanvas`, `setIncludePeelWindows`,
-`start`); writes go in order, so the last change is the one kept.
+pulldown is kept for that chat at once, and starting a call keeps the Jamie
+it used for that chat (`CallStore.pickJamie(_:in:)`,
+`setRecordsOnCanvas(_:in:)`, `setIncludePeelWindows(_:in:)`, `start`);
+writes go in order, so the last change is the one kept. Leaving or deleting
+a tribe drops what was kept for it (`CallStore.forgetStartSettings(in:)`,
+from `AppModel.leave` and `AppModel.deleteTribe`), so the map holds only chats
+still here (`CallStoreTests.forgettingAChatDropsOnlyItsStartSettings`).
 
-`AppModel.callJamie(in:)`: the chosen Jamie in every chat, while Peel is
-linked to its box. Before any was chosen, a tribe's "Answers from" decides,
-as before; once one is, it wins there too (`callSource(chosen:answersFrom:)`).
-The per-chat picks (`CallStore.jamiePicks`, `Setting.callJamie`,
-`Engine.callJamie`) are gone; a pick an earlier build kept is no longer read,
-so the first call after updating starts as a tribe's "Answers from" says.
+`AppModel.callJamie(in:)`: the chosen Jamie for that chat, while Peel is
+linked to its box. Before any was chosen in that chat, a tribe's "Answers
+from" decides; once one is, it wins for that chat
+(`callSource(chosen:answersFrom:)`). From 2026-12-16 to 2026-12-18 these
+options were one set for every chat; that object is no longer read
+(`StartCallTests.callStartSettingsFromAnEarlierBuildReadAsNone`), so the first
+call in a chat after updating starts as the tribe's "Answers from" says.
 
 ## Jamie leaves (in-call picker)
 

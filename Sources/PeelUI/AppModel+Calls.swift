@@ -15,14 +15,14 @@ extension AppModel {
     }
 
     /// Where a call started in `chat` brings Jamie from: the Jamie the last
-    /// call brought, or the one chosen since, in any chat (`CallStore.startSettings`,
+    /// call in `chat` brought, or the one chosen since (`CallStore.startSettings`,
     /// No Jamie included), while Peel is linked to its box. Before any was
-    /// chosen, in a tribe, where its Jamie answers from (tribe details,
-    /// "Answers from"); else none.
+    /// chosen in `chat`, in a tribe, where its Jamie answers from (tribe
+    /// details, "Answers from"); else none.
     public func callJamie(in chat: String) -> CallJamie? {
         let tribe = tribes[chat]
         let picked = Self.callSource(
-            chosen: calls.startSettings.jamie,
+            chosen: calls.startSettings[chat]?.jamie,
             answersFrom: tribe.flatMap { jamieChoices.pick(of: $0.pubkey) }
         )
         if let picked, case .box(let url) = JamieSource(id: picked) {
@@ -32,7 +32,7 @@ extension AppModel {
     }
 
     /// The source a call's Jamie comes from, as a `JamieSource` id: the one
-    /// `chosen` for every chat ("" for No Jamie) once one was, else the tribe
+    /// `chosen` for this chat ("" for No Jamie) once one was, else the tribe
     /// Jamie's "Answers from" when it names a source (not while its sources
     /// are still being asked, nor for no Jamie). A choice that names no box
     /// (a Hive workspace's peer id) is no choice.

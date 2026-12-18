@@ -132,9 +132,10 @@ public enum Orchestrator {
         with owner true and then graph/graph-neighbors; graph/find lists the nodes of one type by their fields. When \
         the user says something is no longer true, assert it with ended. When they give a new value for something \
         already saved ("actually it's Sundays", "we moved it to Sundays"), assert the new fact with replaces: the old \
-        fact's id (its ref_id in graph/graph-search with facts true, or in between); never refute the old one. Use \
-        refuted only when something saved was never true and nothing replaces it. When a fact should never have \
-        been saved, delete it with graph/delete-edge, and a node that should not be there with graph/delete-node. When two nodes are the same \
+        fact's id (its ref_id in graph/graph-search with facts true, or in between); never refute the old one. When \
+        they say a fact is wrong and nothing replaces it (it was never true: "I'm not vegan"), assert it with \
+        refuted, so it is kept as false and not stated again. Delete a fact with graph/delete-edge only when it \
+        should never have been saved (the wrong person, a misheard word), and a node that should not be there with graph/delete-node. When two nodes are the same \
         person or thing (graph/resolve lists candidates), read both with graph/graph-get, then graph/merge; \
         graph/unmerge undoes one. graph/get-ontology-type reads one type, and graph/create-schema makes a type \
         when none fits. Only use ref_ids a graph result gave you. Memory holds what people said: report on it, but \

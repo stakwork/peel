@@ -465,6 +465,22 @@ public final class CallStore {
         guard entry != startSettings[chat] else { return }
         var all = startSettings
         all[chat] = entry
+        keep(all)
+    }
+
+    /// Drops the start-call options kept for `chat`: a tribe this account
+    /// left or deleted (`AppModel.leave`, `AppModel.deleteTribe`), so the
+    /// map holds only chats still here.
+    public func forgetStartSettings(in chat: String) {
+        guard startSettings[chat] != nil else { return }
+        var all = startSettings
+        all[chat] = nil
+        keep(all)
+    }
+
+    /// Takes `all` as the start-call options and writes them with the
+    /// account, each write after the one before, so the last is the one kept.
+    private func keep(_ all: [String: CallStartSettings]) {
         startSettings = all
         guard let engine else { return }
         let before = saving

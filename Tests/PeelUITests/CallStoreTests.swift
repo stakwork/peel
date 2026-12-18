@@ -344,6 +344,30 @@ extension CallStoreTests {
             ),
         ])
     }
+
+    /// A tribe left or deleted drops the options kept for it, with the
+    /// account too, and every other chat keeps its own.
+    @Test func forgettingAChatDropsOnlyItsStartSettings() async throws {
+        let engine = try testEngine(try registeredStorage(profile, contact: key2G))
+        let calls = CallStore(provider: NoCalls())
+        calls.attach(engine, server: server)
+        let tribe = "left-tribe"
+        calls.setRecordsOnCanvas(true, in: tribe)
+        calls.setIncludePeelWindows(true, in: key2G)
+
+        calls.forgetStartSettings(in: tribe)
+
+        let left = [key2G: CallStartSettings(includePeelWindows: true)]
+        #expect(calls.startSettings == left)
+        // The writes go in order: the account ends with the last one.
+        var kept: [String: CallStartSettings] = [:]
+        for _ in 0..<200 {
+            kept = try await engine.callStartSettings()
+            if kept == left { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(kept == left)
+    }
 }
 
 private func people(_ count: Int) -> [CallParticipant] {

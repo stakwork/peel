@@ -437,14 +437,18 @@ canvas" on or off, and the Mac's "Include Peel windows". A change in the
 pulldown is kept for that chat at once, and starting a call keeps the Jamie
 it used for that chat (`CallStore.pickJamie(_:in:)`,
 `setRecordsOnCanvas(_:in:)`, `setIncludePeelWindows(_:in:)`, `start`);
-writes go in order, so the last change is the one kept.
+writes go in order, so the last change is the one kept. Leaving or deleting
+a tribe drops what was kept for it (`CallStore.forgetStartSettings(in:)`,
+from `AppModel.leave` and `AppModel.deleteTribe`), so the map holds only chats
+still here (`CallStoreTests.forgettingAChatDropsOnlyItsStartSettings`).
 
 `AppModel.callJamie(in:)`: the chosen Jamie for that chat, while Peel is
 linked to its box. Before any was chosen in that chat, a tribe's "Answers
 from" decides; once one is, it wins for that chat
-(`callSource(chosen:answersFrom:)`). A single global object kept by an
-earlier build is no longer read, so the first call in a chat after updating
-starts as the tribe's "Answers from" says.
+(`callSource(chosen:answersFrom:)`). From 2026-12-16 to 2026-12-18 these
+options were one set for every chat; that object is no longer read
+(`StartCallTests.callStartSettingsFromAnEarlierBuildReadAsNone`), so the first
+call in a chat after updating starts as the tribe's "Answers from" says.
 
 ## Jamie leaves (in-call picker)
 

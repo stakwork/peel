@@ -304,6 +304,7 @@ extension AppModel {
         let exit = tribes[pubkey]?.exit
         do {
             try await engine.leaveTribe(pubkey)
+            calls.forgetStartSettings(in: pubkey)
             if pausedThread?.chat == pubkey { pausedThread = nil }
             if selectedChat == pubkey { destination = nil }
         } catch {

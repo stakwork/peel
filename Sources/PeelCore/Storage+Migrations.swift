@@ -785,6 +785,14 @@ extension Storage {
                   AND (SELECT MIN(timestamp) FROM message WHERE chat = contact.pubkey) < addedAt
                 """)
         }
+        migrator.registerMigration("v48") { db in
+            // Whether any confirmed member of the tribe may pin or unpin a
+            // message (`Tribe.allowAnyonePin`), read from the tribes server
+            // registry. Default false (owner-only).
+            if try !db.columns(in: "tribe").contains(where: { $0.name == "allowAnyonePin" }) {
+                try db.execute(sql: "ALTER TABLE tribe ADD COLUMN allowAnyonePin BOOLEAN NOT NULL DEFAULT 0")
+            }
+        }
         return migrator
     }
 }

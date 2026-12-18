@@ -304,17 +304,30 @@ extension Engine {
     }
 
     /// Pins one of a tribe's messages for every member, or unpins with nil.
-    /// Only the owner can; the pin is part of the tribe's registry record.
+    /// The owner can always pin; any confirmed active member can when
+    /// `allowAnyonePin` is enabled on the tribe. Sends `TribeCmd::Pin` as an
+    /// onion to the tribe's key (`Sphinxrs.pinMessageOnion`) so only `pin` is
+    /// mutated without overwriting the full tribe record.
     public func pinMessage(_ uuid: String?, in pubkey: String) async throws {
+        guard let tribe = tribes[pubkey], tribe.canPin else { throw Failure.notTribeOwner }
         // Every member must hold the message under the same uuid: the tribe's.
         if let uuid, try storage.message(uuid: uuid, in: pubkey)?.isPinnable != true {
             throw Failure.notPinnable
         }
-        try await updateRegistry(pubkey) { record in
-            var record = record
-            record["pin"] = uuid ?? NSNull()
-            return record
+        guard transport != nil else { throw Failure.notConnected }
+        guard tribeWork.changing.insert(pubkey).inserted else {
+            throw Failure.tribeChangeInProgress
         }
+        defer { tribeWork.changing.remove(pubkey) }
+        tribeWork.updated.remove(pubkey)
+        try await run { time, state in
+            try Sphinxrs.pinMessageOnion(
+                seed: seed, uniqueTime: time, state: state,
+                tribePubkey: pubkey, pin: uuid,
+                amtMsat: tribe.pinAmountMsat, alias: tribe.sentAlias(account: alias)
+            )
+        }
+        _ = try await poll(timeout: .seconds(15), failure: .tribeServerTimedOut) { tribeWork.updated.remove(pubkey) }
     }
 
     /// Sends the tribes server the tribe's whole record with `change` made to

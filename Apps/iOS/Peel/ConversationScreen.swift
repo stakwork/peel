@@ -318,7 +318,7 @@ private struct PhonePinnedMessageBar: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(String(localized: "Pinned message from \(sender): \(preview)"))
             .accessibilityHint(String(localized: "Jumps to the pinned message"))
-            if tribe.canManage {
+            if tribe.canPin {
                 Button("Unpin") { Task { await model.pin(nil, in: tribe.pubkey) } }
                     .buttonStyle(.plain)
                     .phoneFont(PhoneFont.secondary.weight(.medium))
@@ -339,7 +339,7 @@ private struct PhonePinnedMessageBar: View {
                     CopyFeedback.announce()
                 }
             }
-            if tribe.canManage {
+            if tribe.canPin {
                 Button("Unpin from top of tribe", systemImage: "pin.slash") {
                     Task { await model.pin(nil, in: tribe.pubkey) }
                 }

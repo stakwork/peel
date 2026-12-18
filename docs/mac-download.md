@@ -42,8 +42,19 @@ copying nothing, whenever the copy cannot be made safely:
 - another Peel with this bundle ID running (TestFlight's, mid-write): quit it
   and open Peel again;
 - `~/Library/Application Support/Peel` already holding another build's data,
-  one built from this repository (`run-app.sh`, Xcode), whose Keychain group
-  is not this one's.
+  one built from this repository (`run-app.sh`, Xcode Debug). Signed with the
+  team, such a build has the same bundle ID and Keychain group as the
+  download, so it is the same account's data, from another build and maybe
+  older; the download does not pick between the two. Moving that folder
+  aside (`mv ~/Library/Application\ Support/Peel …/Peel-debug-backup`) lets
+  the download bring TestFlight's out. From then on Xcode Debug builds and
+  the download open the same folder: never both at once. (First seen on
+  2026-12-18, on a Mac that had run Debug builds.)
+
+TestFlight installs its app owned by the system, so Finder cannot drag the
+download over it ("some items had to be skipped"): move TestFlight's Peel to
+the Trash first (Finder asks for the Mac's password), then drag the
+download in. The data and the words stay where they are.
 
 ### TestFlight Peel after the download
 

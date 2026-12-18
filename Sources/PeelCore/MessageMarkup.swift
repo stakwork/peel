@@ -51,6 +51,12 @@ public enum MessageMarkup {
         /// Nil for plain text.
         public let kind: Span.Kind?
         public let emphasis: Emphasis
+
+        public init(text: String, kind: Span.Kind?, emphasis: Emphasis) {
+            self.text = text
+            self.kind = kind
+            self.emphasis = emphasis
+        }
     }
 
     private static let fence = "```"

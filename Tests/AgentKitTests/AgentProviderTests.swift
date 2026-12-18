@@ -64,6 +64,8 @@ struct AgentProviderTests {
 
     @Test func modelsComeFromTheRecordElseTheBundledFallback() {
         #expect(AgentProvider.anthropic.models.first?.id == "claude-sonnet-5-5")
+        #expect(AgentProvider.google.models.map(\.id) == ["gemini-4-argon", "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen"])
+        #expect(AgentProvider.google.models.map(\.name) == ["Gemini 4 Argon", "Gemini 4 Carbon", "Gemini 4 Neon", "Gemini 4 Hydrogen"])
         var google = AgentProvider.google
         google.modelIDs = ["gemini-x"]
         #expect(google.models.map(\.id) == ["gemini-x"])

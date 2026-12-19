@@ -135,6 +135,7 @@ extension AppModel {
         get { macAgent.memoryServer }
         set {
             macAgent.memoryServer = newValue
+            serverEventPromoter = newValue.map { StrutServerEventPromoter(server: $0) }
             // A deliverable open in the web pane was the strut before's (its port and key).
             web.strutChanged(to: newValue)
         }

@@ -471,6 +471,21 @@ public final class AppModel {
     public let localApps = LocalApps()
     /// The strut boxes this account is linked to (`Boxes`).
     public let boxes = Boxes()
+    /// Background `GET /rooms` + `GET /inbox/changes` listener for linked Stadeum servers.
+    @ObservationIgnored public private(set) var serverInbox: ServerInboxWatcher?
+    /// Graph DB promoter for interacted server alerts (set on Mac when `BundledStrut` runs).
+    @ObservationIgnored public var serverEventPromoter: (any ServerEventGraphPromoter)? {
+        didSet {
+            let promoter = serverEventPromoter
+            guard let inbox = serverInbox else { return }
+            Task {
+                await inbox.setPromoter(promoter)
+                if promoter != nil {
+                    _ = await inbox.promotePendingInteractions()
+                }
+            }
+        }
+    }
     public let stadeumSignIn = StadeumSignInController()
     /// The proposals shown as cards: in the agent chat, Peel's own strut's
     /// and the person's on each linked box; in a tribe, under Jamie's
@@ -1908,6 +1923,11 @@ public final class AppModel {
         accountTasks = []
         localApps.close()
         closeWallet()
+        if let inbox = serverInbox {
+            serverInbox = nil
+            Task { await inbox.stopAll() }
+        }
+        boxes.inboxLinksChanged = nil
         boxes.close()
         boxes.sign = nil
         stadeumSignIn.close()
@@ -2035,6 +2055,23 @@ public final class AppModel {
         stadeumSignIn.accountName = { [weak self] in self?.myAlias }
         stadeumSignIn.allowsLoopback = { [weak self] in self?.profile?.kind == .development }
         if let profile { boxes.open(profile) }
+        let inboxWatcher = ServerInboxWatcher(
+            storage: storage,
+            promoter: serverEventPromoter,
+            renewLink: { [weak self] url in
+                try await self?.boxes.renewLink(at: url)
+            }
+        )
+        serverInbox = inboxWatcher
+        boxes.inboxLinksChanged = { [weak self] links in
+            guard let inbox = self?.serverInbox else { return }
+            Task { await inbox.sync(links: links) }
+        }
+        let initialLinks = boxes.links
+        Task {
+            await inboxWatcher.sync(links: initialLinks)
+            _ = await inboxWatcher.promotePendingInteractions()
+        }
         pinTimeoutHours = settings.pinTimeoutHours ?? UserDefaults.standard.object(forKey: "pinTimeoutHours") as? Int
             ?? PINTimeout.unsetDefault
         balanceMsat = settings.balanceMsat

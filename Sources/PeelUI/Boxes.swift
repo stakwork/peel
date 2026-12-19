@@ -77,6 +77,9 @@ public final class Boxes {
     /// never as the account opens or closes: the Mac puts the servers on its
     /// strut again (docs/box-agent-peer.md).
     @ObservationIgnored public var linksChanged: (@MainActor () -> Void)?
+    /// Called whenever `links` changes (including `open` and `close`): drives
+    /// `ServerInboxWatcher` per linked box.
+    @ObservationIgnored public var inboxLinksChanged: (@MainActor ([BoxLink]) -> Void)?
 
     @ObservationIgnored private var profile: Profile?
     /// What the account kept could not be read: nothing is written over it
@@ -108,6 +111,7 @@ public final class Boxes {
             problem = PeelError.noted(error, couldNot: String(localized: "read your linked Stadeum servers", table: "Shared"))
         }
         keepRenewed()
+        inboxLinksChanged?(links)
     }
 
     /// The account closed: its boxes let go here, read again when it opens.
@@ -125,6 +129,7 @@ public final class Boxes {
         linking = nil
         problem = nil
         notice = nil
+        inboxLinksChanged?([])
     }
 
     // MARK: - Linking
@@ -207,6 +212,7 @@ public final class Boxes {
             forgetReads(of: box.url)
             problem = nil
             linksChanged?()
+            inboxLinksChanged?(links)
         } catch {
             problem = PeelError.noted(error, couldNot: String(localized: "forget \(box.title)", table: "Shared"))
         }
@@ -758,6 +764,13 @@ public final class Boxes {
         return try await renewal.value
     }
 
+    /// Renews the kept `peer:person` token for `url` once (used by
+    /// `ServerInboxWatcher` when a box answers 401 on `/rooms` or `/inbox/changes`).
+    public func renewLink(at url: URL) async throws -> BoxLink? {
+        guard let kept = link(at: url) else { return nil }
+        return try await renewOnce(kept)
+    }
+
     /// Keeps `link` (the Keychain first), in place of the box's earlier one.
     private func keep(_ link: BoxLink) throws {
         guard let profile, !unreadable else { return }
@@ -767,6 +780,7 @@ public final class Boxes {
         links = kept
         problem = nil
         linksChanged?()
+        inboxLinksChanged?(links)
     }
 
     /// Lets `box` go: its member removed the link there.
@@ -778,6 +792,7 @@ public final class Boxes {
         forgetReads(of: box.url)
         notice = Self.unlinked(box)
         linksChanged?()
+        inboxLinksChanged?(links)
     }
 
     /// What is said of a box that no longer links the key.
@@ -791,6 +806,24 @@ extension AppModel {
     /// and its token, go.
     public func stillShows(_ page: OrgPageRequest) -> Bool {
         boxes.shows(page)
+    }
+
+    /// Records a user interaction on a logged server alert and promotes it into
+    /// the user's graph DB when a promoter is active (`serverEventPromoter`).
+    @discardableResult
+    public func recordServerEventInteraction(
+        origin: String,
+        id: String,
+        interaction: ServerEventInteraction,
+        at: Date = Date()
+    ) async throws -> ServerEvent? {
+        try await serverInbox?.recordInteraction(
+            origin: origin,
+            id: id,
+            interaction: interaction,
+            at: at,
+            promoter: serverEventPromoter
+        )
     }
 }
 

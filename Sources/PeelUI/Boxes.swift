@@ -808,21 +808,29 @@ extension AppModel {
         boxes.shows(page)
     }
 
-    /// Records a user interaction on a logged server alert and promotes it into
-    /// the user's graph DB when a promoter is active (`serverEventPromoter`).
+    /// Records a user interaction on a logged server alert, promotes it into
+    /// the user's graph DB when a promoter is active (`serverEventPromoter`),
+    /// and for `.wanted`/`.noisy` feedback updates the matching `Personal` ->
+    /// `Server Alerts` Concept page when `serverAlertRuleStore` is active.
     @discardableResult
     public func recordServerEventInteraction(
         origin: String,
         id: String,
         interaction: ServerEventInteraction,
+        note: String? = nil,
         at: Date = Date()
     ) async throws -> ServerEvent? {
-        try await serverInbox?.recordInteraction(
+        let normalized = InboxEnvelope.normalizeOrigin(origin)
+        let title = boxes.links.first { InboxEnvelope.normalizeOrigin($0.url.absoluteString) == normalized }?.title
+        return try await serverInbox?.recordInteraction(
             origin: origin,
             id: id,
             interaction: interaction,
             at: at,
-            promoter: serverEventPromoter
+            note: note,
+            serverTitle: title,
+            promoter: serverEventPromoter,
+            ruleStore: serverAlertRuleStore
         )
     }
 }

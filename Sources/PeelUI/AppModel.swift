@@ -486,6 +486,28 @@ public final class AppModel {
             }
         }
     }
+    /// `Personal` -> `Server Alerts` Concept store (set on Mac when `BundledStrut` runs).
+    @ObservationIgnored public var serverAlertRuleStore: (any ServerAlertRuleStore)? {
+        didSet {
+            let ruleStore = serverAlertRuleStore
+            guard let inbox = serverInbox else { return }
+            Task { await inbox.setRuleStore(ruleStore) }
+        }
+    }
+    /// Local alert evaluator wired into `ServerInboxWatcher` (defaults to offline deterministic
+    /// rules; upgraded to Concept + LLM evaluation on Mac when `BundledStrut` runs).
+    @ObservationIgnored public var serverAlertEvaluator: (any ServerAlertEvaluator)? = LocalServerAlertEvaluator() {
+        didSet {
+            let evaluator = serverAlertEvaluator
+            guard let inbox = serverInbox else { return }
+            Task {
+                await inbox.setEvaluator(evaluator)
+                if evaluator != nil {
+                    _ = await inbox.evaluatePendingEvents()
+                }
+            }
+        }
+    }
     public let stadeumSignIn = StadeumSignInController()
     /// The proposals shown as cards: in the agent chat, Peel's own strut's
     /// and the person's on each linked box; in a tribe, under Jamie's
@@ -2058,6 +2080,8 @@ public final class AppModel {
         let inboxWatcher = ServerInboxWatcher(
             storage: storage,
             promoter: serverEventPromoter,
+            ruleStore: serverAlertRuleStore,
+            evaluator: serverAlertEvaluator,
             renewLink: { [weak self] url in
                 try await self?.boxes.renewLink(at: url)
             }
@@ -2070,6 +2094,7 @@ public final class AppModel {
         let initialLinks = boxes.links
         Task {
             await inboxWatcher.sync(links: initialLinks)
+            _ = await inboxWatcher.evaluatePendingEvents()
             _ = await inboxWatcher.promotePendingInteractions()
         }
         pinTimeoutHours = settings.pinTimeoutHours ?? UserDefaults.standard.object(forKey: "pinTimeoutHours") as? Int

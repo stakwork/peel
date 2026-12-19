@@ -174,6 +174,8 @@ public actor ServerInboxWatcher {
     private let now: @Sendable () -> Date
 
     private var promoter: (any ServerEventGraphPromoter)?
+    private var ruleStore: (any ServerAlertRuleStore)?
+    private var evaluator: (any ServerAlertEvaluator)?
     private var currentLinks: [URL: BoxLink] = [:]
     private var workers: [URL: Task<Void, Never>] = [:]
 
@@ -186,6 +188,8 @@ public actor ServerInboxWatcher {
         storage: Storage,
         transport: any ServerInboxTransport = URLSessionServerInboxTransport(),
         promoter: (any ServerEventGraphPromoter)? = nil,
+        ruleStore: (any ServerAlertRuleStore)? = nil,
+        evaluator: (any ServerAlertEvaluator)? = nil,
         renewLink: TokenRefresher? = nil,
         onEvent: EventHandler? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
@@ -196,6 +200,8 @@ public actor ServerInboxWatcher {
         self.storage = storage
         self.transport = transport
         self.promoter = promoter
+        self.ruleStore = ruleStore
+        self.evaluator = evaluator
         self.renewLink = renewLink
         self.onEvent = onEvent
         self.now = now
@@ -205,6 +211,16 @@ public actor ServerInboxWatcher {
     /// Updates the active graph promoter (e.g. when Mac's `BundledStrut` starts or stops).
     public func setPromoter(_ promoter: (any ServerEventGraphPromoter)?) {
         self.promoter = promoter
+    }
+
+    /// Updates the active `Personal` -> `Server Alerts` Concept store.
+    public func setRuleStore(_ ruleStore: (any ServerAlertRuleStore)?) {
+        self.ruleStore = ruleStore
+    }
+
+    /// Updates the active local alert evaluator wired into fresh-event ingestion.
+    public func setEvaluator(_ evaluator: (any ServerAlertEvaluator)?) {
+        self.evaluator = evaluator
     }
 
     /// Reconciles active box watchers against the currently linked boxes.
@@ -273,12 +289,16 @@ public actor ServerInboxWatcher {
                 cursor: parsed.cursor,
                 receivedAt: now()
             )
-            allResults.append(contentsOf: batchResults)
-            if let onEvent {
-                for result in batchResults where result.isFresh {
-                    await onEvent(result)
+            var evaluatedBatch: [ServerEventIngestResult] = []
+            evaluatedBatch.reserveCapacity(batchResults.count)
+            for item in batchResults {
+                let finalItem = await evaluateIfNeeded(item, serverTitle: activeBox.title)
+                evaluatedBatch.append(finalItem)
+                if finalItem.isFresh, let onEvent {
+                    await onEvent(finalItem)
                 }
             }
+            allResults.append(contentsOf: evaluatedBatch)
             cursor = parsed.cursor
             if !parsed.more { break }
         }
@@ -286,7 +306,8 @@ public actor ServerInboxWatcher {
     }
 
     /// Processes a single raw `GET /rooms` WebSocket frame: commits to SQLite first,
-    /// then notifies `onEvent` if the event is new or updated.
+    /// evaluates against local alert rules when an evaluator is active, then notifies
+    /// `onEvent` if the event is new or updated.
     @discardableResult
     public func handleRoomFrame(
         _ data: Data,
@@ -297,29 +318,63 @@ public actor ServerInboxWatcher {
             return nil
         }
         let origin = envelope.resolvedOrigin(fallback: box.url)
-        let result = try storage.ingestLiveServerEvent(
+        let ingested = try storage.ingestLiveServerEvent(
             envelope,
             origin: origin,
             rawJSON: rawJSON,
             advanceCursor: caughtUp,
             receivedAt: now()
         )
+        let result = await evaluateIfNeeded(ingested, serverTitle: box.title)
         if result.isFresh, let onEvent {
             await onEvent(result)
         }
         return result
     }
 
+    /// Evaluates any logged events still in `.pending` verdict (e.g. ingested before
+    /// the local evaluator or Strut graph became available). Returns the number evaluated.
+    @discardableResult
+    public func evaluatePendingEvents(limit: Int = 50) async -> Int {
+        guard let evaluator else { return 0 }
+        guard let pending = try? storage.serverEvents(verdict: .pending, limit: limit) else { return 0 }
+        var evaluated = 0
+        for event in pending {
+            guard !Task.isCancelled else { break }
+            let title = serverTitle(for: event.origin)
+            let outcome = await evaluator.evaluate(event: event, serverTitle: title)
+            if outcome.verdict != .pending {
+                do {
+                    try storage.updateServerEventVerdict(
+                        origin: event.origin,
+                        id: event.id,
+                        verdict: outcome.verdict,
+                        reason: outcome.reason
+                    )
+                    evaluated += 1
+                } catch {
+                    continue
+                }
+            }
+        }
+        return evaluated
+    }
+
     /// Interaction hook: records user interaction on `(origin, id)` in SQLite
-    /// immediately, then promotes the event into the user's graph DB (`ServerAlert`)
-    /// and stores `graph_ref_id` back on `server_event` so it is never duplicated.
+    /// immediately, promotes the event into the user's graph DB (`ServerAlert`)
+    /// storing `graph_ref_id` back on `server_event`, and for `.wanted`/`.noisy`
+    /// feedback appends/updates the matching `Personal` -> `Server Alerts`
+    /// Concept page so the local filter learns from the user.
     @discardableResult
     public func recordInteraction(
         origin: String,
         id: String,
         interaction: ServerEventInteraction,
         at: Date? = nil,
-        promoter overridePromoter: (any ServerEventGraphPromoter)? = nil
+        note: String? = nil,
+        serverTitle overrideServerTitle: String? = nil,
+        promoter overridePromoter: (any ServerEventGraphPromoter)? = nil,
+        ruleStore overrideRuleStore: (any ServerAlertRuleStore)? = nil
     ) async throws -> ServerEvent? {
         let timestamp = at ?? now()
         guard var event = try storage.recordServerEventInteraction(
@@ -335,7 +390,44 @@ public actor ServerInboxWatcher {
             try storage.setServerEventGraphRef(origin: event.origin, id: event.id, graphRefID: refID)
             event.graphRefID = refID
         }
+        if let feedback = interaction.feedback,
+           let activeRuleStore = overrideRuleStore ?? ruleStore {
+            let resolvedTitle = overrideServerTitle ?? serverTitle(for: event.origin)
+            _ = try await activeRuleStore.recordFeedback(
+                event: event,
+                feedback: feedback,
+                serverTitle: resolvedTitle,
+                note: note,
+                at: timestamp
+            )
+        }
         return event
+    }
+
+    private func evaluateIfNeeded(
+        _ result: ServerEventIngestResult,
+        serverTitle: String?
+    ) async -> ServerEventIngestResult {
+        guard result.isFresh, let evaluator else { return result }
+        let outcome = await evaluator.evaluate(event: result.event, serverTitle: serverTitle)
+        guard outcome.verdict != .pending else { return result }
+        try? storage.updateServerEventVerdict(
+            origin: result.event.origin,
+            id: result.event.id,
+            verdict: outcome.verdict,
+            reason: outcome.reason
+        )
+        var updated = result
+        updated.event.verdict = outcome.verdict
+        updated.event.verdictReason = outcome.reason
+        return updated
+    }
+
+    private func serverTitle(for origin: String) -> String? {
+        let normalized = InboxEnvelope.normalizeOrigin(origin)
+        return currentLinks.values.first {
+            InboxEnvelope.normalizeOrigin($0.url.absoluteString) == normalized
+        }?.title
     }
 
     /// Promotes any interacted events that do not yet have a `graph_ref_id`

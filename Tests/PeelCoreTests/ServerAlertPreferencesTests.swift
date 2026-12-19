@@ -123,7 +123,8 @@ struct ServerAlertPreferencesTests {
 
     @Test("Per-server summary counts and status line formatting")
     func perServerSummaryAndStatusLine() throws {
-        let storage = try Storage.memory()
+        let profile = TempProfile()
+        let storage = try profile.storage()
         let origin = "https://strut.stakwork.stadeum.ai"
         let now = Date(timeIntervalSince1970: 1_766_200_000)
         let startOfToday = now.addingTimeInterval(-3600)

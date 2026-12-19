@@ -86,7 +86,7 @@ struct ServerEventTests {
         try storage.setServerEventGraphRef(origin: origin, id: "msg_01", graphRefID: "node_alert_1")
         try storage.updateServerEventVerdict(origin: origin, id: "msg_01", verdict: .alert, reason: "Important deploy", deliveredVia: "banner")
 
-        // Proposal lifecycle update arrives with higher seq: snapshot advances while preserving user interaction & graph_ref_id.
+        // An update with the same dedupeKey arrives with higher seq: snapshot advances while preserving user interaction & graph_ref_id.
         let approved = makeEnvelope(seq: 12, severity: "normal", title: "Deploy approved", pointer: ["proposalId": .string("prop_123"), "status": .string("approved")])
         let r2 = try storage.ingestServerEvent(approved, origin: origin, rawJSON: try rawJSON(approved), receivedAt: t2)
         #expect(r2.created == false)
@@ -98,7 +98,6 @@ struct ServerEventTests {
         #expect(r2.event.userFeedback == .wanted)
         #expect(r2.event.graphRefID == "node_alert_1")
         #expect(r2.event.deliveredVia == "banner")
-        #expect(r2.event.decodedEnvelope()?.proposalStatus == "approved")
         #expect(r2.event.decodedEnvelope()?.sender == "paulitoi-1")
 
         // Both raw payloads are preserved immutably in server_event_revision.
@@ -132,7 +131,7 @@ struct ServerEventTests {
         let parsed = try #require(try ServerInboxParser.parseRoomFrame(inboxFrame))
         #expect(parsed.envelope.id == "msg_42")
         #expect(parsed.envelope.sender == "tom-1")
-        #expect(parsed.envelope.proposalStatus == "pending")
+        #expect(parsed.envelope.pointer?["status"] == .string("pending"))
         #expect(parsed.rawJSON.contains("Approve release"))
 
         let runEndFrame = Data(#"{"event":"run.end","runId":"r1","status":"success"}"#.utf8)

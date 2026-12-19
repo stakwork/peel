@@ -1384,6 +1384,57 @@ public final class AppModel {
         }
     }
 
+    /// Resolves and delivers a freshly evaluated Stadeum server alert through
+    /// `ServerAlertDeliveryRouter` + `Notifier` (and `VoiceSpeaker` via `AppPresence`),
+    /// recording `delivered_via` back on `server_event`.
+    public func deliverServerAlert(_ result: ServerEventIngestResult) async {
+        guard result.isFresh, let engine, let inbox = serverInbox else { return }
+        let globalPrefs = (try? await engine.globalServerAlertPreferences()) ?? .default
+        let serverPrefs = (try? await engine.serverAlertPreferences(forHost: result.event.origin)) ?? .default
+        let normalizedOrigin = InboxEnvelope.normalizeOrigin(result.event.origin)
+        let serverTitle = boxes.links.first {
+            InboxEnvelope.normalizeOrigin($0.url.absoluteString) == normalizedOrigin
+        }?.title
+        let locked = phase != .ready || isLockDue
+        let decision = ServerAlertDeliveryRouter.resolve(
+            event: result.event,
+            globalPrefs: globalPrefs,
+            serverPrefs: serverPrefs,
+            serverTitle: serverTitle,
+            showsText: notifier.showsText,
+            isLocked: locked,
+            redactedBodyPlaceholder: Notifier.hiddenServerAlertText
+        )
+        try? await inbox.recordDelivery(
+            origin: result.event.origin,
+            id: result.event.id,
+            deliveredVia: decision.deliveredVia
+        )
+        notifier.deliverServerAlert(result.event, decision: decision)
+    }
+
+    /// Handles a tap or quick-feedback action on a Stadeum server alert notification,
+    /// recording the interaction (and promoting it to the graph / Personal Concepts).
+    public func handleServerAlertNotification(
+        origin: String,
+        id: String,
+        interaction: ServerEventInteraction
+    ) {
+        if interaction == .opened {
+            platform.presence.activate()
+            if phase == .ready || phase == .locked {
+                destination = .account
+            }
+        }
+        Task { [weak self] in
+            _ = try? await self?.recordServerEventInteraction(
+                origin: origin,
+                id: id,
+                interaction: interaction
+            )
+        }
+    }
+
     /// Opens a message's chat (with `inThread`, its thread panel) scrolled to
     /// it, lit for a moment. One older than the newest 200 opens a window
     /// from just before it; one deleted since opens the chat with a notice.
@@ -2084,6 +2135,9 @@ public final class AppModel {
             evaluator: serverAlertEvaluator,
             renewLink: { [weak self] url in
                 try await self?.boxes.renewLink(at: url)
+            },
+            onEvent: { [weak self] result in
+                await self?.deliverServerAlert(result)
             }
         )
         serverInbox = inboxWatcher

@@ -223,6 +223,11 @@ public actor ServerInboxWatcher {
         self.evaluator = evaluator
     }
 
+    /// Persists the resolved wave-one delivery channel (`delivered_via`) on a logged `server_event`.
+    public func recordDelivery(origin: String, id: String, deliveredVia: String) throws {
+        try storage.setServerEventDeliveredVia(origin: origin, id: id, deliveredVia: deliveredVia)
+    }
+
     /// Reconciles active box watchers against the currently linked boxes.
     public func sync(links: [BoxLink]) {
         let nextByURL = Dictionary(uniqueKeysWithValues: links.map { ($0.url, $0) })

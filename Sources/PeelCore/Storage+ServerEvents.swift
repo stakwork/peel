@@ -295,6 +295,26 @@ extension Storage {
         }
     }
 
+    /// Records the resolved delivery channel (`silent | badge | banner | sound |
+    /// lockscreen | urgent | voice`) on a logged `server_event` row.
+    public func setServerEventDeliveredVia(
+        origin: String,
+        id: String,
+        deliveredVia: String
+    ) throws {
+        let normalizedOrigin = InboxEnvelope.normalizeOrigin(origin)
+        try pool.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE server_event
+                    SET delivered_via = ?
+                    WHERE origin = ? AND id = ?
+                    """,
+                arguments: [deliveredVia, normalizedOrigin, id]
+            )
+        }
+    }
+
     /// Records that the user interacted with `(origin, id)` (opened, replied,
     /// approved, rejected, snoozed, marked wanted/noisy, or asked Peel).
     /// Returns the updated `ServerEvent`, or nil if `(origin, id)` does not exist.

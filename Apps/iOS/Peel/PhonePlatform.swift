@@ -67,6 +67,9 @@ struct PhoneBackgroundWork: BackgroundWork {
 
 /// Peel among the phone's apps: `UIApplication` and its icon's badge.
 struct PhonePresence: AppPresence {
+    /// Retained speaker so `AVSpeechSynthesizer` finishes queued alert utterances.
+    @MainActor private static let alertSpeaker = VoiceSpeaker()
+
     var isFrontmost: Bool { UIApplication.shared.applicationState == .active }
 
     /// Not until push (I5): a suspended app posts nothing, so asking for
@@ -92,6 +95,12 @@ struct PhonePresence: AppPresence {
 
     /// Notifications here always carry their sound; there is no sound-only style.
     func playSound(named name: String) {}
+
+    func speakAlert(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        Self.alertSpeaker.speak([trimmed], rate: 1.0)
+    }
 }
 
 /// No file panels yet: nothing here attaches, saves or picks a photo (I3).

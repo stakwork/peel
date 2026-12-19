@@ -52,17 +52,23 @@ public final class Notifier {
     @ObservationIgnored private var flushTask: Task<Void, Never>?
     /// Guards against a message delivered twice in one session.
     @ObservationIgnored private var posted: Set<String> = []
+    /// Guards against a server alert delivered twice for the same `(origin, id, seq)`.
+    @ObservationIgnored private var postedServerAlerts: Set<String> = []
     @ObservationIgnored private var badge = 0
     /// Chats that may have notifications in Notification Center.
     @ObservationIgnored private var chatsShown: Set<String> = []
 
     private static let offerDismissedKey = "notificationOfferDismissed"
     private static let category = "message"
+    public static let serverAlertCategory = "server_alert"
+    public static let serverAlertWantedAction = "server_alert_wanted"
+    public static let serverAlertNoisyAction = "server_alert_noisy"
     /// More than this many from one chat at once become one summary.
     private static let summaryAbove = 3
     /// Messages arriving this close together are shown together.
     private static let gathering: Duration = .milliseconds(400)
     private static let hiddenText = String(localized: "New message", table: "Shared")
+    public static let hiddenServerAlertText = String(localized: "New server alert", table: "Shared")
     /// The thread of money notifications; a click opens Payments.
     public static let paymentsThread = "payments"
     /// The thread an automation's result was notified under before strut
@@ -83,13 +89,33 @@ public final class Notifier {
         center.delegate = delegate
         // When the system hides previews (the lock screen, by default), only
         // this shows: no sender, no text.
+        let wantedAction = UNNotificationAction(
+            identifier: Self.serverAlertWantedAction,
+            title: String(localized: "Always alert", table: "Shared"),
+            options: []
+        )
+        let noisyAction = UNNotificationAction(
+            identifier: Self.serverAlertNoisyAction,
+            title: String(localized: "Show less like this", table: "Shared"),
+            options: []
+        )
         center.setNotificationCategories([
             UNNotificationCategory(
                 identifier: Self.category, actions: [], intentIdentifiers: [],
                 hiddenPreviewsBodyPlaceholder: Self.hiddenText, options: []
             ),
+            UNNotificationCategory(
+                identifier: Self.serverAlertCategory,
+                actions: [wantedAction, noisyAction],
+                intentIdentifiers: [],
+                hiddenPreviewsBodyPlaceholder: Self.hiddenServerAlertText,
+                options: []
+            ),
         ])
         delegate.open = { [weak self] chat, message in self?.model?.openFromNotification(chat, messageID: message) }
+        delegate.serverAlertAction = { [weak self] origin, id, interaction in
+            self?.model?.handleServerAlertNotification(origin: origin, id: id, interaction: interaction)
+        }
     }
 
     /// Whether to offer turning notifications on: never asked, not declined here.
@@ -144,6 +170,7 @@ public final class Notifier {
         firstSync = true
         pending = []
         posted = []
+        postedServerAlerts = []
     }
 
     /// Nothing an earlier notification said stays readable, for when Peel locks.
@@ -248,6 +275,56 @@ public final class Notifier {
         post(center, id: "money-\(first.paymentHash ?? UUID().uuidString)", chat: Self.paymentsThread, message: nil, locked: locked,
              title: Receipt.label(shown), subtitle: nil, body: body, hidden: String(localized: "Sats received", table: "Shared"))
         chatsShown.insert(Self.paymentsThread)
+    }
+
+    // MARK: Stadeum Server Alerts
+
+    /// Delivers an evaluated Stadeum server alert according to the wave-one
+    /// `ServerAlertDeliveryDecision` (`silent | badge | banner | sound |
+    /// lockscreen | urgent | voice`).
+    public func deliverServerAlert(_ event: ServerEvent, decision: ServerAlertDeliveryDecision) {
+        let dedupeKey = "\(event.origin)#\(event.id)#\(event.seq)"
+        guard postedServerAlerts.insert(dedupeKey).inserted else { return }
+
+        switch decision.channel {
+        case .silent:
+            return
+        case .badge:
+            setBadge(badge + 1)
+            return
+        case .banner, .lockscreen, .sound, .urgent, .voice:
+            break
+        }
+
+        if decision.speaksAloud, !decision.spokenText.isEmpty {
+            presence.speakAlert(decision.spokenText)
+        }
+
+        if decision.postsNotification, let center, permission == .allowed {
+            let content = UNMutableNotificationContent()
+            content.title = decision.notificationTitle
+            content.body = decision.notificationBody
+            if decision.playsSound {
+                content.sound = decision.soundName.isEmpty
+                    ? .default
+                    : UNNotificationSound(named: UNNotificationSoundName(decision.soundName))
+            }
+            content.interruptionLevel = decision.isTimeSensitive ? .timeSensitive : .active
+            let host = ServerAlertPreferenceItem.serverIdentifier(for: event.origin)
+            content.threadIdentifier = "server-alert:\(host)"
+            content.categoryIdentifier = Self.serverAlertCategory
+            content.userInfo = [
+                "serverAlertOrigin": event.origin,
+                "serverAlertID": event.id,
+            ]
+            center.add(UNNotificationRequest(
+                identifier: "server-alert-\(event.storageKey)",
+                content: content,
+                trigger: nil
+            ))
+        } else if decision.playsSound, !decision.speaksAloud {
+            presence.playSound(named: decision.soundName)
+        }
     }
 
     /// What decides, from what is on screen now, and whether Peel is locked
@@ -380,6 +457,7 @@ public final class Notifier {
 private final class Delegate: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     /// Set once, on the main actor, before any notification is posted.
     @MainActor var open: ((String, Int64?) -> Void)?
+    @MainActor var serverAlertAction: ((String, String, ServerEventInteraction) -> Void)?
 
     /// Shown even while Peel is in front: only chats other than the open one get here.
     func userNotificationCenter(
@@ -389,9 +467,23 @@ private final class Delegate: NSObject, UNUserNotificationCenterDelegate, @unche
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let info = response.notification.request.content.userInfo
+        if let origin = info["serverAlertOrigin"] as? String,
+           let eventID = info["serverAlertID"] as? String {
+            let interaction: ServerEventInteraction? = switch response.actionIdentifier {
+            case UNNotificationDefaultActionIdentifier: .opened
+            case Notifier.serverAlertWantedAction: .wanted
+            case Notifier.serverAlertNoisyAction: .noisy
+            default: nil
+            }
+            if let interaction {
+                await MainActor.run { serverAlertAction?(origin, eventID, interaction) }
+            }
+            return
+        }
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-              let chat = response.notification.request.content.userInfo["chat"] as? String else { return }
-        let message = response.notification.request.content.userInfo["message"] as? Int64
+              let chat = info["chat"] as? String else { return }
+        let message = info["message"] as? Int64
         await MainActor.run { open?(chat, message) }
     }
 }

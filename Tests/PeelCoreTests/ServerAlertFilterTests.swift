@@ -221,9 +221,19 @@ struct ServerAlertFilterTests {
 
     @Test("ServerInboxWatcher evaluates fresh events into SQLite verdicts without deleting rows and trains Concepts on feedback")
     func watcherEvaluationAndFeedbackTraining() async throws {
-        let storage = try Self.makeStorage()
+        let profile = TempProfile()
+        let storage = try profile.storage()
         let boxURL = URL(string: "https://strut.stakwork.stadeum.ai")!
-        let box = BoxLink(url: boxURL, title: "stakwork", token: "tok", actor: "paul", expires: Date().addingTimeInterval(3600))
+        let now = Date(timeIntervalSince1970: 1_766_140_800)
+        let box = BoxLink(
+            url: boxURL,
+            actor: "paul",
+            name: "Paul",
+            token: "tok",
+            exp: now.addingTimeInterval(3600),
+            linkedAt: now,
+            renewedAt: now
+        )
 
         let store = StubRuleStore()
         store.rulesToReturn = ServerAlertRules(

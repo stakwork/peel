@@ -61,6 +61,10 @@ struct BoxLinkConfirm: View {
 /// Connect, by its QR code or Open in Peel.
 struct BoxesSection: View {
     @Environment(AppModel.self) private var model
+    @State private var alertPrefsByHost: [String: PerServerAlertPreferences] = [:]
+    @State private var eventSummaries: [String: ServerEventCounts] = [:]
+    @State private var alertsSheetBox: BoxLink?
+    @State private var showingGlobalAlerts = false
 
     var body: some View {
         let boxes = model.boxes
@@ -76,7 +80,26 @@ struct BoxesSection: View {
                 // Those the agent can ask: on strut as peers (docs/box-agent-peer.md).
                 let askable = model.agent == nil ? [] : Set(model.serverPeers.map(\.url))
                 ForEach(boxes.links) { box in
-                    BoxRow(box: box, askable: askable.contains(box.url))
+                    let normalizedOrigin = InboxEnvelope.normalizeOrigin(box.url.absoluteString)
+                    let hostID = ServerAlertPreferenceItem.serverIdentifier(for: box.host)
+                    let statusLine = ServerAlertSummary.statusLine(
+                        prefs: alertPrefsByHost[hostID] ?? .default,
+                        counts: eventSummaries[normalizedOrigin] ?? .zero
+                    )
+                    BoxRow(
+                        box: box,
+                        askable: askable.contains(box.url),
+                        alertSummary: statusLine,
+                        onOpenAlerts: { alertsSheetBox = box }
+                    )
+                }
+                if !boxes.links.isEmpty {
+                    Fact(String(localized: "Server Alerts")) {
+                        Text(String(localized: "Global rules, synced delivery defaults, quiet hours, and all saved events")).muted()
+                    } trailing: {
+                        Button(String(localized: "Manage")) { showingGlobalAlerts = true }
+                            .buttonStyle(.peel(.outline))
+                    }
                 }
                 if boxes.links.isEmpty, boxes.linking == nil {
                     Fact(String(localized: "Stadeum servers")) {
@@ -102,19 +125,48 @@ struct BoxesSection: View {
             }
         }
         // Which boxes take a Talk call, unless read in the last minute.
-        .task(id: boxes.links.map(\.url)) { await model.readCallBoxes() }
+        .task(id: boxes.links.map(\.url)) {
+            await model.readCallBoxes()
+            await reloadAlertSummaries()
+        }
+        .sheet(item: $alertsSheetBox) { box in
+            ServerAlertsSheet(
+                box: box,
+                onOpenGlobal: { showingGlobalAlerts = true },
+                onChanged: { Task { await reloadAlertSummaries() } }
+            )
+            .environment(model)
+        }
+        .sheet(isPresented: $showingGlobalAlerts) {
+            GlobalServerAlertsSheet {
+                Task { await reloadAlertSummaries() }
+            }
+            .environment(model)
+        }
+    }
+
+    private func reloadAlertSummaries() async {
+        eventSummaries = model.serverEventSummaries()
+        var loaded: [String: PerServerAlertPreferences] = [:]
+        for box in model.boxes.links {
+            let hostID = ServerAlertPreferenceItem.serverIdentifier(for: box.host)
+            loaded[hostID] = await model.serverAlertPreferences(forHost: box.host)
+        }
+        alertPrefsByHost = loaded
     }
 }
 
 /// One linked box: its name, who Peel is there and, under it, its whole
 /// address (the one place a person reads it); whether the agent asks
-/// before handing it a request (docs/box-agent-peer.md); Talk to Jamie,
-/// Open and Forget.
+/// before handing it a request (docs/box-agent-peer.md); its alert status
+/// summary; Alerts, Talk to Jamie, Open and Forget.
 private struct BoxRow: View {
     @Environment(AppModel.self) private var model
     let box: BoxLink
     /// Whether the agent can ask its Jamie.
     let askable: Bool
+    let alertSummary: String
+    let onOpenAlerts: () -> Void
     @State private var opening = false
     @State private var forgetting = false
 
@@ -124,6 +176,7 @@ private struct BoxRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("As \(box.person)")
                 Text(verbatim: box.host)
+                Text(verbatim: alertSummary)
                 if askable { AskingLine(rule: rule) }
             }
             .muted()
@@ -131,6 +184,10 @@ private struct BoxRow: View {
             HStack(spacing: Theme.Space.sm) {
                 if let rule, !forgetting {
                     AskFirstButton(rule: rule, name: box.title) { model.boxes.problem = $0 }
+                }
+                if !forgetting {
+                    Button(String(localized: "Alerts")) { onOpenAlerts() }
+                        .buttonStyle(.peel(.outline))
                 }
                 if !forgetting, let home = model.boxes.talkHome(of: box) {
                     TalkButton(home: home)

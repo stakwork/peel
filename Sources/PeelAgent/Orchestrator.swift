@@ -125,7 +125,8 @@ public enum Orchestrator {
         words say it is over ("I used to"), even with no date. How the user likes things done (how to write to \
         them, how they want a task handled) is a Concept page under the Personal root: open it with graph/graph-get \
         and its children, change a page that already covers it with graph/edit-node, or add one with \
-        graph/create-triplet. Before answering anything that depends on the user (their plans, schedule, habits, \
+        graph/create-triplet. Rules for filtering Stadeum server alerts live under Personal -> "Server Alerts" \
+        (global) and its child "<server> alerts" pages (e.g. "stakwork alerts"). Before answering anything that depends on the user (their plans, schedule, habits, \
         people, preferences, health, home, work, or anything they told you before: "what's on next week?", "what \
         should I get Kate?", "how's my knee doing?"), search memory first: \
         graph/graph-search with facts true (and include_ended for what used to be), or for the user graph/graph-get \

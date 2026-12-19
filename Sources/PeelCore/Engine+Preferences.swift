@@ -135,6 +135,56 @@ extension Engine {
         schedulePreferencesSync(after: Self.preferencesDebounce)
     }
 
+    // MARK: - Stadeum Server Alert Preferences
+
+    /// Global Stadeum server alert delivery preferences (`peel.alert_prefs`, identifier `"0"`).
+    public func globalServerAlertPreferences() throws -> GlobalServerAlertPreferences {
+        if case .global(let prefs) = try storage.preference(.alertPrefs, for: Preferences.accountWide) {
+            return prefs
+        }
+        return .default
+    }
+
+    /// Saves global Stadeum server alert delivery preferences and schedules cross-device sync.
+    public func setGlobalServerAlertPreferences(_ prefs: GlobalServerAlertPreferences) throws {
+        try set(.alertPrefs, .global(prefs), for: Preferences.accountWide)
+    }
+
+    /// Per-server Stadeum alert preferences (`peel.alert_prefs`, identifier `"<server-host>"`).
+    public func serverAlertPreferences(forHost originOrHost: String) throws -> PerServerAlertPreferences {
+        let identifier = ServerAlertPreferenceItem.serverIdentifier(for: originOrHost)
+        guard !identifier.isEmpty else { return .default }
+        if case .server(let prefs) = try storage.preference(.alertPrefs, for: identifier) {
+            return prefs
+        }
+        return .default
+    }
+
+    /// Saves per-server Stadeum alert preferences and schedules cross-device sync.
+    public func setServerAlertPreferences(_ prefs: PerServerAlertPreferences, forHost originOrHost: String) throws {
+        let identifier = ServerAlertPreferenceItem.serverIdentifier(for: originOrHost)
+        guard !identifier.isEmpty else { return }
+        try set(.alertPrefs, .server(prefs), for: identifier)
+    }
+
+    /// Device-local toggle: voice readout for urgent alerts in car audio (`device.alert_voice_in_car`).
+    public func alertVoiceInCar() throws -> Bool {
+        try storage.preference(.alertVoiceInCar) ?? false
+    }
+
+    public func setAlertVoiceInCar(_ enabled: Bool) throws {
+        try set(.alertVoiceInCar, enabled)
+    }
+
+    /// Device-local toggle: incoming call-style ring for urgent alerts (`device.alert_call_ring`).
+    public func alertCallRing() throws -> Bool {
+        try storage.preference(.alertCallRing) ?? false
+    }
+
+    public func setAlertCallRing(_ enabled: Bool) throws {
+        try set(.alertCallRing, enabled)
+    }
+
     /// A sync after `delay`, replacing one already waiting. Every sync
     /// retries what failed before, so a failure is reported once (as a core
     /// error), and again only once a sync has worked since. A server that

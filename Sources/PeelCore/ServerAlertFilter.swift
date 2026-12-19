@@ -252,7 +252,7 @@ public protocol ServerAlertEvaluator: Sendable {
 }
 
 /// Local alert evaluator wired into `ServerInboxWatcher`:
-/// 1. Fast deterministic lifecycle & explicit rule/feedback checks (zero latency, works offline).
+/// 1. Fast deterministic rule/feedback checks (zero latency, works offline).
 /// 2. Optional model-backed classification (`ServerAlertClassifier`) when plain-English
 ///    Concept rules exist and a local/configured model is reachable.
 /// 3. Safe severity/kind fallback when offline, unconfigured, or if the model call fails.
@@ -269,18 +269,7 @@ public struct LocalServerAlertEvaluator: ServerAlertEvaluator, Sendable {
     }
 
     public func evaluate(event: ServerEvent, serverTitle: String?) async -> ServerAlertEvaluation {
-        // 1. Resolved proposal lifecycle updates never need a fresh alert.
-        if event.kind == "proposal",
-           let status = event.decodedEnvelope()?.proposalStatus?.lowercased(),
-           Self.resolvedProposalStatuses.contains(status) {
-            return ServerAlertEvaluation(
-                verdict: .silent,
-                reason: "Proposal already \(status)",
-                usedModel: false
-            )
-        }
-
-        // 2. Load Personal -> Server Alerts (+ per-server child) Concept rules best-effort.
+        // 1. Load Personal -> Server Alerts (+ per-server child) Concept rules best-effort.
         let rules: ServerAlertRules?
         if let ruleStore {
             rules = try? await ruleStore.readRules(serverTitle: serverTitle, origin: event.origin)
@@ -288,12 +277,12 @@ public struct LocalServerAlertEvaluator: ServerAlertEvaluator, Sendable {
             rules = nil
         }
 
-        // 3. Fast deterministic checks on loaded Concept docs (per-server overrides global).
+        // 2. Fast deterministic checks on loaded Concept docs (per-server overrides global).
         if let rules, let deterministic = Self.deterministicMatch(event: event, rules: rules) {
             return deterministic
         }
 
-        // 4. Model-backed classification when plain-English rules exist and a classifier is configured.
+        // 3. Model-backed classification when plain-English rules exist and a classifier is configured.
         if let rules, rules.hasRules, let classifier {
             if let classified = try? await classifier.classify(event: event, serverTitle: serverTitle, rules: rules),
                classified.verdict != .pending {
@@ -301,15 +290,11 @@ public struct LocalServerAlertEvaluator: ServerAlertEvaluator, Sendable {
             }
         }
 
-        // 5. Safe offline / default fallback.
+        // 4. Safe offline / default fallback.
         return Self.defaultFallback(for: event, offlineFallback: rules?.hasRules == true && classifier != nil)
     }
 
     // MARK: - Deterministic matching & fallback
-
-    private static let resolvedProposalStatuses: Set<String> = [
-        "approved", "accepted", "rejected", "declined", "expired", "cancelled", "canceled",
-    ]
 
     private static let muteAllDirectives: [String] = [
         "mute all",
@@ -397,7 +382,7 @@ public struct LocalServerAlertEvaluator: ServerAlertEvaluator, Sendable {
         case .high:
             return ServerAlertEvaluation(verdict: .alert, reason: "High-severity \(event.kind)\(suffix)", usedModel: false)
         case .normal:
-            if event.kind == "proposal" || event.kind == "mention" {
+            if event.kind == "mention" {
                 return ServerAlertEvaluation(verdict: .alert, reason: "Actionable \(event.kind)\(suffix)", usedModel: false)
             }
             return ServerAlertEvaluation(verdict: .digest, reason: "Normal \(event.kind)\(suffix)", usedModel: false)

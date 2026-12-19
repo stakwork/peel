@@ -833,6 +833,90 @@ extension AppModel {
             ruleStore: serverAlertRuleStore
         )
     }
+
+    // MARK: - Stadeum Server Alert Preferences & Audit Log
+
+    /// Synced account-wide Stadeum server alert delivery defaults (`peel.alert_prefs`, `"0"`).
+    public func globalServerAlertPreferences() async -> GlobalServerAlertPreferences {
+        guard let engine else { return .default }
+        return (try? await engine.globalServerAlertPreferences()) ?? .default
+    }
+
+    /// Saves synced account-wide Stadeum server alert delivery defaults.
+    public func setGlobalServerAlertPreferences(_ prefs: GlobalServerAlertPreferences) async throws {
+        guard let engine else { return }
+        try await engine.setGlobalServerAlertPreferences(prefs)
+    }
+
+    /// Synced per-server Stadeum alert preferences (`peel.alert_prefs`, `"<server-host>"`).
+    public func serverAlertPreferences(forHost originOrHost: String) async -> PerServerAlertPreferences {
+        guard let engine else { return .default }
+        return (try? await engine.serverAlertPreferences(forHost: originOrHost)) ?? .default
+    }
+
+    /// Saves synced per-server Stadeum alert preferences.
+    public func setServerAlertPreferences(_ prefs: PerServerAlertPreferences, forHost originOrHost: String) async throws {
+        guard let engine else { return }
+        try await engine.setServerAlertPreferences(prefs, forHost: originOrHost)
+    }
+
+    /// Device-local voice readout in car toggle (`device.alert_voice_in_car`).
+    public func alertVoiceInCar() async -> Bool {
+        guard let engine else { return false }
+        return (try? await engine.alertVoiceInCar()) ?? false
+    }
+
+    public func setAlertVoiceInCar(_ enabled: Bool) async throws {
+        guard let engine else { return }
+        try await engine.setAlertVoiceInCar(enabled)
+    }
+
+    /// Device-local incoming call-style ring toggle (`device.alert_call_ring`).
+    public func alertCallRing() async -> Bool {
+        guard let engine else { return false }
+        return (try? await engine.alertCallRing()) ?? false
+    }
+
+    public func setAlertCallRing(_ enabled: Bool) async throws {
+        guard let engine else { return }
+        try await engine.setAlertCallRing(enabled)
+    }
+
+    /// Per-server SQLite `server_event` counts since the start of today, keyed by normalized origin.
+    public func serverEventSummaries() -> [String: ServerEventCounts] {
+        guard let storage = engine?.storage else { return [:] }
+        let startOfDay = Calendar.current.startOfDay(for: Date())
+        return (try? storage.serverEventSummaries(since: startOfDay)) ?? [:]
+    }
+
+    /// Lists saved SQLite `server_event` rows newest first for the audit log.
+    public func serverEvents(
+        origin: String? = nil,
+        verdict: ServerEventVerdict? = nil,
+        limit: Int = 200
+    ) -> [ServerEvent] {
+        guard let storage = engine?.storage else { return [] }
+        return (try? storage.serverEvents(origin: origin, verdict: verdict, limit: limit)) ?? []
+    }
+
+    /// Loads `Personal` -> `Server Alerts` (and optional per-server child) Concept rules.
+    public func loadServerAlertRules(for box: BoxLink?) async throws -> ServerAlertRules? {
+        guard let store = serverAlertRuleStore else { return nil }
+        let origin = box?.url.absoluteString ?? ""
+        return try await store.readRules(serverTitle: box?.title, origin: origin)
+    }
+
+    /// Saves the global `Personal` -> `Server Alerts` Concept page.
+    public func saveGlobalServerAlertRules(_ docs: String) async throws {
+        guard let store = serverAlertRuleStore else { return }
+        _ = try await store.saveGlobalRules(docs)
+    }
+
+    /// Saves one linked server's child Concept page under `Personal` -> `Server Alerts`.
+    public func saveServerAlertRules(_ docs: String, for box: BoxLink) async throws {
+        guard let store = serverAlertRuleStore else { return }
+        _ = try await store.saveServerRules(docs, serverTitle: box.title, origin: box.url.absoluteString)
+    }
 }
 
 extension BoxLink {

@@ -205,6 +205,63 @@ extension Storage {
 
     // MARK: - Filtering & Interactions
 
+    /// Returns event counts for one server origin since `since` (typically start of today):
+    /// `allowedToday` counts rows received at or after `since` with verdict `alert` or `urgent`;
+    /// `totalSaved` counts all rows stored for that origin; `silentSaved` counts rows with verdict `silent`.
+    public func serverEventSummary(origin: String, since: Date) throws -> ServerEventCounts {
+        let normalizedOrigin = InboxEnvelope.normalizeOrigin(origin)
+        let sinceMs = Self.ms(since)
+        return try pool.read { db in
+            let row = try Row.fetchOne(
+                db,
+                sql: """
+                    SELECT
+                        COUNT(*) AS total_saved,
+                        SUM(CASE WHEN received_at >= ? AND verdict IN ('alert', 'urgent') THEN 1 ELSE 0 END) AS allowed_today,
+                        SUM(CASE WHEN verdict = 'silent' THEN 1 ELSE 0 END) AS silent_saved
+                    FROM server_event
+                    WHERE origin = ?
+                    """,
+                arguments: [sinceMs, normalizedOrigin]
+            )
+            return ServerEventCounts(
+                allowedToday: row?["allowed_today"] ?? 0,
+                totalSaved: row?["total_saved"] ?? 0,
+                silentSaved: row?["silent_saved"] ?? 0
+            )
+        }
+    }
+
+    /// Returns event counts grouped by normalized origin across all linked servers.
+    public func serverEventSummaries(since: Date) throws -> [String: ServerEventCounts] {
+        let sinceMs = Self.ms(since)
+        return try pool.read { db in
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT
+                        origin,
+                        COUNT(*) AS total_saved,
+                        SUM(CASE WHEN received_at >= ? AND verdict IN ('alert', 'urgent') THEN 1 ELSE 0 END) AS allowed_today,
+                        SUM(CASE WHEN verdict = 'silent' THEN 1 ELSE 0 END) AS silent_saved
+                    FROM server_event
+                    GROUP BY origin
+                    """,
+                arguments: [sinceMs]
+            )
+            var result: [String: ServerEventCounts] = [:]
+            for row in rows {
+                let origin: String = row["origin"]
+                result[origin] = ServerEventCounts(
+                    allowedToday: row["allowed_today"] ?? 0,
+                    totalSaved: row["total_saved"] ?? 0,
+                    silentSaved: row["silent_saved"] ?? 0
+                )
+            }
+            return result
+        }
+    }
+
     /// Updates the filter verdict (and optional reason / delivery channel) on a
     /// logged `server_event` row without touching its raw payload or revision log.
     public func updateServerEventVerdict(

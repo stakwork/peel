@@ -1,5 +1,5 @@
 import Foundation
-import PeelTestSupport
+@testable import PeelTestSupport
 import Synchronization
 import Testing
 @testable import PeelCore

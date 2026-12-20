@@ -137,7 +137,7 @@ struct ServerEventTests {
                     return .object(["id": .string(id)])
                 }
                 for (k, v) in patch {
-                    if k == "meta", let metaPatch = v.objectValue {
+                    if k == "meta", case .object(let metaPatch) = v {
                         var existingMeta = record["meta"]?.objectValue ?? [:]
                         for (mk, mv) in metaPatch {
                             if mv == .null {

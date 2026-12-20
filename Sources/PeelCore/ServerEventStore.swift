@@ -902,11 +902,6 @@ extension JSONValue {
         return dict[key]
     }
 
-    var objectValue: [String: JSONValue]? {
-        if case .object(let dict) = self { return dict }
-        return nil
-    }
-
     var arrayValue: [JSONValue]? {
         if case .array(let array) = self { return array }
         return nil

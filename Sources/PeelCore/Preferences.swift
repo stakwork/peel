@@ -321,6 +321,12 @@ extension Preference where Value == String {
     public static var notificationSound: Self {
         Self(key: "device.notification_sound", scope: .device, read: \.string, write: { .string($0) })
     }
+
+    /// Device-local `GET /inbox/changes` catch-up cursor for one linked Stadeum
+    /// server, keyed by normalized server origin (`device.server_inbox_cursor`).
+    public static var serverInboxCursor: Self {
+        Self(key: "device.server_inbox_cursor", scope: .device, read: \.string, write: { .string($0) })
+    }
 }
 
 /// Every registered key and whether it follows the account: what sync may
@@ -381,6 +387,7 @@ public enum Preferences {
         Preference<Bool>.alertCallRing.entry,
         Preference<NotificationPolicy.Style>.notificationStyle.entry,
         Preference<String>.notificationSound.entry,
+        Preference<String>.serverInboxCursor.entry,
         Preference<String>.preferencesFileSeen.entry,
         Preference<Bool>.mayStartPreferences.entry,
     ])

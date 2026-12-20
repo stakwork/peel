@@ -121,7 +121,7 @@ struct BoxesSection: View {
     }
 
     private func reloadAlertSummaries() async {
-        eventSummaries = model.serverEventSummaries()
+        eventSummaries = await model.serverEventSummaries()
         var loaded: [String: PerServerAlertPreferences] = [:]
         for box in model.boxes.links {
             let hostID = ServerAlertPreferenceItem.serverIdentifier(for: box.host)

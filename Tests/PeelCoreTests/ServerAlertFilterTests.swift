@@ -94,14 +94,6 @@ struct ServerAlertFilterTests {
         }
     }
 
-    final class StubPromoter: ServerEventGraphPromoter, @unchecked Sendable {
-        let calls = Mutex<[(id: String, interaction: ServerEventInteraction)]>([])
-        func promote(event: ServerEvent, interaction: ServerEventInteraction, at: Date) async throws -> String {
-            calls.withLock { $0.append((event.id, interaction)) }
-            return "alert_ref_\(event.id)"
-        }
-    }
-
     @Test("Concept naming derives per-server alerts page names and formats deduplicated feedback")
     func namingAndFormatting() {
         #expect(ServerAlertNaming.serverConceptName(serverTitle: "Stakwork", origin: "https://strut.stakwork.stadeum.ai") == "stakwork alerts")
@@ -208,7 +200,7 @@ struct ServerAlertFilterTests {
         #expect(!fallbackInfo.usedModel)
     }
 
-    @Test("ServerInboxWatcher evaluates fresh events into SQLite verdicts without deleting rows and trains Concepts on feedback")
+    @Test("ServerInboxWatcher evaluates fresh events into ServerEventStore verdicts without deleting alerts and trains Concepts on feedback")
     func watcherEvaluationAndFeedbackTraining() async throws {
         let profile = TempProfile()
         let storage = try profile.storage()
@@ -232,12 +224,12 @@ struct ServerAlertFilterTests {
         let classifier = StubClassifier()
         classifier.result = ServerAlertEvaluation(verdict: .silent, reason: "Matches routine CI rule", usedModel: true)
         let evaluator = LocalServerAlertEvaluator(ruleStore: store, classifier: classifier)
-        let promoter = StubPromoter()
+        let eventStore = LiveServerEventStore()
 
         let seenVerdicts = Mutex<[(String, ServerEventVerdict)]>([])
         let watcher = ServerInboxWatcher(
-            storage: storage,
-            promoter: promoter,
+            store: eventStore,
+            cursorStore: storage,
             ruleStore: store,
             evaluator: evaluator,
             onEvent: { result in
@@ -266,13 +258,13 @@ struct ServerAlertFilterTests {
         #expect(result?.event.verdictReason == "Matches routine CI rule")
         #expect(seenVerdicts.withLock { $0 }.first?.1 == .silent)
 
-        // Raw row is preserved in SQLite even when silently filtered.
-        let stored = try storage.serverEvent(origin: boxURL.absoluteString, id: "msg_eval_1")
+        // Raw alert is preserved in the active ServerEventStore even when silently filtered.
+        let stored = try await eventStore.event(origin: boxURL.absoluteString, id: "msg_eval_1")
         #expect(stored != nil)
         #expect(stored?.verdict == .silent)
         #expect(stored?.verdictReason == "Matches routine CI rule")
 
-        // Recording `.noisy` feedback promotes to graph AND appends to Personal -> Server Alerts Concept store.
+        // Recording `.noisy` feedback updates the alert in place AND appends to Personal -> Server Alerts Concept store.
         let afterNoisy = try await watcher.recordInteraction(
             origin: boxURL.absoluteString,
             id: "msg_eval_1",
@@ -280,8 +272,9 @@ struct ServerAlertFilterTests {
             note: "never show routine CI",
             serverTitle: "stakwork"
         )
-        #expect(afterNoisy?.graphRefID == "alert_ref_msg_eval_1")
         #expect(afterNoisy?.userFeedback == .noisy)
+        #expect(afterNoisy?.status == "done")
+        #expect(afterNoisy?.resolvedAt != nil)
         let feedbacks = store.recordedFeedback.withLock { $0 }
         #expect(feedbacks.count == 1)
         #expect(feedbacks[0].eventID == "msg_eval_1")
@@ -289,14 +282,14 @@ struct ServerAlertFilterTests {
         #expect(feedbacks[0].serverTitle == "stakwork")
         #expect(feedbacks[0].note == "never show routine CI")
 
-        // Recording non-feedback interaction (`.opened`) promotes without appending feedback.
-        _ = try await watcher.recordInteraction(
+        // Recording non-feedback interaction (`.opened`) updates readAt without appending feedback.
+        let afterOpened = try await watcher.recordInteraction(
             origin: boxURL.absoluteString,
             id: "msg_eval_1",
             interaction: .opened,
             serverTitle: "stakwork"
         )
+        #expect(afterOpened?.readAt != nil)
         #expect(store.recordedFeedback.withLock { $0 }.count == 1)
-        #expect(promoter.calls.withLock { $0 }.count == 2)
     }
 }

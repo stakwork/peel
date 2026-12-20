@@ -194,10 +194,10 @@ struct ServerAlertsSheet: View {
 
     private func reload() async {
         prefs = await model.serverAlertPreferences(forHost: box.host)
-        let summaries = model.serverEventSummaries()
+        let summaries = await model.serverEventSummaries()
         let normalized = InboxEnvelope.normalizeOrigin(box.url.absoluteString)
         counts = summaries[normalized] ?? .zero
-        events = model.serverEvents(origin: normalized, limit: 50)
+        events = await model.serverEvents(origin: normalized, limit: 50)
         if let rules = try? await model.loadServerAlertRules(for: box) {
             rulesAvailable = true
             serverConceptName = rules.serverConceptName
@@ -491,7 +491,7 @@ struct GlobalServerAlertsSheet: View {
                 }
                 .labelsHidden()
                 .frame(width: 180)
-                .onChange(of: selectedOrigin) { _, _ in reloadEvents() }
+                .onChange(of: selectedOrigin) { _, _ in Task { await reloadEvents() } }
 
                 Picker("", selection: $selectedVerdict) {
                     Text(String(localized: "All verdicts")).tag("")
@@ -501,10 +501,10 @@ struct GlobalServerAlertsSheet: View {
                 }
                 .labelsHidden()
                 .frame(width: 150)
-                .onChange(of: selectedVerdict) { _, _ in reloadEvents() }
+                .onChange(of: selectedVerdict) { _, _ in Task { await reloadEvents() } }
 
                 Spacer()
-                Button(String(localized: "Refresh")) { reloadEvents() }
+                Button(String(localized: "Refresh")) { Task { await reloadEvents() } }
                     .buttonStyle(.peel(.outline))
             }
 
@@ -539,13 +539,13 @@ struct GlobalServerAlertsSheet: View {
         } else {
             rulesAvailable = model.serverAlertRuleStore != nil
         }
-        reloadEvents()
+        await reloadEvents()
     }
 
-    private func reloadEvents() {
+    private func reloadEvents() async {
         let origin = selectedOrigin.isEmpty ? nil : selectedOrigin
         let verdict = selectedVerdict.isEmpty ? nil : ServerEventVerdict(rawValue: selectedVerdict)
-        events = model.serverEvents(origin: origin, verdict: verdict, limit: 200)
+        events = await model.serverEvents(origin: origin, verdict: verdict, limit: 200)
     }
 
     private func saveGlobalPrefs() {
@@ -581,7 +581,7 @@ struct GlobalServerAlertsSheet: View {
                     id: event.id,
                     interaction: interaction
                 )
-                reloadEvents()
+                await reloadEvents()
                 if let rules = try? await model.loadServerAlertRules(for: nil) {
                     globalRulesText = rules.globalPage?.docs ?? ""
                 }

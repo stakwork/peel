@@ -136,7 +136,7 @@ extension AppModel {
         set {
             macAgent.memoryServer = newValue
             if let server = newValue {
-                serverEventPromoter = StrutServerEventPromoter(server: server)
+                serverEventStore = server.serverEventStore()
                 let ruleStore = StrutServerAlertConceptStore(server: server)
                 serverAlertRuleStore = ruleStore
                 serverAlertEvaluator = LocalServerAlertEvaluator(
@@ -144,7 +144,7 @@ extension AppModel {
                     classifier: StrutLlmAlertClassifier(server: server)
                 )
             } else {
-                serverEventPromoter = nil
+                serverEventStore = nil
                 serverAlertRuleStore = nil
                 serverAlertEvaluator = LocalServerAlertEvaluator()
             }

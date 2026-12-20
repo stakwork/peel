@@ -473,15 +473,19 @@ public final class AppModel {
     public let boxes = Boxes()
     /// Background `GET /rooms` + `GET /inbox/changes` listener for linked Stadeum servers.
     @ObservationIgnored public private(set) var serverInbox: ServerInboxWatcher?
-    /// Graph DB promoter for interacted server alerts (set on Mac when `BundledStrut` runs).
-    @ObservationIgnored public var serverEventPromoter: (any ServerEventGraphPromoter)? {
+    /// Graph-backed `ServerEventStore` targeting the user's personal Strut
+    /// (`BundledStrut` on Mac; Peel Home on iOS when linked). When `nil`,
+    /// `ServerInboxWatcher` falls back to reading live from linked Stadeum
+    /// servers' graph-native `GET /inbox` in memory (`d1 = a`).
+    @ObservationIgnored public var serverEventStore: (any ServerEventStore)? {
         didSet {
-            let promoter = serverEventPromoter
+            let store = serverEventStore
             guard let inbox = serverInbox else { return }
             Task {
-                await inbox.setPromoter(promoter)
-                if promoter != nil {
-                    _ = await inbox.promotePendingInteractions()
+                await inbox.setStore(store)
+                if store != nil {
+                    _ = await inbox.evaluatePendingEvents()
+                    _ = await inbox.archiveSilentEvents()
                 }
             }
         }
@@ -1386,7 +1390,7 @@ public final class AppModel {
 
     /// Resolves and delivers a freshly evaluated Stadeum server alert through
     /// `ServerAlertDeliveryRouter` + `Notifier` (and `VoiceSpeaker` via `AppPresence`),
-    /// recording `delivered_via` back on `server_event`.
+    /// recording `deliveredVia` back on the alert's `StrutMessage` node.
     public func deliverServerAlert(_ result: ServerEventIngestResult) async {
         guard result.isFresh, let engine, let inbox = serverInbox else { return }
         let globalPrefs = (try? await engine.globalServerAlertPreferences()) ?? .default
@@ -2128,9 +2132,18 @@ public final class AppModel {
         stadeumSignIn.accountName = { [weak self] in self?.myAlias }
         stadeumSignIn.allowsLoopback = { [weak self] in self?.profile?.kind == .development }
         if let profile { boxes.open(profile) }
+        let inboxTransport = URLSessionServerInboxTransport()
+        let fallbackEventStore = LiveServerEventStore(
+            transport: inboxTransport,
+            linksProvider: { [weak self] in
+                await MainActor.run { self?.boxes.links ?? [] }
+            }
+        )
         let inboxWatcher = ServerInboxWatcher(
-            storage: storage,
-            promoter: serverEventPromoter,
+            store: serverEventStore,
+            fallbackStore: fallbackEventStore,
+            cursorStore: storage,
+            transport: inboxTransport,
             ruleStore: serverAlertRuleStore,
             evaluator: serverAlertEvaluator,
             renewLink: { [weak self] url in
@@ -2149,7 +2162,7 @@ public final class AppModel {
         Task {
             await inboxWatcher.sync(links: initialLinks)
             _ = await inboxWatcher.evaluatePendingEvents()
-            _ = await inboxWatcher.promotePendingInteractions()
+            _ = await inboxWatcher.archiveSilentEvents()
         }
         pinTimeoutHours = settings.pinTimeoutHours ?? UserDefaults.standard.object(forKey: "pinTimeoutHours") as? Int
             ?? PINTimeout.unsetDefault

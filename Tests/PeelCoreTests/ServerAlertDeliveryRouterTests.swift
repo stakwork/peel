@@ -267,10 +267,9 @@ struct ServerAlertDeliveryRouterTests {
         #expect(!badge.speaksAloud)
     }
 
-    @Test("delivered_via persists on server_event via Storage and ServerInboxWatcher")
+    @Test("deliveredVia persists on ServerEventStore via ServerInboxWatcher")
     func deliveredViaPersistence() async throws {
-        let profile = TempProfile()
-        let storage = try profile.storage()
+        let eventStore = LiveServerEventStore()
         let origin = "https://strut.stakwork.stadeum.ai"
         let envelope = InboxEnvelope(
             id: "msg_delivery_1",
@@ -284,13 +283,13 @@ struct ServerAlertDeliveryRouterTests {
             createdAt: "2026-12-19T12:00:00Z",
             updatedAt: "2026-12-19T12:00:00Z"
         )
-        _ = try storage.ingestServerEvent(envelope, origin: origin, rawJSON: #"{"id":"msg_delivery_1","seq":1}"#)
-        try storage.updateServerEventVerdict(origin: origin, id: "msg_delivery_1", verdict: .alert, reason: "rule match")
+        _ = try await eventStore.ingest(envelope, origin: origin, rawJSON: #"{"id":"msg_delivery_1","seq":1}"#)
+        try await eventStore.updateVerdict(origin: origin, id: "msg_delivery_1", verdict: .alert, reason: "rule match")
 
-        let watcher = ServerInboxWatcher(storage: storage)
+        let watcher = ServerInboxWatcher(store: eventStore)
         try await watcher.recordDelivery(origin: origin, id: "msg_delivery_1", deliveredVia: ServerAlertDeliveryChannel.voice.rawValue)
 
-        let stored = try storage.serverEvent(origin: origin, id: "msg_delivery_1")
+        let stored = try await eventStore.event(origin: origin, id: "msg_delivery_1")
         #expect(stored?.deliveredVia == "voice")
         #expect(stored?.verdict == .alert)
     }

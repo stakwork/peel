@@ -122,9 +122,8 @@ struct ServerAlertPreferencesTests {
     }
 
     @Test("Per-server summary counts and status line formatting")
-    func perServerSummaryAndStatusLine() throws {
-        let profile = TempProfile()
-        let storage = try profile.storage()
+    func perServerSummaryAndStatusLine() async throws {
+        let eventStore = LiveServerEventStore()
         let origin = "https://strut.stakwork.stadeum.ai"
         let now = Date(timeIntervalSince1970: 1_766_200_000)
         let startOfToday = now.addingTimeInterval(-3600)
@@ -143,20 +142,20 @@ struct ServerAlertPreferencesTests {
             title: "Yesterday urgent", createdAt: "2026-12-18T10:00:00Z", updatedAt: "2026-12-18T10:00:00Z"
         )
 
-        _ = try storage.ingestServerEvent(e1, origin: origin, rawJSON: "{}", receivedAt: now)
-        _ = try storage.ingestServerEvent(e2, origin: origin, rawJSON: "{}", receivedAt: now)
-        _ = try storage.ingestServerEvent(e3, origin: origin, rawJSON: "{}", receivedAt: yesterday)
+        _ = try await eventStore.ingest(e1, origin: origin, rawJSON: "{}", receivedAt: now)
+        _ = try await eventStore.ingest(e2, origin: origin, rawJSON: "{}", receivedAt: now)
+        _ = try await eventStore.ingest(e3, origin: origin, rawJSON: "{}", receivedAt: yesterday)
 
-        try storage.updateServerEventVerdict(origin: origin, id: "msg_1", verdict: .alert, reason: "Needs approval")
-        try storage.updateServerEventVerdict(origin: origin, id: "msg_2", verdict: .silent, reason: "Routine CI")
-        try storage.updateServerEventVerdict(origin: origin, id: "msg_3", verdict: .urgent, reason: "Outage")
+        try await eventStore.updateVerdict(origin: origin, id: "msg_1", verdict: .alert, reason: "Needs approval")
+        try await eventStore.updateVerdict(origin: origin, id: "msg_2", verdict: .silent, reason: "Routine CI")
+        try await eventStore.updateVerdict(origin: origin, id: "msg_3", verdict: .urgent, reason: "Outage")
 
-        let counts = try storage.serverEventSummary(origin: origin, since: startOfToday)
+        let counts = try await eventStore.summary(origin: origin, since: startOfToday)
         #expect(counts.allowedToday == 1)
         #expect(counts.totalSaved == 3)
         #expect(counts.silentSaved == 1)
 
-        let grouped = try storage.serverEventSummaries(since: startOfToday)
+        let grouped = try await eventStore.summaries(since: startOfToday)
         #expect(grouped[origin] == counts)
 
         #expect(

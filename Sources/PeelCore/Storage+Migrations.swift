@@ -839,6 +839,18 @@ extension Storage {
                     updated_at INTEGER NOT NULL);
                 """)
         }
+        migrator.registerMigration("v50") { db in
+            // Graph-native inbox refactor: server alerts are now stored as
+            // `StrutMessage` nodes in the user's personal Strut graph (or read
+            // live from linked Stadeum servers when no personal Strut is connected),
+            // and per-origin catch-up cursors live in device-local preferences
+            // (`device.server_inbox_cursor`). Drop the obsolete SQLite tables.
+            try db.execute(sql: """
+                DROP TABLE IF EXISTS server_event_revision;
+                DROP TABLE IF EXISTS server_event;
+                DROP TABLE IF EXISTS server_inbox_cursor;
+                """)
+        }
         return migrator
     }
 }

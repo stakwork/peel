@@ -808,10 +808,10 @@ extension AppModel {
         boxes.shows(page)
     }
 
-    /// Records a user interaction on a logged server alert, promotes it into
-    /// the user's graph DB when a promoter is active (`serverEventPromoter`),
-    /// and for `.wanted`/`.noisy` feedback updates the matching `Personal` ->
-    /// `Server Alerts` Concept page when `serverAlertRuleStore` is active.
+    /// Records a user interaction on a server alert directly on its `StrutMessage`
+    /// node in the active `ServerEventStore`, and for `.wanted`/`.noisy` feedback
+    /// updates the matching `Personal` -> `Server Alerts` Concept page when
+    /// `serverAlertRuleStore` is active.
     @discardableResult
     public func recordServerEventInteraction(
         origin: String,
@@ -829,7 +829,6 @@ extension AppModel {
             at: at,
             note: note,
             serverTitle: title,
-            promoter: serverEventPromoter,
             ruleStore: serverAlertRuleStore
         )
     }
@@ -882,21 +881,21 @@ extension AppModel {
         try await engine.setAlertCallRing(enabled)
     }
 
-    /// Per-server SQLite `server_event` counts since the start of today, keyed by normalized origin.
-    public func serverEventSummaries() -> [String: ServerEventCounts] {
-        guard let storage = engine?.storage else { return [:] }
+    /// Per-server alert counts since the start of today, keyed by normalized origin.
+    public func serverEventSummaries() async -> [String: ServerEventCounts] {
+        guard let serverInbox else { return [:] }
         let startOfDay = Calendar.current.startOfDay(for: Date())
-        return (try? storage.serverEventSummaries(since: startOfDay)) ?? [:]
+        return await serverInbox.summaries(since: startOfDay)
     }
 
-    /// Lists saved SQLite `server_event` rows newest first for the audit log.
+    /// Lists saved (or live fallback) server alerts newest first for the audit log.
     public func serverEvents(
         origin: String? = nil,
         verdict: ServerEventVerdict? = nil,
         limit: Int = 200
-    ) -> [ServerEvent] {
-        guard let storage = engine?.storage else { return [] }
-        return (try? storage.serverEvents(origin: origin, verdict: verdict, limit: limit)) ?? []
+    ) async -> [ServerEvent] {
+        guard let serverInbox else { return [] }
+        return await serverInbox.events(origin: origin, verdict: verdict, limit: limit)
     }
 
     /// Loads `Personal` -> `Server Alerts` (and optional per-server child) Concept rules.

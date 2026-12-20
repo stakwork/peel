@@ -1,9 +1,9 @@
 import Foundation
 
-// Stadeum server alert inbox models (work item `peel-storage`): wire envelope
-// emitted by Strut's `GET /rooms` (`{ event: "inbox.message", message }`) and
-// `GET /inbox/changes`, append-only SQLite snapshot + revision records, user
-// interaction & graph promotion contract, and retention defaults.
+// Stadeum server alert inbox models: wire envelope emitted by Strut's
+// `GET /rooms` (`{ event: "inbox.message", message }`), `GET /inbox`, and
+// `GET /inbox/changes`, graph-backed `StrutMessage` snapshot records, user
+// interaction updates, and 30-day silent retention defaults.
 
 /// Severity of an inbound server alert, matching Strut's `INBOX_SEVERITIES`.
 public enum ServerEventSeverity: String, Codable, Sendable, Equatable, CaseIterable {
@@ -13,7 +13,7 @@ public enum ServerEventSeverity: String, Codable, Sendable, Equatable, CaseItera
     case urgent
 }
 
-/// Filter verdict assigned to a logged `server_event` row.
+/// Filter verdict assigned to an ingested server alert (`StrutMessage.meta.verdict`).
 /// Raw events always land as `.pending` and are never deleted on rejection.
 public enum ServerEventVerdict: String, Codable, Sendable, Equatable, CaseIterable {
     case pending
@@ -23,14 +23,14 @@ public enum ServerEventVerdict: String, Codable, Sendable, Equatable, CaseIterab
     case urgent
 }
 
-/// Explicit user feedback recorded on a `server_event` row.
+/// Explicit user feedback recorded on a `StrutMessage` alert (`meta.userFeedback`).
 public enum ServerEventFeedback: String, Codable, Sendable, Equatable, CaseIterable {
     case wanted
     case noisy
 }
 
-/// User interactions that promote a `server_event` into the user's graph DB
-/// (`workspace/graph/graph.lbug` as a `ServerAlert` node).
+/// User interactions recorded directly on the alert's `StrutMessage` node
+/// (`readAt`, `resolvedAt`, `status`, and `meta`).
 public enum ServerEventInteraction: String, Codable, Sendable, Equatable, CaseIterable {
     case opened
     case replied
@@ -131,7 +131,9 @@ public struct InboxChangesResponse: Codable, Sendable, Equatable {
     }
 }
 
-/// Latest snapshot row in `server_event` for `(origin, id)`.
+/// Latest snapshot of an ingested server alert, backed by a `StrutMessage` node
+/// in the user's personal Strut graph (or read live from the origin server's
+/// `GET /inbox` in memory when no personal Strut is connected).
 public struct ServerEvent: Sendable, Equatable, Identifiable {
     public var origin: String
     public var id: String
@@ -148,7 +150,12 @@ public struct ServerEvent: Sendable, Equatable, Identifiable {
     public var deliveredVia: String?
     public var userFeedback: ServerEventFeedback?
     public var interactedAt: Date?
+    /// `StrutMessage` `ref_id` in the user's personal Strut graph (nil in live-only fallback).
     public var graphRefID: String?
+    /// `StrutMessage` lifecycle status (`scheduled | open | snoozed | done | archived`).
+    public var status: String
+    public var readAt: Date?
+    public var resolvedAt: Date?
 
     public init(
         origin: String,
@@ -166,7 +173,10 @@ public struct ServerEvent: Sendable, Equatable, Identifiable {
         deliveredVia: String? = nil,
         userFeedback: ServerEventFeedback? = nil,
         interactedAt: Date? = nil,
-        graphRefID: String? = nil
+        graphRefID: String? = nil,
+        status: String = "open",
+        readAt: Date? = nil,
+        resolvedAt: Date? = nil
     ) {
         self.origin = origin
         self.id = id
@@ -184,10 +194,19 @@ public struct ServerEvent: Sendable, Equatable, Identifiable {
         self.userFeedback = userFeedback
         self.interactedAt = interactedAt
         self.graphRefID = graphRefID
+        self.status = status
+        self.readAt = readAt
+        self.resolvedAt = resolvedAt
     }
 
     /// Stable composite key across multiple linked Stadeum servers.
     public var storageKey: String { "\(origin)#\(id)" }
+
+    /// Canonical `StrutMessage.dedupeKey` used when upserting a remote server alert
+    /// into the user's personal Strut graph (`"remote:<origin>:<id>"`).
+    public static func remoteDedupeKey(origin: String, id: String) -> String {
+        "remote:\(InboxEnvelope.normalizeOrigin(origin)):\(id)"
+    }
 
     /// Decodes the untouched `rawJSON` back into an `InboxEnvelope`, when valid.
     public func decodedEnvelope() -> InboxEnvelope? {
@@ -196,54 +215,18 @@ public struct ServerEvent: Sendable, Equatable, Identifiable {
     }
 }
 
-/// Immutable append-only revision row in `server_event_revision`.
-/// Every raw payload update from the server creates a new revision so zero
-/// server data is ever lost on `dedupeKey` updates (`d1 = a`).
-public struct ServerEventRevision: Sendable, Equatable, Identifiable {
-    public var revisionID: Int64
-    public var origin: String
-    public var eventID: String
-    public var dedupeKey: String?
-    public var seq: Int64
-    public var rawJSON: String
-    public var receivedAt: Date
-
-    public var id: Int64 { revisionID }
-
-    public init(
-        revisionID: Int64,
-        origin: String,
-        eventID: String,
-        dedupeKey: String? = nil,
-        seq: Int64,
-        rawJSON: String,
-        receivedAt: Date
-    ) {
-        self.revisionID = revisionID
-        self.origin = origin
-        self.eventID = eventID
-        self.dedupeKey = dedupeKey
-        self.seq = seq
-        self.rawJSON = rawJSON
-        self.receivedAt = receivedAt
-    }
-}
-
-/// Outcome of committing an inbound server event to SQLite.
+/// Outcome of upserting an inbound server event into the active `ServerEventStore`.
 public struct ServerEventIngestResult: Sendable, Equatable {
     public var event: ServerEvent
-    /// True when `(origin, id)` was newly inserted into `server_event`.
+    /// True when `(origin, id)` was newly created in the store.
     public var created: Bool
     /// True when an existing `(origin, id)` snapshot was advanced to a newer `seq`.
     public var updated: Bool
-    /// True when a new immutable row was appended to `server_event_revision`.
-    public var revisionInserted: Bool
 
-    public init(event: ServerEvent, created: Bool, updated: Bool, revisionInserted: Bool) {
+    public init(event: ServerEvent, created: Bool, updated: Bool) {
         self.event = event
         self.created = created
         self.updated = updated
-        self.revisionInserted = revisionInserted
     }
 
     /// True when this event is new or advanced to a newer sequence number and
@@ -251,16 +234,8 @@ public struct ServerEventIngestResult: Sendable, Equatable {
     public var isFresh: Bool { created || updated }
 }
 
-/// Promotes an interacted `ServerEvent` into the user's graph DB
-/// (`workspace/graph/graph.lbug` as a `ServerAlert` node linked to the owner).
-/// Implemented in `PeelAgent` (`StrutServerEventPromoter`) over `MemoryServer`.
-public protocol ServerEventGraphPromoter: Sendable {
-    /// Creates or updates the `ServerAlert` node for `event` and links it to the
-    /// owner node, returning the graph node's `ref_id`.
-    func promote(event: ServerEvent, interaction: ServerEventInteraction, at: Date) async throws -> String
-}
-
-/// Retention defaults for silently filtered, un-interacted raw events (`q1 = 30`).
+/// Retention defaults for silently filtered, un-interacted alerts (`q1 = 30`).
+/// Eligible `StrutMessage` nodes are archived in place (`status = "archived"`).
 public enum ServerEventRetention {
     /// Days to keep silently filtered, un-interacted raw events before offering
     /// optional archiving (`0` means keep forever).

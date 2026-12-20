@@ -1,10 +1,12 @@
 import Foundation
 
 // Push & catch-up client for Stadeum server alerts (`GET /rooms` WebSocket +
-// `GET /inbox/changes?cursor=<seq>`). Per linked `BoxLink`, commits every raw
-// event to SQLite (`server_event` + `server_event_revision`) before firing any
-// downstream filtering callback, and provides the interaction hook that promotes
-// interacted alerts into the user's graph DB (`ServerEventGraphPromoter`).
+// `GET /inbox/changes?cursor=<seq>`). Per linked `BoxLink`, writes every raw
+// event to the active `ServerEventStore` (the user's personal Strut graph as a
+// `StrutMessage` node, or live in-memory fallback when no personal Strut is
+// connected) before firing any downstream filtering callback, persists
+// per-origin catch-up cursors in device-local preferences, and updates the
+// existing `StrutMessage` node directly on user interactions.
 
 /// Transport-level failures for inbox HTTP and WebSocket calls.
 public enum ServerInboxError: Error, Sendable, Equatable {
@@ -19,8 +21,7 @@ public enum ServerInboxError: Error, Sendable, Equatable {
 }
 
 /// Pure parsers for `GET /rooms` frames and `GET /inbox/changes` bodies that
-/// preserve each envelope's raw JSON object verbatim for `server_event.raw_json`
-/// and `server_event_revision.raw_json`.
+/// preserve each envelope's raw JSON object verbatim for `StrutMessage.meta.rawEnvelope`.
 public enum ServerInboxParser {
     /// Parses a `GET /rooms` WebSocket frame. Returns `(envelope, rawJSON)` for
     /// `{ "event": "inbox.message", "message": { ... } }`, or `nil` for other
@@ -76,6 +77,16 @@ public enum ServerInboxParser {
 public protocol ServerInboxTransport: Sendable {
     func fetchChanges(box: BoxLink, cursor: String?, limit: Int) async throws -> Data
     func openRoom(box: BoxLink) async throws -> AsyncThrowingStream<Data, any Error>
+    func fetchInbox(box: BoxLink, limit: Int) async throws -> Data
+    func patchInboxMessage(box: BoxLink, id: String, patch: [String: JSONValue]) async throws
+}
+
+extension ServerInboxTransport {
+    public func fetchInbox(box _: BoxLink, limit _: Int) async throws -> Data {
+        Data(#"{"messages":[]}"#.utf8)
+    }
+
+    public func patchInboxMessage(box _: BoxLink, id _: String, patch _: [String: JSONValue]) async throws {}
 }
 
 /// Production `ServerInboxTransport` over `Web.requestStrut` and `URLSessionWebSocketTask`.
@@ -153,27 +164,79 @@ public struct URLSessionServerInboxTransport: ServerInboxTransport {
         }
     }
 
+    public func fetchInbox(box: BoxLink, limit: Int) async throws -> Data {
+        var components = URLComponents(url: box.url.appending(path: "inbox"), resolvingAgainstBaseURL: true)
+        components?.queryItems = [
+            URLQueryItem(name: "full", value: "1"),
+            URLQueryItem(name: "limit", value: String(max(1, min(limit, 200)))),
+        ]
+        guard let url = components?.url else { throw ServerInboxError.invalidPayload }
+        let (status, data) = try await Web.requestStrut(
+            "GET",
+            url,
+            bearer: box.token,
+            limit: Self.changesLimit,
+            what: "inbox messages"
+        )
+        switch status {
+        case 200:
+            return data
+        case 401:
+            throw ServerInboxError.unauthorized
+        case 403:
+            throw ServerInboxError.forbidden(Self.errorMessage(from: data))
+        default:
+            throw ServerInboxError.httpStatus(status, Self.errorMessage(from: data))
+        }
+    }
+
+    public func patchInboxMessage(box: BoxLink, id: String, patch: [String: JSONValue]) async throws {
+        let url = box.url.appendingPathComponent("inbox").appendingPathComponent(id)
+        let body = try JSONEncoder().encode(JSONValue.object(patch))
+        let (status, data) = try await Web.requestStrut(
+            "PATCH",
+            url,
+            json: body,
+            bearer: box.token,
+            limit: Self.changesLimit,
+            what: "update inbox message"
+        )
+        switch status {
+        case 200..<300:
+            return
+        case 401:
+            throw ServerInboxError.unauthorized
+        case 403:
+            throw ServerInboxError.forbidden(Self.errorMessage(from: data))
+        default:
+            throw ServerInboxError.httpStatus(status, Self.errorMessage(from: data))
+        }
+    }
+
     private static func errorMessage(from data: Data) -> String? {
         (try? JSONDecoder().decode([String: String].self, from: data))?["error"]
     }
 }
 
 /// Maintains one `GET /rooms` WebSocket + `GET /inbox/changes` catch-up loop per
-/// linked `BoxLink`, committing every raw event to SQLite before firing
-/// `onEvent`, and exposing the user-interaction graph promotion hook.
+/// linked `BoxLink`, committing every raw event to the active `ServerEventStore`
+/// (`StrutMessage` in the user's personal Strut graph, or live in-memory fallback
+/// when no personal Strut is connected) before firing `onEvent`, and updating the
+/// same `StrutMessage` node directly on user interactions.
 public actor ServerInboxWatcher {
     public typealias EventHandler = @Sendable (ServerEventIngestResult) async -> Void
     public typealias TokenRefresher = @Sendable (URL) async throws -> BoxLink?
     public typealias SleepFn = @Sendable (TimeInterval) async throws -> Void
 
-    private let storage: Storage
+    private let cursorStore: any ServerInboxCursorStore
     private let transport: any ServerInboxTransport
+    private let fallbackStore: any ServerEventStore
     private let renewLink: TokenRefresher?
     private let onEvent: EventHandler?
     private let sleep: SleepFn
     private let now: @Sendable () -> Date
 
-    private var promoter: (any ServerEventGraphPromoter)?
+    private var store: any ServerEventStore
     private var ruleStore: (any ServerAlertRuleStore)?
     private var evaluator: (any ServerAlertEvaluator)?
     private var currentLinks: [URL: BoxLink] = [:]
@@ -185,9 +248,10 @@ public actor ServerInboxWatcher {
     private static let catchUpPageSize = 200
 
     public init(
-        storage: Storage,
+        store: (any ServerEventStore)? = nil,
+        fallbackStore: (any ServerEventStore)? = nil,
+        cursorStore: any ServerInboxCursorStore = InMemoryServerInboxCursorStore(),
         transport: any ServerInboxTransport = URLSessionServerInboxTransport(),
-        promoter: (any ServerEventGraphPromoter)? = nil,
         ruleStore: (any ServerAlertRuleStore)? = nil,
         evaluator: (any ServerAlertEvaluator)? = nil,
         renewLink: TokenRefresher? = nil,
@@ -197,9 +261,11 @@ public actor ServerInboxWatcher {
             try await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
         }
     ) {
-        self.storage = storage
+        let resolvedFallback = fallbackStore ?? LiveServerEventStore(transport: transport)
+        self.fallbackStore = resolvedFallback
+        self.store = store ?? resolvedFallback
+        self.cursorStore = cursorStore
         self.transport = transport
-        self.promoter = promoter
         self.ruleStore = ruleStore
         self.evaluator = evaluator
         self.renewLink = renewLink
@@ -208,9 +274,10 @@ public actor ServerInboxWatcher {
         self.sleep = sleep
     }
 
-    /// Updates the active graph promoter (e.g. when Mac's `BundledStrut` starts or stops).
-    public func setPromoter(_ promoter: (any ServerEventGraphPromoter)?) {
-        self.promoter = promoter
+    /// Switches the active `ServerEventStore` (e.g. when Mac's `BundledStrut` or
+    /// Peel Home Strut connects/disconnects; `nil` reverts to the live fallback store).
+    public func setStore(_ store: (any ServerEventStore)?) {
+        self.store = store ?? fallbackStore
     }
 
     /// Updates the active `Personal` -> `Server Alerts` Concept store.
@@ -223,9 +290,33 @@ public actor ServerInboxWatcher {
         self.evaluator = evaluator
     }
 
-    /// Persists the resolved wave-one delivery channel (`delivered_via`) on a logged `server_event`.
-    public func recordDelivery(origin: String, id: String, deliveredVia: String) throws {
-        try storage.setServerEventDeliveredVia(origin: origin, id: id, deliveredVia: deliveredVia)
+    /// Persists the resolved wave-one delivery channel (`deliveredVia`) on a stored alert.
+    public func recordDelivery(origin: String, id: String, deliveredVia: String) async throws {
+        try await store.setDeliveredVia(origin: origin, id: id, deliveredVia: deliveredVia)
+    }
+
+    /// Lists non-archived server alerts newest first from the active `ServerEventStore`.
+    public func events(
+        origin: String? = nil,
+        verdict: ServerEventVerdict? = nil,
+        includeArchived: Bool = false,
+        limit: Int = 200
+    ) async -> [ServerEvent] {
+        (try? await store.events(origin: origin, verdict: verdict, includeArchived: includeArchived, limit: limit)) ?? []
+    }
+
+    /// Returns per-origin server alert counts since `since` from the active `ServerEventStore`.
+    public func summaries(since: Date) async -> [String: ServerEventCounts] {
+        (try? await store.summaries(since: since)) ?? [:]
+    }
+
+    /// Archives silently filtered, un-interacted alerts older than `olderThanDays`
+    /// (`status = "archived"` in place on their `StrutMessage` nodes).
+    @discardableResult
+    public func archiveSilentEvents(
+        olderThanDays: Int = ServerEventRetention.defaultSilentRetentionDays
+    ) async -> Int {
+        (try? await store.archiveSilentEvents(olderThanDays: olderThanDays, now: now())) ?? 0
     }
 
     /// Reconciles active box watchers against the currently linked boxes.
@@ -263,14 +354,15 @@ public actor ServerInboxWatcher {
     }
 
     /// Runs a single catch-up pass for `box` via `GET /inbox/changes?cursor=<saved>`,
-    /// paginating while `more == true` and committing each page + cursor atomically
-    /// to SQLite before firing `onEvent` for fresh events.
+    /// paginating while `more == true`, upserting each event into the active
+    /// `ServerEventStore` and advancing the device-local cursor before firing
+    /// `onEvent` for fresh events.
     @discardableResult
     public func catchUp(box: BoxLink) async throws -> [ServerEventIngestResult] {
         var activeBox = box
         var renewed = false
         let origin = InboxEnvelope.normalizeOrigin(activeBox.url.absoluteString)
-        var cursor = try storage.serverInboxCursor(origin: origin)
+        var cursor = try cursorStore.serverInboxCursor(origin: origin)
         var allResults: [ServerEventIngestResult] = []
 
         while !Task.isCancelled {
@@ -288,12 +380,20 @@ public actor ServerInboxWatcher {
             }
 
             let parsed = try ServerInboxParser.parseChangesResponse(data)
-            let batchResults = try storage.ingestServerEventsBatch(
-                parsed.items,
-                origin: origin,
-                cursor: parsed.cursor,
-                receivedAt: now()
-            )
+            let batchTimestamp = now()
+            var batchResults: [ServerEventIngestResult] = []
+            batchResults.reserveCapacity(parsed.items.count)
+            for item in parsed.items {
+                let ingested = try await store.ingest(
+                    item.envelope,
+                    origin: origin,
+                    rawJSON: item.rawJSON,
+                    receivedAt: batchTimestamp
+                )
+                batchResults.append(ingested)
+            }
+            try cursorStore.setServerInboxCursor(parsed.cursor, for: origin, at: batchTimestamp)
+
             var evaluatedBatch: [ServerEventIngestResult] = []
             evaluatedBatch.reserveCapacity(batchResults.count)
             for item in batchResults {
@@ -310,7 +410,8 @@ public actor ServerInboxWatcher {
         return allResults
     }
 
-    /// Processes a single raw `GET /rooms` WebSocket frame: commits to SQLite first,
+    /// Processes a single raw `GET /rooms` WebSocket frame: upserts into the active
+    /// `ServerEventStore` first, advances the device-local cursor when caught up,
     /// evaluates against local alert rules when an evaluator is active, then notifies
     /// `onEvent` if the event is new or updated.
     @discardableResult
@@ -323,13 +424,20 @@ public actor ServerInboxWatcher {
             return nil
         }
         let origin = envelope.resolvedOrigin(fallback: box.url)
-        let ingested = try storage.ingestLiveServerEvent(
+        let timestamp = now()
+        let ingested = try await store.ingest(
             envelope,
             origin: origin,
             rawJSON: rawJSON,
-            advanceCursor: caughtUp,
-            receivedAt: now()
+            receivedAt: timestamp
         )
+        if caughtUp {
+            let existing = try cursorStore.serverInboxCursor(origin: origin)
+            let existingSeq = existing.flatMap(Int64.init) ?? 0
+            if envelope.seq > existingSeq {
+                try cursorStore.setServerInboxCursor(String(envelope.seq), for: origin, at: timestamp)
+            }
+        }
         let result = await evaluateIfNeeded(ingested, serverTitle: box.title)
         if result.isFresh, let onEvent {
             await onEvent(result)
@@ -337,12 +445,14 @@ public actor ServerInboxWatcher {
         return result
     }
 
-    /// Evaluates any logged events still in `.pending` verdict (e.g. ingested before
+    /// Evaluates any stored events still in `.pending` verdict (e.g. ingested before
     /// the local evaluator or Strut graph became available). Returns the number evaluated.
     @discardableResult
     public func evaluatePendingEvents(limit: Int = 50) async -> Int {
         guard let evaluator else { return 0 }
-        guard let pending = try? storage.serverEvents(verdict: .pending, limit: limit) else { return 0 }
+        guard let pending = try? await store.events(origin: nil, verdict: .pending, includeArchived: false, limit: limit) else {
+            return 0
+        }
         var evaluated = 0
         for event in pending {
             guard !Task.isCancelled else { break }
@@ -350,11 +460,12 @@ public actor ServerInboxWatcher {
             let outcome = await evaluator.evaluate(event: event, serverTitle: title)
             if outcome.verdict != .pending {
                 do {
-                    try storage.updateServerEventVerdict(
+                    try await store.updateVerdict(
                         origin: event.origin,
                         id: event.id,
                         verdict: outcome.verdict,
-                        reason: outcome.reason
+                        reason: outcome.reason,
+                        deliveredVia: nil
                     )
                     evaluated += 1
                 } catch {
@@ -365,11 +476,10 @@ public actor ServerInboxWatcher {
         return evaluated
     }
 
-    /// Interaction hook: records user interaction on `(origin, id)` in SQLite
-    /// immediately, promotes the event into the user's graph DB (`ServerAlert`)
-    /// storing `graph_ref_id` back on `server_event`, and for `.wanted`/`.noisy`
-    /// feedback appends/updates the matching `Personal` -> `Server Alerts`
-    /// Concept page so the local filter learns from the user.
+    /// Interaction hook: updates the alert's `StrutMessage` node directly (`readAt`,
+    /// `resolvedAt`, `status`, and `meta`) in the active `ServerEventStore`, and for
+    /// `.wanted`/`.noisy` feedback appends/updates the matching `Personal` ->
+    /// `Server Alerts` Concept page so the local filter learns from the user.
     @discardableResult
     public func recordInteraction(
         origin: String,
@@ -378,22 +488,16 @@ public actor ServerInboxWatcher {
         at: Date? = nil,
         note: String? = nil,
         serverTitle overrideServerTitle: String? = nil,
-        promoter overridePromoter: (any ServerEventGraphPromoter)? = nil,
         ruleStore overrideRuleStore: (any ServerAlertRuleStore)? = nil
     ) async throws -> ServerEvent? {
         let timestamp = at ?? now()
-        guard var event = try storage.recordServerEventInteraction(
+        guard let event = try await store.recordInteraction(
             origin: origin,
             id: id,
             interaction: interaction,
             at: timestamp
         ) else {
             return nil
-        }
-        if let activePromoter = overridePromoter ?? promoter {
-            let refID = try await activePromoter.promote(event: event, interaction: interaction, at: timestamp)
-            try storage.setServerEventGraphRef(origin: event.origin, id: event.id, graphRefID: refID)
-            event.graphRefID = refID
         }
         if let feedback = interaction.feedback,
            let activeRuleStore = overrideRuleStore ?? ruleStore {
@@ -416,11 +520,12 @@ public actor ServerInboxWatcher {
         guard result.isFresh, let evaluator else { return result }
         let outcome = await evaluator.evaluate(event: result.event, serverTitle: serverTitle)
         guard outcome.verdict != .pending else { return result }
-        try? storage.updateServerEventVerdict(
+        try? await store.updateVerdict(
             origin: result.event.origin,
             id: result.event.id,
             verdict: outcome.verdict,
-            reason: outcome.reason
+            reason: outcome.reason,
+            deliveredVia: nil
         )
         var updated = result
         updated.event.verdict = outcome.verdict
@@ -433,37 +538,6 @@ public actor ServerInboxWatcher {
         return currentLinks.values.first {
             InboxEnvelope.normalizeOrigin($0.url.absoluteString) == normalized
         }?.title
-    }
-
-    /// Promotes any interacted events that do not yet have a `graph_ref_id`
-    /// (e.g. interacted while offline or before the local Strut graph booted).
-    /// Returns the number of events successfully promoted.
-    @discardableResult
-    public func promotePendingInteractions(
-        promoter overridePromoter: (any ServerEventGraphPromoter)? = nil,
-        limit: Int = 50
-    ) async -> Int {
-        guard let activePromoter = overridePromoter ?? promoter else { return 0 }
-        guard let pending = try? storage.unpromotedInteractedServerEvents(limit: limit) else { return 0 }
-        var promoted = 0
-        for event in pending {
-            guard !Task.isCancelled else { break }
-            let interaction: ServerEventInteraction = switch event.userFeedback {
-            case .wanted: .wanted
-            case .noisy: .noisy
-            case nil: .opened
-            }
-            let at = event.interactedAt ?? now()
-            do {
-                let refID = try await activePromoter.promote(event: event, interaction: interaction, at: at)
-                try storage.setServerEventGraphRef(origin: event.origin, id: event.id, graphRefID: refID)
-                promoted += 1
-            } catch {
-                // Leave graph_ref_id NULL so the next pass retries cleanly.
-                continue
-            }
-        }
-        return promoted
     }
 
     // MARK: - Per-box connection loop

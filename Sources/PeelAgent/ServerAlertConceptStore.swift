@@ -2,6 +2,14 @@ import AgentKit
 import Foundation
 import PeelCore
 
+/// Minimal seam over `MemoryServer.run(step:_:slow:)` so `PeelAgent` graph
+/// stores can be unit-tested against a stub without launching `BundledStrut`.
+public protocol GraphStepRunner: Sendable {
+    func run(step path: String, _ arguments: AgentKit.JSONValue, slow: Bool) async throws -> AgentKit.JSONValue
+}
+
+extension MemoryServer: GraphStepRunner {}
+
 /// Reads, creates, and updates the `Personal` -> `Server Alerts` -> `<server> alerts`
 /// Concept hierarchy in the user's local graph DB (`workspace/graph/graph.lbug`) via
 /// Peel's bundled Strut (`MemoryServer`).

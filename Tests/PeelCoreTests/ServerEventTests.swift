@@ -1,10 +1,11 @@
 import Foundation
+import GRDB
 import Synchronization
 import Testing
 @testable import PeelCore
 @testable import PeelTestSupport
 
-@Suite("ServerEvent storage, push/catch-up client, and graph promotion")
+@Suite("Graph-native ServerEventStore, live fallback, migration v50, and push/catch-up client")
 struct ServerEventTests {
     private func makeBox(
         url: String = "https://strut.stakwork.stadeum.ai",
@@ -58,54 +59,289 @@ struct ServerEventTests {
         return String(decoding: try encoder.encode(envelope), as: UTF8.self)
     }
 
-    @Test("Append-only SQLite log keeps latest snapshot and immutable revision history on dedupeKey updates")
-    func appendOnlyAndRevisions() throws {
-        let profile = TempProfile()
-        let storage = try profile.storage()
+    /// In-memory stub implementing `StrutServerEventClient` (simulating Strut's
+    /// graph-backed `StrutMessage` upsert, `GET /inbox?full=1`, and `PATCH /inbox/:id`).
+    private final class StubStrutClient: StrutServerEventClient, @unchecked Sendable {
+        struct State {
+            var nextSeq: Int64 = 1
+            var byDedupeKey: [String: String] = [:]
+            var messages: [String: [String: JSONValue]] = [:]
+            var deliverCalls: [[String: JSONValue]] = []
+            var patchCalls: [(id: String, patch: [String: JSONValue])] = []
+        }
+
+        let state = Mutex(State())
+
+        func deliver(_ input: [String: JSONValue]) async throws -> JSONValue {
+            state.withLock { s in
+                s.deliverCalls.append(input)
+                let dedupeKey = input["dedupeKey"]?.string
+                let existingID = dedupeKey.flatMap { s.byDedupeKey[$0] }
+                let id = existingID ?? "sm_\(s.nextSeq)"
+                let created = existingID == nil
+                let seq = s.nextSeq
+                s.nextSeq += 1
+
+                var existingMeta = existingID.flatMap { s.messages[$0]?["meta"]?.objectValue } ?? [:]
+                if let incomingMeta = input["meta"]?.objectValue {
+                    for (k, v) in incomingMeta {
+                        if v == .null {
+                            existingMeta.removeValue(forKey: k)
+                        } else {
+                            existingMeta[k] = v
+                        }
+                    }
+                }
+
+                var record = existingID.flatMap { s.messages[$0] } ?? [:]
+                record["id"] = .string(id)
+                record["seq"] = .int(seq)
+                record["title"] = input["title"] ?? .string("")
+                record["kind"] = input["kind"] ?? .string("alert")
+                record["severity"] = input["severity"] ?? .string("normal")
+                record["status"] = input["status"] ?? .string("open")
+                if let summary = input["summary"] { record["summary"] = summary }
+                if let origin = input["origin"] { record["origin"] = origin }
+                if let originId = input["originId"] { record["originId"] = originId }
+                if let dedupeKey {
+                    record["dedupeKey"] = .string(dedupeKey)
+                    s.byDedupeKey[dedupeKey] = id
+                }
+                record["meta"] = .object(existingMeta)
+                s.messages[id] = record
+
+                return .object([
+                    "id": .string(id),
+                    "seq": .int(seq),
+                    "created": .bool(created),
+                    "message": .object(record),
+                ])
+            }
+        }
+
+        func listMessages(origin: String?, status: String?, limit: Int, beforeSeq _: Int64?) async throws -> [JSONValue] {
+            state.withLock { s in
+                let filtered = s.messages.values.filter { msg in
+                    if let origin, msg["origin"]?.string != origin { return false }
+                    if let status, msg["status"]?.string != status { return false }
+                    return true
+                }
+                return Array(filtered.prefix(limit)).map { .object($0) }
+            }
+        }
+
+        func patchMessage(id: String, patch: [String: JSONValue]) async throws -> JSONValue {
+            state.withLock { s in
+                s.patchCalls.append((id, patch))
+                guard var record = s.messages[id] else {
+                    return .object(["id": .string(id)])
+                }
+                for (k, v) in patch {
+                    if k == "meta", let metaPatch = v.objectValue {
+                        var existingMeta = record["meta"]?.objectValue ?? [:]
+                        for (mk, mv) in metaPatch {
+                            if mv == .null {
+                                existingMeta.removeValue(forKey: mk)
+                            } else {
+                                existingMeta[mk] = mv
+                            }
+                        }
+                        record["meta"] = .object(existingMeta)
+                    } else if v == .null {
+                        record.removeValue(forKey: k)
+                    } else {
+                        record[k] = v
+                    }
+                }
+                s.messages[id] = record
+                return .object(record)
+            }
+        }
+    }
+
+    @Test("StrutServerEventStore upserts StrutMessage with remote dedupeKey, preserves metadata on updates, and updates in place on interaction")
+    func strutStoreUpsertAndDirectInteraction() async throws {
+        let client = StubStrutClient()
+        let store = StrutServerEventStore(client: client, actor: "owner")
         let origin = "https://strut.stakwork.stadeum.ai"
         let t1 = Date(timeIntervalSince1970: 1_766_140_800)
         let t2 = Date(timeIntervalSince1970: 1_766_141_400)
 
-        let pending = makeEnvelope(seq: 10, severity: "high", title: "Deploy waiting", pointer: ["proposalId": .string("prop_123"), "status": .string("pending")])
-        let r1 = try storage.ingestServerEvent(pending, origin: origin, rawJSON: try rawJSON(pending), receivedAt: t1)
+        let pending = makeEnvelope(
+            seq: 10,
+            severity: "high",
+            title: "Deploy waiting",
+            pointer: ["proposalId": .string("prop_123"), "status": .string("pending")]
+        )
+        let r1 = try await store.ingest(pending, origin: origin, rawJSON: try rawJSON(pending), receivedAt: t1)
         #expect(r1.created == true)
         #expect(r1.updated == false)
-        #expect(r1.revisionInserted == true)
         #expect(r1.event.verdict == .pending)
         #expect(r1.event.seq == 10)
+        #expect(r1.event.graphRefID == "sm_1")
 
-        // Duplicate delivery of the exact same (origin, id, seq) is idempotent.
-        let dup = try storage.ingestServerEvent(pending, origin: origin, rawJSON: try rawJSON(pending), receivedAt: t1)
+        // Verify deliver payload uses remote:<origin>:<id>, originId, and meta.
+        let deliver1 = try #require(client.state.withLock { $0.deliverCalls.first })
+        #expect(deliver1["dedupeKey"] == .string("remote:\(origin):msg_01"))
+        #expect(deliver1["origin"] == .string(origin))
+        #expect(deliver1["originId"] == .string("msg_01"))
+        #expect(deliver1["meta"]?.field("remoteSeq") == .int(10))
+        #expect(deliver1["meta"]?.field("verdict") == .string("pending"))
+
+        // Duplicate delivery of the exact same (origin, id, seq) is idempotent with no extra deliver call.
+        let dup = try await store.ingest(pending, origin: origin, rawJSON: try rawJSON(pending), receivedAt: t1)
         #expect(dup.created == false)
         #expect(dup.updated == false)
-        #expect(dup.revisionInserted == false)
         #expect(dup.isFresh == false)
+        #expect(client.state.withLock { $0.deliverCalls.count } == 1)
 
-        // Record a user interaction and graph_ref_id before the server updates the proposal.
-        _ = try storage.recordServerEventInteraction(origin: origin, id: "msg_01", interaction: .wanted, at: t1)
-        try storage.setServerEventGraphRef(origin: origin, id: "msg_01", graphRefID: "node_alert_1")
-        try storage.updateServerEventVerdict(origin: origin, id: "msg_01", verdict: .alert, reason: "Important deploy", deliveredVia: "banner")
+        // Update verdict, delivery channel, and user interaction directly on the StrutMessage node.
+        try await store.updateVerdict(origin: origin, id: "msg_01", verdict: .alert, reason: "Important deploy", deliveredVia: "banner")
+        let interacted = try await store.recordInteraction(origin: origin, id: "msg_01", interaction: .wanted, at: t1)
+        #expect(interacted?.graphRefID == "sm_1")
+        #expect(interacted?.userFeedback == .wanted)
+        #expect(interacted?.interactedAt == t1)
+        #expect(interacted?.readAt == t1)
 
-        // An update with the same dedupeKey arrives with higher seq: snapshot advances while preserving user interaction & graph_ref_id.
-        let approved = makeEnvelope(seq: 12, severity: "normal", title: "Deploy approved", pointer: ["proposalId": .string("prop_123"), "status": .string("approved")])
-        let r2 = try storage.ingestServerEvent(approved, origin: origin, rawJSON: try rawJSON(approved), receivedAt: t2)
+        // Higher seq upserts latest state only (d2 = a), preserving userFeedback, interactedAt, deliveredVia, and graphRefID.
+        let approved = makeEnvelope(
+            seq: 12,
+            severity: "normal",
+            title: "Deploy approved",
+            pointer: ["proposalId": .string("prop_123"), "status": .string("approved")]
+        )
+        let r2 = try await store.ingest(approved, origin: origin, rawJSON: try rawJSON(approved), receivedAt: t2)
         #expect(r2.created == false)
         #expect(r2.updated == true)
-        #expect(r2.revisionInserted == true)
         #expect(r2.event.title == "Deploy approved")
         #expect(r2.event.seq == 12)
         #expect(r2.event.verdict == .pending)
         #expect(r2.event.userFeedback == .wanted)
-        #expect(r2.event.graphRefID == "node_alert_1")
         #expect(r2.event.deliveredVia == "banner")
+        #expect(r2.event.graphRefID == "sm_1")
         #expect(r2.event.decodedEnvelope()?.sender == "paulitoi-1")
 
-        // Both raw payloads are preserved immutably in server_event_revision.
-        let revisions = try storage.serverEventRevisions(origin: origin, eventID: "msg_01")
-        #expect(revisions.count == 2)
-        #expect(revisions.map(\.seq) == [10, 12])
-        #expect(revisions[0].rawJSON.contains("Deploy waiting"))
-        #expect(revisions[1].rawJSON.contains("Deploy approved"))
+        // A fresh StrutServerEventStore instance hydrates the same state from StrutMessage nodes.
+        let reloadedStore = StrutServerEventStore(client: client, actor: "owner")
+        let reloaded = try await reloadedStore.event(origin: origin, id: "msg_01")
+        #expect(reloaded?.title == "Deploy approved")
+        #expect(reloaded?.seq == 12)
+        #expect(reloaded?.userFeedback == .wanted)
+        #expect(reloaded?.deliveredVia == "banner")
+        #expect(reloaded?.graphRefID == "sm_1")
+    }
+
+    @Test("30-day silent retention archives silent un-interacted StrutMessage nodes in place (status: archived)")
+    func silentRetentionArchivesInPlace() async throws {
+        let client = StubStrutClient()
+        let store = StrutServerEventStore(client: client, actor: "owner")
+        let origin = "https://strut.stakwork.stadeum.ai"
+        let now = Date(timeIntervalSince1970: 1_766_140_800)
+        let oldDate = now.addingTimeInterval(-35 * 24 * 3600)
+        let recentDate = now.addingTimeInterval(-5 * 24 * 3600)
+
+        // 1. Old silent, un-interacted -> archivable
+        let e1 = makeEnvelope(id: "old_silent", seq: 1)
+        _ = try await store.ingest(e1, origin: origin, rawJSON: try rawJSON(e1), receivedAt: oldDate)
+        try await store.updateVerdict(origin: origin, id: "old_silent", verdict: .silent)
+
+        // 2. Old silent, interacted -> MUST NOT be archived
+        let e2 = makeEnvelope(id: "old_interacted", seq: 2)
+        _ = try await store.ingest(e2, origin: origin, rawJSON: try rawJSON(e2), receivedAt: oldDate)
+        try await store.updateVerdict(origin: origin, id: "old_interacted", verdict: .silent)
+        _ = try await store.recordInteraction(origin: origin, id: "old_interacted", interaction: .opened, at: oldDate)
+
+        // 3. Recent silent -> MUST NOT be archived
+        let e3 = makeEnvelope(id: "recent_silent", seq: 3)
+        _ = try await store.ingest(e3, origin: origin, rawJSON: try rawJSON(e3), receivedAt: recentDate)
+        try await store.updateVerdict(origin: origin, id: "recent_silent", verdict: .silent)
+
+        let archivable = try await store.archivableSilentEvents(olderThanDays: 30, now: now)
+        #expect(archivable.map(\.id) == ["old_silent"])
+
+        let archivedCount = try await store.archiveSilentEvents(olderThanDays: 30, now: now)
+        #expect(archivedCount == 1)
+
+        // Active listing excludes archived items, while the StrutMessage node itself is archived in place.
+        let active = try await store.events(origin: origin, includeArchived: false, limit: 50)
+        #expect(Set(active.map(\.id)) == ["old_interacted", "recent_silent"])
+
+        let allIncludingArchived = try await store.events(origin: origin, includeArchived: true, limit: 50)
+        let archivedItem = allIncludingArchived.first { $0.id == "old_silent" }
+        #expect(archivedItem?.status == "archived")
+    }
+
+    @Test("GRDB migration v50 drops SQLite alert tables and keeps catch-up cursors in device-local preferences")
+    func migrationV50DropsTablesAndUsesDeviceCursor() throws {
+        let profile = TempProfile()
+        let storage = try profile.storage()
+
+        let droppedTables = try storage.pool.read { db in
+            try String.fetchAll(
+                db,
+                sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('server_event', 'server_event_revision', 'server_inbox_cursor')"
+            )
+        }
+        #expect(droppedTables.isEmpty)
+
+        let origin = "https://strut.stakwork.stadeum.ai/"
+        #expect(try storage.serverInboxCursor(origin: origin) == nil)
+        try storage.setServerInboxCursor("42", for: origin)
+        #expect(try storage.serverInboxCursor(origin: "https://strut.stakwork.stadeum.ai") == "42")
+        #expect(!Preferences.synced.contains("device.server_inbox_cursor"))
+    }
+
+    @Test("LiveServerEventStore fallback reads live from linked Stadeum GET /inbox with zero SQLite storage")
+    func liveFallbackReadsFromLinkedServer() async throws {
+        let box = makeBox()
+        final class LiveStubTransport: ServerInboxTransport, @unchecked Sendable {
+            let patched = Mutex<[(id: String, patch: [String: JSONValue])]>([])
+            func fetchChanges(box _: BoxLink, cursor _: String?, limit _: Int) async throws -> Data {
+                Data(#"{"cursor":"0","messages":[]}"#.utf8)
+            }
+            func openRoom(box _: BoxLink) async throws -> AsyncThrowingStream<Data, any Error> {
+                AsyncThrowingStream { $0.finish() }
+            }
+            func fetchInbox(box _: BoxLink, limit _: Int) async throws -> Data {
+                Data("""
+                {
+                  "cursor": "9",
+                  "messages": [{
+                    "id": "remote_9",
+                    "origin": "https://strut.stakwork.stadeum.ai",
+                    "seq": 9,
+                    "kind": "alert",
+                    "severity": "urgent",
+                    "status": "open",
+                    "title": "Build server unreachable",
+                    "createdAt": "2026-12-20T10:00:00Z",
+                    "updatedAt": "2026-12-20T10:00:00Z"
+                  }]
+                }
+                """.utf8)
+            }
+            func patchInboxMessage(box _: BoxLink, id: String, patch: [String: JSONValue]) async throws {
+                patched.withLock { $0.append((id, patch)) }
+            }
+        }
+
+        let transport = LiveStubTransport()
+        let liveStore = LiveServerEventStore(transport: transport, linksProvider: { [box] })
+
+        let listed = try await liveStore.events(limit: 50)
+        #expect(listed.count == 1)
+        #expect(listed[0].id == "remote_9")
+        #expect(listed[0].title == "Build server unreachable")
+        #expect(listed[0].graphRefID == nil)
+
+        let updated = try await liveStore.recordInteraction(
+            origin: box.url.absoluteString,
+            id: "remote_9",
+            interaction: .approved
+        )
+        #expect(updated?.status == "done")
+        #expect(updated?.resolvedAt != nil)
+        #expect(transport.patched.withLock { $0.first?.id } == "remote_9")
     }
 
     @Test("Room frame parser extracts inbox.message with sender and pointer.status and ignores other room events")
@@ -138,10 +374,12 @@ struct ServerEventTests {
         #expect(try ServerInboxParser.parseRoomFrame(runEndFrame) == nil)
     }
 
-    @Test("Catch-up paginates, commits to SQLite before firing onEvent, and auto-renews token once on 401")
+    @Test("Catch-up paginates, writes to ServerEventStore before firing onEvent, persists device cursor, and auto-renews token once on 401")
     func catchUpAndTokenRenewal() async throws {
         let profile = TempProfile()
         let storage = try profile.storage()
+        let client = StubStrutClient()
+        let eventStore = StrutServerEventStore(client: client, actor: "owner")
         let box = makeBox(token: "expired-token")
         let renewedBox = makeBox(token: "fresh-token")
 
@@ -196,13 +434,14 @@ struct ServerEventTests {
         let alreadyPersistedInCallback = Mutex<Bool>(true)
 
         let watcher = ServerInboxWatcher(
-            storage: storage,
+            store: eventStore,
+            cursorStore: storage,
             transport: transport,
             renewLink: { _ in renewedBox },
             onEvent: { result in
-                // Verify raw event was ALREADY committed to SQLite before downstream callback ran.
-                let row = try? storage.serverEvent(origin: result.event.origin, id: result.event.id)
-                if row == nil {
+                // Verify raw event was ALREADY persisted in ServerEventStore before downstream callback ran.
+                let stored = try? await eventStore.event(origin: result.event.origin, id: result.event.id)
+                if stored == nil {
                     alreadyPersistedInCallback.withLock { $0 = false }
                 }
                 seenInCallback.withLock { $0.append(result.event.id) }
@@ -220,77 +459,5 @@ struct ServerEventTests {
         #expect(recordedCalls[0].token == "expired-token")
         #expect(recordedCalls[1].token == "fresh-token")
         #expect(recordedCalls[2].cursor == "1")
-    }
-
-    @Test("Interaction hook promotes alert to graph DB and saves graph_ref_id without duplicating")
-    func interactionPromotesToGraph() async throws {
-        let profile = TempProfile()
-        let storage = try profile.storage()
-        let origin = "https://strut.stakwork.stadeum.ai"
-        let env = makeEnvelope(id: "msg_promote", seq: 7)
-        _ = try storage.ingestServerEvent(env, origin: origin, rawJSON: try rawJSON(env))
-
-        final class RecordingPromoter: ServerEventGraphPromoter, @unchecked Sendable {
-            let calls = Mutex<[(eventID: String, existingRef: String?, interaction: ServerEventInteraction)]>([])
-            func promote(event: ServerEvent, interaction: ServerEventInteraction, at: Date) async throws -> String {
-                calls.withLock { $0.append((event.id, event.graphRefID, interaction)) }
-                return event.graphRefID ?? "graph_ref_42"
-            }
-        }
-
-        let promoter = RecordingPromoter()
-        let watcher = ServerInboxWatcher(storage: storage, promoter: promoter)
-
-        // First interaction promotes and stores graph_ref_id.
-        let first = try await watcher.recordInteraction(origin: origin, id: "msg_promote", interaction: .opened)
-        #expect(first?.graphRefID == "graph_ref_42")
-        #expect(first?.interactedAt != nil)
-
-        // Second interaction sees graph_ref_id already saved on server_event so it updates instead of duplicating.
-        let second = try await watcher.recordInteraction(origin: origin, id: "msg_promote", interaction: .wanted)
-        #expect(second?.graphRefID == "graph_ref_42")
-        #expect(second?.userFeedback == .wanted)
-
-        let recorded = promoter.calls.withLock { $0 }
-        #expect(recorded.count == 2)
-        #expect(recorded[0].existingRef == nil)
-        #expect(recorded[1].existingRef == "graph_ref_42")
-        #expect(recorded[1].interaction == .wanted)
-    }
-
-    @Test("30-day silent retention archives only old un-interacted silent events")
-    func silentRetention30Days() throws {
-        let profile = TempProfile()
-        let storage = try profile.storage()
-        let origin = "https://strut.stakwork.stadeum.ai"
-        let now = Date(timeIntervalSince1970: 1_766_140_800)
-        let oldDate = now.addingTimeInterval(-35 * 24 * 3600)
-        let recentDate = now.addingTimeInterval(-5 * 24 * 3600)
-
-        // 1. Old silent, un-interacted -> archivable
-        let e1 = makeEnvelope(id: "old_silent", seq: 1)
-        _ = try storage.ingestServerEvent(e1, origin: origin, rawJSON: try rawJSON(e1), receivedAt: oldDate)
-        try storage.updateServerEventVerdict(origin: origin, id: "old_silent", verdict: .silent)
-
-        // 2. Old silent, interacted -> MUST NOT be archived
-        let e2 = makeEnvelope(id: "old_interacted", seq: 2)
-        _ = try storage.ingestServerEvent(e2, origin: origin, rawJSON: try rawJSON(e2), receivedAt: oldDate)
-        try storage.updateServerEventVerdict(origin: origin, id: "old_interacted", verdict: .silent)
-        _ = try storage.recordServerEventInteraction(origin: origin, id: "old_interacted", interaction: .opened, at: oldDate)
-
-        // 3. Recent silent -> MUST NOT be archived
-        let e3 = makeEnvelope(id: "recent_silent", seq: 3)
-        _ = try storage.ingestServerEvent(e3, origin: origin, rawJSON: try rawJSON(e3), receivedAt: recentDate)
-        try storage.updateServerEventVerdict(origin: origin, id: "recent_silent", verdict: .silent)
-
-        let archivable = try storage.archivableSilentServerEvents(olderThanDays: 30, now: now)
-        #expect(archivable.map(\.id) == ["old_silent"])
-
-        let archivedCount = try storage.archiveSilentServerEvents(olderThanDays: 30, now: now)
-        #expect(archivedCount == 1)
-        #expect(try storage.serverEvent(origin: origin, id: "old_silent") == nil)
-        #expect(try storage.serverEventRevisions(origin: origin, eventID: "old_silent").isEmpty)
-        #expect(try storage.serverEvent(origin: origin, id: "old_interacted") != nil)
-        #expect(try storage.serverEvent(origin: origin, id: "recent_silent") != nil)
     }
 }

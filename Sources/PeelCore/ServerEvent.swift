@@ -100,15 +100,6 @@ public struct InboxEnvelope: Codable, Sendable, Equatable {
         ServerEventSeverity(rawValue: severity) ?? .normal
     }
 
-    /// Canonical origin string: uses `origin` when present, falling back to the
-    /// linked server's normalized base URL (trailing slashes trimmed).
-    public func resolvedOrigin(fallback: URL) -> String {
-        if let raw = origin?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
-            return Self.normalizeOrigin(raw)
-        }
-        return Self.normalizeOrigin(fallback.absoluteString)
-    }
-
     public static func normalizeOrigin(_ raw: String) -> String {
         var result = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         while result.hasSuffix("/") { result.removeLast() }

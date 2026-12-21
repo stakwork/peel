@@ -429,7 +429,9 @@ struct ServerEventTests {
         }
         """.utf8)
 
-        let transport = StubTransport(pages: [nil: page1, "1": page2])
+        // A box this device has read before: its cursor is saved.
+        try storage.setServerInboxCursor("0", for: box.url.absoluteString)
+        let transport = StubTransport(pages: ["0": page1, "1": page2])
         let seenInCallback = Mutex<[String]>([])
         let alreadyPersistedInCallback = Mutex<Bool>(true)
 
@@ -459,5 +461,125 @@ struct ServerEventTests {
         #expect(recordedCalls[0].token == "expired-token")
         #expect(recordedCalls[1].token == "fresh-token")
         #expect(recordedCalls[2].cursor == "1")
+    }
+
+    /// One page of `/inbox/changes` holding `messages`, each `(id, seq, severity)`.
+    private func changesPage(cursor: String, _ messages: [(id: String, seq: Int64, severity: String)]) -> Data {
+        let items = messages.map { m in
+            """
+            {"id":"\(m.id)","origin":"https://strut.stakwork.stadeum.ai","seq":\(m.seq),"kind":"job",\
+            "severity":"\(m.severity)","title":"T \(m.id)","createdAt":"2026-12-19T10:00:00Z","updatedAt":"2026-12-19T10:00:00Z"}
+            """
+        }
+        return Data(#"{"cursor":"\#(cursor)","messages":[\#(items.joined(separator: ","))]}"#.utf8)
+    }
+
+    private final class PagedTransport: ServerInboxTransport, @unchecked Sendable {
+        let pages: [String?: Data]
+        init(_ pages: [String?: Data]) { self.pages = pages }
+        func fetchChanges(box: BoxLink, cursor: String?, limit: Int) async throws -> Data {
+            guard let page = pages[cursor] else { throw ServerInboxError.httpStatus(500, nil) }
+            return page
+        }
+        func openRoom(box: BoxLink) async throws -> AsyncThrowingStream<Data, any Error> {
+            AsyncThrowingStream { $0.finish() }
+        }
+    }
+
+    private final class CountingEvaluator: ServerAlertEvaluator, @unchecked Sendable {
+        let calls = Mutex(0)
+        func evaluate(event: ServerEvent, serverTitle: String?) async -> ServerAlertEvaluation {
+            calls.withLock { $0 += 1 }
+            return ServerAlertEvaluation(verdict: .urgent, reason: "test", usedModel: false)
+        }
+    }
+
+    @Test("The first read of a box keeps its backlog silent; what comes after is evaluated and notified")
+    func firstReadIsBacklog() async throws {
+        let box = makeBox()
+        let store = LiveServerEventStore()
+        let cursors = InMemoryServerInboxCursorStore()
+        let evaluator = CountingEvaluator()
+        let notified = Mutex<[String]>([])
+        let watcher = ServerInboxWatcher(
+            store: store,
+            cursorStore: cursors,
+            transport: PagedTransport([
+                nil: changesPage(cursor: "2", [("old_1", 1, "urgent"), ("old_2", 2, "high")]),
+                "2": changesPage(cursor: "3", [("new_3", 3, "urgent")]),
+            ]),
+            evaluator: evaluator,
+            onEvent: { result in notified.withLock { $0.append(result.event.id) } }
+        )
+
+        try await watcher.catchUp(box: box)
+        #expect(notified.withLock { $0 }.isEmpty)
+        #expect(evaluator.calls.withLock { $0 } == 0)
+        let old = try await store.event(origin: box.url.absoluteString, id: "old_1")
+        #expect(old?.verdict == .silent)
+        #expect(old?.verdictReason == ServerInboxWatcher.backlogReason)
+        #expect(try cursors.serverInboxCursor(origin: box.url.absoluteString) == "2")
+
+        try await watcher.catchUp(box: box)
+        #expect(notified.withLock { $0 } == ["new_3"])
+        #expect(evaluator.calls.withLock { $0 } == 1)
+    }
+
+    @Test("A live frame is filed under the box it came on, whatever origin it names, so catch-up finds it")
+    func liveFrameIsFiledUnderItsBox() async throws {
+        let box = makeBox(url: "https://box-a.example")
+        let store = LiveServerEventStore()
+        let cursors = InMemoryServerInboxCursorStore()
+        try cursors.setServerInboxCursor("4", for: box.url.absoluteString)
+        let message = """
+        {"id":"msg_5","origin":"https://box-b.example","seq":5,"kind":"job",\
+        "severity":"urgent","title":"Deploy failed","createdAt":"2026-12-19T10:00:00Z","updatedAt":"2026-12-19T10:00:00Z"}
+        """
+        let notified = Mutex(0)
+        let watcher = ServerInboxWatcher(
+            store: store,
+            cursorStore: cursors,
+            transport: PagedTransport(["4": Data(#"{"cursor":"5","messages":[\#(message)]}"#.utf8)]),
+            onEvent: { _ in notified.withLock { $0 += 1 } }
+        )
+
+        // Arriving while catch-up still runs, so the cursor stays at 4 and
+        // catch-up then returns the same message.
+        let frame = Data(#"{"event":"inbox.message","message":\#(message)}"#.utf8)
+        let live = try await watcher.handleRoomFrame(frame, box: box, caughtUp: false)
+        #expect(live?.event.origin == "https://box-a.example")
+        #expect(try await store.event(origin: "https://box-b.example", id: "msg_5") == nil)
+        // The same message from catch-up is not new.
+        try await watcher.catchUp(box: box)
+        #expect(notified.withLock { $0 } == 1)
+    }
+
+    @Test("A box whose strut has no inbox yet (404) is tried again in an hour, not every 30 seconds")
+    func noInboxWaitsAnHour() async throws {
+        let box = makeBox()
+        final class NoInbox: ServerInboxTransport, @unchecked Sendable {
+            func fetchChanges(box: BoxLink, cursor: String?, limit: Int) async throws -> Data {
+                throw ServerInboxError.httpStatus(404, "not found")
+            }
+            func openRoom(box: BoxLink) async throws -> AsyncThrowingStream<Data, any Error> {
+                AsyncThrowingStream { $0.finish() }
+            }
+        }
+        let waits = Mutex<[TimeInterval]>([])
+        let watcher = ServerInboxWatcher(
+            store: LiveServerEventStore(),
+            transport: NoInbox(),
+            sleep: { seconds in
+                waits.withLock { $0.append(seconds) }
+                try await Task.sleep(for: .seconds(3600))
+            }
+        )
+
+        await watcher.sync(links: [box])
+        for _ in 0..<200 where waits.withLock({ $0.isEmpty }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        await watcher.stopAll()
+        #expect(waits.withLock { $0 } == [ServerInboxWatcher.noInboxRetry])
     }
 }

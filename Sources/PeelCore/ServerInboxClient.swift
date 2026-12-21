@@ -245,6 +245,10 @@ public actor ServerInboxWatcher {
     /// Backoff bounds for reconnect retries (seconds).
     private static let initialBackoff: TimeInterval = 1
     private static let maxBackoff: TimeInterval = 30
+    /// How long a box whose strut answers 404 for `/inbox/changes` waits before trying again.
+    static let noInboxRetry: TimeInterval = 60 * 60
+    /// `verdictReason` of an alert filed silent as backlog (`catchUp`).
+    public static let backlogReason = "Already on the server when this device started reading it"
     private static let catchUpPageSize = 200
 
     public init(
@@ -363,6 +367,10 @@ public actor ServerInboxWatcher {
         var renewed = false
         let origin = InboxEnvelope.normalizeOrigin(activeBox.url.absoluteString)
         var cursor = try cursorStore.serverInboxCursor(origin: origin)
+        // No saved cursor (a new link, install or restore): strut answers from
+        // the start of the person's inbox, up to its last 1 000 messages. That
+        // backlog is kept but filed silent, not evaluated and not notified.
+        let backlog = cursor == nil
         var allResults: [ServerEventIngestResult] = []
 
         while !Task.isCancelled {
@@ -384,15 +392,32 @@ public actor ServerInboxWatcher {
             var batchResults: [ServerEventIngestResult] = []
             batchResults.reserveCapacity(parsed.items.count)
             for item in parsed.items {
-                let ingested = try await store.ingest(
+                var ingested = try await store.ingest(
                     item.envelope,
                     origin: origin,
                     rawJSON: item.rawJSON,
                     receivedAt: batchTimestamp
                 )
+                if backlog, ingested.isFresh {
+                    try await store.updateVerdict(
+                        origin: origin,
+                        id: ingested.event.id,
+                        verdict: .silent,
+                        reason: Self.backlogReason,
+                        deliveredVia: nil
+                    )
+                    ingested.event.verdict = .silent
+                    ingested.event.verdictReason = Self.backlogReason
+                }
                 batchResults.append(ingested)
             }
             try cursorStore.setServerInboxCursor(parsed.cursor, for: origin, at: batchTimestamp)
+            if backlog {
+                allResults.append(contentsOf: batchResults)
+                cursor = parsed.cursor
+                if !parsed.more { break }
+                continue
+            }
 
             var evaluatedBatch: [ServerEventIngestResult] = []
             evaluatedBatch.reserveCapacity(batchResults.count)
@@ -423,7 +448,11 @@ public actor ServerInboxWatcher {
         guard let (envelope, rawJSON) = try ServerInboxParser.parseRoomFrame(data) else {
             return nil
         }
-        let origin = envelope.resolvedOrigin(fallback: box.url)
+        // Filed under the box the frame came on, as catch-up files it. The
+        // message's own `origin` is whatever the sending workflow set, so
+        // trusting it could split one alert into two, or give it another
+        // box's name and settings. It stays in the raw envelope.
+        let origin = InboxEnvelope.normalizeOrigin(box.url.absoluteString)
         let timestamp = now()
         let ingested = try await store.ingest(
             envelope,
@@ -544,6 +573,9 @@ public actor ServerInboxWatcher {
 
     private func runLoop(for url: URL) async {
         var backoff = Self.initialBackoff
+        // A refused token is renewed once and retried at once; refused again
+        // before a catch-up gets through, the box waits for its links to change.
+        var renewedAfterRefusal = false
         while !Task.isCancelled {
             guard var box = currentLinks[url] else { return }
             do {
@@ -564,6 +596,7 @@ public actor ServerInboxWatcher {
                 // Catch up from persistent cursor before allowing WS frames to advance the cursor.
                 _ = try await catchUp(box: box)
                 backoff = Self.initialBackoff
+                renewedAfterRefusal = false
 
                 for try await frame in stream {
                     guard !Task.isCancelled else { return }
@@ -575,11 +608,23 @@ public actor ServerInboxWatcher {
                 // Box refused access (e.g. member unlinked): stop retrying until links change.
                 return
             } catch ServerInboxError.unauthorized {
-                if let fresh = try? await renewLink?(url) {
+                guard !renewedAfterRefusal else { return }
+                do {
+                    // No link kept for this box any more: nothing to renew.
+                    guard let fresh = try await renewLink?(url) else { return }
                     currentLinks[url] = fresh
-                    backoff = Self.initialBackoff
+                    renewedAfterRefusal = true
                     continue
+                } catch {
+                    // Renewing failed (offline, the box is down): back off and try again.
                 }
+            } catch ServerInboxError.httpStatus(404, _) {
+                // The box's strut has no inbox yet (before strut#1435): look
+                // again in an hour instead of reconnecting every 30 seconds.
+                guard !Task.isCancelled else { return }
+                try? await sleep(Self.noInboxRetry)
+                backoff = Self.initialBackoff
+                continue
             } catch {
                 // Transient network or server error: fall through to backoff.
             }

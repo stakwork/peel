@@ -802,11 +802,11 @@ extension Storage {
             // and being skipped there; the server alerts PR drops the tables.
         }
         migrator.registerMigration("v50") { db in
-            // Graph-native inbox refactor: server alerts are now stored as
-            // `StrutMessage` nodes in the user's personal Strut graph (or read
-            // live from linked Stadeum servers when no personal Strut is connected),
-            // and per-origin catch-up cursors live in device-local preferences
-            // (`device.server_inbox_cursor`). Drop the obsolete SQLite tables.
+            // Server alerts live as `StrutMessage` nodes in the user's personal
+            // strut graph (or in memory, read live from the linked servers, when
+            // there is none), and each server's catch-up cursor is a
+            // device-local preference (`device.server_inbox_cursor`). Drops the
+            // tables #759's v49 made on development databases (v49 is empty now).
             try db.execute(sql: """
                 DROP TABLE IF EXISTS server_event_revision;
                 DROP TABLE IF EXISTS server_event;

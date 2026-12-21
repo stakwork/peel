@@ -67,46 +67,10 @@ public enum Web {
     /// The same for a call to Peel's own strut that takes its time
     /// (dictation's model download and transcription, `StrutSpeech`).
     private static let slowDirectSession = session(requestTimeout: 300, resourceTimeout: 1800, direct: true) { _, _ in nil }
-    /// Long-lived ephemeral sessions for strut WebSockets (`GET /rooms`): no resource timeout,
-    /// no redirects, no cookies, no cache.
-    private static let directWebSocketSession = session(requestTimeout: 30, resourceTimeout: 0, direct: true) { _, _ in nil }
-    private static let proxiedWebSocketSession = session(requestTimeout: 30, resourceTimeout: 0) { _, _ in nil }
 
     private static func strutSession(for url: URL, slow: Bool = false) -> URLSession {
         if url.scheme == "https" { return proxiedSession }
         return slow ? slowDirectSession : directSession
-    }
-
-    /// Opens a WebSocket to a strut route (`isStrut`: https anywhere, plain http
-    /// to this Mac), sending `bearer` as `Authorization: Bearer <token>` and
-    /// following no redirects. Uses `wss` for `https` and `ws` for loopback `http`.
-    public static func strutWebSocket(_ url: URL, bearer: String? = nil) throws -> URLSessionWebSocketTask {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: true) else {
-            throw PeelError("\(url.host ?? "the host") is not a strut Peel may use")
-        }
-        switch components.scheme?.lowercased() {
-        case "https":
-            components.scheme = "wss"
-        case "http":
-            guard isThisMac(url) else { throw PeelError("\(url.host ?? "the host") is not a strut Peel may use") }
-            components.scheme = "ws"
-        case "wss":
-            break
-        case "ws":
-            guard url.host.map(ServerAddress.isLoopback) == true else {
-                throw PeelError("\(url.host ?? "the host") is not a strut Peel may use")
-            }
-        default:
-            throw PeelError("\(url.host ?? "the host") is not a strut Peel may use")
-        }
-        guard let wsURL = components.url, wsURL.user == nil, wsURL.password == nil,
-              let host = wsURL.host, !host.isEmpty else {
-            throw PeelError("\(url.host ?? "the host") is not a strut Peel may use")
-        }
-        var request = URLRequest(url: wsURL)
-        if let bearer { request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
-        let session = wsURL.scheme == "wss" ? proxiedWebSocketSession : directWebSocketSession
-        return session.webSocketTask(with: request)
     }
 
     /// Bytes moved so far and in all, reported at most every 5% or 250 ms

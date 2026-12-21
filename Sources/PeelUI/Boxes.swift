@@ -77,9 +77,6 @@ public final class Boxes {
     /// never as the account opens or closes: the Mac puts the servers on its
     /// strut again (docs/box-agent-peer.md).
     @ObservationIgnored public var linksChanged: (@MainActor () -> Void)?
-    /// Called whenever `links` changes (including `open` and `close`): drives
-    /// `ServerInboxWatcher` per linked box.
-    @ObservationIgnored public var inboxLinksChanged: (@MainActor ([BoxLink]) -> Void)?
 
     @ObservationIgnored private var profile: Profile?
     /// What the account kept could not be read: nothing is written over it
@@ -111,7 +108,6 @@ public final class Boxes {
             problem = PeelError.noted(error, couldNot: String(localized: "read your linked Stadeum servers", table: "Shared"))
         }
         keepRenewed()
-        inboxLinksChanged?(links)
     }
 
     /// The account closed: its boxes let go here, read again when it opens.
@@ -129,7 +125,6 @@ public final class Boxes {
         linking = nil
         problem = nil
         notice = nil
-        inboxLinksChanged?([])
     }
 
     // MARK: - Linking
@@ -212,7 +207,6 @@ public final class Boxes {
             forgetReads(of: box.url)
             problem = nil
             linksChanged?()
-            inboxLinksChanged?(links)
         } catch {
             problem = PeelError.noted(error, couldNot: String(localized: "forget \(box.title)", table: "Shared"))
         }
@@ -764,13 +758,6 @@ public final class Boxes {
         return try await renewal.value
     }
 
-    /// Renews the kept `peer:person` token for `url` once (used by
-    /// `ServerInboxWatcher` when a box answers 401 on `/rooms` or `/inbox/changes`).
-    public func renewLink(at url: URL) async throws -> BoxLink? {
-        guard let kept = link(at: url) else { return nil }
-        return try await renewOnce(kept)
-    }
-
     /// Keeps `link` (the Keychain first), in place of the box's earlier one.
     private func keep(_ link: BoxLink) throws {
         guard let profile, !unreadable else { return }
@@ -780,7 +767,6 @@ public final class Boxes {
         links = kept
         problem = nil
         linksChanged?()
-        inboxLinksChanged?(links)
     }
 
     /// Lets `box` go: its member removed the link there.
@@ -792,7 +778,6 @@ public final class Boxes {
         forgetReads(of: box.url)
         notice = Self.unlinked(box)
         linksChanged?()
-        inboxLinksChanged?(links)
     }
 
     /// What is said of a box that no longer links the key.
@@ -806,116 +791,6 @@ extension AppModel {
     /// and its token, go.
     public func stillShows(_ page: OrgPageRequest) -> Bool {
         boxes.shows(page)
-    }
-
-    /// Records a user interaction on a logged server alert, promotes it into
-    /// the user's graph DB when a promoter is active (`serverEventPromoter`),
-    /// and for `.wanted`/`.noisy` feedback updates the matching `Personal` ->
-    /// `Server Alerts` Concept page when `serverAlertRuleStore` is active.
-    @discardableResult
-    public func recordServerEventInteraction(
-        origin: String,
-        id: String,
-        interaction: ServerEventInteraction,
-        note: String? = nil,
-        at: Date = Date()
-    ) async throws -> ServerEvent? {
-        let normalized = InboxEnvelope.normalizeOrigin(origin)
-        let title = boxes.links.first { InboxEnvelope.normalizeOrigin($0.url.absoluteString) == normalized }?.title
-        return try await serverInbox?.recordInteraction(
-            origin: origin,
-            id: id,
-            interaction: interaction,
-            at: at,
-            note: note,
-            serverTitle: title,
-            promoter: serverEventPromoter,
-            ruleStore: serverAlertRuleStore
-        )
-    }
-
-    // MARK: - Stadeum Server Alert Preferences & Audit Log
-
-    /// Synced account-wide Stadeum server alert delivery defaults (`peel.alert_prefs`, `"0"`).
-    public func globalServerAlertPreferences() async -> GlobalServerAlertPreferences {
-        guard let engine else { return .default }
-        return (try? await engine.globalServerAlertPreferences()) ?? .default
-    }
-
-    /// Saves synced account-wide Stadeum server alert delivery defaults.
-    public func setGlobalServerAlertPreferences(_ prefs: GlobalServerAlertPreferences) async throws {
-        guard let engine else { return }
-        try await engine.setGlobalServerAlertPreferences(prefs)
-    }
-
-    /// Synced per-server Stadeum alert preferences (`peel.alert_prefs`, `"<server-host>"`).
-    public func serverAlertPreferences(forHost originOrHost: String) async -> PerServerAlertPreferences {
-        guard let engine else { return .default }
-        return (try? await engine.serverAlertPreferences(forHost: originOrHost)) ?? .default
-    }
-
-    /// Saves synced per-server Stadeum alert preferences.
-    public func setServerAlertPreferences(_ prefs: PerServerAlertPreferences, forHost originOrHost: String) async throws {
-        guard let engine else { return }
-        try await engine.setServerAlertPreferences(prefs, forHost: originOrHost)
-    }
-
-    /// Device-local voice readout in car toggle (`device.alert_voice_in_car`).
-    public func alertVoiceInCar() async -> Bool {
-        guard let engine else { return false }
-        return (try? await engine.alertVoiceInCar()) ?? false
-    }
-
-    public func setAlertVoiceInCar(_ enabled: Bool) async throws {
-        guard let engine else { return }
-        try await engine.setAlertVoiceInCar(enabled)
-    }
-
-    /// Device-local incoming call-style ring toggle (`device.alert_call_ring`).
-    public func alertCallRing() async -> Bool {
-        guard let engine else { return false }
-        return (try? await engine.alertCallRing()) ?? false
-    }
-
-    public func setAlertCallRing(_ enabled: Bool) async throws {
-        guard let engine else { return }
-        try await engine.setAlertCallRing(enabled)
-    }
-
-    /// Per-server SQLite `server_event` counts since the start of today, keyed by normalized origin.
-    public func serverEventSummaries() -> [String: ServerEventCounts] {
-        guard let storage = engine?.storage else { return [:] }
-        let startOfDay = Calendar.current.startOfDay(for: Date())
-        return (try? storage.serverEventSummaries(since: startOfDay)) ?? [:]
-    }
-
-    /// Lists saved SQLite `server_event` rows newest first for the audit log.
-    public func serverEvents(
-        origin: String? = nil,
-        verdict: ServerEventVerdict? = nil,
-        limit: Int = 200
-    ) -> [ServerEvent] {
-        guard let storage = engine?.storage else { return [] }
-        return (try? storage.serverEvents(origin: origin, verdict: verdict, limit: limit)) ?? []
-    }
-
-    /// Loads `Personal` -> `Server Alerts` (and optional per-server child) Concept rules.
-    public func loadServerAlertRules(for box: BoxLink?) async throws -> ServerAlertRules? {
-        guard let store = serverAlertRuleStore else { return nil }
-        let origin = box?.url.absoluteString ?? ""
-        return try await store.readRules(serverTitle: box?.title, origin: origin)
-    }
-
-    /// Saves the global `Personal` -> `Server Alerts` Concept page.
-    public func saveGlobalServerAlertRules(_ docs: String) async throws {
-        guard let store = serverAlertRuleStore else { return }
-        _ = try await store.saveGlobalRules(docs)
-    }
-
-    /// Saves one linked server's child Concept page under `Personal` -> `Server Alerts`.
-    public func saveServerAlertRules(_ docs: String, for box: BoxLink) async throws {
-        guard let store = serverAlertRuleStore else { return }
-        _ = try await store.saveServerRules(docs, serverTitle: box.title, origin: box.url.absoluteString)
     }
 }
 

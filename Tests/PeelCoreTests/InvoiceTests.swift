@@ -344,7 +344,8 @@ struct InvoiceTests {
         _ = try storage.apply(Storage.Commit(contacts: [(dm, true)], messages: [
             (ourRequest(1, fromMe: false, signedBy: dm), false, nil),
         ]))
-        try storage.set("\(keyG)_\(invoice.payee)_1", for: .contactInfo)
+        try storage.set("\(keyG)_\(key3G)_1", for: .contactInfo)
+        _ = try storage.apply(Storage.Commit(state: ["server_pubkey": hex(invoice.payee)]))
         #expect(try engine.invoiceProblem(invoice) == nil)
         // Taken for ours by its date, or by our tag replayed, but signed by
         // someone else: the contact, or a key they made for it.
@@ -357,7 +358,7 @@ struct InvoiceTests {
         _ = try storage.apply(Storage.Commit(messages: [(ourRequest(4, fromMe: true, signedBy: keyG, tag: "aa"), false, nil)]))
         #expect(try engine.invoiceProblem(invoice) == .ownInvoice)
         // Another server's invoice is paid whatever our messages claim.
-        try storage.set("\(keyG)_\(key3G)_1", for: .contactInfo)
+        _ = try storage.apply(Storage.Commit(state: ["server_pubkey": hex(key3G)]))
         #expect(try engine.invoiceProblem(invoice) == nil)
     }
 
@@ -373,7 +374,8 @@ struct InvoiceTests {
         let storage = try profile.storage()
         let engine = try testEngine(storage)
         try storage.set("100000000", for: .balanceMsat)
-        try storage.set("\(keyG)_\(ours.payee)_1", for: .contactInfo)
+        try storage.set("\(keyG)_\(key3G)_1", for: .contactInfo)
+        _ = try storage.apply(Storage.Commit(state: ["server_pubkey": hex(ours.payee)]))
         func copy(of invoice: Invoice, signedBy signer: String, serverIndex: Int64? = nil) -> Message {
             .fixture(
                 uuid: uuid(1), serverIndex: serverIndex, type: MessageType.invoice, chat: dm, fromMe: true,
@@ -554,14 +556,17 @@ struct InvoiceTests {
     }
 
     /// `request_invoice` makes the requester's invoice on their server's
-    /// node (the core's record of them) or, on the same server, ours.
+    /// node (the core's record of them) or, on the same server, ours: the
+    /// LSP's key the core saved, not the one our contact info's route hint
+    /// names, which can be an older one after the LSP moved.
     @Test(arguments: [
         (coreContact(keyG, contactKey: key3G, lsp: coffeePayee), nil, true),
-        (coreContact(keyG, contactKey: key3G), "\(key2G)_\(coffeePayee)_123", true),
-        (coreContact(keyG, contactKey: key3G), "\(key2G)_\(key3G)_123", false),
+        (coreContact(keyG, contactKey: key3G).merging(["server_pubkey": hex(coffeePayee)]) { $1 }, "\(key2G)_\(key3G)_123", true),
+        (coreContact(keyG, contactKey: key3G).merging(["server_pubkey": hex(key3G)]) { $1 }, "\(key2G)_\(coffeePayee)_123", false),
         (coreContact(key2G, contactKey: key3G, lsp: coffeePayee), nil, false),
         // A tribe (no contact key): anyone there may ask, so no server node counts.
-        (coreContact(keyG, contactKey: nil, lsp: coffeePayee), "\(key2G)_\(coffeePayee)_123", false),
+        (coreContact(keyG, contactKey: nil, lsp: coffeePayee).merging(["server_pubkey": hex(coffeePayee)]) { $1 },
+         "\(key2G)_\(coffeePayee)_123", false),
     ] as [([String: Data], String?, Bool)])
     func aRequestOnAServerNodePaysTheRequester(state: [String: Data], contactInfo: String?, pays: Bool) async throws {
         let storage = try profile.storage()

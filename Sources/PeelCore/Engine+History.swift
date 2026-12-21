@@ -236,6 +236,9 @@ extension Engine {
             Diagnostics.recordCaughtUp(milliseconds: Self.milliseconds(of: took))
         }
         emit.yield(.caughtUp)
+        if !tribeWork.movesWaiting.isEmpty {
+            Self.background { [weak self] in await self?.takeWaitingMoves() }
+        }
     }
 
     /// The server keeps no profile; the account's own name and photo come back

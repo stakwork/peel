@@ -1,3 +1,3 @@
 # The sha256 of universal-sphinxrs.a from the sphinx-rs release named after it, the iPhone's
 # core (scripts/fetch-ios-core.sh). The release must be the one Vendor/sphinxrs.lock names.
-588984898d7a5fb6c51264a86a770642d3300a5eb5c52e29cacdc7d26fc8096f v0.8.47
+863ad547079e3647259fe8d80ff7b11084459eead4bb8ca39cac30bcecb63a9b v0.8.48

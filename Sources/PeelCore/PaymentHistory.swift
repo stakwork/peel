@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import Sphinxrs
 
 /// Where a paid attachment stands for this account, as the official apps
 /// tell it from the purchase messages that name its media token (types 7,
@@ -290,8 +291,24 @@ extension Storage {
         }
         var nodes: Set<String> = [chat]
         if let theirs = contact.lsp { nodes.insert(theirs) }
-        if let ours = try value(for: .contactInfo).flatMap(Engine.contactInfoParts)?[1] { nodes.insert(ours) }
+        if let ours = try lspKey() { nodes.insert(ours) }
         return nodes
+    }
+
+    /// The LSP's node key now, as the core saved it from its register
+    /// answers (`Sphinxrs.lspPubkey`, which reads only this one of the
+    /// core's keys); nil before registering. Never a key the LSP used
+    /// before it moved: the LSP takes only this one as its own, and an old
+    /// one may be stolen. The contact info's middle part is the key this
+    /// account puts in its route hints, which can be an older one until
+    /// the LSP's cutoff, so it is no guide to which node makes this
+    /// account's invoices.
+    func lspKey() throws -> String? {
+        let value = try pool.read { db in
+            try Data.fetchOne(db, sql: "SELECT value FROM coreState WHERE key = 'server_pubkey'")
+        }
+        guard let value else { return nil }
+        return try Sphinxrs.lspPubkey(state: StateCodec.encode(["server_pubkey": value]))
     }
 
     /// A request of ours, from the invoice we made for it, the earliest

@@ -50,6 +50,8 @@ extension Engine {
         /// The aliases tribes echoed back on this account's messages changed
         /// (`echoedOwnAliases`).
         case echoedAliases([String: Set<String>])
+        /// A tribe moved to a new key: its chat is now filed under `to`.
+        case tribeMoved(from: String, to: String)
         /// An attachment going up to or coming down from the memes server:
         /// bytes so far of the total, at most every 5% or 250 ms, and at the end.
         case transfer(messageID: Int64, direction: Direction, bytes: Int64, total: Int64)

@@ -3474,3 +3474,46 @@ form/sheet (`AppModel.joiningTribeLink`): it looks up the price; paying still ne
 unchanged (`TribeLink.text`). Open: an iPhone tribe card (the card views are the Mac's `LinkCards`); `sphinx.chat://`
 from outside Peel (no URL scheme registered, on purpose: `docs/reviews/2026-10-09-parity-sweep.md`). Tests:
 `TribeLinkTests`.
+
+## The LSP's new key, and tribes that move to new keys (2026-12-21, branch `feature/lsp-tribe-move`)
+
+The v2 LSP's seed was stolen on 12-19, and with it its node key and every tribe key on its tribes
+server. The LSP moves to a new key, and its tribes move to new keys later (stakwork/sphinx
+`docs/lsp-key-migration.md`, #460 and #462). The core does the work: it swaps its saved LSP key,
+reads route hints naming an old one as the new one, takes a tribe's move only when the old tribe
+key and the tribe-move key the server names both signed it, and reports each move in
+`RunReturn.tribeMoved`. sphinx-ffi (sphinx-rs v0.8.48, stakwork/sphinx-rs#111) hands a notice that came as
+Chunk fragments to `move_tribe` itself, so type 39 never reaches Peel as a message, and drops what
+the old key sent after the notice in the same page, as the core does live.
+
+Built:
+- **Re-file** (`Storage.refile`, in the commit's own transaction): the tribe row, messages (and the
+  tribe key in their sender), read marker and mute, contact row, invoices, proposals, time zone and
+  colour preferences, call options. A page that carries the move and the old key's earlier messages
+  keeps them: `commit` reads the page against a state that still has the old contact
+  (`filingState`), then the re-file moves them. In memory: `tribes`, echoed aliases, the read and
+  mute guards, `TribeWork`; `Event.tribeMoved` moves the open chat, drafts, open thread, known
+  members and proposal cards (`AppModel.tribeMoved`). The new key's record is asked for at once.
+- **A registry that answers for the old key with the notice** (`TribeInfo.Moved`): the refresh hands
+  it to `Sphinxrs.moveTribe` once history is caught up and no restore runs
+  (`takeMoveWhenCaughtUp`, `takeWaitingMoves`): the core then drops what the old key sends, and the
+  history still to come holds the tribe's messages from before the move. An old link follows to the
+  new key only once the core found the move signed by both keys (`moveTribe` for a member,
+  `tribeMoveTo` for anyone else), and the join goes to that key.
+- **The LSP's key** (`Storage.lspKey`, the core's `lsp_pubkey`): the server's invoices are checked
+  against the LSP's key now, not the contact info's middle part. That is the key put in route hints,
+  the old one until the cutoff, while the new node makes the invoices: Receive would have refused
+  every invoice after the switch. A key the LSP used before never counts as its own: the LSP takes
+  only its current key as its own, and the old one is stolen.
+- `MessageType.tribeMoved` (39): dropped in `commit`, and never in `shownInChats`.
+
+Reviewed by an independent agent and a security-only one; what they found is fixed above. Left to
+the core and the server (stakwork/sphinx#462, its open questions): an ack lost to a failed publish
+is never sent again, so a member who only reads keeps getting the tribe on the old key, which the
+core drops; and what the server sends on the old key after the notice, until it hears the ack, is
+dropped too. Not re-filed: AgentKit's approval rules and send grants that name the tribe's chat
+(they lapse, and are granted again). Tests: `TribeMoveTests` (the re-file; the registry's notice
+through the real core, with and without the tribe-move key, waiting for history; the LSP's key
+after a real register answer), `InvoiceTests` (the server's node by the core's key).
+`Vendor/sphinxrs.lock` and `Vendor/sphinxrs-ios.lock` pin sphinx-rs v0.8.48, whose core is #462's
+merge (stakwork/sphinx `dbb1a099`).

@@ -499,6 +499,11 @@ public enum MessageType {
     public static let tribeCommand = 36
     public static let tribeReply = 37
     public static let sentBy = 38
+    /// A tribe's move to a new key (stakwork/sphinx `docs/lsp-key-migration.md`
+    /// item 5): the core takes the notice and reports the move
+    /// (`RunReturn.tribeMoved`), and the chat is filed again under the new
+    /// key (`Storage.refile`). Never a message: dropped if one comes.
+    public static let tribeMoved = 39
     /// Someone adding this account: the first message of a key exchange,
     /// which the core answers on its own (type 11, `contactKeyConfirmation`).
     /// From someone who used one of our invites, its sender names the code.

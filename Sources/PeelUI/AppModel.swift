@@ -1770,6 +1770,25 @@ public final class AppModel {
         tribeMentionAliases[chat] ?? plainMentionAliases
     }
 
+    /// A tribe moved to a new key, and the engine filed its chat under the
+    /// new one: what is open in it, drafted in it or known of its members
+    /// follows. The rest comes from storage.
+    func tribeMoved(from old: String, to new: String) {
+        if destination == .chat(old) { destination = .chat(new) }
+        if chatsReturn == .chat(old) { chatsReturn = .chat(new) }
+        if let thread = openThread, thread.chat == old { openThread = ThreadRef(chat: new, uuid: thread.uuid) }
+        for (id, draft) in drafts where id.chat == old {
+            drafts[id] = nil
+            if case .thread(let thread) = id {
+                drafts[.thread(ThreadRef(chat: new, uuid: thread.uuid))] = draft
+            } else {
+                drafts[.chat(new)] = draft
+            }
+        }
+        if let members = knownMembers.removeValue(forKey: old) { knownMembers[new] = members }
+        proposals.tribeMoved(from: old, to: new)
+    }
+
     private func refreshMentionAliases() {
         guard let name = myAlias?.nilIfEmpty else {
             (tribeMentionAliases, plainMentionAliases) = ([:], [])
@@ -2188,6 +2207,8 @@ public final class AppModel {
             case .echoedAliases(let echoed):
                 echoedAliases = echoed
                 refreshMentionAliases()
+            case .tribeMoved(let from, let to):
+                tribeMoved(from: from, to: to)
             case .historyFailed(let reason):
                 Diagnostics.note(errorKind: .engine, detail: "history failed: \(reason)")
                 // Not the end of the first sync: what Resume brings in is not notified.

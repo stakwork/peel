@@ -9,7 +9,7 @@ extension Engine {
     /// price can be shown before joining.
     public func tribeInfo(link text: String) async throws -> TribeInfo {
         guard let link = TribeLink(text) else { throw Failure.invalidTribeLink }
-        return try await tribeInfo(link)
+        return try await lookUp(link).info
     }
 
     /// What a tribe linked in a message is, for its card: read only from the
@@ -18,7 +18,24 @@ extension Engine {
     /// asks that one only when the person opens it.
     public func linkedTribeInfo(_ link: TribeLink) async throws -> TribeInfo? {
         guard isOwnTribeHost(link.host) else { return nil }
-        return try await tribeInfo(link)
+        return try await lookUp(link).info
+    }
+
+    /// The tribe a link points to, and the link to it now: an old link to a
+    /// tribe that moved to a new key is followed there, once the core found
+    /// the move signed by the old tribe key and the tribe-move key. For a
+    /// tribe this account is in, the core takes the move (`takeMoveWhenCaughtUp`).
+    private func lookUp(_ link: TribeLink) async throws -> (link: TribeLink, info: TribeInfo) {
+        do {
+            return (link, try await tribeInfo(link))
+        } catch let moved as TribeInfo.Moved {
+            let to = tribes[link.pubkey] == nil
+                ? try? Sphinxrs.tribeMoveTo(state: StateCodec.encode(state), noticeJson: moved.notice)
+                : await takeMoveWhenCaughtUp(moved, from: link.pubkey)
+            guard let to, to != link.pubkey else { throw moved }
+            let followed = TribeLink(pubkey: to, host: link.host)
+            return (followed, try await tribeInfo(followed))
+        }
     }
 
     private func tribeInfo(_ link: TribeLink) async throws -> TribeInfo {
@@ -27,32 +44,51 @@ extension Engine {
         guard !TribeLink.isLoopback(link.host) || server.map({ ServerAddress.isLoopback(host: $0.host) }) == true else {
             throw PeelError(String(localized: "\(link.host) is not on the internet", table: "Shared"))
         }
-        let info: TribeInfo
-        do {
-            info = try await TribeInfo.fetch(pubkey: link.pubkey, host: link.host)
-        } catch let moved as TribeInfo.Moved {
-            // An old link to a tribe that moved to a new key: the tribe there.
-            if tribes[link.pubkey] != nil { await takeMove(moved) }
-            guard let to = moved.to, to != link.pubkey else { throw moved }
-            info = try await TribeInfo.fetch(pubkey: to, host: link.host)
-        }
+        let info = try await TribeInfo.fetch(pubkey: link.pubkey, host: link.host)
         guard info.deleted != true else { throw Failure.tribeDeleted }
         return info
+    }
+
+    /// A move the registry told of is taken only once history is caught up
+    /// and no restore runs: once the core takes it, it drops what the old
+    /// key sent, and the history still to come has the tribe's messages
+    /// from before the move, and the notice itself. Until then it waits
+    /// (`takeWaitingMoves`, when history is caught up).
+    func takeMoveWhenCaughtUp(_ moved: TribeInfo.Moved, from old: String) async -> String? {
+        guard isCaughtUp, !restoring else {
+            tribeWork.movesWaiting[old] = moved
+            return nil
+        }
+        return await takeMove(moved)
+    }
+
+    /// History is caught up: the moves the registry told of meanwhile.
+    func takeWaitingMoves() async {
+        let waiting = tribeWork.movesWaiting
+        tribeWork.movesWaiting = [:]
+        for moved in waiting.values { await takeMove(moved) }
     }
 
     /// A tribe's registry answered for its old key with the notice of its
     /// move to a new key: the core checks both signatures and takes it, and
     /// `commit` files the chat under the new key. One refused (not signed
     /// by the tribe-move key the server named, or a tribe this account is
-    /// not in) changes nothing.
-    func takeMove(_ moved: TribeInfo.Moved) async {
+    /// not in) changes nothing. The key it moved to, once taken (and filed,
+    /// even when its ack could not be sent).
+    @discardableResult
+    func takeMove(_ moved: TribeInfo.Moved) async -> String? {
+        var taken: String?
         do {
             try await run { time, state in
-                try Sphinxrs.moveTribe(seed: seed, uniqueTime: time, state: state, noticeJson: moved.notice, alias: alias)
+                let result = try Sphinxrs.moveTribe(
+                    seed: seed, uniqueTime: time, state: state, noticeJson: moved.notice, alias: alias)
+                taken = result.tribeMoved.first?.to
+                return result
             }
         } catch {
             Diagnostics.note(error: error)
         }
+        return taken
     }
 
     /// Joins the tribe a `peel://tribe` (or old `sphinx.chat://?action=tribeV2`) link points to, paying
@@ -68,18 +104,20 @@ extension Engine {
     public func joinTribe(
         link text: String, agreedJoinMsat: UInt64? = nil, confirmedMsat: UInt64? = nil
     ) async throws -> Tribe {
-        guard let link = TribeLink(text) else { throw Failure.invalidTribeLink }
+        guard let asked = TribeLink(text) else { throw Failure.invalidTribeLink }
+        if let joined = tribes[asked.pubkey], joined.host != nil, Self.isJoined(joined) { return joined }
+        // An old link to a tribe that moved is followed to its new key (`lookUp`).
+        let (link, info) = try await lookUp(asked)
         // A member the owner declined or removed may ask again.
-        if var joined = tribes[link.pubkey], !joined.left, joined.status == .active || joined.status == .pending {
+        if var joined = tribes[link.pubkey], Self.isJoined(joined) {
             // Found in history on another tribes server, so never looked up:
             // the link the person pasted says where it is listed.
             guard joined.host == nil else { return joined }
-            joined.update(from: try await tribeInfo(link), trustingPrivacy: isOwnTribeHost(link.host))
+            joined.update(from: info, trustingPrivacy: isOwnTribeHost(link.host))
             joined.host = link.host
             try record(joined)
             return joined
         }
-        let info = try await tribeInfo(link)
         if let agreedJoinMsat, info.joinAmountMsat != agreedJoinMsat {
             throw Failure.joinPriceChanged
         }
@@ -110,6 +148,10 @@ extension Engine {
             throw error
         }
         return tribe
+    }
+
+    private static func isJoined(_ tribe: Tribe) -> Bool {
+        !tribe.left && (tribe.status == .active || tribe.status == .pending)
     }
 
     /// Tells the tribe this account is leaving, as the official apps do, and
@@ -937,21 +979,21 @@ extension Engine {
                 tribe.left || !(all || only.contains(tribe.pubkey)) ? nil : tribe.host.map { (tribe.pubkey, $0) }
             }
             let asked = ContinuousClock.now
-            let (infos, moves) = await withTaskGroup(of: Result<TribeInfo, any Error>.self) { group in
+            let (infos, moves) = await withTaskGroup(of: (String, Result<TribeInfo, any Error>).self) { group in
                 var pending = joined[...]
                 func addNext() {
                     guard !Task.isCancelled, let (pubkey, host) = pending.popFirst() else { return }
                     group.addTask {
-                        do { return .success(try await fetch(pubkey, host)) } catch { return .failure(error) }
+                        do { return (pubkey, .success(try await fetch(pubkey, host))) } catch { return (pubkey, .failure(error)) }
                     }
                 }
                 for _ in 0..<4 { addNext() }
                 var infos: [TribeInfo] = []
-                var moves: [TribeInfo.Moved] = []
-                while let result = await group.next() {
+                var moves: [(String, TribeInfo.Moved)] = []
+                while let (pubkey, result) = await group.next() {
                     switch result {
                     case .success(let info): infos.append(info)
-                    case .failure(let moved as TribeInfo.Moved): moves.append(moved)
+                    case .failure(let moved as TribeInfo.Moved): moves.append((pubkey, moved))
                     case .failure: break
                     }
                     addNext()
@@ -960,7 +1002,7 @@ extension Engine {
             }
             // Moved to a new key: the core takes each move, and the new key's
             // record comes with the next round.
-            for moved in moves { await takeMove(moved) }
+            for (old, moved) in moves { _ = await takeMoveWhenCaughtUp(moved, from: old) }
             guard !Task.isCancelled else { break }
             saveRecords(infos, asked: asked)
         }

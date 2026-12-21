@@ -81,18 +81,21 @@ struct TribeMoveTests {
     /// After the cutoff, a member whose app missed the notices finds the
     /// move at the registry: it answers for the old key with the notice,
     /// which the core takes only when the tribe-move key the server named
-    /// signed it.
+    /// signed it, and only once history is caught up: the core then drops
+    /// what the old key sent, and history still to come has the tribe's
+    /// messages from before the move.
     @Test(arguments: [true, false])
     func aRegistryThatAnswersWithAMoveHandsItToTheCore(moveKeyNamed: Bool) async throws {
         let (old, new) = (Self.old, Self.new)
         let storage = try inTheTribe(moveKeyNamed ? ["tribe_move_pubkey": hex(Self.moveKey)] : [:])
         let engine = try testEngine(storage)
         let moved = try #require(TribeInfo.Moved(Data(Self.notice.utf8), from: old))
-        #expect(moved.to == new)
         await engine.refreshTribes([old]) { pubkey, _ in
             guard pubkey == old else { throw TribeInfo.NotServed(status: 404) }
             throw moved
         }
+        #expect(try rows(profile, "SELECT pubkey FROM tribe").map { $0["pubkey"] as String } == [old], "waits for history")
+        await engine.takeWaitingMoves()
         let state = try storage.loadCoreState()
         let tribes = try rows(profile, "SELECT pubkey FROM tribe").map { $0["pubkey"] as String }
         if moveKeyNamed {
@@ -113,7 +116,7 @@ struct TribeMoveTests {
     /// Once the LSP moves, the core swaps its saved key and the server's
     /// new node makes the invoices, while this account's own route hint
     /// names the old key until the cutoff: the server's invoice is the
-    /// server's by the core's keys, not the contact info's.
+    /// server's by the core's key, not the contact info's.
     @Test func theServersInvoicesFollowTheLSPsNewKey() async throws {
         let storage = try registeredStorage(profile)
         let engine = try testEngine(storage)
@@ -123,12 +126,12 @@ struct TribeMoveTests {
             uniqueTime: "1", state: StateCodec.encode(try storage.loadCoreState()), myAlias: "", myImg: ""
         )
         _ = try await engine.commit(result, time: "1", expectedSender: nil)
-        #expect(try storage.lspKeys() == [coffeePayee, key3G])
+        #expect(try storage.lspKey() == coffeePayee)
         let contactInfo = try #require(try storage.value(for: .contactInfo))
         #expect(Engine.contactInfoParts(contactInfo)?[1] == key3G)
         let issued = Date(timeIntervalSince1970: 1_496_314_658)
-        let invoice = try Engine.checkServerInvoice(
-            coffee, amountMsat: 250_000_000, memo: "1 cup coffee", servers: try storage.lspKeys(), now: issued)
+        let server = try #require(try storage.lspKey())
+        let invoice = try Engine.checkServerInvoice(coffee, amountMsat: 250_000_000, memo: "1 cup coffee", server: server, now: issued)
         #expect(invoice.payee == coffeePayee)
     }
 }

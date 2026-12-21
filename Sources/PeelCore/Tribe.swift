@@ -591,35 +591,24 @@ public struct TribeInfo: Decodable, Sendable, Equatable {
 
     /// The registry's answer for a tribe's old key once it moved to a new
     /// one (stakwork/sphinx `docs/lsp-key-migration.md` item 5): the notice
-    /// of the move, which only the core checks and takes
-    /// (`Sphinxrs.moveTribe`), and the new key its record names, unchecked:
-    /// for asking the registry about the tribe there.
+    /// of the move, which only the core checks (`Sphinxrs.moveTribe` for a
+    /// tribe this account is in, `tribeMoveTo` for one it is not).
     public struct Moved: Error, LocalizedError {
         public let notice: String
-        public let to: String?
 
         public var errorDescription: String? { String(localized: "This tribe moved to a new address.", table: "Shared") }
 
-        /// `{"old_pubkey", "record": {"record": <base64url>, "sig"}, "old_sig", "move_sig"}`
-        /// for `pubkey`; nil for anything else.
+        /// `{"old_pubkey", "record", "old_sig", "move_sig"}` for `pubkey`; nil
+        /// for anything else.
         init?(_ data: Data, from pubkey: String) {
             struct Notice: Decodable {
-                struct Signed: Decodable { let record: String }
-                /// The record's JSON names the tribe at its top (`TribeRecord`).
-                struct Record: Decodable { let pubkey: String? }
                 let old_pubkey: String
-                let record: Signed
                 let old_sig: String
                 let move_sig: String
             }
             guard let notice = try? JSONDecoder().decode(Notice.self, from: data),
                   notice.old_pubkey.lowercased() == pubkey.lowercased() else { return nil }
             self.notice = String(decoding: data, as: UTF8.self)
-            var base64 = notice.record.record.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-            base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
-            let record = Data(base64Encoded: base64).flatMap { try? JSONDecoder().decode(Notice.Record.self, from: $0) }
-            let to = record?.pubkey?.lowercased()
-            self.to = to.map(\.isPubkey) == true ? to : nil
         }
     }
 

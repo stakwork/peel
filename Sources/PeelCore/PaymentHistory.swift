@@ -291,27 +291,24 @@ extension Storage {
         }
         var nodes: Set<String> = [chat]
         if let theirs = contact.lsp { nodes.insert(theirs) }
-        nodes.formUnion(try lspKeys())
+        if let ours = try lspKey() { nodes.insert(ours) }
         return nodes
     }
 
-    /// The LSP's node key now, then the keys it used before it moved, as the
-    /// core saved them from its register answers (`Sphinxrs.lspPubkeys`,
-    /// which reads only these two of the core's keys). The contact info's
-    /// middle part is the key this account puts in its route hints, which
-    /// can be an older one until the LSP's cutoff, so it is no guide to
-    /// which node makes this account's invoices.
-    func lspKeys() throws -> [String] {
-        let state = try pool.read { db in
-            var state: [String: Data] = [:]
-            for row in try Row.fetchAll(
-                db, sql: "SELECT key, value FROM coreState WHERE key IN ('server_pubkey', 'previous_server_pubkeys')"
-            ) {
-                state[row["key"]] = row["value"]
-            }
-            return state
+    /// The LSP's node key now, as the core saved it from its register
+    /// answers (`Sphinxrs.lspPubkey`, which reads only this one of the
+    /// core's keys); nil before registering. Never a key the LSP used
+    /// before it moved: the LSP takes only this one as its own, and an old
+    /// one may be stolen. The contact info's middle part is the key this
+    /// account puts in its route hints, which can be an older one until
+    /// the LSP's cutoff, so it is no guide to which node makes this
+    /// account's invoices.
+    func lspKey() throws -> String? {
+        let value = try pool.read { db in
+            try Data.fetchOne(db, sql: "SELECT value FROM coreState WHERE key = 'server_pubkey'")
         }
-        return try Sphinxrs.lspPubkeys(state: StateCodec.encode(state))
+        guard let value else { return nil }
+        return try Sphinxrs.lspPubkey(state: StateCodec.encode(["server_pubkey": value]))
     }
 
     /// A request of ours, from the invoice we made for it, the earliest

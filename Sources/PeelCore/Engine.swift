@@ -138,6 +138,8 @@ public actor Engine {
         var heldOrder: [String] = []
         /// Chats our tribes registry did not list, this session: never asked again.
         var notListed: Set<String> = []
+        /// Moves the registry told of, by the old key, until history is caught up (`takeMoveWhenCaughtUp`).
+        var movesWaiting: [String: TribeInfo.Moved] = [:]
 
         /// A tribe moved to a new key: what this session knows of it, under the new one.
         mutating func moved(from old: String, to new: String) {

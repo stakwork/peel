@@ -304,9 +304,7 @@ extension Engine {
         amountMsat: UInt64, memo: String, chat: String?, wallet: WalletTag? = nil
     ) async throws -> InvoiceRecord {
         guard amountMsat > 0 else { throw Failure.invalidAmount }
-        guard isRegistered, transport != nil, let servers = try ownKeys()?.servers, !servers.isEmpty else {
-            throw Failure.notConnected
-        }
+        guard isRegistered, transport != nil, let server = try ownKeys()?.server else { throw Failure.notConnected }
         let memo = memo.trimmingCharacters(in: .whitespacesAndNewlines)
         guard memo.utf8.count <= 300 else { throw Failure.memoTooLong }
         // The server's answer names no request, so one at a time: wait for
@@ -327,7 +325,7 @@ extension Engine {
         let invoice = try await poll(timeout: .seconds(30), failure: .noInvoiceFromServer) { () -> Invoice? in
             guard let bolt11 = money.answeredInvoice else { return nil }
             money.answeredInvoice = nil
-            return try? Self.checkServerInvoice(bolt11, amountMsat: amountMsat, memo: memo, servers: servers)
+            return try? Self.checkServerInvoice(bolt11, amountMsat: amountMsat, memo: memo, server: server)
         }
         let record = InvoiceRecord(
             paymentHash: invoice.paymentHash, incoming: true, bolt11: invoice.bolt11,
@@ -340,14 +338,13 @@ extension Engine {
     }
 
     /// The server's answer to `request_invoice`, checked against what was
-    /// asked: its node is the payee (one of `servers`, the LSP's keys), for
-    /// exactly the amount and memo, and not expired. Refuses a late answer
-    /// to an earlier request that differs.
+    /// asked: its node is the payee, for exactly the amount and memo, and
+    /// not expired. Refuses a late answer to an earlier request that differs.
     static func checkServerInvoice(
-        _ bolt11: String, amountMsat: UInt64, memo: String, servers: [String], now: Date = .now
+        _ bolt11: String, amountMsat: UInt64, memo: String, server: String, now: Date = .now
     ) throws -> Invoice {
         let invoice = try Invoice(bolt11)
-        guard servers.contains(invoice.payee), invoice.amountMsat == amountMsat, invoice.memo == memo,
+        guard invoice.payee == server, invoice.amountMsat == amountMsat, invoice.memo == memo,
               !invoice.isExpired(now: now) else {
             throw Failure.invoiceMismatch
         }
@@ -355,12 +352,12 @@ extension Engine {
     }
 
     /// This account's pubkey, from the contact info the core reports
-    /// (`pubkey_lsp_scid`), and its server's node keys (`Storage.lspKeys`):
-    /// not the contact info's, which is the key put in route hints and can
-    /// be one the LSP used before it moved. Nil before registering.
-    private nonisolated func ownKeys() throws -> (pubkey: String, servers: [String])? {
+    /// (`pubkey_lsp_scid`), and its server's node (`Storage.lspKey`): not
+    /// the contact info's, which is the key put in route hints and can be
+    /// an older one after the LSP moved. Nil before registering.
+    private nonisolated func ownKeys() throws -> (pubkey: String, server: String?)? {
         guard let pubkey = try storage.value(for: .contactInfo).flatMap(Self.contactInfoParts)?[0] else { return nil }
-        return (pubkey, try storage.lspKeys())
+        return (pubkey, try storage.lspKey())
     }
 
     /// `pubkey_lsp_scid` split in three, or nil when it is not that
@@ -478,7 +475,7 @@ extension Engine {
         }
         // Our own request, made by our server on another device: paying it
         // would move sats from us to us, or mark it paid with none moved.
-        if let keys, keys.servers.contains(invoice.payee),
+        if let keys, invoice.payee == keys.server,
            try storage.isOurRequest(paymentHash: invoice.paymentHash, signedBy: keys.pubkey) {
             return .ownInvoice
         }
@@ -508,7 +505,7 @@ extension Engine {
                 seed: seed, uniqueTime: time, state: StateCodec.encode(state), bolt11: invoice.bolt11,
                 myAlias: alias, myImg: photoURL, isTribe: false
             )
-        } else if try ownKeys()?.servers.contains(invoice.payee) == true {
+        } else if invoice.payee == (try ownKeys())?.server {
             // Made by our own server's node (`request_invoice`, as Receive and
             // requests in a chat are): the server moves the sats between its
             // accounts (`pay_local_invoice`). An onion ending at its own node

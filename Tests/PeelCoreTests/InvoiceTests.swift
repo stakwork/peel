@@ -479,7 +479,7 @@ struct InvoiceTests {
 
     @Test func theServersInvoiceMustBeWhatWasAskedFor() throws {
         let check = { (amount: UInt64, memo: String, server: String, now: Date) in
-            try Engine.checkServerInvoice(coffee, amountMsat: amount, memo: memo, servers: [server], now: now)
+            try Engine.checkServerInvoice(coffee, amountMsat: amount, memo: memo, server: server, now: now)
         }
         #expect(try check(250_000_000, "1 cup coffee", coffeePayee, issued).paymentHash == coffeeHash)
         // Another node, amount or memo (a late answer to an earlier request), or expired.

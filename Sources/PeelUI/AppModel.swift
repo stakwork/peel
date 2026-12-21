@@ -1874,6 +1874,7 @@ public final class AppModel {
             }
         }
         if let members = knownMembers.removeValue(forKey: old) { knownMembers[new] = members }
+        proposals.tribeMoved(from: old, to: new)
     }
 
     private func refreshMentionAliases() {

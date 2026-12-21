@@ -100,12 +100,6 @@ public struct InboxEnvelope: Codable, Sendable, Equatable {
         ServerEventSeverity(rawValue: severity) ?? .normal
     }
 
-    /// Proposal lifecycle status from `pointer.status`, when present.
-    public var proposalStatus: String? {
-        if case .string(let s) = pointer?["status"] { return s }
-        return nil
-    }
-
     /// Canonical origin string: uses `origin` when present, falling back to the
     /// linked server's normalized base URL (trailing slashes trimmed).
     public func resolvedOrigin(fallback: URL) -> String {

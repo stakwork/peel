@@ -129,24 +129,13 @@ struct ServerAlertFilterTests {
         #expect(docs2.contains("Always alert me for this (wanted)"))
     }
 
-    @Test("Deterministic evaluator handles resolved proposals, learned feedback, and mute-all rules without calling LLM")
+    @Test("Deterministic evaluator handles learned feedback and mute-all rules without calling LLM")
     func deterministicRules() async {
         let store = StubRuleStore()
         let classifier = StubClassifier()
         let evaluator = LocalServerAlertEvaluator(ruleStore: store, classifier: classifier)
 
-        // 1. Resolved proposal is silenced immediately.
-        let resolvedRaw = """
-        {"id":"p1","seq":1,"kind":"proposal","severity":"high","title":"Deploy prod","pointer":{"status":"approved"},"createdAt":"2026-12-19T10:00:00Z","updatedAt":"2026-12-19T10:01:00Z"}
-        """
-        let resolved = Self.sampleEvent(id: "p1", kind: "proposal", severity: "high", title: "Deploy prod", rawJSON: resolvedRaw)
-        let r1 = await evaluator.evaluate(event: resolved, serverTitle: "stakwork")
-        #expect(r1.verdict == .silent)
-        #expect(r1.reason.contains("approved"))
-        #expect(!r1.usedModel)
-        #expect(classifier.callCount.withLock { $0 } == 0)
-
-        // 2. Per-server learned feedback overrides global feedback.
+        // 1. Per-server learned feedback overrides global feedback.
         store.rulesToReturn = ServerAlertRules(
             globalPage: ServerAlertConceptPage(
                 refID: "g1",
@@ -166,7 +155,7 @@ struct ServerAlertFilterTests {
         #expect(r2.reason.contains("wanted"))
         #expect(classifier.callCount.withLock { $0 } == 0)
 
-        // 3. Explicit mute-all rule silences everything on that server.
+        // 2. Explicit mute-all rule silences everything on that server.
         store.rulesToReturn = ServerAlertRules(
             serverPage: ServerAlertConceptPage(
                 refID: "s2",

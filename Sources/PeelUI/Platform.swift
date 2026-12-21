@@ -109,6 +109,13 @@ public protocol AppPresence {
     /// Plays a system sound by name ("" for the default alert sound), for a
     /// notification that shows no banner.
     func playSound(named name: String)
+    /// Speaks a Stadeum server alert aloud via the platform's speech synthesizer
+    /// (`VoiceSpeaker` on macOS/iOS).
+    func speakAlert(_ text: String)
+}
+
+public extension AppPresence {
+    func speakAlert(_ text: String) {}
 }
 
 /// The main window's menus and panels, as `AppModel.takesCommands` asks

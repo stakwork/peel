@@ -461,6 +461,12 @@ public struct TribeLink: Sendable, Hashable {
         self.host = host
     }
 
+    /// The same tribe host, another tribe on it.
+    init(pubkey: String, host: String) {
+        self.pubkey = pubkey
+        self.host = host
+    }
+
     /// A `peel://tribe?…` link Peel was opened with: that form only.
     public init?(peelLink url: URL) {
         guard url.scheme?.lowercased() == "peel", url.host?.lowercased() == "tribe" else { return nil }
@@ -576,9 +582,34 @@ public struct TribeInfo: Decodable, Sendable, Equatable {
     }
 
     public static func fetch(pubkey: String, host: String) async throws -> TribeInfo {
-        let info = try JSONDecoder().decode(TribeInfo.self, from: try await record(pubkey: pubkey, host: host))
+        let data = try await record(pubkey: pubkey, host: host)
+        if let moved = Moved(data, from: pubkey) { throw moved }
+        let info = try JSONDecoder().decode(TribeInfo.self, from: data)
         guard info.pubkey == pubkey else { throw Engine.Failure.tribeServerMismatch }
         return info
+    }
+
+    /// The registry's answer for a tribe's old key once it moved to a new
+    /// one (stakwork/sphinx `docs/lsp-key-migration.md` item 5): the notice
+    /// of the move, which only the core checks (`Sphinxrs.moveTribe` for a
+    /// tribe this account is in, `tribeMoveTo` for one it is not).
+    public struct Moved: Error, LocalizedError {
+        public let notice: String
+
+        public var errorDescription: String? { String(localized: "This tribe moved to a new address.", table: "Shared") }
+
+        /// `{"old_pubkey", "record", "old_sig", "move_sig"}` for `pubkey`; nil
+        /// for anything else.
+        init?(_ data: Data, from pubkey: String) {
+            struct Notice: Decodable {
+                let old_pubkey: String
+                let old_sig: String
+                let move_sig: String
+            }
+            guard let notice = try? JSONDecoder().decode(Notice.self, from: data),
+                  notice.old_pubkey.lowercased() == pubkey.lowercased() else { return nil }
+            self.notice = String(decoding: data, as: UTF8.self)
+        }
     }
 
     /// `GET /tribes/<pubkey>`, as the server sent it. Plain http only for a

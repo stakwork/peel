@@ -351,10 +351,13 @@ extension Engine {
         return invoice
     }
 
-    /// This account's pubkey and its server's node, from the contact info
-    /// the core reports (`pubkey_lsp_scid`); nil before registering.
-    private nonisolated func ownKeys() throws -> (pubkey: String, server: String)? {
-        try storage.value(for: .contactInfo).flatMap(Self.contactInfoParts).map { ($0[0], $0[1]) }
+    /// This account's pubkey, from the contact info the core reports
+    /// (`pubkey_lsp_scid`), and its server's node (`Storage.lspKey`): not
+    /// the contact info's, which is the key put in route hints and can be
+    /// an older one after the LSP moved. Nil before registering.
+    private nonisolated func ownKeys() throws -> (pubkey: String, server: String?)? {
+        guard let pubkey = try storage.value(for: .contactInfo).flatMap(Self.contactInfoParts)?[0] else { return nil }
+        return (pubkey, try storage.lspKey())
     }
 
     /// `pubkey_lsp_scid` split in three, or nil when it is not that

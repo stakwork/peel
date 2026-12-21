@@ -123,6 +123,14 @@ public final class ProposalWatch {
     /// build, is a card all the same), and the watch. A record kept
     /// meanwhile (a card asked as the account opens) is newer than the
     /// store's and stays.
+    /// A tribe moved to a new key: its cards follow, as storage filed them.
+    public func tribeMoved(from old: String, to new: String) {
+        for (key, var proposal) in kept where proposal.post?.tribe == old {
+            proposal.post?.tribe = new
+            kept[key] = proposal
+        }
+    }
+
     public func open(_ storage: Storage) async {
         close()
         self.storage = storage

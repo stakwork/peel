@@ -27,9 +27,32 @@ extension Engine {
         guard !TribeLink.isLoopback(link.host) || server.map({ ServerAddress.isLoopback(host: $0.host) }) == true else {
             throw PeelError(String(localized: "\(link.host) is not on the internet", table: "Shared"))
         }
-        let info = try await TribeInfo.fetch(pubkey: link.pubkey, host: link.host)
+        let info: TribeInfo
+        do {
+            info = try await TribeInfo.fetch(pubkey: link.pubkey, host: link.host)
+        } catch let moved as TribeInfo.Moved {
+            // An old link to a tribe that moved to a new key: the tribe there.
+            if tribes[link.pubkey] != nil { await takeMove(moved) }
+            guard let to = moved.to, to != link.pubkey else { throw moved }
+            info = try await TribeInfo.fetch(pubkey: to, host: link.host)
+        }
         guard info.deleted != true else { throw Failure.tribeDeleted }
         return info
+    }
+
+    /// A tribe's registry answered for its old key with the notice of its
+    /// move to a new key: the core checks both signatures and takes it, and
+    /// `commit` files the chat under the new key. One refused (not signed
+    /// by the tribe-move key the server named, or a tribe this account is
+    /// not in) changes nothing.
+    func takeMove(_ moved: TribeInfo.Moved) async {
+        do {
+            try await run { time, state in
+                try Sphinxrs.moveTribe(seed: seed, uniqueTime: time, state: state, noticeJson: moved.notice, alias: alias)
+            }
+        } catch {
+            Diagnostics.note(error: error)
+        }
     }
 
     /// Joins the tribe a `peel://tribe` (or old `sphinx.chat://?action=tribeV2`) link points to, paying
@@ -914,20 +937,30 @@ extension Engine {
                 tribe.left || !(all || only.contains(tribe.pubkey)) ? nil : tribe.host.map { (tribe.pubkey, $0) }
             }
             let asked = ContinuousClock.now
-            let infos = await withTaskGroup(of: TribeInfo?.self) { group in
+            let (infos, moves) = await withTaskGroup(of: Result<TribeInfo, any Error>.self) { group in
                 var pending = joined[...]
                 func addNext() {
                     guard !Task.isCancelled, let (pubkey, host) = pending.popFirst() else { return }
-                    group.addTask { try? await fetch(pubkey, host) }
+                    group.addTask {
+                        do { return .success(try await fetch(pubkey, host)) } catch { return .failure(error) }
+                    }
                 }
                 for _ in 0..<4 { addNext() }
                 var infos: [TribeInfo] = []
+                var moves: [TribeInfo.Moved] = []
                 while let result = await group.next() {
-                    if let result { infos.append(result) }
+                    switch result {
+                    case .success(let info): infos.append(info)
+                    case .failure(let moved as TribeInfo.Moved): moves.append(moved)
+                    case .failure: break
+                    }
                     addNext()
                 }
-                return infos
+                return (infos, moves)
             }
+            // Moved to a new key: the core takes each move, and the new key's
+            // record comes with the next round.
+            for moved in moves { await takeMove(moved) }
             guard !Task.isCancelled else { break }
             saveRecords(infos, asked: asked)
         }

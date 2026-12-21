@@ -138,6 +138,15 @@ public actor Engine {
         var heldOrder: [String] = []
         /// Chats our tribes registry did not list, this session: never asked again.
         var notListed: Set<String> = []
+
+        /// A tribe moved to a new key: what this session knows of it, under the new one.
+        mutating func moved(from old: String, to new: String) {
+            if let list = memberLists.removeValue(forKey: old) { memberLists[new] = list }
+            if let at = readAt.removeValue(forKey: old) { readAt[new] = at }
+            for set in [\TribeWork.updated, \.changing, \.toRecheck, \.notListed] where self[keyPath: set].remove(old) != nil {
+                self[keyPath: set].insert(new)
+            }
+        }
     }
     struct HeldTribe {
         var host: String?
@@ -1611,6 +1620,13 @@ public actor Engine {
             commit.settled += paid.map { ($0.rhash, $0.ts) }
         }
         var landedPings: [String] = []
+        // A tribe that moved in this call is filed under its old key while
+        // the call's messages are read, so what the old key sent in the same
+        // page is kept; the move then files it all under the new key.
+        var filingState = newState
+        for move in result.tribeMoved where filingState["c/\(move.from)"] == nil {
+            filingState["c/\(move.from)"] = state["c/\(move.from)"]
+        }
         var knownTribes = tribes
         var held: [(chat: String, msg: Msg, host: String?)] = []
         var notTribes: Set<String> = []
@@ -1622,7 +1638,9 @@ public actor Engine {
                 followUps.acknowledgedPings.append(pingTime)
                 landedPings.append(hash)
             }
-            guard let decoded = Self.message(from: msg, expectedSender: expectedSender, state: newState, accountKey: accountKey) else { continue }
+            guard let decoded = Self.message(from: msg, expectedSender: expectedSender, state: filingState, accountKey: accountKey) else { continue }
+            // The core takes a tribe's move itself (`result.tribeMoved`); never a message.
+            if decoded.message.type == MessageType.tribeMoved { continue }
             var (message, trustSender) = (decoded.message, decoded.trustSender)
             // A member's replay of our tag: dropped before it can name a
             // tribe, change our membership or aliases, or be stored.
@@ -1766,6 +1784,21 @@ public actor Engine {
             commit.settings[.historyFrom] = String(cursor.from)
         }
 
+        // A tribe that moved to a new key (stakwork/sphinx docs/lsp-key-migration.md
+        // item 5): its chat, with what this call stored in it, is filed under
+        // the new key, and its record is asked for there.
+        let moves = result.tribeMoved.filter { $0.from != $0.to }
+        commit.tribeMoves = moves.map { ($0.from, $0.to) }
+        for move in moves {
+            if var tribe = knownTribes.removeValue(forKey: move.from) {
+                tribe.pubkey = move.to
+                knownTribes[move.to] = tribe
+            }
+            if let echoed = echoedAliases.removeValue(forKey: move.from) {
+                echoedAliases[move.to, default: []].formUnion(echoed)
+            }
+            followUps.refreshTribes.insert(move.to)
+        }
         let settling = try storage.openInvoices(among: commit.settled.map(\.0))
         let applied = try storage.apply(commit)
         // What the server sent, as numbers only: a page of history, or a message that came live.
@@ -1794,6 +1827,12 @@ public actor Engine {
             contactsByChildIndex = Self.index(contacts)
         }
         tribes = knownTribes
+        for move in moves {
+            tribeWork.moved(from: move.from, to: move.to)
+            if readsSentSinceGetReads.remove(move.from) != nil { readsSentSinceGetReads.insert(move.to) }
+            if mutesSetSinceGetMutes.remove(move.from) != nil { mutesSetSinceGetMutes.insert(move.to) }
+            emit.yield(.tribeMoved(from: move.from, to: move.to))
+        }
         hold(held)
         if echoedAliases != self.echoedAliases {
             self.echoedAliases = echoedAliases
@@ -2086,7 +2125,7 @@ public actor Engine {
             registerResponse: nil, asyncpayTag: nil, error: nil, newTribe: nil, tribeMembers: nil, newInvite: nil,
             inviterContactInfo: nil, inviterAlias: nil, initialTribe: nil, lspHost: nil, invoice: nil, route: nil,
             node: nil, lastRead: nil, muteLevels: nil, payments: nil, paymentsTotal: nil, tags: nil, deletedMsgs: nil,
-            newChildIdx: nil, ping: nil
+            newChildIdx: nil, ping: nil, tribeMoved: []
         )
         let followUps = try commit(result, time: clock.next(), expectedSender: nil, keepMembership: keepMembership)
         try await complete(result, followUps)

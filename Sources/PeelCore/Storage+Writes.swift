@@ -79,6 +79,10 @@ extension Storage {
         /// restore and history catch-up so old contacts without messages do
         /// not sort above recent chats.
         var stampsContactAddedAt = true
+        /// Tribes that moved to a new key in this call: everything filed
+        /// under the old key is filed under the new one (`refile`), after
+        /// the rest of the commit, so what it stored moves too.
+        var tribeMoves: [(from: String, to: String)] = []
     }
 
     /// What one `apply` did.
@@ -296,6 +300,12 @@ extension Storage {
                 )
                 guard let row else { throw PeelError("that message is no longer waiting to be sent") }
                 applied.stored.append(row)
+            }
+            for move in commit.tribeMoves {
+                try Self.refile(from: move.from, to: move.to, db)
+                for i in applied.stored.indices where applied.stored[i].chat == move.from {
+                    applied.stored[i].chat = move.to
+                }
             }
             return applied
         }
@@ -970,6 +980,33 @@ extension Storage {
         try pool.write { db in
             for tribe in tribes { try tribe.upsert(db) }
         }
+    }
+
+    /// A tribe moved from `old` to `new`, its key: its chat, messages, read
+    /// marker and mute, contact row, invoices, proposals, time zone and
+    /// colour, and call options, filed under the new key. Where the new key
+    /// already has a row of its own, the old one, with what the person set,
+    /// takes its place. Hex keys only, so they are safe in a JSON path.
+    static func refile(from old: String, to new: String, _ db: Database) throws {
+        guard old != new, old.allSatisfy(\.isHexDigit), new.allSatisfy(\.isHexDigit) else { return }
+        try db.execute(sql: """
+            UPDATE OR REPLACE tribe SET pubkey = :new WHERE pubkey = :old;
+            UPDATE message SET chat = :new WHERE chat = :old;
+            UPDATE message SET sender = json_set(sender, '$.pubkey', :new)
+                WHERE chat = :new AND json_valid(sender) AND json_extract(sender, '$.pubkey') = :old;
+            UPDATE OR REPLACE chatState SET chat = :new WHERE chat = :old;
+            UPDATE OR REPLACE contact SET pubkey = :new WHERE pubkey = :old;
+            UPDATE invoice SET chat = :new WHERE chat = :old;
+            UPDATE proposal SET tribe = :new WHERE tribe = :old;
+            UPDATE OR REPLACE preference SET identifier = :new WHERE key = 'timezone' AND identifier = :old;
+            UPDATE OR REPLACE preference SET identifier = :new || '-color'
+                WHERE key = '\(Preferences.chatColorKey)' AND identifier = :old || '-color';
+            UPDATE OR REPLACE preference SET identifier = 'chat-' || :new || '-color'
+                WHERE key = '\(Preferences.chatColorKey)' AND identifier = 'chat-' || :old || '-color';
+            UPDATE setting SET value = json_remove(json_set(value, '$."' || :new || '"', json(json_extract(value, '$."' || :old || '"'))), '$."' || :old || '"')
+                WHERE key = '\(Setting.callStartSettings.rawValue)' AND json_valid(value)
+                    AND json_type(value, '$."' || :old || '"') IS NOT NULL;
+            """, arguments: ["old": old, "new": new])
     }
 
     func deleteTribe(_ pubkey: String) throws {

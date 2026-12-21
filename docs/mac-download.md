@@ -97,10 +97,9 @@ disk image instead.
 
 Its own workflow, `.github/workflows/mac-download.yml` ("Mac download" in
 the Actions tab), builds it from the branch it runs on. TestFlight's workflow
-(docs/testflight.md) is unchanged, so both ship until the Mac leaves
-TestFlight. The two share a concurrency group and one Mac build-number
-sequence: the download takes the higher of its branch's and `main`'s Mac
-build number, plus one.
+(docs/testflight.md) uploads only the iPhone app now. The two share a
+concurrency group. The download takes the higher of its branch's and `main`'s
+Mac build number, plus one.
 
 1. `xcodebuild archive` of the Release with `-xcconfig
    Apps/Config/DeveloperID.xcconfig`: `Peel.entitlements` (no sandbox),

@@ -377,10 +377,12 @@ struct ServerEventTests {
             onEvent: { _ in notified.withLock { $0 += 1 } }
         )
 
-        let live = try await watcher.handleRoomFrame(frame, box: box, caughtUp: true)
+        // Arriving while catch-up still runs, so the cursor stays at 4 and
+        // catch-up then returns the same message.
+        let live = try await watcher.handleRoomFrame(frame, box: box, caughtUp: false)
         #expect(live?.event.origin == "https://box-a.example")
         #expect(try storage.serverEvent(origin: "https://box-b.example", id: "msg_5") == nil)
-        // The same message again from catch-up (a reconnect) is not new.
+        // The same message from catch-up is not new.
         try await watcher.catchUp(box: box)
         #expect(notified.withLock { $0 } == 1)
         #expect(try storage.serverEvents().count == 1)

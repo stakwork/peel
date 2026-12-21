@@ -32,10 +32,15 @@ extension Storage {
 
     /// Atomically commits a batch of catch-up events and advances
     /// `server_inbox_cursor` for `origin` in a single SQLite transaction.
+    /// `backlog`: what the server already held before this device read it
+    /// (no cursor yet: a new link, a new install, a restore). Those rows are
+    /// kept but filed `silent` in the same transaction, so they are neither
+    /// evaluated nor notified.
     public func ingestServerEventsBatch(
         _ items: [(envelope: InboxEnvelope, rawJSON: String)],
         origin: String,
         cursor: String,
+        backlog: Bool = false,
         receivedAt: Date = Date()
     ) throws -> [ServerEventIngestResult] {
         let normalizedOrigin = InboxEnvelope.normalizeOrigin(origin)
@@ -44,19 +49,30 @@ extension Storage {
             var results: [ServerEventIngestResult] = []
             results.reserveCapacity(items.count)
             for item in items {
-                let result = try Self.ingestServerEvent(
+                var result = try Self.ingestServerEvent(
                     in: db,
                     envelope: item.envelope,
                     origin: normalizedOrigin,
                     rawJSON: item.rawJSON,
                     receivedAtMs: nowMs
                 )
+                if backlog, result.isFresh {
+                    try db.execute(
+                        sql: "UPDATE server_event SET verdict = 'silent', verdict_reason = ? WHERE origin = ? AND id = ?",
+                        arguments: [Self.backlogReason, normalizedOrigin, result.event.id]
+                    )
+                    result.event.verdict = .silent
+                    result.event.verdictReason = Self.backlogReason
+                }
                 results.append(result)
             }
             try Self.writeInboxCursor(cursor, for: normalizedOrigin, atMs: nowMs, in: db)
             return results
         }
     }
+
+    /// `verdict_reason` of a row filed silent as backlog (`ingestServerEventsBatch`).
+    public static let backlogReason = "Already on the server when this device started reading it"
 
     /// Commits a live WebSocket event and, when `advanceCursor` is true (after
     /// initial catch-up has completed for this connection), advances

@@ -2147,6 +2147,7 @@ public final class AppModel {
         }
         let initialLinks = boxes.links
         Task {
+            await inboxWatcher.archiveOldSilentEvents()
             await inboxWatcher.sync(links: initialLinks)
             _ = await inboxWatcher.evaluatePendingEvents()
             _ = await inboxWatcher.promotePendingInteractions()

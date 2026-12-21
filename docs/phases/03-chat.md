@@ -3482,7 +3482,7 @@ server. The LSP moves to a new key, and its tribes move to new keys later (stakw
 `docs/lsp-key-migration.md`, #460 and #462). The core does the work: it swaps its saved LSP key,
 reads route hints naming an old one as the new one, takes a tribe's move only when the old tribe
 key and the tribe-move key the server names both signed it, and reports each move in
-`RunReturn.tribeMoved`. sphinx-ffi (sphinx-rs `feature/lsp-tribe-move`) hands a notice that came as
+`RunReturn.tribeMoved`. sphinx-ffi (sphinx-rs v0.8.48, stakwork/sphinx-rs#111) hands a notice that came as
 Chunk fragments to `move_tribe` itself, so type 39 never reaches Peel as a message, and drops what
 the old key sent after the notice in the same page, as the core does live.
 
@@ -3514,5 +3514,6 @@ core drops; and what the server sends on the old key after the notice, until it 
 dropped too. Not re-filed: AgentKit's approval rules and send grants that name the tribe's chat
 (they lapse, and are granted again). Tests: `TribeMoveTests` (the re-file; the registry's notice
 through the real core, with and without the tribe-move key, waiting for history; the LSP's key
-after a real register answer), `InvoiceTests` (the server's node by the core's key). Waits on a
-sphinx-rs release with the core of #460 and #462: `Vendor/sphinxrs.lock` moves to it before merge.
+after a real register answer), `InvoiceTests` (the server's node by the core's key).
+`Vendor/sphinxrs.lock` and `Vendor/sphinxrs-ios.lock` pin sphinx-rs v0.8.48, whose core is #462's
+merge (stakwork/sphinx `dbb1a099`).

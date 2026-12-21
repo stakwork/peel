@@ -793,51 +793,13 @@ extension Storage {
                 try db.execute(sql: "ALTER TABLE tribe ADD COLUMN allowAnyonePin BOOLEAN NOT NULL DEFAULT 0")
             }
         }
-        migrator.registerMigration("v49") { db in
-            // Append-only Stadeum server alert log (`ServerEvent`, `ServerEventRevision`,
-            // `server_inbox_cursor`): every raw event from linked servers is committed
-            // here before any local filtering runs, with an immutable revision history
-            // for every dedupeKey update and a per-origin monotonic sequence cursor.
-            try db.execute(sql: """
-                CREATE TABLE server_event (
-                    origin TEXT NOT NULL,
-                    id TEXT NOT NULL,
-                    dedupe_key TEXT,
-                    seq INTEGER NOT NULL,
-                    kind TEXT NOT NULL,
-                    severity TEXT NOT NULL,
-                    title TEXT NOT NULL,
-                    summary TEXT,
-                    raw_json TEXT NOT NULL,
-                    received_at INTEGER NOT NULL,
-                    verdict TEXT NOT NULL DEFAULT 'pending',
-                    verdict_reason TEXT,
-                    delivered_via TEXT,
-                    user_feedback TEXT,
-                    interacted_at INTEGER,
-                    graph_ref_id TEXT,
-                    PRIMARY KEY (origin, id));
-                CREATE INDEX server_event_origin_seq ON server_event (origin, seq);
-                CREATE INDEX server_event_received_at ON server_event (received_at DESC);
-                CREATE INDEX server_event_origin_dedupe ON server_event (origin, dedupe_key) WHERE dedupe_key IS NOT NULL;
-                CREATE INDEX server_event_verdict_received ON server_event (verdict, received_at);
-
-                CREATE TABLE server_event_revision (
-                    revision_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    origin TEXT NOT NULL,
-                    event_id TEXT NOT NULL,
-                    dedupe_key TEXT,
-                    seq INTEGER NOT NULL,
-                    raw_json TEXT NOT NULL,
-                    received_at INTEGER NOT NULL,
-                    UNIQUE (origin, event_id, seq));
-                CREATE INDEX server_event_revision_event ON server_event_revision (origin, event_id, seq);
-
-                CREATE TABLE server_inbox_cursor (
-                    origin TEXT PRIMARY KEY NOT NULL,
-                    cursor TEXT NOT NULL,
-                    updated_at INTEGER NOT NULL);
-                """)
+        migrator.registerMigration("v49") { _ in
+            // Empty on purpose. #759 used v49 for the server alert tables
+            // (`server_event`, `server_event_revision`, `server_inbox_cursor`)
+            // and was reverted before it shipped, but a database opened by a
+            // build of main in between has v49 applied with those tables.
+            // Keeping the name taken stops a later migration from reusing it
+            // and being skipped there; the server alerts PR drops the tables.
         }
         return migrator
     }

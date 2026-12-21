@@ -793,6 +793,14 @@ extension Storage {
                 try db.execute(sql: "ALTER TABLE tribe ADD COLUMN allowAnyonePin BOOLEAN NOT NULL DEFAULT 0")
             }
         }
+        migrator.registerMigration("v49") { _ in
+            // Empty on purpose. #759 used v49 for the server alert tables
+            // (`server_event`, `server_event_revision`, `server_inbox_cursor`)
+            // and was reverted before it shipped, but a database opened by a
+            // build of main in between has v49 applied with those tables.
+            // Keeping the name taken stops a later migration from reusing it
+            // and being skipped there; the server alerts PR drops the tables.
+        }
         return migrator
     }
 }

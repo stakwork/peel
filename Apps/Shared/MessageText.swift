@@ -95,7 +95,7 @@ struct MessageText: View {
 
     /// A line of text, with what the chat's search `found` lit. Web links
     /// render as tinted link objects (favicon, hostname, shortened page title,
-    /// sidebar + external browser icons) rather than raw URLs.
+    /// copy + sidebar + external browser icons) rather than raw URLs.
     @ViewBuilder
     private func styled(_ line: String, _ myAliases: Set<String>, _ found: [String], font: Font? = nil) -> some View {
         let segments = LinkSegment.split(MessageMarkup.inlines(line), agentLinks: agentLinks)
@@ -240,14 +240,15 @@ private enum LinkSegment {
 }
 
 /// A tinted link object block: favicon (with clean globe fallback), hostname,
-/// shortened page title, sidebar button (opens in WebPane / in-app sheet), and
-/// external browser arrow (opens in default browser tab).
+/// shortened page title, copy link button, sidebar button (opens in WebPane /
+/// in-app sheet), and external browser arrow (opens in default browser tab).
 private struct LinkObjectBlock: View {
     @Environment(\.openURL) private var openURL
     let url: URL
     let customLabel: String?
 
     @State private var hovering = false
+    @State private var copiedAt: Date?
 
     private var cache: LinkPreviewCache { LinkPreviewCache.shared }
 
@@ -298,6 +299,21 @@ private struct LinkObjectBlock: View {
 
             HStack(spacing: 2) {
                 Button {
+                    guard Clipboard.copy(url.absoluteString) else { return }
+                    copiedAt = .now
+                    CopyFeedback.announce()
+                } label: {
+                    CopyLabel("Copy link", iconOnly: true, copiedAt: copiedAt)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Theme.secondaryText)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Copy link")
+                .accessibilityLabel("Copy \(host) link")
+
+                Button {
                     openURL(url)
                 } label: {
                     Image(systemName: "sidebar.right")
@@ -336,6 +352,7 @@ private struct LinkObjectBlock: View {
         #if os(macOS)
         .onHover { hovering = $0 }
         #endif
+        .onChange(of: url) { copiedAt = nil }
         .task(id: url) {
             cache.load(url)
         }

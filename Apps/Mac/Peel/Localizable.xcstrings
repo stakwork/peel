@@ -48839,6 +48839,111 @@
           }
         }
       }
+    },
+    "Downloading Peel update" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel-Update wird geladen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading Peel update"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargando actualización de Peel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在下载 Peel 更新"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在下載 Peel 更新"
+          }
+        }
+      }
+    },
+    "A new version of Peel is downloading in the background. Peel will ask you to restart when it's ready." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine neue Version von Peel wird im Hintergrund geladen. Peel fragt dich nach einem Neustart, sobald sie bereit ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new version of Peel is downloading in the background. Peel will ask you to restart when it's ready."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se está descargando una nueva versión de Peel en segundo plano. Peel te pedirá reiniciar cuando esté lista."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新版 Peel 正在后台下载。准备好后，Peel 会提示你重新启动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新版 Peel 正在背景下載。準備好後，Peel 會提示你重新啟動。"
+          }
+        }
+      }
+    },
+    "A new version of Peel is already downloading in the background. Peel will ask you to restart when it's ready." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine neue Version von Peel wird bereits im Hintergrund geladen. Peel fragt dich nach einem Neustart, sobald sie bereit ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new version of Peel is already downloading in the background. Peel will ask you to restart when it's ready."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya se está descargando una nueva versión de Peel en segundo plano. Peel te pedirá reiniciar cuando esté lista."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新版 Peel 已在后台下载中。准备好后，Peel 会提示你重新启动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新版 Peel 已在背景下載中。準備好後，Peel 會提示你重新啟動。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

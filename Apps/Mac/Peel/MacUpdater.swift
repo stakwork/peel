@@ -14,6 +14,8 @@ final class MacUpdater {
     let feed = MacUpdate.feed
     private var started = false
     private var checking = false
+    private var downloading = false
+    private var reportOutcome = false
     private static let log = Logger(subsystem: "dev.peel.mac", category: "update")
 
     /// Looks at the feed now and once a day after.
@@ -30,16 +32,35 @@ final class MacUpdater {
 
     /// Looks for a newer build. With one, downloads and checks it, then asks
     /// to restart into it; where Peel cannot replace itself, offers the disk
-    /// image instead. `asked`: from the menu, so "up to date" and a failure
-    /// are said too.
+    /// image instead. `asked`: from the menu, so "up to date", "downloading"
+    /// and a failure are said too.
     func check(asked: Bool) async {
-        guard let feed, !checking else { return }
+        guard let feed else { return }
+        if downloading {
+            if asked {
+                reportOutcome = true
+                _ = alert(
+                    String(localized: "Downloading Peel update"),
+                    detail: String(localized: "A new version of Peel is already downloading in the background. Peel will ask you to restart when it's ready.")
+                )
+            }
+            return
+        }
+        if checking {
+            if asked { reportOutcome = true }
+            return
+        }
         checking = true
-        defer { checking = false }
+        reportOutcome = asked
+        defer {
+            checking = false
+            downloading = false
+            reportOutcome = false
+        }
         let build = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String).flatMap(Int.init) ?? 0
         do {
             guard let release = try await MacUpdate.newer(than: build, feed: feed) else {
-                if asked { _ = alert(String(localized: "Peel is up to date")) }
+                if reportOutcome { _ = alert(String(localized: "Peel is up to date")) }
                 return
             }
             let app = Bundle.main.bundleURL
@@ -49,7 +70,17 @@ final class MacUpdater {
                 }
                 return
             }
-            let new = try await MacUpdate.fetch(release, bundleID: Bundle.main.bundleIdentifier ?? "")
+            let bundleID = Bundle.main.bundleIdentifier ?? ""
+            downloading = true
+            let download = Task.detached { try await MacUpdate.fetch(release, bundleID: bundleID) }
+            if reportOutcome {
+                _ = alert(
+                    String(localized: "Downloading Peel update"),
+                    detail: String(localized: "A new version of Peel is downloading in the background. Peel will ask you to restart when it's ready.")
+                )
+            }
+            let new = try await download.value
+            downloading = false
             guard alert(String(localized: "A new Peel is ready"), buttons: [String(localized: "Restart to Update"), String(localized: "Later")]) else {
                 try? FileManager.default.removeItem(at: new.deletingLastPathComponent())
                 return
@@ -58,7 +89,7 @@ final class MacUpdater {
             NSApp.terminate(nil)
         } catch {
             Self.log.error("update: \(String(describing: error), privacy: .public)")
-            if asked { _ = alert(String(localized: "Couldn't update Peel"), detail: String(describing: error)) }
+            if reportOutcome { _ = alert(String(localized: "Couldn't update Peel"), detail: String(describing: error)) }
         }
     }
 

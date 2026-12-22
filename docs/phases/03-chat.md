@@ -3477,8 +3477,8 @@ from outside Peel (no URL scheme registered, on purpose: `docs/reviews/2026-10-0
 
 ## The LSP's new key, and tribes that move to new keys (2026-12-21, branch `feature/lsp-tribe-move`)
 
-The v2 LSP's seed was stolen on 12-19, and with it its node key and every tribe key on its tribes
-server. The LSP moves to a new key, and its tribes move to new keys later (stakwork/sphinx
+The v2 LSP moves to a new seed, which changes its node key and every tribe key on its tribes
+server. The LSP moves to its new key first, and its tribes move to new keys later (stakwork/sphinx
 `docs/lsp-key-migration.md`, #460 and #462). The core does the work: it swaps its saved LSP key,
 reads route hints naming an old one as the new one, takes a tribe's move only when the old tribe
 key and the tribe-move key the server names both signed it, and reports each move in
@@ -3504,7 +3504,7 @@ Built:
   against the LSP's key now, not the contact info's middle part. That is the key put in route hints,
   the old one until the cutoff, while the new node makes the invoices: Receive would have refused
   every invoice after the switch. A key the LSP used before never counts as its own: the LSP takes
-  only its current key as its own, and the old one is stolen.
+  only its current key as its own, and an old one may be compromised.
 - `MessageType.tribeMoved` (39): dropped in `commit`, and never in `shownInChats`.
 
 Reviewed by an independent agent and a security-only one; what they found is fixed above. Since

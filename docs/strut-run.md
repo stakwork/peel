@@ -1,0 +1,148 @@
+# Approving a server's requests (strut-run)
+
+strut-run runs signed workflows on a server. A person approves each action by
+signing that exact request; an agent may only look. Peel is where the person
+signs: a page can ask for an approval, but it can neither show one nor give
+one. The formats are strut-run's own, `docs/FORMATS.md` in its repo; this is
+what Peel does with them.
+
+Built for the Mac, on a branch. The iPhone has the engine and the model, no
+screens yet; before it gets any, a PIN lock must close `RunApprovals` as
+closing the account does (the Mac locks only at launch).
+
+## The approval key
+
+An Ed25519 key made at random by Peel (`ApprovalKey.swift`), one per account
+on one device. It has nothing to do with the twelve words or the wallet, is
+never synced or backed up, and goes with the account (Forget). A new device
+makes its own and is given its own permission.
+
+- In the app the private half is a data-protection Keychain item behind
+  `.userPresence`, `WhenPasscodeSetThisDeviceOnly`: the Keychain itself gives
+  it out only after Touch ID, Face ID or the passcode. Every approval asks
+  again (a new `LAContext`, no reuse).
+- The Secure Enclave would be better, but it holds P-256 keys only and the
+  formats take Ed25519. So the key is in Peel's memory while it signs.
+- A development profile keeps it in an owner-only file and asks for the person
+  itself. That is for testing; the file is not protected by Touch ID.
+
+## Setting up: why a link can't point Peel at a stranger's store
+
+Everything Peel trusts is pasted in by the person, in Account > Approvals:
+
+1. Create the approval key and give its public half to whoever runs the server.
+2. **Add a server**: `{ "store", "token", "org_id", "policy" }`, the store's
+   address and token, and who may sign for the organization there (the policy
+   the runner has in its own config). The store must be https; a development
+   profile also takes this machine over http.
+3. **Add permission**: the chain made for the approval key. Peel keeps it only
+   if the policy signed it, it has not run out and it ends in this key.
+
+`peel://strut-run/approve?store=<url>&server=<name>&proposal=<32 hex>` then
+only *picks* one of those stores. A link to any other is refused before Peel
+contacts anything, and there is no link that adds or changes one, not even
+with a question: a yes to a stranger's policy would make every later check
+pass. The link has exactly those three fields; it carries no words to show.
+
+## What happens
+
+`RunStore.review` reads `proposals/<id>.json` and the workflow it names, then
+refuses unless all of this holds (`RunProblem`, a sentence for each):
+
+- the workflow's signature, its chain back to the policy, level `author`, this
+  server, not run out, and the hash the proposal names;
+- every value against the manifest, the whole of it, with none missing and
+  none extra. A value with hidden or text-direction characters is refused:
+  it could read as something else. The rule is the format's, so an emoji
+  written with U+FE0F is refused too;
+- this Peel's own permission: the server, the level (`look` can't approve a
+  `fix`), the workflow, and `max_sats` for a payment;
+- a payment's invoice, read by the core: an amount, not expired. The screen
+  shows the amount and payee from the invoice, never from the workflow. With
+  `max_sats`, `cln/withdraw` is refused, since it names no amount.
+
+The screen shows the title filled in, then Peel's own facts (the server, what
+the steps change, a payment's amount and payee, whose signature the action
+carries, when it runs out), and apart from them every value under the author's
+labels. It runs out after ten minutes, sooner if the proposal or a chain does.
+Nothing is cut short: a long request scrolls, and Approve waits until its end
+has been on screen. Approve has no key of its own; Escape declines. Another link never replaces a request on
+screen, and one opened while Peel is locked waits.
+
+Approve asks for the person, checks the time and the key again, signs and
+puts `requests/<id>.json`. The request keeps the proposal's id, as the format
+says, so its result is found under it and two people approving one proposal
+cause one run. If the store does not answer, **Send again** sends the same
+bytes; after Close the link can be approved again, which is harmless, since an
+id runs at most once. One the store took is not asked about again. Decline signs nothing and leaves `declined/<id>.json`, a hint.
+
+## What Peel does not do
+
+- **secp256k1 keys**: the format allows them, the core exposes no verifier for
+  them, so a chain through one is refused. A policy needs enough Ed25519 keys
+  to reach its threshold.
+- **Revocations** are not read: a revoked permission still opens the screen,
+  and the runner refuses what it signs.
+- **Results** are not shown. "Sent" means the store took it, not that it ran.
+- **Old versions**: a store could serve an older signed workflow. Peel shows
+  what that one does; the runner refuses its hash.
+- **The YAML** is not read. "What it does" comes from the manifest's `steps`,
+  which the runner holds the YAML to, but what a step was given in the YAML
+  itself (a fixed destination, a fixed fee) is not on the screen. An author
+  should make every such thing an input.
+- **An invoice and the `sats` beside it**: the runner refuses a payment unless
+  they agree. Peel cannot tell which value the YAML hands to `sats`, so its
+  Amount is the invoice's and the author's own figure is shown as it is.
+- `max_sats` is held to the invoice amount here, and to the whole by the runner.
+
+## The fixtures
+
+`Tests/PeelCoreTests/StrutRunVectors` is strut-run's `docs/fixtures` at its
+commit `66f211d` (`secret.json` and `runner.json` left out: Peel reads neither).
+`RunFixtureTests` holds Peel to the same bytes, hashes and refusals. Copy them
+again when the format moves.
+
+## Trying it
+
+With strut-run's own demo: a Lightning node on this Mac, test money only. You
+need Docker, and the test account `strutrun` ("First time on a Mac" below).
+
+1. In strut-run, run `./demo/start`. Open the app address it prints, all of it.
+2. In Peel's checkout, run `open -n .build/PeelApprovals.app --args -profile strutrun`.
+   This is a Peel of its own, beside the one you use.
+3. In that Peel, click your picture at the bottom left, then Approvals. Click
+   Create, then Copy. (It may offer dictation: "Not now".)
+4. In strut-run, run `./demo/peel <the key you copied>`. It prints two long lines.
+5. In Peel, click Add under "Servers you approve for" and paste the first line.
+   Then click Add permission and paste the second.
+6. In the app, choose Create invoice, fill it in and click "Ask for approval".
+   Don't click "Open signer": that is the stand-in Peel replaces.
+7. In strut-run, run `./demo/peel links` and copy the `peel://` link.
+8. In Peel's checkout, run `open -a "$PWD/.build/PeelApprovals.app" '<the link>'`.
+   Without `-a` the link goes to the Peel you use every day.
+9. Read it, click Approve and use Touch ID. The app then shows it ran.
+
+A request lasts ten minutes; ask again if it ran out. The permission lasts 7
+days. After `docker compose down -v` the demo has new keys: in Peel, Remove the
+server and do steps 4 and 5 again.
+
+**First time on a Mac.** `scripts/try-approvals.sh` builds the app. The account
+needs no server: `peel --profile strutrun --server 127.0.0.1:9 --tribe-host
+127.0.0.1:9 init`, stopped once it says "connecting".
+
+**Without the demo**, `scripts/strut-run-demo.py <key>` takes the place of steps
+1, 4, 6 and 7: a stand-in store with published test keys. It prints what to
+paste and five links, says whether what Peel sent is signed right, and runs
+nothing. One of the links makes you read to the end first, and two Peel must refuse.
+
+Offscreen (`scripts/check-app.sh`), the drive's `approval` steps do the same;
+Touch ID is answered no there until `{"approval": "present"}`, and no system
+prompt is ever shown.
+
+## Not checked yet
+
+- A real Touch ID prompt. Trying it as above asks for one.
+- The Keychain item: `strutrun` keeps its key in a file, so this needs the
+  signed app on an app profile, with a person there. Try a test account first.
+- An approval the real runner ran. Peel has read the demo's own requests and all
+  its workflows, and sent it nothing.

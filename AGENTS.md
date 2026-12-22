@@ -238,6 +238,17 @@ is a short plan. Update the status and the journal when you finish something.
     `strutRecord` (its record, a `StrutPeer`), `ownsSession` (the member's
     own thread) and `BoxLink.peers(of:allowsLoopback:)`, which go on (tested); the
     engine signs with `signBoxLink`, the visitor `.root` path (Engine+Wallet.swift)
+  - `StrutRun/` — approving a strut-run server's requests
+    (docs/strut-run.md; strut-run's docs/FORMATS.md): `SignedJSON` (strict
+    JSON and its RFC 8785 form, `SignedFields`), `RunChain` (a permission's
+    gatekey blocks and the organization's `RunPolicy`; Ed25519 only),
+    `RunFormats` (`RunEnvelope`, `RunAction`, a signed workflow with its
+    manifest and what input it allows), `RunReview` (a request read and
+    checked, what the screen shows and `sign`s), `RunStore` (a store as the
+    person set it up, `Profile.runStores`, and `RunApprovalLink`, which only
+    picks one), `ApprovalKey` (`Profile.approvalKey`: the Keychain's behind
+    Touch ID or the passcode, or a development profile's file) and
+    `RunProblem` (every refusal, in words)
   - `BoxPlaces.swift` — a box's own Jamie in tribes (docs/jamie-tribes.md,
     "From a box"; strut's specs/API.md §13.6, "Places"): `BoxPlaces` (the
     box's Jamie key and the person's tribes), `BoxClient.places`,
@@ -643,6 +654,9 @@ is a short plan. Update the status and the journal when you finish something.
   and its words: the badge's, the line under it), and `tribeCard`
   (`TribeCardStanding`: whether this reader answers a tribe's card, and
   its stance); the Mac's card and the iPhone's share them;
+  `RunApprovals` (`AppModel.runApprovals`, docs/strut-run.md: the one server
+  request on screen, `take` a link, `approve`, `decline`, `sendAgain`; the
+  approval key and the stores set up, for the Mac and later the iPhone);
   `Boxes` (`AppModel.boxes`, the strut boxes this account is linked to,
   docs/box-link.md: a link held for the person's yes (`take`, `accept`,
   `decline`), renewed when due while the account is open, let go on `403
@@ -951,6 +965,9 @@ is a short plan. Update the status and the journal when you finish something.
   `FormDestructiveSection`, `FieldChrome`,
   `endsEditingOnClick` and `InlineConfirm`, the one in-place confirm, over
   the form tokens in `Theme`, its buttons `PeelButton`; used by every form, see `docs/design/README.md`, "Forms");
+  `RunApprovalViews` (docs/strut-run.md: `RunApprovalCard`, a server's
+  request over the main window, and `RunApprovalsSection`, Account ›
+  Approvals: the key, the servers and their permissions);
   `PictureField` (a picture picked or dropped, uploaded, never typed: the
   Account's photo, a tribe's image, your photo in a tribe);
   `TimeZoneViews` (the run header's "14:05 local", the DM header's local
@@ -1408,6 +1425,8 @@ is a short plan. Update the status and the journal when you finish something.
   `MoneyRefusalTests`, `PaymentTemplateTests`, `SatsTests`, `MediaTests`, `MediaInfoTests`,
   `IncomingFilesTests`, `CallTests`, `CallServerTests`, `CallWatchTests`, `TalkCallTests`,
   `NotificationPolicyTests`, `PersonHueTests`, `TimeZoneTests`, `PreferencesTests`, `PreferencesFileTests` (with a port of the official reader),
+  `RunApprovalTests` (a server's requests: what is shown is what is signed, and each refusal),
+  `RunFixtureTests` (strut-run's own fixtures, `StrutRunVectors`),
   `ServerAddressTests`, `BiometricUnlockTests`, `PeelErrorTests`, `WebTests`, `WebPageTests`, `GiphyTests`,
   `BoxLinkTests` (a box's link as strut writes it, what Peel won't take or
   sign, the signature as strut's `ln-message` checks it, the list kept
@@ -1457,7 +1476,9 @@ is a short plan. Update the status and the journal when you finish something.
   engine and profile, no window or server: `CallStoreTests` (each chat's
   busiest watched call, the call you are on, locking stops the watches),
   `ChatListControllerTests` (the list controller's 25 cases on a fake
-  engine and store), `BoxesTests` (a box linked only on the yes, renewed,
+  engine and store), `RunApprovalsTests` (a server's request on screen, against a real store stub:
+  a stranger's store never contacted, one approval one request, a cancelled Touch ID,
+  decline, send again, locked), `BoxesTests` (a box linked only on the yes, renewed,
   let go when unlinked, a refused token renewed once before it opens, its
   places read and changed as the member, its Jamie in calls, recording
   only where it can, Jamie's screen opened as the member on the box in
@@ -1620,6 +1641,9 @@ is a short plan. Update the status and the journal when you finish something.
   names, from that commit's tree alone, with `Vendor/runner.Cargo.lock`
   (`--update-lock` after moving the commit). `embed-strut.sh` copies it
   into every build, and `run-app.sh` refuses without it
+- `scripts/try-approvals.sh` and `scripts/strut-run-demo.py` — a Peel of its
+  own and a stand-in store, to try approving a server's requests by hand
+  (docs/strut-run.md, "Trying it")
 - `scripts/check-app.sh` — `bundle-app.sh` into `.build/PeelCheck.app`
   (bundle ID `dev.peel.mac.check`), then runs a drive file offscreen on a
   development profile (see "Checking the app")
@@ -1746,6 +1770,10 @@ quitting before any window opens.
   (`probe`, `thread`, `close`, `scroll`, `scrollTo`, `width`, `jump`,
   `expect`, `signal`, `unread`; `OffscreenDriver`'s header): `docs/testing.md`,
   "List journeys".
+
+  `{"approval": …}` drives a server's request (`key`, `setup` and
+  `permission` with a `file`, `approve`, `decline`); Touch ID is never asked
+  offscreen and answers no until `{"approval": "present"}`.
 
   Each step waits 300 ms for the UI to settle. Keys go into Peel's own
   event queue, so key monitors and shortcuts see them as typed (a key

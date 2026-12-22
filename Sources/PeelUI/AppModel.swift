@@ -107,7 +107,7 @@ public final class AppModel {
 
     /// Account's categories, listed where the sidebar was while it is open.
     public enum AccountPage: Hashable, Sendable, CaseIterable {
-        case profile, payments, assistant, brain, connections, dictation, notifications, security
+        case profile, payments, assistant, brain, connections, approvals, dictation, notifications, security
     }
 
     public var phase: Phase = .loading {
@@ -472,6 +472,8 @@ public final class AppModel {
     /// The strut boxes this account is linked to (`Boxes`).
     public let boxes = Boxes()
     public let stadeumSignIn = StadeumSignInController()
+    /// A server's requests waiting for this person's approval (docs/strut-run.md).
+    public let runApprovals = RunApprovals()
     /// The proposals shown as cards: in the agent chat, Peel's own strut's
     /// and the person's on each linked box; in a tribe, under Jamie's
     /// post; as last read (`ProposalWatch`).
@@ -1929,6 +1931,7 @@ public final class AppModel {
         closeWallet()
         boxes.close()
         boxes.sign = nil
+        runApprovals.close()
         stadeumSignIn.close()
         stadeumSignIn.sign = nil
         stadeumSignIn.allowsLoopback = nil
@@ -2053,7 +2056,10 @@ public final class AppModel {
         stadeumSignIn.sign = { try await engine.signStadeumSignIn($0) }
         stadeumSignIn.accountName = { [weak self] in self?.myAlias }
         stadeumSignIn.allowsLoopback = { [weak self] in self?.profile?.kind == .development }
-        if let profile { boxes.open(profile) }
+        if let profile {
+            boxes.open(profile)
+            runApprovals.open(profile)
+        }
         pinTimeoutHours = settings.pinTimeoutHours ?? UserDefaults.standard.object(forKey: "pinTimeoutHours") as? Int
             ?? PINTimeout.unsetDefault
         balanceMsat = settings.balanceMsat

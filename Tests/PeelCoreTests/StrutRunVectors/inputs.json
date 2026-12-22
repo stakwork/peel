@@ -1,0 +1,1115 @@
+{
+  "manifest": {
+    "input": {
+      "feerate": {
+        "enum": [
+          "slow",
+          "normal",
+          "urgent"
+        ],
+        "label": "Fee rate",
+        "type": "string"
+      },
+      "id": {
+        "label": "Node",
+        "pattern": "0[23][0-9a-f]{64}",
+        "type": "string"
+      },
+      "private": {
+        "label": "Private",
+        "type": "bool"
+      },
+      "sats": {
+        "label": "Size in sats",
+        "max": 1000000,
+        "min": 20000,
+        "type": "int"
+      }
+    },
+    "level": "fix",
+    "secrets": [
+      "channels"
+    ],
+    "steps": [
+      "cln/open"
+    ],
+    "title": "Open a {sats} sat channel to {id}"
+  },
+  "manifests_refused": [
+    {
+      "manifest": {
+        "every": 60,
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "every on a fix"
+    },
+    {
+      "manifest": {
+        "every": 9,
+        "input": {},
+        "level": "look",
+        "secrets": [
+          "read"
+        ],
+        "steps": [
+          "cln/state",
+          "report"
+        ],
+        "title": "Check the node"
+      },
+      "name": "every under ten seconds"
+    },
+    {
+      "manifest": {
+        "every": 60,
+        "input": {
+          "x": {
+            "label": "X",
+            "type": "bool"
+          }
+        },
+        "level": "look",
+        "secrets": [
+          "read"
+        ],
+        "steps": [
+          "cln/state",
+          "report"
+        ],
+        "title": "Check the node"
+      },
+      "name": "every with input"
+    },
+    {
+      "manifest": {
+        "every": 60,
+        "input": {},
+        "level": "look",
+        "secrets": [
+          "read"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Check the node"
+      },
+      "name": "a look that opens channels"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open",
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a step twice"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "no steps"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "author",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "level author"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Pay {who}"
+      },
+      "name": "a title with a field that isn't there"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Pay {id"
+      },
+      "name": "a title with half a field"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Pay ‮"
+      },
+      "name": "a title that turns the text round"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Pay ㅤ"
+      },
+      "name": "a title with a blank letter"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node⠀",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a label with a blank symbol"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "enum": [
+              "a͏"
+            ],
+            "label": "Node",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "an option with a hidden mark"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a string with no rule"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "enum": [
+              "a"
+            ],
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a string with two rules"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size",
+            "min": 1,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "an int with no max"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 2000000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "min above max"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "a",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a field with no label"
+    },
+    {
+      "manifest": {
+        "input": {
+          "Bad-Name": {
+            "label": "X",
+            "type": "bool"
+          },
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a field named badly"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "\\d+",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a pattern with \\d"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "\\<a",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a pattern with a word's start"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "a\\>",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a pattern with a word's end"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "(?i)a",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a pattern that ignores case"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "(?=a)a",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a pattern that looks ahead"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "[[:alpha:]]",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a pattern with a named class"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "(a",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a pattern that doesn't compile"
+    },
+    {
+      "manifest": {
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "a)|(b",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a pattern that closes our group"
+    }
+  ],
+  "titles": [
+    {
+      "input": {
+        "feerate": "normal",
+        "id": "02abababababababababababababababababababababababababababababababab",
+        "private": false,
+        "sats": 100000
+      },
+      "title": "Open a 100000 sat channel to 02abababababababababababababababababababababababababababababababab"
+    }
+  ],
+  "values": [
+    "",
+    "a b",
+    "Zoë",
+    "日本",
+    "👍",
+    "של"
+  ],
+  "values_refused": [
+    {
+      "name": "a line break",
+      "value": "a\nb"
+    },
+    {
+      "name": "a soft hyphen",
+      "value": "a­b"
+    },
+    {
+      "name": "a joiner that shows nothing",
+      "value": "a͏b"
+    },
+    {
+      "name": "a Hangul filler",
+      "value": "aᅟb"
+    },
+    {
+      "name": "a zero-width space",
+      "value": "a​b"
+    },
+    {
+      "name": "a zero-width joiner",
+      "value": "a‍b"
+    },
+    {
+      "name": "a line separator",
+      "value": "a b"
+    },
+    {
+      "name": "text turned round",
+      "value": "a‮b"
+    },
+    {
+      "name": "an empty Braille pattern",
+      "value": "a⠀b"
+    },
+    {
+      "name": "a blank Hangul letter",
+      "value": "aㅤb"
+    },
+    {
+      "name": "a variation selector",
+      "value": "❤️"
+    },
+    {
+      "name": "a byte order mark",
+      "value": "a﻿b"
+    },
+    {
+      "name": "a half-width blank letter",
+      "value": "aﾠb"
+    },
+    {
+      "name": "a tag",
+      "value": "a󠁁b"
+    },
+    {
+      "name": "a late variation selector",
+      "value": "a󠄀b"
+    }
+  ]
+}

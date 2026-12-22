@@ -53,6 +53,21 @@ public enum TextLine {
         return block.count > max ? String(block.prefix(max - 1)) + "…" : block
     }
 
+    /// Whether `text` holds what a person would not see in one line of it: a
+    /// control character, a line break, a hidden or direction control, or a
+    /// blank that takes no space or reads as one (a joiner, a filler).
+    /// For a value that must be shown exactly as it is or not at all (what a
+    /// signature will be over), where `clean` would show something else.
+    static func hides(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator: true
+            // U+2800, the empty Braille pattern, is a symbol with nothing in it.
+            default: scalar.properties.isDefaultIgnorableCodePoint || scalar.value == 0x2800
+            }
+        }
+    }
+
     /// The marks, embeddings, overrides and isolates of the bidirectional
     /// algorithm, and the invisible characters that could split a marker
     /// unseen (zero width space, word joiner, byte order mark, soft hyphen)

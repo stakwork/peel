@@ -67,7 +67,7 @@ final class OffscreenDriver {
     private struct Step: Decodable {
         var select, open, notification, key, type, snapshot, link: String?
         var probe, thread, close, expect, signal, list, note, reveal, appearance, agent, unread: String?
-        var mcp, name, url, token, proposal: String?
+        var mcp, name, url, token, proposal, approval, file: String?
         var mods: [String]?
         var wait, duration, scroll, overscroll, width, over, back, next, wheel: Double?
         var scrollTo, steps, hover, turns: Int?
@@ -76,7 +76,7 @@ final class OffscreenDriver {
 
         enum CodingKeys: String, CodingKey {
             case select, open, notification, key, type, snapshot, link, probe, thread, close, expect, signal, note, reveal
-            case appearance, agent, wheel, turns, unread, mcp, name, url, token, proposal
+            case appearance, agent, wheel, turns, unread, mcp, name, url, token, proposal, approval, file
             case mods, wait, scroll, overscroll, width, over, back, scrollTo, jump, steps, next, hover
             case list = "in", duration = "for", submit = "return"
         }
@@ -236,6 +236,8 @@ final class OffscreenDriver {
             try await mcp(what, step)
         } else if let what = step.proposal {
             try await proposal(what)
+        } else if let what = step.approval {
+            try approval(what, step)
         } else if let points = step.wheel {
             try wheel(by: points, in: step.list ?? "agent")
         } else if let row = step.scrollTo {
@@ -343,6 +345,31 @@ final class OffscreenDriver {
         }
         model.openFromNotification(chat, messageID: newest?.id)
         Offscreen.log("drive: notification for \(chat.prefix(12)), message \(newest?.id.map(String.init) ?? "none")")
+    }
+
+    /// A server's requests (`RunApprovals`), as their controls do:
+    /// `{"approval": "key"}` creates the approval key; `"setup"` and
+    /// `"permission"` add the text in `file`, as pasted in Account ›
+    /// Approvals; `"approve"` and `"decline"` are the request's buttons;
+    /// `"present"` has Touch ID say yes from here on (no until then).
+    private func approval(_ what: String, _ step: Step) throws {
+        guard let approvals = model()?.runApprovals else { throw Failure(description: "no account open") }
+        func pasted() throws -> String {
+            guard let file = step.file else { throw Failure(description: "approval \(what) needs a file") }
+            return try String(contentsOfFile: file, encoding: .utf8)
+        }
+        switch what {
+        case "key": approvals.makeKey()
+        case "setup": _ = approvals.add(setup: try pasted())
+        case "permission":
+            guard let store = approvals.stores.last else { throw Failure(description: "no server set up") }
+            _ = approvals.add(permission: try pasted(), to: store)
+        case "present": Offscreen.isPresent = true
+        case "approve": approvals.approve()
+        case "decline": approvals.decline()
+        default: throw Failure(description: "no approval step \(what)")
+        }
+        Offscreen.log("drive: approval \(what)\(approvals.problem.map { " · \($0)" } ?? "")")
     }
 
     /// Account › Connections (`ConnectionsSection`), as its controls do:

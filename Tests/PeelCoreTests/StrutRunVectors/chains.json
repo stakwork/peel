@@ -1,0 +1,331 @@
+[
+  {
+    "blocks": [
+      {
+        "hash": "989184608abbfb771770586e9015786e4e0afdc94af58a935906ad8546067721",
+        "signing_text": "{\"caveats\":{\"exp\":\"2027-12-01T00:00:00Z\",\"iat\":\"2026-12-01T00:00:00Z\",\"levels\":[\"look\",\"fix\",\"author\"],\"nonce\":\"01010101010101010101010101010101\",\"servers\":[\"lsp\"],\"who\":\"Alice\"},\"next_key\":{\"alg\":\"ed25519\",\"key\":\"d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737\"},\"org_id\":\"org_demo\",\"prev\":\"\"}"
+      }
+    ],
+    "chain": {
+      "blocks": [
+        {
+          "caveats": {
+            "exp": "2027-12-01T00:00:00Z",
+            "iat": "2026-12-01T00:00:00Z",
+            "levels": [
+              "look",
+              "fix",
+              "author"
+            ],
+            "nonce": "01010101010101010101010101010101",
+            "servers": [
+              "lsp"
+            ],
+            "who": "Alice"
+          },
+          "next_key": {
+            "alg": "ed25519",
+            "key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
+          },
+          "sig": {
+            "alg": "multisig-v1",
+            "sigs": [
+              {
+                "alg": "ed25519",
+                "key_index": 0,
+                "sig": "b66788795f165772479de20327dde95856531227ae9486c40415a78821510a60e8815901d2c0c2d4b8dabd12ee1b29720abf6d4379520a56d41f65ede9ec3204"
+              }
+            ]
+          }
+        }
+      ],
+      "org_id": "org_demo"
+    },
+    "hash": "6b24f5611b4e5dfcad131876f37168f50596beda1b7f25e59a991439d36d2231",
+    "holder": "alice",
+    "name": "a person"
+  },
+  {
+    "blocks": [
+      {
+        "hash": "a775017769fbfc7319032b1ea5b1c8a1e5327b449ec87f60dbbfc0a829435f4a",
+        "signing_text": "{\"caveats\":{\"exp\":\"2027-12-01T00:00:00Z\",\"iat\":\"2026-12-01T00:00:00Z\",\"levels\":[\"look\",\"fix\",\"author\"],\"nonce\":\"02020202020202020202020202020202\",\"servers\":[\"lsp\"],\"who\":\"Bob\"},\"next_key\":{\"alg\":\"ed25519\",\"key\":\"204040e364c10f2bec9c1fe500a1cd4c247c89d650a01ed7e82caba867877c21\"},\"org_id\":\"org_demo\",\"prev\":\"\"}"
+      }
+    ],
+    "chain": {
+      "blocks": [
+        {
+          "caveats": {
+            "exp": "2027-12-01T00:00:00Z",
+            "iat": "2026-12-01T00:00:00Z",
+            "levels": [
+              "look",
+              "fix",
+              "author"
+            ],
+            "nonce": "02020202020202020202020202020202",
+            "servers": [
+              "lsp"
+            ],
+            "who": "Bob"
+          },
+          "next_key": {
+            "alg": "ed25519",
+            "key": "204040e364c10f2bec9c1fe500a1cd4c247c89d650a01ed7e82caba867877c21"
+          },
+          "sig": {
+            "alg": "multisig-v1",
+            "sigs": [
+              {
+                "alg": "ed25519",
+                "key_index": 1,
+                "sig": "5449cfdc981c3a24c44df5c31992005ca001fc3b7b2e09b7aeef51b29148193521779c66e047f5a1c557c721ab2d5f2dc5c356cc68338a3e58b7b930c781b300"
+              }
+            ]
+          }
+        }
+      ],
+      "org_id": "org_demo"
+    },
+    "hash": "649a877157997731f86465fcacda517c9982d306ec7227637cdbbea789beb428",
+    "holder": "bob",
+    "name": "the other person"
+  },
+  {
+    "blocks": [
+      {
+        "hash": "7ad32a6e50a342d7068aefc0f107cd082a9b2546f5cc9d6046b1340103b7be67",
+        "signing_text": "{\"caveats\":{\"exp\":\"2027-12-01T00:00:00Z\",\"iat\":\"2026-12-01T00:00:00Z\",\"levels\":[\"look\"],\"nonce\":\"03030303030303030303030303030303\",\"servers\":[\"lsp\"],\"who\":\"Watcher\"},\"next_key\":{\"alg\":\"ed25519\",\"key\":\"884b8857f4eaa1613c61504db34d4beaf346517a0e31de3cddd4d9b4201d9d0b\"},\"org_id\":\"org_demo\",\"prev\":\"\"}"
+      }
+    ],
+    "chain": {
+      "blocks": [
+        {
+          "caveats": {
+            "exp": "2027-12-01T00:00:00Z",
+            "iat": "2026-12-01T00:00:00Z",
+            "levels": [
+              "look"
+            ],
+            "nonce": "03030303030303030303030303030303",
+            "servers": [
+              "lsp"
+            ],
+            "who": "Watcher"
+          },
+          "next_key": {
+            "alg": "ed25519",
+            "key": "884b8857f4eaa1613c61504db34d4beaf346517a0e31de3cddd4d9b4201d9d0b"
+          },
+          "sig": {
+            "alg": "multisig-v1",
+            "sigs": [
+              {
+                "alg": "ed25519",
+                "key_index": 0,
+                "sig": "653688801f8b666d01f19765e2e219068b37e11bf6fc6b50220f8d79f029dce0b81c52043652cdb5a3aaa37708d43dc0939510abbceeeb3a1e66ac3326766708"
+              }
+            ]
+          }
+        }
+      ],
+      "org_id": "org_demo"
+    },
+    "hash": "05534561e573fa5b64c31bd818d23a2a59592080e1504dc23eee20bc03e1e7ae",
+    "holder": "agent",
+    "name": "an agent that may look"
+  },
+  {
+    "blocks": [
+      {
+        "hash": "989184608abbfb771770586e9015786e4e0afdc94af58a935906ad8546067721",
+        "signing_text": "{\"caveats\":{\"exp\":\"2027-12-01T00:00:00Z\",\"iat\":\"2026-12-01T00:00:00Z\",\"levels\":[\"look\",\"fix\",\"author\"],\"nonce\":\"01010101010101010101010101010101\",\"servers\":[\"lsp\"],\"who\":\"Alice\"},\"next_key\":{\"alg\":\"ed25519\",\"key\":\"d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737\"},\"org_id\":\"org_demo\",\"prev\":\"\"}"
+      },
+      {
+        "hash": "31e56c5df4e4765b055d777425626c7606ef16411e36147bc5f82b0b269c00f4",
+        "signing_text": "{\"caveats\":{\"exp\":\"2027-12-01T00:00:00Z\",\"iat\":\"2026-12-01T00:00:00Z\",\"levels\":[\"look\",\"fix\"],\"max_sats\":50000,\"nonce\":\"04040404040404040404040404040404\",\"servers\":[\"lsp\"],\"who\":\"Night shift\",\"workflows\":[\"open-channel\"]},\"next_key\":{\"alg\":\"ed25519\",\"key\":\"884b8857f4eaa1613c61504db34d4beaf346517a0e31de3cddd4d9b4201d9d0b\"},\"org_id\":\"org_demo\",\"prev\":\"989184608abbfb771770586e9015786e4e0afdc94af58a935906ad8546067721\"}"
+      }
+    ],
+    "chain": {
+      "blocks": [
+        {
+          "caveats": {
+            "exp": "2027-12-01T00:00:00Z",
+            "iat": "2026-12-01T00:00:00Z",
+            "levels": [
+              "look",
+              "fix",
+              "author"
+            ],
+            "nonce": "01010101010101010101010101010101",
+            "servers": [
+              "lsp"
+            ],
+            "who": "Alice"
+          },
+          "next_key": {
+            "alg": "ed25519",
+            "key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
+          },
+          "sig": {
+            "alg": "multisig-v1",
+            "sigs": [
+              {
+                "alg": "ed25519",
+                "key_index": 0,
+                "sig": "b66788795f165772479de20327dde95856531227ae9486c40415a78821510a60e8815901d2c0c2d4b8dabd12ee1b29720abf6d4379520a56d41f65ede9ec3204"
+              }
+            ]
+          }
+        },
+        {
+          "caveats": {
+            "exp": "2027-12-01T00:00:00Z",
+            "iat": "2026-12-01T00:00:00Z",
+            "levels": [
+              "look",
+              "fix"
+            ],
+            "max_sats": 50000,
+            "nonce": "04040404040404040404040404040404",
+            "servers": [
+              "lsp"
+            ],
+            "who": "Night shift",
+            "workflows": [
+              "open-channel"
+            ]
+          },
+          "next_key": {
+            "alg": "ed25519",
+            "key": "884b8857f4eaa1613c61504db34d4beaf346517a0e31de3cddd4d9b4201d9d0b"
+          },
+          "sig": {
+            "alg": "ed25519",
+            "sig": "6eec48766552e435e6cb93ea7b06fa8ee7edf026ac641f0f0e363079b990c691b3cca095c1317f744f5d1cc2029d91c1ada681c5e7b1ef71da898c99d3ef2f03"
+          }
+        }
+      ],
+      "org_id": "org_demo"
+    },
+    "hash": "8f028227a4631521b65989731a4e479fc3f1cc68037b3348abcb375ccbfe8b74",
+    "holder": "agent",
+    "name": "a person hands an agent less"
+  },
+  {
+    "blocks": [
+      {
+        "hash": "a4fcee982a1c1724b614942b17288eb3a63ef643ea2bcc28d45d469c8f5dd1d4",
+        "signing_text": "{\"caveats\":{\"exp\":\"2027-12-01T00:00:00Z\",\"iat\":\"2026-12-01T00:00:00Z\",\"levels\":[\"look\",\"fix\"],\"nonce\":\"05050505050505050505050505050505\",\"servers\":[\"lsp\"],\"who\":\"Carol\"},\"next_key\":{\"alg\":\"ecdsa-secp256k1-sha256\",\"key\":\"031d16453b3ab3132acb0a5bc16cc49690d819a585267a15cd5a064e2a0ad40599\"},\"org_id\":\"org_demo\",\"prev\":\"\"}"
+      }
+    ],
+    "chain": {
+      "blocks": [
+        {
+          "caveats": {
+            "exp": "2027-12-01T00:00:00Z",
+            "iat": "2026-12-01T00:00:00Z",
+            "levels": [
+              "look",
+              "fix"
+            ],
+            "nonce": "05050505050505050505050505050505",
+            "servers": [
+              "lsp"
+            ],
+            "who": "Carol"
+          },
+          "next_key": {
+            "alg": "ecdsa-secp256k1-sha256",
+            "key": "031d16453b3ab3132acb0a5bc16cc49690d819a585267a15cd5a064e2a0ad40599"
+          },
+          "sig": {
+            "alg": "multisig-v1",
+            "sigs": [
+              {
+                "alg": "ed25519",
+                "key_index": 0,
+                "sig": "273da579de32d76898551a1c0974062f03293a9112257ec2aaf59516d586b8f881770c56a17ef08b59fa50cad0cb28e67c797deaf4b350abca07334adb65e108"
+              }
+            ]
+          }
+        }
+      ],
+      "org_id": "org_demo"
+    },
+    "hash": "48c60ca2d141316a9322f1bf04e5dfb1675365b544c79f0e18386ad8a815c36d",
+    "holder": "carol",
+    "name": "a secp256k1 key"
+  },
+  {
+    "blocks": [
+      {
+        "hash": "a4fcee982a1c1724b614942b17288eb3a63ef643ea2bcc28d45d469c8f5dd1d4",
+        "signing_text": "{\"caveats\":{\"exp\":\"2027-12-01T00:00:00Z\",\"iat\":\"2026-12-01T00:00:00Z\",\"levels\":[\"look\",\"fix\"],\"nonce\":\"05050505050505050505050505050505\",\"servers\":[\"lsp\"],\"who\":\"Carol\"},\"next_key\":{\"alg\":\"ecdsa-secp256k1-sha256\",\"key\":\"031d16453b3ab3132acb0a5bc16cc49690d819a585267a15cd5a064e2a0ad40599\"},\"org_id\":\"org_demo\",\"prev\":\"\"}"
+      },
+      {
+        "hash": "6df0577cf8a0fa9dde1892e349cd04c5c27e0bdca175efb46dc0286f8edabc1c",
+        "signing_text": "{\"caveats\":{\"exp\":\"2027-12-01T00:00:00Z\",\"iat\":\"2026-12-01T00:00:00Z\",\"levels\":[\"look\"],\"nonce\":\"06060606060606060606060606060606\",\"servers\":[\"lsp\"],\"who\":\"Carol's agent\"},\"next_key\":{\"alg\":\"ed25519\",\"key\":\"884b8857f4eaa1613c61504db34d4beaf346517a0e31de3cddd4d9b4201d9d0b\"},\"org_id\":\"org_demo\",\"prev\":\"a4fcee982a1c1724b614942b17288eb3a63ef643ea2bcc28d45d469c8f5dd1d4\"}"
+      }
+    ],
+    "chain": {
+      "blocks": [
+        {
+          "caveats": {
+            "exp": "2027-12-01T00:00:00Z",
+            "iat": "2026-12-01T00:00:00Z",
+            "levels": [
+              "look",
+              "fix"
+            ],
+            "nonce": "05050505050505050505050505050505",
+            "servers": [
+              "lsp"
+            ],
+            "who": "Carol"
+          },
+          "next_key": {
+            "alg": "ecdsa-secp256k1-sha256",
+            "key": "031d16453b3ab3132acb0a5bc16cc49690d819a585267a15cd5a064e2a0ad40599"
+          },
+          "sig": {
+            "alg": "multisig-v1",
+            "sigs": [
+              {
+                "alg": "ed25519",
+                "key_index": 0,
+                "sig": "273da579de32d76898551a1c0974062f03293a9112257ec2aaf59516d586b8f881770c56a17ef08b59fa50cad0cb28e67c797deaf4b350abca07334adb65e108"
+              }
+            ]
+          }
+        },
+        {
+          "caveats": {
+            "exp": "2027-12-01T00:00:00Z",
+            "iat": "2026-12-01T00:00:00Z",
+            "levels": [
+              "look"
+            ],
+            "nonce": "06060606060606060606060606060606",
+            "servers": [
+              "lsp"
+            ],
+            "who": "Carol's agent"
+          },
+          "next_key": {
+            "alg": "ed25519",
+            "key": "884b8857f4eaa1613c61504db34d4beaf346517a0e31de3cddd4d9b4201d9d0b"
+          },
+          "sig": {
+            "alg": "ecdsa-secp256k1-sha256",
+            "sig": "1339bda6e407e9958e5d3816968c35f843be9a5724277d42e3db7796879be8b31113dc77867072eb049eb57be6954a10aecee492c6de508166c967001ca6e22c"
+          }
+        }
+      ],
+      "org_id": "org_demo"
+    },
+    "hash": "8c08262813619f55bfe5e8a15a780c934ab42a9591c252bf8c7ad7c34db58f5c",
+    "holder": "agent",
+    "name": "a block signed by a secp256k1 key"
+  }
+]

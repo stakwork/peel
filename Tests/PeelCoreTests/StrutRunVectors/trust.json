@@ -1,0 +1,19 @@
+{
+  "now": "2026-12-21T12:00:00Z",
+  "org_id": "org_demo",
+  "policy": {
+    "keys": [
+      {
+        "alg": "ed25519",
+        "key": "48075a597e721a156e2e0799de5cc0c5324dc6e7eaf1cdd46250868ec53215dd"
+      },
+      {
+        "alg": "ed25519",
+        "key": "5e212c0980e4b39fc09721134aa02109374edfd260c0d3d03cb501c8d65457a9"
+      }
+    ],
+    "threshold": 1,
+    "type": "multisig"
+  },
+  "server": "lsp"
+}

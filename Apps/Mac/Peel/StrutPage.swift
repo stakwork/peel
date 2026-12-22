@@ -62,7 +62,7 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
         case "http", "https":
             if action.navigationType == .linkActivated { follow(url, from: webView, open: open) }
             return .cancel
-        case "otpauth", "otpauth-migration":
+        case _ where Self.isPeels(url):
             if action.navigationType == .linkActivated, Self.personActed(in: webView) {
                 Task { @MainActor in open(url) }
             }
@@ -70,6 +70,12 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
         default:
             return .cancel
         }
+    }
+
+    /// A link Peel itself opens, on a screen of its own that asks the person:
+    /// an authenticator's setup, or a server's request to approve.
+    private static func isPeels(_ url: URL) -> Bool {
+        ["otpauth", "otpauth-migration"].contains(url.scheme?.lowercased()) || RunApprovalLink.isMeant(by: url)
     }
 
     /// A response the page cannot show: a download of strut's own page's
@@ -96,7 +102,7 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
         openApp: (StrutAppLink) -> Void
     ) {
         guard let url = action.request.url else { return }
-        if let scheme = url.scheme?.lowercased(), scheme == "otpauth" || scheme == "otpauth-migration" {
+        if Self.isPeels(url) {
             if Self.personActed(in: webView) { Task { @MainActor in open(url) } }
             return
         }
@@ -118,7 +124,7 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
         for action: WKNavigationAction, from webView: WKWebView, box: OrgPageRequest, open: OpenURLAction
     ) {
         guard let url = action.request.url, personActed(in: webView) else { return }
-        if let scheme = url.scheme?.lowercased(), scheme == "otpauth" || scheme == "otpauth-migration" {
+        if Self.isPeels(url) {
             Task { @MainActor in open(url) }
             return
         }

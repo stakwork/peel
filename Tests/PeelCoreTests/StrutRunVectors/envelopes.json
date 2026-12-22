@@ -1,0 +1,470 @@
+[
+  {
+    "envelope": {
+      "chain": {
+        "blocks": [
+          {
+            "caveats": {
+              "exp": "2027-12-01T00:00:00Z",
+              "iat": "2026-12-01T00:00:00Z",
+              "levels": [
+                "look",
+                "fix",
+                "author"
+              ],
+              "nonce": "01010101010101010101010101010101",
+              "servers": [
+                "lsp"
+              ],
+              "who": "Alice"
+            },
+            "next_key": {
+              "alg": "ed25519",
+              "key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
+            },
+            "sig": {
+              "alg": "multisig-v1",
+              "sigs": [
+                {
+                  "alg": "ed25519",
+                  "key_index": 0,
+                  "sig": "b66788795f165772479de20327dde95856531227ae9486c40415a78821510a60e8815901d2c0c2d4b8dabd12ee1b29720abf6d4379520a56d41f65ede9ec3204"
+                }
+              ]
+            }
+          }
+        ],
+        "org_id": "org_demo"
+      },
+      "kind": "workflow",
+      "payload": {
+        "manifest": {
+          "every": 60,
+          "input": {},
+          "level": "look",
+          "secrets": [
+            "read"
+          ],
+          "steps": [
+            "cln/state",
+            "report"
+          ],
+          "title": "Check the node"
+        },
+        "name": "watch",
+        "version": 1,
+        "yaml": "name: watch\nsteps:\n  - id: state\n    type: cln/state\n    config:\n      rune: read\n"
+      },
+      "server": "lsp",
+      "sig": "95a1e6f08dce431d39b8909d6f303bd7586b7f3bf5a68601c0ba1350aa3575a2958713672ca7bf21b09f92bd3771364e581ccb8aa5fd467b0b4cfbe5a7787a03",
+      "v": 1
+    },
+    "key": "servers/lsp/workflows/watch.json",
+    "kind": "workflow",
+    "name": "a look workflow",
+    "payload_hash": "f58d676009147aea98b30a996dbf9563382ed5e939eb8b554902050d2be969c5",
+    "signing_text": "strut-run/v1/workflow\n{\"chain\":\"6b24f5611b4e5dfcad131876f37168f50596beda1b7f25e59a991439d36d2231\",\"payload\":{\"manifest\":{\"every\":60,\"input\":{},\"level\":\"look\",\"secrets\":[\"read\"],\"steps\":[\"cln/state\",\"report\"],\"title\":\"Check the node\"},\"name\":\"watch\",\"version\":1,\"yaml\":\"name: watch\\nsteps:\\n  - id: state\\n    type: cln/state\\n    config:\\n      rune: read\\n\"},\"server\":\"lsp\"}"
+  },
+  {
+    "envelope": {
+      "chain": {
+        "blocks": [
+          {
+            "caveats": {
+              "exp": "2027-12-01T00:00:00Z",
+              "iat": "2026-12-01T00:00:00Z",
+              "levels": [
+                "look",
+                "fix",
+                "author"
+              ],
+              "nonce": "02020202020202020202020202020202",
+              "servers": [
+                "lsp"
+              ],
+              "who": "Bob"
+            },
+            "next_key": {
+              "alg": "ed25519",
+              "key": "204040e364c10f2bec9c1fe500a1cd4c247c89d650a01ed7e82caba867877c21"
+            },
+            "sig": {
+              "alg": "multisig-v1",
+              "sigs": [
+                {
+                  "alg": "ed25519",
+                  "key_index": 1,
+                  "sig": "5449cfdc981c3a24c44df5c31992005ca001fc3b7b2e09b7aeef51b29148193521779c66e047f5a1c557c721ab2d5f2dc5c356cc68338a3e58b7b930c781b300"
+                }
+              ]
+            }
+          }
+        ],
+        "org_id": "org_demo"
+      },
+      "kind": "workflow",
+      "payload": {
+        "manifest": {
+          "input": {
+            "feerate": {
+              "enum": [
+                "slow",
+                "normal",
+                "urgent"
+              ],
+              "label": "Fee rate",
+              "type": "string"
+            },
+            "id": {
+              "label": "Node",
+              "pattern": "0[23][0-9a-f]{64}",
+              "type": "string"
+            },
+            "private": {
+              "label": "Private",
+              "type": "bool"
+            },
+            "sats": {
+              "label": "Size in sats",
+              "max": 1000000,
+              "min": 20000,
+              "type": "int"
+            }
+          },
+          "level": "fix",
+          "secrets": [
+            "channels"
+          ],
+          "steps": [
+            "cln/open"
+          ],
+          "title": "Open a {sats} sat channel to {id}"
+        },
+        "name": "open-channel",
+        "version": 2,
+        "yaml": "name: open-channel\nsteps:\n  - id: open\n    type: cln/open\n    config:\n      rune: channels\n      id: \"{{ input.id }}\"\n      sats: \"{{ input.sats }}\"\n      feerate: \"{{ input.feerate }}\"\n"
+      },
+      "server": "lsp",
+      "sig": "8decfd9a47eaa3191b66bd1acf001e78c60f2120e8efc5e8ff3d20ca643cbb442f19fe3682953c470f775d5cecf26fc53f5aa404c72042603d8896fb7dd4d70a",
+      "v": 1
+    },
+    "key": "servers/lsp/workflows/open-channel.json",
+    "kind": "workflow",
+    "name": "a fix workflow",
+    "payload_hash": "b8267ab61fbd5be4d268820c6bcfab999e70663fd4f38a236cf1c0d8bb252bf8",
+    "signing_text": "strut-run/v1/workflow\n{\"chain\":\"649a877157997731f86465fcacda517c9982d306ec7227637cdbbea789beb428\",\"payload\":{\"manifest\":{\"input\":{\"feerate\":{\"enum\":[\"slow\",\"normal\",\"urgent\"],\"label\":\"Fee rate\",\"type\":\"string\"},\"id\":{\"label\":\"Node\",\"pattern\":\"0[23][0-9a-f]{64}\",\"type\":\"string\"},\"private\":{\"label\":\"Private\",\"type\":\"bool\"},\"sats\":{\"label\":\"Size in sats\",\"max\":1000000,\"min\":20000,\"type\":\"int\"}},\"level\":\"fix\",\"secrets\":[\"channels\"],\"steps\":[\"cln/open\"],\"title\":\"Open a {sats} sat channel to {id}\"},\"name\":\"open-channel\",\"version\":2,\"yaml\":\"name: open-channel\\nsteps:\\n  - id: open\\n    type: cln/open\\n    config:\\n      rune: channels\\n      id: \\\"{{ input.id }}\\\"\\n      sats: \\\"{{ input.sats }}\\\"\\n      feerate: \\\"{{ input.feerate }}\\\"\\n\"},\"server\":\"lsp\"}"
+  },
+  {
+    "envelope": {
+      "chain": {
+        "blocks": [
+          {
+            "caveats": {
+              "exp": "2027-12-01T00:00:00Z",
+              "iat": "2026-12-01T00:00:00Z",
+              "levels": [
+                "look",
+                "fix",
+                "author"
+              ],
+              "nonce": "01010101010101010101010101010101",
+              "servers": [
+                "lsp"
+              ],
+              "who": "Alice"
+            },
+            "next_key": {
+              "alg": "ed25519",
+              "key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
+            },
+            "sig": {
+              "alg": "multisig-v1",
+              "sigs": [
+                {
+                  "alg": "ed25519",
+                  "key_index": 0,
+                  "sig": "b66788795f165772479de20327dde95856531227ae9486c40415a78821510a60e8815901d2c0c2d4b8dabd12ee1b29720abf6d4379520a56d41f65ede9ec3204"
+                }
+              ]
+            }
+          }
+        ],
+        "org_id": "org_demo"
+      },
+      "kind": "secret",
+      "payload": {
+        "binding": {
+          "address": "cln:9735",
+          "node_id": "03cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        },
+        "name": "channels",
+        "sealed": "5frkx1s2fez3byCCyq07GG0BFYldWivqJAqayMd3-UjnhdAJ9zauUXXFhTgJ07yssZyuzf625ZaM7h9DIW1yhOdGvO6uaKo",
+        "steps": [
+          "cln/open"
+        ],
+        "version": 1
+      },
+      "server": "lsp",
+      "sig": "2158910999644838eb846dcfcd15f1e29b6220d66b733752b5121b6b8bb19ab898e308dd13f386e222ad5e722edda19f80b749717fa1f129e888681909b60e0e",
+      "v": 1
+    },
+    "key": "servers/lsp/secrets/channels.json",
+    "kind": "secret",
+    "name": "a secret",
+    "payload_hash": "015ab168ff4ce04a2704b8d9ff5d1508722331f8f8706a159bcd22c6e103aa1e",
+    "signing_text": "strut-run/v1/secret\n{\"chain\":\"6b24f5611b4e5dfcad131876f37168f50596beda1b7f25e59a991439d36d2231\",\"payload\":{\"binding\":{\"address\":\"cln:9735\",\"node_id\":\"03cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"},\"name\":\"channels\",\"sealed\":\"5frkx1s2fez3byCCyq07GG0BFYldWivqJAqayMd3-UjnhdAJ9zauUXXFhTgJ07yssZyuzf625ZaM7h9DIW1yhOdGvO6uaKo\",\"steps\":[\"cln/open\"],\"version\":1},\"server\":\"lsp\"}"
+  },
+  {
+    "envelope": {
+      "chain": {
+        "blocks": [
+          {
+            "caveats": {
+              "exp": "2027-12-01T00:00:00Z",
+              "iat": "2026-12-01T00:00:00Z",
+              "levels": [
+                "look",
+                "fix",
+                "author"
+              ],
+              "nonce": "01010101010101010101010101010101",
+              "servers": [
+                "lsp"
+              ],
+              "who": "Alice"
+            },
+            "next_key": {
+              "alg": "ed25519",
+              "key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
+            },
+            "sig": {
+              "alg": "multisig-v1",
+              "sigs": [
+                {
+                  "alg": "ed25519",
+                  "key_index": 0,
+                  "sig": "b66788795f165772479de20327dde95856531227ae9486c40415a78821510a60e8815901d2c0c2d4b8dabd12ee1b29720abf6d4379520a56d41f65ede9ec3204"
+                }
+              ]
+            }
+          }
+        ],
+        "org_id": "org_demo"
+      },
+      "kind": "revocations",
+      "payload": {
+        "nonces": [
+          "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        ],
+        "version": 1
+      },
+      "server": "lsp",
+      "sig": "bd7898e1d8e27de9618b3a5180f644cc8d8f6dd01cecff828d66b657894dbb18bba9a01e62341ede3d24ed59d47741e13cc23b7cac755bed5f77fd7e132ec508",
+      "v": 1
+    },
+    "key": "servers/lsp/revocations.json",
+    "kind": "revocations",
+    "name": "a revocation list",
+    "payload_hash": "6eebaae542d62519b6490ceb281b155057537eaaa6ec33edfb6c488a9418d9e2",
+    "signing_text": "strut-run/v1/revocations\n{\"chain\":\"6b24f5611b4e5dfcad131876f37168f50596beda1b7f25e59a991439d36d2231\",\"payload\":{\"nonces\":[\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"],\"version\":1},\"server\":\"lsp\"}"
+  },
+  {
+    "envelope": {
+      "chain": {
+        "blocks": [
+          {
+            "caveats": {
+              "exp": "2027-12-01T00:00:00Z",
+              "iat": "2026-12-01T00:00:00Z",
+              "levels": [
+                "look",
+                "fix",
+                "author"
+              ],
+              "nonce": "01010101010101010101010101010101",
+              "servers": [
+                "lsp"
+              ],
+              "who": "Alice"
+            },
+            "next_key": {
+              "alg": "ed25519",
+              "key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
+            },
+            "sig": {
+              "alg": "multisig-v1",
+              "sigs": [
+                {
+                  "alg": "ed25519",
+                  "key_index": 0,
+                  "sig": "b66788795f165772479de20327dde95856531227ae9486c40415a78821510a60e8815901d2c0c2d4b8dabd12ee1b29720abf6d4379520a56d41f65ede9ec3204"
+                }
+              ]
+            }
+          }
+        ],
+        "org_id": "org_demo"
+      },
+      "kind": "request",
+      "payload": {
+        "exp": "2026-12-21T12:09:00Z",
+        "iat": "2026-12-21T11:59:00Z",
+        "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "input": {
+          "feerate": "normal",
+          "id": "02abababababababababababababababababababababababababababababababab",
+          "private": false,
+          "sats": 100000
+        },
+        "workflow": "open-channel",
+        "workflow_hash": "b8267ab61fbd5be4d268820c6bcfab999e70663fd4f38a236cf1c0d8bb252bf8"
+      },
+      "server": "lsp",
+      "sig": "64f0b379d4e51ede89f5ce2edc79f158536004d19e5f2313646dc24e76fd56a468dd9bc895d986253089376cb0e566fb992487380735ed53a21b1edc7de42a0f",
+      "v": 1
+    },
+    "key": "servers/lsp/requests/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.json",
+    "kind": "request",
+    "name": "a person asks for a fix",
+    "payload_hash": "f9e2892fdce8de577091d78193693aba041632359c40726586df266a4efbae85",
+    "signing_text": "strut-run/v1/request\n{\"chain\":\"6b24f5611b4e5dfcad131876f37168f50596beda1b7f25e59a991439d36d2231\",\"payload\":{\"exp\":\"2026-12-21T12:09:00Z\",\"iat\":\"2026-12-21T11:59:00Z\",\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"input\":{\"feerate\":\"normal\",\"id\":\"02abababababababababababababababababababababababababababababababab\",\"private\":false,\"sats\":100000},\"workflow\":\"open-channel\",\"workflow_hash\":\"b8267ab61fbd5be4d268820c6bcfab999e70663fd4f38a236cf1c0d8bb252bf8\"},\"server\":\"lsp\"}"
+  },
+  {
+    "envelope": {
+      "chain": {
+        "blocks": [
+          {
+            "caveats": {
+              "exp": "2027-12-01T00:00:00Z",
+              "iat": "2026-12-01T00:00:00Z",
+              "levels": [
+                "look"
+              ],
+              "nonce": "03030303030303030303030303030303",
+              "servers": [
+                "lsp"
+              ],
+              "who": "Watcher"
+            },
+            "next_key": {
+              "alg": "ed25519",
+              "key": "884b8857f4eaa1613c61504db34d4beaf346517a0e31de3cddd4d9b4201d9d0b"
+            },
+            "sig": {
+              "alg": "multisig-v1",
+              "sigs": [
+                {
+                  "alg": "ed25519",
+                  "key_index": 0,
+                  "sig": "653688801f8b666d01f19765e2e219068b37e11bf6fc6b50220f8d79f029dce0b81c52043652cdb5a3aaa37708d43dc0939510abbceeeb3a1e66ac3326766708"
+                }
+              ]
+            }
+          }
+        ],
+        "org_id": "org_demo"
+      },
+      "kind": "request",
+      "payload": {
+        "exp": "2026-12-21T12:09:00Z",
+        "iat": "2026-12-21T11:59:00Z",
+        "id": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "input": {},
+        "workflow": "watch",
+        "workflow_hash": "f58d676009147aea98b30a996dbf9563382ed5e939eb8b554902050d2be969c5"
+      },
+      "server": "lsp",
+      "sig": "13cbd2cc4876d286bbcfb1d390e97eddd2d668435581cfda48f906248f053d78aacca8bb32ef606f13294c2b218c63ce4e185cd4468879ff13e5d593e5742405",
+      "v": 1
+    },
+    "key": "servers/lsp/requests/a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2.json",
+    "kind": "request",
+    "name": "an agent asks to look",
+    "payload_hash": "b522e3a8a88ab728b72fc4a425e5915fa139bff469cf9badbc3e2144d970bcf1",
+    "signing_text": "strut-run/v1/request\n{\"chain\":\"05534561e573fa5b64c31bd818d23a2a59592080e1504dc23eee20bc03e1e7ae\",\"payload\":{\"exp\":\"2026-12-21T12:09:00Z\",\"iat\":\"2026-12-21T11:59:00Z\",\"id\":\"a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2\",\"input\":{},\"workflow\":\"watch\",\"workflow_hash\":\"f58d676009147aea98b30a996dbf9563382ed5e939eb8b554902050d2be969c5\"},\"server\":\"lsp\"}"
+  },
+  {
+    "envelope": {
+      "chain": {
+        "blocks": [
+          {
+            "caveats": {
+              "exp": "2027-12-01T00:00:00Z",
+              "iat": "2026-12-01T00:00:00Z",
+              "levels": [
+                "look",
+                "fix",
+                "author"
+              ],
+              "nonce": "01010101010101010101010101010101",
+              "servers": [
+                "lsp"
+              ],
+              "who": "Alice"
+            },
+            "next_key": {
+              "alg": "ed25519",
+              "key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
+            },
+            "sig": {
+              "alg": "multisig-v1",
+              "sigs": [
+                {
+                  "alg": "ed25519",
+                  "key_index": 0,
+                  "sig": "b66788795f165772479de20327dde95856531227ae9486c40415a78821510a60e8815901d2c0c2d4b8dabd12ee1b29720abf6d4379520a56d41f65ede9ec3204"
+                }
+              ]
+            }
+          },
+          {
+            "caveats": {
+              "exp": "2027-12-01T00:00:00Z",
+              "iat": "2026-12-01T00:00:00Z",
+              "levels": [
+                "look",
+                "fix"
+              ],
+              "nonce": "07070707070707070707070707070707",
+              "servers": [
+                "lsp"
+              ],
+              "who": "Alice's agent"
+            },
+            "next_key": {
+              "alg": "ed25519",
+              "key": "884b8857f4eaa1613c61504db34d4beaf346517a0e31de3cddd4d9b4201d9d0b"
+            },
+            "sig": {
+              "alg": "ed25519",
+              "sig": "3a6ccb73acbceed9a0444c51b5dbb46004de5e4b278ad6b4d3a21c68006c9eb56d30a1a75cc14b1ee9dd6a333455633c14d33ea63e7c4391514edd151453430c"
+            }
+          }
+        ],
+        "org_id": "org_demo"
+      },
+      "kind": "request",
+      "payload": {
+        "exp": "2026-12-21T12:09:00Z",
+        "iat": "2026-12-21T11:59:00Z",
+        "id": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "input": {
+          "feerate": "normal",
+          "id": "02abababababababababababababababababababababababababababababababab",
+          "private": false,
+          "sats": 100000
+        },
+        "workflow": "open-channel",
+        "workflow_hash": "b8267ab61fbd5be4d268820c6bcfab999e70663fd4f38a236cf1c0d8bb252bf8"
+      },
+      "server": "lsp",
+      "sig": "49c855559b43bcd1bbfa6d7aa5141d4e8e96c36322caf74031f3ed77b5e526d2b2afb5e700afc0584577d11a3f44c39b0f5e59b8f54366eeafde73347a359804",
+      "v": 1
+    },
+    "key": "servers/lsp/requests/a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3.json",
+    "kind": "request",
+    "name": "a person's agent asks for a fix",
+    "payload_hash": "30e093293dec88f7ac602ba8f6a70662825ae5830af21325fcde4b7549467336",
+    "signing_text": "strut-run/v1/request\n{\"chain\":\"f942933df02adb4af3ff19286fb1fa5301d4dbed57d081e08549bb2b1857906a\",\"payload\":{\"exp\":\"2026-12-21T12:09:00Z\",\"iat\":\"2026-12-21T11:59:00Z\",\"id\":\"a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3\",\"input\":{\"feerate\":\"normal\",\"id\":\"02abababababababababababababababababababababababababababababababab\",\"private\":false,\"sats\":100000},\"workflow\":\"open-channel\",\"workflow_hash\":\"b8267ab61fbd5be4d268820c6bcfab999e70663fd4f38a236cf1c0d8bb252bf8\"},\"server\":\"lsp\"}"
+  }
+]

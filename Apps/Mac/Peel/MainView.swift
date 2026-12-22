@@ -100,6 +100,8 @@ struct MainView: View {
             if model.openTribeLink(url.absoluteString) { return .handled }
             // A public app's link opens in Peel's web pane, as an external peel:// link does.
             if PublicAppLink(peelLink: url) != nil, model.openPeelLink(url) { return .handled }
+            // A server's request opens Peel's own approval screen.
+            if RunApprovalLink.isMeant(by: url), model.openPeelLink(url) { return .handled }
             // A linked box's app link (?app=...) opens authenticated in a new Peel window.
             if model.openBoxAppLink(url) { return .handled }
             model.web.linkAction(url)
@@ -159,6 +161,20 @@ struct MainView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: model.stadeumSignIn.isPresented)
+        // A server's request to approve (`RunApprovalCard`), over all of the window; a click beside it does nothing.
+        .overlay {
+            if let stage = model.runApprovals.stage {
+                ZStack {
+                    Color.black.opacity(0.45)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture {}
+                    RunApprovalCard(stage: stage)
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: model.runApprovals.stage == nil)
         // A call being joined that is on another device of yours too: asked
         // here, before anything connects, since the call window is not up yet.
         .overlay(alignment: .top) {

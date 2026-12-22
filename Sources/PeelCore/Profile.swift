@@ -161,6 +161,25 @@ public struct Profile: Sendable {
         }
     }
 
+    /// The key that approves a server's requests (`ApprovalKeeper`,
+    /// docs/strut-run.md): made here, this device's only, nothing to do
+    /// with the twelve words, and used only after Touch ID, Face ID or the passcode.
+    public var approvalKey: any ApprovalKeeper {
+        switch kind {
+        case .app: KeychainApprovalKey(account: name)
+        case .development: FileApprovalKey(file: FileItem(file: directory.appendingPathComponent("approval-key")),
+                                           checker: SystemBiometricChecker())
+        }
+    }
+
+    /// The stores Peel approves requests from, with their tokens (`RunStore`).
+    public var runStores: any SecretItem {
+        switch kind {
+        case .app: KeychainItem(service: "dev.peel.run-stores", account: name)
+        case .development: FileItem(file: directory.appendingPathComponent("run-stores"))
+        }
+    }
+
     /// Where the agent's database lives, beside the account's.
     public var agentDatabase: URL { directory.appendingPathComponent("agent.sqlite") }
 
@@ -216,6 +235,9 @@ public struct Profile: Sendable {
         try boxes.delete()
         // Authenticator secrets live only in the hardware-backed item and go with the account.
         try authenticator.delete()
+        // What this device could approve with goes too: it is made again, never restored.
+        try runStores.delete()
+        try approvalKey.delete()
         // An earlier build's Hive pairing goes too: one that could not be removed is reported, as the rest.
         try deleteLegacyHive()
         #if canImport(Security)

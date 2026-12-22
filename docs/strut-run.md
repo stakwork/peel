@@ -44,6 +44,11 @@ contacts anything, and there is no link that adds or changes one, not even
 with a question: a yes to a stranger's policy would make every later check
 pass. The link has exactly those three fields; it carries no words to show.
 
+An app on Peel's own strut can have a button that opens such a link (the kit's
+`openLink`). Strut's page follows it by script, so WebKit does not call it a
+clicked link; `StrutPage` goes by the person's own click or key in that page
+within the last second. It only opens the screen: approving is still theirs.
+
 ## What happens
 
 `RunStore.review` reads `proposals/<id>.json` and the workflow it names, then

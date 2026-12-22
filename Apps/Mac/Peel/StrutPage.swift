@@ -63,7 +63,9 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
             if action.navigationType == .linkActivated { follow(url, from: webView, open: open) }
             return .cancel
         case _ where Self.isPeels(url):
-            if action.navigationType == .linkActivated, Self.personActed(in: webView) {
+            // An app's button comes through strut's page, which follows a
+            // `peel:` link by script, so an approval needs only the person's click.
+            if action.navigationType == .linkActivated || RunApprovalLink.isMeant(by: url), Self.personActed(in: webView) {
                 Task { @MainActor in open(url) }
             }
             return .cancel

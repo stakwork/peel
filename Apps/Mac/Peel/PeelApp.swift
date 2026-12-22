@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 import PeelCore
 import PeelUI
 import LiveKit
@@ -8,20 +9,27 @@ struct PeelApp: App {
     @State private var model: AppModel
     #if os(macOS)
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    private static let migrationLog = Logger(subsystem: "dev.peel.mac", category: "migration")
     #endif
 
     init() {
         // Everything this process creates (database, journal) is private to the user.
         umask(0o077)
         #if os(macOS)
+        let isSandboxed = MacUpdate.isSandboxed
+        let feed = MacUpdate.feed
+        let doneKey = UserDefaults.standard.bool(forKey: SandboxedData.doneKey)
+        Self.migrationLog.info(
+            "launch: isSandboxed=\(isSandboxed, privacy: .public) feed=\(feed?.absoluteString ?? "nil", privacy: .public) doneKey=\(doneKey, privacy: .public) bundleID=\(Bundle.main.bundleIdentifier ?? "nil", privacy: .public)"
+        )
         // Before anything reads or writes Peel's folder or settings (crash
         // recording writes into the folder): the download build brings out
         // what the sandboxed Peel it replaces left, or the Keychain they
         // share would be wiped as a fresh install's.
-        if MacUpdate.feed != nil { Self.bringOutSandboxedData() }
+        if feed != nil { Self.bringOutSandboxedData() }
         // A sandboxed Peel (TestFlight) on a Mac where the download holds the
         // account: stop before `FreshInstall` could wipe its words.
-        if MacUpdate.isSandboxed { Self.stopIfTheDownloadHoldsTheAccount() }
+        if isSandboxed { Self.stopIfTheDownloadHoldsTheAccount() }
         #endif
         // Then crash recording starts before anything that could crash, and
         // before the model, which reads how the last run ended.
@@ -45,9 +53,12 @@ struct PeelApp: App {
         let others = Bundle.main.bundleIdentifier.map {
             NSRunningApplication.runningApplications(withBundleIdentifier: $0).contains { $0.processIdentifier != me }
         } ?? false
+        Self.migrationLog.info("bringOutSandboxedData: starting othersRunning=\(others, privacy: .public)")
         do {
-            try SandboxedData.bringOut(othersRunning: others)
+            let broughtOut = try SandboxedData.bringOut(othersRunning: others)
+            Self.migrationLog.info("bringOutSandboxedData: finished broughtOut=\(broughtOut, privacy: .public)")
         } catch {
+            Self.migrationLog.error("bringOutSandboxedData: failed error=\(String(describing: error), privacy: .public)")
             let alert = NSAlert()
             switch error {
             case SandboxedData.Stop.otherPeelRunning:
@@ -68,8 +79,10 @@ struct PeelApp: App {
     /// `SandboxedData.heldOutside`: offers the download and quits.
     private static func stopIfTheDownloadHoldsTheAccount() {
         guard UserDefaults.standard.string(forKey: "profile") == nil,
-              let profile = try? Profile(name: "default", kind: .app),
-              SandboxedData.heldOutside(profile, sandboxed: true) else { return }
+              let profile = try? Profile(name: "default", kind: .app) else { return }
+        let held = SandboxedData.heldOutside(profile, sandboxed: true)
+        Self.migrationLog.info("stopIfTheDownloadHoldsTheAccount: heldOutside=\(held, privacy: .public)")
+        guard held else { return }
         let alert = NSAlert()
         alert.messageText = String(localized: "Peel is set up outside the App Store on this Mac")
         alert.informativeText = String(localized: "Open the Peel you downloaded.")

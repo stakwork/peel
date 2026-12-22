@@ -37,8 +37,11 @@ struct SandboxedDataTests {
                 .write(to: prefs.appending(path: "\(bundleID).plist"))
         }
 
-        func bringOut(othersRunning: Bool = false) throws -> Bool {
-            try SandboxedData.bringOut(home: url, bundleID: bundleID, defaults: defaults, othersRunning: othersRunning)
+        func bringOut(othersRunning: Bool = false, hasAccount: Bool = false) throws -> Bool {
+            try SandboxedData.bringOut(
+                home: url, bundleID: bundleID, defaults: defaults,
+                othersRunning: othersRunning, hasAccount: { hasAccount }
+            )
         }
 
         func remove() {
@@ -116,6 +119,76 @@ struct SandboxedDataTests {
         try FileManager.default.removeItem(at: home.outside)
         #expect(try !home.bringOut())
         #expect(!FileManager.default.fileExists(atPath: home.outside.path))
+    }
+
+    /// A stale `doneKey` (cached in `cfprefsd` after an earlier switch) must
+    /// not skip migration when the container still holds `default/peel.sqlite`,
+    /// the outside folder has none, and the shared Keychain still holds the account.
+    @Test func staleDoneKeyStillMigratesWhenKeychainHasAccount() throws {
+        let home = try Home()
+        defer { home.remove() }
+        home.defaults.set(true, forKey: SandboxedData.doneKey)
+        #expect(try home.bringOut(hasAccount: true))
+        #expect(FileManager.default.contents(atPath: home.outside.appending(path: "default/peel.sqlite").path) == Data("db".utf8))
+        #expect(FileManager.default.fileExists(atPath: home.outside.appending(path: SandboxedData.markerFile).path))
+        #expect(home.defaults.bool(forKey: SandboxedData.doneKey))
+    }
+
+    /// Intentional account deletion (`Profile.delete()`) clears the Keychain
+    /// mnemonic while leaving the container untouched; a stale `doneKey` must
+    /// not bring the deleted account back.
+    @Test func staleDoneKeyRespectsIntentionalAccountDeletion() throws {
+        let home = try Home()
+        defer { home.remove() }
+        #expect(try home.bringOut(hasAccount: true))
+        // `Profile.delete()` removes `outside/default` and deletes the Keychain mnemonic.
+        try FileManager.default.removeItem(at: home.outside.appending(path: "default"))
+        #expect(try !home.bringOut(hasAccount: false))
+        #expect(!FileManager.default.fileExists(atPath: home.outside.appending(path: "default/peel.sqlite").path))
+    }
+
+    /// If `~/Library/Application Support/Peel` already exists without the
+    /// marker but contains only `Diagnostics/` (created by `CrashRecorder.install()`),
+    /// migration merges the container's items in and preserves `Diagnostics/`.
+    @Test func diagnosticsOnlyOutsideFolderAllowsMigration() throws {
+        let home = try Home()
+        defer { home.remove() }
+        let outsideDiagnostics = home.outside.appending(path: "Diagnostics", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: outsideDiagnostics, withIntermediateDirectories: true)
+        try Data("new-ring".utf8).write(to: outsideDiagnostics.appending(path: "ring.log"))
+
+        #expect(try home.bringOut())
+        #expect(FileManager.default.contents(atPath: home.outside.appending(path: "default/peel.sqlite").path) == Data("db".utf8))
+        #expect(FileManager.default.contents(atPath: outsideDiagnostics.appending(path: "ring.log").path) == Data("new-ring".utf8))
+        #expect(FileManager.default.fileExists(atPath: home.outside.appending(path: SandboxedData.markerFile).path))
+        #expect(home.defaults.bool(forKey: SandboxedData.doneKey))
+    }
+
+    /// An empty outside folder without the marker also allows migration.
+    @Test func emptyOutsideFolderAllowsMigration() throws {
+        let home = try Home()
+        defer { home.remove() }
+        try FileManager.default.createDirectory(at: home.outside, withIntermediateDirectories: true)
+
+        #expect(try home.bringOut())
+        #expect(FileManager.default.contents(atPath: home.outside.appending(path: "default/peel.sqlite").path) == Data("db".utf8))
+        #expect(FileManager.default.fileExists(atPath: home.outside.appending(path: SandboxedData.markerFile).path))
+    }
+
+    /// Combined regression: stale `doneKey` with a `Diagnostics/`-only outside
+    /// folder and an active Keychain account still migrates safely.
+    @Test func staleDoneKeyWithDiagnosticsOnlyOutsideFolderMigrates() throws {
+        let home = try Home()
+        defer { home.remove() }
+        home.defaults.set(true, forKey: SandboxedData.doneKey)
+        let outsideDiagnostics = home.outside.appending(path: "Diagnostics", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: outsideDiagnostics, withIntermediateDirectories: true)
+        try Data("diag".utf8).write(to: outsideDiagnostics.appending(path: "ring.log"))
+
+        #expect(try home.bringOut(hasAccount: true))
+        #expect(FileManager.default.contents(atPath: home.outside.appending(path: "default/peel.sqlite").path) == Data("db".utf8))
+        #expect(FileManager.default.contents(atPath: outsideDiagnostics.appending(path: "ring.log").path) == Data("diag".utf8))
+        #expect(FileManager.default.fileExists(atPath: home.outside.appending(path: SandboxedData.markerFile).path))
     }
 }
 #endif

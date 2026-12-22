@@ -1,5 +1,6 @@
 #if os(macOS)
 import Foundation
+import os
 
 /// What a sandboxed Peel (TestFlight, the App Store) left in its container,
 /// brought out once by the Mac download that replaces it (docs/mac-download.md),
@@ -23,6 +24,11 @@ public enum SandboxedData {
     /// Left in the copy of Peel's folder, so a launch that stopped before
     /// setting `doneKey` knows the folder outside is this copy.
     static let markerFile = ".brought-out-of-sandbox"
+    private static let log = Logger(subsystem: "dev.peel.mac", category: "migration")
+    /// Entries that may sit in `~/Library/Application Support/Peel` without
+    /// representing an account (for example `Diagnostics/`, created by
+    /// `CrashRecorder.install()`).
+    private static let ignorableOutsideEntries: Set<String> = ["Diagnostics", ".DS_Store", markerFile]
 
     /// When the launch must stop with something the person can act on.
     public enum Stop: Error, Equatable {
@@ -59,30 +65,70 @@ public enum SandboxedData {
 
     /// Brings the container's data out, if a sandboxed Peel of `bundleID`
     /// left any. Returns whether it did. `othersRunning`: another process
-    /// with this bundle ID is running.
+    /// with this bundle ID is running. `hasAccount`: whether the shared
+    /// Keychain still holds an account (so a stale `doneKey` does not skip
+    /// migration while intentional `Profile.delete()` is still respected).
     @discardableResult
     public static func bringOut(
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         bundleID: String? = Bundle.main.bundleIdentifier,
         defaults: UserDefaults = .standard,
-        othersRunning: Bool
+        othersRunning: Bool,
+        hasAccount: () -> Bool = { KeychainSecretStore(account: "default").hasMnemonic }
     ) throws -> Bool {
-        guard let bundleID, !defaults.bool(forKey: doneKey) else { return false }
+        guard let bundleID else {
+            log.info("bringOut: skipped (no bundleID)")
+            return false
+        }
+        let done = defaults.bool(forKey: doneKey)
         let library = home.appending(path: "Library", directoryHint: .isDirectory)
         let container = library.appending(path: "Containers/\(bundleID)/Data/Library", directoryHint: .isDirectory)
         let peel = container.appending(path: "Application Support/Peel", directoryHint: .isDirectory)
         let outside = library.appending(path: "Application Support/Peel", directoryHint: .isDirectory)
+        let containerHasDB = Storage.exists(in: peel.appending(path: "default", directoryHint: .isDirectory))
+        let outsideHasDB = Storage.exists(in: outside.appending(path: "default", directoryHint: .isDirectory))
+        log.info(
+            "bringOut: start bundleID=\(bundleID, privacy: .public) doneKey=\(done, privacy: .public) othersRunning=\(othersRunning, privacy: .public) containerHasDB=\(containerHasDB, privacy: .public) outsideHasDB=\(outsideHasDB, privacy: .public)"
+        )
+        if done {
+            guard containerHasDB, !outsideHasDB else {
+                log.info("bringOut: skipped (doneKey=true, containerHasDB=\(containerHasDB, privacy: .public), outsideHasDB=\(outsideHasDB, privacy: .public))")
+                return false
+            }
+            let accountPresent = hasAccount()
+            guard accountPresent else {
+                log.info("bringOut: skipped (doneKey=true, containerHasDB=true, outsideHasDB=false, hasAccount=false)")
+                return false
+            }
+            log.warning("bringOut: overriding stale doneKey (containerHasDB=true, outsideHasDB=false, hasAccount=true)")
+        }
         guard let kind = try fileType(at: peel) else {
+            log.info("bringOut: no sandbox container Peel folder; marking done")
             defaults.set(true, forKey: doneKey)
             return false
         }
-        if try fileType(at: outside) != nil {
-            guard try fileType(at: outside.appending(path: markerFile)) != nil else { throw Stop.otherDataOutside }
-            defaults.set(true, forKey: doneKey)
-            return false
+        var mergeIntoOutside = false
+        if let outsideKind = try fileType(at: outside) {
+            let hasMarker = try fileType(at: outside.appending(path: markerFile)) != nil
+            if hasMarker && (outsideHasDB || !hasAccount()) {
+                log.info("bringOut: outside folder already marked (outsideHasDB=\(outsideHasDB, privacy: .public)); marking done")
+                defaults.set(true, forKey: doneKey)
+                return false
+            }
+            guard outsideKind == S_IFDIR, try onlyIgnorableEntries(in: outside) else {
+                log.error(
+                    "bringOut: stopping with otherDataOutside (outsideKind=\(outsideKind, privacy: .public), hasMarker=\(hasMarker, privacy: .public), outsideHasDB=\(outsideHasDB, privacy: .public))"
+                )
+                throw Stop.otherDataOutside
+            }
+            log.info("bringOut: outside folder has no account data (hasMarker=\(hasMarker, privacy: .public)); merging container data")
+            mergeIntoOutside = true
         }
         guard kind == S_IFDIR else { throw PeelError("\(peel.path) is not a folder") }
-        guard !othersRunning else { throw Stop.otherPeelRunning }
+        guard !othersRunning else {
+            log.error("bringOut: stopping with otherPeelRunning")
+            throw Stop.otherPeelRunning
+        }
 
         let settings = container.appending(path: "Preferences/\(bundleID).plist")
         if defaults.persistentDomain(forName: bundleID)?.isEmpty ?? true, let data = try contents(of: settings),
@@ -90,7 +136,11 @@ public enum SandboxedData {
            !values.isEmpty {
             defaults.setPersistentDomain(values, forName: bundleID)
         }
-        try copy(peel, to: outside, marking: true)
+        if mergeIntoOutside {
+            try copyIntoExisting(peel, to: outside, marking: true)
+        } else {
+            try copy(peel, to: outside, marking: true)
+        }
         defaults.set(true, forKey: doneKey)
         for extra in extras(bundleID: bundleID) {
             let from = container.appending(path: extra.from), to = library.appending(path: extra.to)
@@ -101,7 +151,15 @@ public enum SandboxedData {
                 continue
             }
         }
+        log.info("bringOut: migrated container data (merged=\(mergeIntoOutside, privacy: .public))")
         return true
+    }
+
+    /// Whether `directory` is empty or holds only non-account items
+    /// (`Diagnostics/`, `.DS_Store`, `.brought-out-of-sandbox`).
+    private static func onlyIgnorableEntries(in directory: URL) throws -> Bool {
+        let entries = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        return entries.allSatisfy { ignorableOutsideEntries.contains($0) }
     }
 
     /// The file's bytes, nil only when it is not there.
@@ -130,6 +188,34 @@ public enum SandboxedData {
             try fm.moveItem(at: partial, to: to)
         } catch {
             try? fm.removeItem(at: partial)
+            throw PeelError("could not copy \(from.path) out of the sandbox: \(error.localizedDescription)")
+        }
+    }
+
+    /// Copies `from`'s entries into an existing directory `to` (which holds
+    /// only non-account items such as `Diagnostics/`) by way of a partial copy
+    /// beside `to`, skipping entries already present in `to`, then writes the
+    /// marker once complete.
+    static func copyIntoExisting(_ from: URL, to: URL, marking: Bool) throws {
+        let fm = FileManager.default
+        let parent = to.deletingLastPathComponent()
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        let prefix = ".\(to.lastPathComponent).copying-"
+        for stale in try fm.contentsOfDirectory(atPath: parent.path) where stale.hasPrefix(prefix) {
+            try fm.removeItem(at: parent.appending(path: stale))
+        }
+        let partial = parent.appending(path: prefix + UUID().uuidString)
+        defer { try? fm.removeItem(at: partial) }
+        do {
+            try fm.copyItem(at: from, to: partial)
+            for item in try fm.contentsOfDirectory(atPath: partial.path) where item != markerFile {
+                let destination = to.appending(path: item)
+                if try fileType(at: destination) == nil {
+                    try fm.moveItem(at: partial.appending(path: item), to: destination)
+                }
+            }
+            if marking { try Data().write(to: to.appending(path: markerFile)) }
+        } catch {
             throw PeelError("could not copy \(from.path) out of the sandbox: \(error.localizedDescription)")
         }
     }

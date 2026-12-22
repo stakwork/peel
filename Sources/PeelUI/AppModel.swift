@@ -471,6 +471,47 @@ public final class AppModel {
     public let localApps = LocalApps()
     /// The strut boxes this account is linked to (`Boxes`).
     public let boxes = Boxes()
+    /// Background `GET /rooms` + `GET /inbox/changes` listener for linked Stadeum servers.
+    @ObservationIgnored public private(set) var serverInbox: ServerInboxWatcher?
+    /// Graph-backed `ServerEventStore` targeting the user's personal Strut
+    /// (`BundledStrut` on Mac; Peel Home on iOS when linked). When `nil`,
+    /// `ServerInboxWatcher` falls back to reading live from linked Stadeum
+    /// servers' graph-native `GET /inbox` in memory (`d1 = a`).
+    @ObservationIgnored public var serverEventStore: (any ServerEventStore)? {
+        didSet {
+            let store = serverEventStore
+            guard let inbox = serverInbox else { return }
+            Task {
+                await inbox.setStore(store)
+                if store != nil {
+                    _ = await inbox.evaluatePendingEvents()
+                    _ = await inbox.archiveSilentEvents()
+                }
+            }
+        }
+    }
+    /// `Personal` -> `Server Alerts` Concept store (set on Mac when `BundledStrut` runs).
+    @ObservationIgnored public var serverAlertRuleStore: (any ServerAlertRuleStore)? {
+        didSet {
+            let ruleStore = serverAlertRuleStore
+            guard let inbox = serverInbox else { return }
+            Task { await inbox.setRuleStore(ruleStore) }
+        }
+    }
+    /// Local alert evaluator wired into `ServerInboxWatcher` (defaults to offline deterministic
+    /// rules; upgraded to Concept + LLM evaluation on Mac when `BundledStrut` runs).
+    @ObservationIgnored public var serverAlertEvaluator: (any ServerAlertEvaluator)? = LocalServerAlertEvaluator() {
+        didSet {
+            let evaluator = serverAlertEvaluator
+            guard let inbox = serverInbox else { return }
+            Task {
+                await inbox.setEvaluator(evaluator)
+                if evaluator != nil {
+                    _ = await inbox.evaluatePendingEvents()
+                }
+            }
+        }
+    }
     public let stadeumSignIn = StadeumSignInController()
     /// The proposals shown as cards: in the agent chat, Peel's own strut's
     /// and the person's on each linked box; in a tribe, under Jamie's
@@ -1347,6 +1388,57 @@ public final class AppModel {
         }
     }
 
+    /// Resolves and delivers a freshly evaluated Stadeum server alert through
+    /// `ServerAlertDeliveryRouter` + `Notifier` (and `VoiceSpeaker` via `AppPresence`),
+    /// recording `deliveredVia` back on the alert's `StrutMessage` node.
+    public func deliverServerAlert(_ result: ServerEventIngestResult) async {
+        guard result.isFresh, let engine, let inbox = serverInbox else { return }
+        let globalPrefs = (try? await engine.globalServerAlertPreferences()) ?? .default
+        let serverPrefs = (try? await engine.serverAlertPreferences(forHost: result.event.origin)) ?? .default
+        let normalizedOrigin = InboxEnvelope.normalizeOrigin(result.event.origin)
+        let serverTitle = boxes.links.first {
+            InboxEnvelope.normalizeOrigin($0.url.absoluteString) == normalizedOrigin
+        }?.title
+        let locked = phase != .ready || isLockDue
+        let decision = ServerAlertDeliveryRouter.resolve(
+            event: result.event,
+            globalPrefs: globalPrefs,
+            serverPrefs: serverPrefs,
+            serverTitle: serverTitle,
+            showsText: notifier.showsText,
+            isLocked: locked,
+            redactedBodyPlaceholder: Notifier.hiddenServerAlertText
+        )
+        try? await inbox.recordDelivery(
+            origin: result.event.origin,
+            id: result.event.id,
+            deliveredVia: decision.deliveredVia
+        )
+        notifier.deliverServerAlert(result.event, decision: decision)
+    }
+
+    /// Handles a tap or quick-feedback action on a Stadeum server alert notification,
+    /// recording the interaction (and promoting it to the graph / Personal Concepts).
+    public func handleServerAlertNotification(
+        origin: String,
+        id: String,
+        interaction: ServerEventInteraction
+    ) {
+        if interaction == .opened {
+            platform.presence.activate()
+            if phase == .ready || phase == .locked {
+                destination = .account
+            }
+        }
+        Task { [weak self] in
+            _ = try? await self?.recordServerEventInteraction(
+                origin: origin,
+                id: id,
+                interaction: interaction
+            )
+        }
+    }
+
     /// Opens a message's chat (with `inThread`, its thread panel) scrolled to
     /// it, lit for a moment. One older than the newest 200 opens a window
     /// from just before it; one deleted since opens the chat with a notice.
@@ -1927,6 +2019,11 @@ public final class AppModel {
         accountTasks = []
         localApps.close()
         closeWallet()
+        if let inbox = serverInbox {
+            serverInbox = nil
+            Task { await inbox.stopAll() }
+        }
+        boxes.inboxLinksChanged = nil
         boxes.close()
         boxes.sign = nil
         stadeumSignIn.close()
@@ -2054,6 +2151,38 @@ public final class AppModel {
         stadeumSignIn.accountName = { [weak self] in self?.myAlias }
         stadeumSignIn.allowsLoopback = { [weak self] in self?.profile?.kind == .development }
         if let profile { boxes.open(profile) }
+        let inboxTransport = URLSessionServerInboxTransport()
+        let fallbackEventStore = LiveServerEventStore(
+            transport: inboxTransport,
+            linksProvider: { [weak self] in
+                await MainActor.run { self?.boxes.links ?? [] }
+            }
+        )
+        let inboxWatcher = ServerInboxWatcher(
+            store: serverEventStore,
+            fallbackStore: fallbackEventStore,
+            cursorStore: storage,
+            transport: inboxTransport,
+            ruleStore: serverAlertRuleStore,
+            evaluator: serverAlertEvaluator,
+            renewLink: { [weak self] url in
+                try await self?.boxes.renewLink(at: url)
+            },
+            onEvent: { [weak self] result in
+                await self?.deliverServerAlert(result)
+            }
+        )
+        serverInbox = inboxWatcher
+        boxes.inboxLinksChanged = { [weak self] links in
+            guard let inbox = self?.serverInbox else { return }
+            Task { await inbox.sync(links: links) }
+        }
+        let initialLinks = boxes.links
+        Task {
+            await inboxWatcher.sync(links: initialLinks)
+            _ = await inboxWatcher.evaluatePendingEvents()
+            _ = await inboxWatcher.archiveSilentEvents()
+        }
         pinTimeoutHours = settings.pinTimeoutHours ?? UserDefaults.standard.object(forKey: "pinTimeoutHours") as? Int
             ?? PINTimeout.unsetDefault
         balanceMsat = settings.balanceMsat

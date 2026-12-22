@@ -220,6 +220,17 @@ extension Preference where Value == SyncedPublicApp {
     }
 }
 
+extension Preference where Value == ServerAlertPreferenceItem {
+    /// Stadeum server alert notification preferences: Peel-only (`peel.alert_prefs`),
+    /// identifier `"0"` for global defaults and `"<server-host>"` for per-server
+    /// overrides. Stored as a compact JSON string so legacy Sphinx apps keep and
+    /// pass it through unchanged (`PreferencesFile.officialReads`).
+    public static var alertPrefs: Self {
+        Self(key: Preferences.alertPrefsKey, scope: .account, read: ServerAlertPreferenceItem.init(item:),
+             write: { try $0.item() }, canonical: true)
+    }
+}
+
 extension Preference where Value == Int {
     /// How long before the app asks for the PIN again: the official
     /// `pin_timeout`, in the file's form, whole hours 0 to 25 (0 = every
@@ -282,6 +293,18 @@ extension Preference where Value == Bool {
     public static var notificationText: Self {
         Self(key: "device.notification_text", scope: .device, read: \.flag, write: { .string($0 ? "true" : "false") })
     }
+
+    /// Whether urgent server alerts are read aloud while connected to car audio.
+    /// Device-local hardware toggle (`device.alert_voice_in_car`).
+    public static var alertVoiceInCar: Self {
+        Self(key: "device.alert_voice_in_car", scope: .device, read: \.flag, write: { .string($0 ? "true" : "false") })
+    }
+
+    /// Whether urgent server alerts may use an incoming call-style ring on this device.
+    /// Device-local hardware toggle (`device.alert_call_ring`).
+    public static var alertCallRing: Self {
+        Self(key: "device.alert_call_ring", scope: .device, read: \.flag, write: { .string($0 ? "true" : "false") })
+    }
 }
 
 extension Preference where Value == NotificationPolicy.Style {
@@ -297,6 +320,12 @@ extension Preference where Value == String {
     /// The name of the sound a notification plays; "" is the default.
     public static var notificationSound: Self {
         Self(key: "device.notification_sound", scope: .device, read: \.string, write: { .string($0) })
+    }
+
+    /// Device-local `GET /inbox/changes` catch-up cursor for one linked Stadeum
+    /// server, keyed by normalized server origin (`device.server_inbox_cursor`).
+    public static var serverInboxCursor: Self {
+        Self(key: "device.server_inbox_cursor", scope: .device, read: \.string, write: { .string($0) })
     }
 }
 
@@ -315,6 +344,8 @@ public enum Preferences {
     static let agentConfigKey = "ai_agent_config"
     /// Peel-only key for opened public apps (one item per `(seller, app)`).
     static let publicAppKey = "peel.public_app"
+    /// Peel-only key for synced Stadeum server alert preferences (`"0"` global, `"<host>"` per-server).
+    public static let alertPrefsKey = "peel.alert_prefs"
 
     /// A registered key: where it goes, and its apply policy
     /// (`Preference.takes`, false for a value that is not one of its) over
@@ -349,10 +380,14 @@ public enum Preferences {
         Preference<AgentConfig>.agentConfig.entry,
         Preference<TimeZoneSharing>.timeZoneSharing.entry,
         Preference<SyncedPublicApp>.publicApp.entry,
+        Preference<ServerAlertPreferenceItem>.alertPrefs.entry,
         Preference<Int>.pinTimeout.entry,
         Preference<Bool>.notificationText.entry,
+        Preference<Bool>.alertVoiceInCar.entry,
+        Preference<Bool>.alertCallRing.entry,
         Preference<NotificationPolicy.Style>.notificationStyle.entry,
         Preference<String>.notificationSound.entry,
+        Preference<String>.serverInboxCursor.entry,
         Preference<String>.preferencesFileSeen.entry,
         Preference<Bool>.mayStartPreferences.entry,
     ])

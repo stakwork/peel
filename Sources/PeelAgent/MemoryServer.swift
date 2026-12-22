@@ -93,4 +93,10 @@ public struct MemoryServer: Sendable, Hashable, CustomStringConvertible, CustomD
         }
         return read
     }
+
+    /// Graph-backed `ServerEventStore` targeting this personal Strut (`BundledStrut`)
+    /// so ingested server alerts are stored natively as `StrutMessage` nodes.
+    public func serverEventStore(actor: String = "owner") -> StrutServerEventStore {
+        StrutServerEventStore(base: base, bearer: key, actor: actor)
+    }
 }

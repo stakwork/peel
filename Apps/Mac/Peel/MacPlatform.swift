@@ -23,6 +23,9 @@ extension Platform {
 
 /// Peel among the Mac's apps: `NSApplication` and its Dock tile.
 struct MacPresence: AppPresence {
+    /// Retained speaker so `AVSpeechSynthesizer` finishes queued alert utterances.
+    @MainActor private static let alertSpeaker = VoiceSpeaker()
+
     var isFrontmost: Bool { NSApplication.shared.isActive }
 
     var postsNotifications: Bool { Bundle.main.bundleURL.pathExtension == "app" && !Offscreen.isOn }
@@ -47,6 +50,12 @@ struct MacPresence: AppPresence {
 
     func playSound(named name: String) {
         if name.isEmpty { NSSound.beep() } else { NSSound(named: name)?.play() }
+    }
+
+    func speakAlert(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        Self.alertSpeaker.speak([trimmed], rate: 1.0)
     }
 }
 

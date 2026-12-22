@@ -135,6 +135,19 @@ extension AppModel {
         get { macAgent.memoryServer }
         set {
             macAgent.memoryServer = newValue
+            if let server = newValue {
+                serverEventStore = server.serverEventStore()
+                let ruleStore = StrutServerAlertConceptStore(server: server)
+                serverAlertRuleStore = ruleStore
+                serverAlertEvaluator = LocalServerAlertEvaluator(
+                    ruleStore: ruleStore,
+                    classifier: StrutLlmAlertClassifier(server: server)
+                )
+            } else {
+                serverEventStore = nil
+                serverAlertRuleStore = nil
+                serverAlertEvaluator = LocalServerAlertEvaluator()
+            }
             // A deliverable open in the web pane was the strut before's (its port and key).
             web.strutChanged(to: newValue)
         }

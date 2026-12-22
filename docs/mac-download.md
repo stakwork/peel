@@ -95,7 +95,7 @@ disk image instead.
 
 ## How it is built
 
-Its own workflow, `.github/workflows/mac-download.yml` ("Mac download" in
+Its own workflow, `.github/workflows/mac-download.yml` ("Mac dmg download" in
 the Actions tab), builds it from the branch it runs on. TestFlight's workflow
 (docs/testflight.md) uploads only the iPhone app now. The two share a
 concurrency group. The download takes the higher of its branch's and `main`'s

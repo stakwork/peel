@@ -1668,8 +1668,13 @@ without replacing the installed app, `./scripts/bundle-app.sh /some/dir/Peel.app
 Or open `Apps/Peel.xcodeproj` in Xcode (after `build-ffi.sh`), pick "Peel macOS"
 and Product > Archive for a build to distribute: the scheme's Release signs
 with the team in `Apps/Config`, and `scripts/stage-strut.sh` must have run.
-The TestFlight workflow does the same on GitHub Actions for the Mac, the
-iPhone or both, and commits the build numbers it used (docs/testflight.md).
+The TestFlight workflow does the same on GitHub Actions for the iPhone only,
+and commits the build number it used (docs/testflight.md).
+The Mac app also ships as a download outside the App Store (its own
+workflow, `mac-download.yml`), signed for Developer ID, notarized and
+unsandboxed, so Jamie offers the coding agents
+installed on the Mac; it copies TestFlight Peel's data out of the sandbox at
+its first launch and updates itself (docs/mac-download.md).
 
 ### The iPhone app
 
@@ -1810,7 +1815,8 @@ overrides it), with its own, empty Keychain. So:
   `scripts/strut-node.sandbox.entitlements` for the strut's Node and
   `scripts/bridge.sandbox.entitlements` for the bridge (runner), which
   inherit the sandbox: Peel's network (runner's broker connection and its
-  loopback server) and its container (runner's store). Debug builds, `run-app.sh` and the checks use
+  loopback server) and its container (runner's store). Debug builds, `run-app.sh`, the checks and
+  the Mac download (`Apps/Config/DeveloperID.xcconfig`, docs/mac-download.md) use
   `Peel.entitlements` and run unsandboxed, as before. Checked in a signed
   Release build: it launches, and Node starts, listens and writes its graph
   in the container. Not yet checked against a real account: calls, attach

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- xcodebuild -exportArchive for the Mac download (.github/workflows/testflight.yml, docs/mac-download.md):
+     signed with the team's Developer ID and exported, for notarizing; nothing is uploaded. -->
+<dict>
+    <key>method</key><string>developer-id</string>
+    <key>destination</key><string>export</string>
+    <key>teamID</key><string>8297M44YTW</string>
+    <key>signingStyle</key><string>automatic</string>
+    <key>manageAppVersionAndBuildNumber</key><false/>
+</dict>
+</plist>

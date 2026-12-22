@@ -3,6 +3,10 @@
 <plist version="1.0">
 <dict>
     <key>NSHighResolutionCapable</key><true/>
+    <!-- The Mac download's update feed (Apps/Config/DeveloperID.xcconfig, MacUpdater); empty in every other build. -->
+    <key>PeelUpdateFeed</key><string>$(PEEL_UPDATE_FEED)</string>
+    <!-- The download's disk image, in every build: where a sandboxed Peel sends a person whose account the download holds. -->
+    <key>PeelDownload</key><string>$(PEEL_RELEASES)/latest/download/Peel.dmg</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Peel reaches your home server on this network, to move Peel Home there and keep dictation's vocabulary in step with it.</string>
     <key>CFBundleURLTypes</key>

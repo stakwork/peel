@@ -1,4 +1,7 @@
 import Foundation
+#if os(macOS)
+import os
+#endif
 #if canImport(Security)
 import Security
 #endif
@@ -47,12 +50,33 @@ public enum FreshInstall {
         "dev.peel", "dev.peel.pin", "dev.peel.biometric", "dev.peel.biometric-check",
         "dev.peel.agent", "dev.peel.strut", "dev.peel.brain", "dev.peel.home-peer",
         "dev.peel.boxes", "dev.peel.authenticator", "dev.peel.hive", "dev.peel.memory", "dev.peel.automations",
-        pushKeyService,
+        "dev.peel.outside-sandbox", pushKeyService,
     ]
 
     /// The push key's service (`KeychainPushKeyStore.service`), kept in a group
     /// of its own.
     public static let pushKeyService = "peel-push"
+
+    #if os(macOS)
+    private static let log = Logger(subsystem: "dev.peel.mac", category: "migration")
+
+    /// Whether an unsandboxed macOS launch still has a sandboxed container's
+    /// database (`~/Library/Containers/<bundleID>/Data/Library/Application Support/Peel/default/peel.sqlite`).
+    /// While that database exists, wiping the shared Keychain would destroy
+    /// the account it belongs to.
+    static func hasSandboxedDatabase(
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        bundleID: String? = Bundle.main.bundleIdentifier,
+        sandboxed: Bool = MacUpdate.isSandboxed
+    ) -> Bool {
+        guard !sandboxed, let bundleID, !bundleID.isEmpty else { return false }
+        let containerDefault = home.appending(
+            path: "Library/Containers/\(bundleID)/Data/Library/Application Support/Peel/default",
+            directoryHint: .isDirectory
+        )
+        return Storage.exists(in: containerDefault)
+    }
+    #endif
 
     /// Looks at a launch of an app profile before the profile is used. With no
     /// marker and no database it is a new install, so everything the Keychain
@@ -68,13 +92,51 @@ public enum FreshInstall {
         return run(directory: profile.directory, defaults: defaults, wiper: wiper)
     }
 
+    #if os(macOS)
+    /// The rule of `run(profile:…)` for the folder an app profile's database
+    /// lives in. Refuses to wipe when unsandboxed and the sandboxed container
+    /// still holds `default/peel.sqlite`.
+    @discardableResult
+    static func run(
+        directory: URL,
+        defaults: UserDefaults,
+        wiper: any KeychainWiping,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        bundleID: String? = Bundle.main.bundleIdentifier,
+        sandboxed: Bool = MacUpdate.isSandboxed
+    ) -> Bool {
+        run(
+            directory: directory,
+            defaults: defaults,
+            wiper: wiper,
+            sandboxedDatabasePresent: hasSandboxedDatabase(home: home, bundleID: bundleID, sandboxed: sandboxed)
+        )
+    }
+    #else
     /// The rule of `run(profile:…)` for the folder an app profile's database
     /// lives in.
     @discardableResult
     static func run(directory: URL, defaults: UserDefaults, wiper: any KeychainWiping) -> Bool {
+        run(directory: directory, defaults: defaults, wiper: wiper, sandboxedDatabasePresent: false)
+    }
+    #endif
+
+    @discardableResult
+    static func run(
+        directory: URL,
+        defaults: UserDefaults,
+        wiper: any KeychainWiping,
+        sandboxedDatabasePresent: Bool
+    ) -> Bool {
         guard defaults.object(forKey: markerKey) == nil else { return false }
         if Storage.exists(in: directory) {
             defaults.set(true, forKey: markerKey)
+            return false
+        }
+        if sandboxedDatabasePresent {
+            #if os(macOS)
+            log.warning("FreshInstall.run: refusing to wipe Keychain while sandboxed container database exists")
+            #endif
             return false
         }
         do {
@@ -88,9 +150,64 @@ public enum FreshInstall {
 
     /// Words, PIN and links with no database beside them are what a deleted
     /// app left (or a removal that stopped half way): removes them all. False
-    /// when there was nothing of the kind or the removal failed.
+    /// when there was nothing of the kind, the removal failed, or (unsandboxed
+    /// on macOS) the sandboxed container still holds `default/peel.sqlite`.
     public static func clearLeftovers(of profile: Profile) -> Bool {
-        guard profile.kind == .app, profile.hasAccount, !Storage.exists(in: profile.directory) else { return false }
-        return (try? profile.delete()) != nil
+        #if os(macOS)
+        return clearLeftovers(
+            kind: profile.kind,
+            hasAccount: profile.hasAccount,
+            directory: profile.directory,
+            home: FileManager.default.homeDirectoryForCurrentUser,
+            bundleID: Bundle.main.bundleIdentifier,
+            sandboxed: MacUpdate.isSandboxed,
+            delete: { try profile.delete() }
+        )
+        #else
+        return clearLeftovers(
+            kind: profile.kind,
+            hasAccount: profile.hasAccount,
+            directory: profile.directory,
+            sandboxedDatabasePresent: false,
+            delete: { try profile.delete() }
+        )
+        #endif
+    }
+
+    #if os(macOS)
+    static func clearLeftovers(
+        kind: Profile.Kind,
+        hasAccount: Bool,
+        directory: URL,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        bundleID: String? = Bundle.main.bundleIdentifier,
+        sandboxed: Bool = MacUpdate.isSandboxed,
+        delete: () throws -> Void
+    ) -> Bool {
+        clearLeftovers(
+            kind: kind,
+            hasAccount: hasAccount,
+            directory: directory,
+            sandboxedDatabasePresent: hasSandboxedDatabase(home: home, bundleID: bundleID, sandboxed: sandboxed),
+            delete: delete
+        )
+    }
+    #endif
+
+    static func clearLeftovers(
+        kind: Profile.Kind,
+        hasAccount: Bool,
+        directory: URL,
+        sandboxedDatabasePresent: Bool,
+        delete: () throws -> Void
+    ) -> Bool {
+        guard kind == .app, hasAccount, !Storage.exists(in: directory) else { return false }
+        if sandboxedDatabasePresent {
+            #if os(macOS)
+            log.warning("FreshInstall.clearLeftovers: refusing to wipe Keychain while sandboxed container database exists")
+            #endif
+            return false
+        }
+        return (try? delete()) != nil
     }
 }

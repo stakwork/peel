@@ -2,7 +2,6 @@ import PeelAgent
 import PeelCore
 import PeelUI
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Account › Connections › Your server (`AppModel+Server`): added with this
 /// Mac's key and the code the server gives for it; then whether it answers,
@@ -55,12 +54,7 @@ struct ServerSection: View {
                         Button("Open") { model.destination = .app(peer: nil, name: page.name) }
                             .buttonStyle(.peel(.outline))
                     }
-                    Button(action: chooseApp) {
-                        Text(model.server.app == nil ? String(localized: "Add app…") : String(localized: "Update app…"))
-                            .buttonProgress(model.server.installing)
-                    }
-                    .buttonStyle(.peel(.outline))
-                    .disabled(model.server.installing || model.memoryServer == nil)
+                    AddAppButton(place: .server, title: model.server.app == nil ? String(localized: "Add app…") : String(localized: "Update app…"))
                 }
                 InlineConfirm(trigger: String(localized: "Remove"), prompt: String(localized: "Remove \(code.server)?"),
                               explanation: String(localized: "This Mac can't reach it any more. Its app stays in Apps."),
@@ -78,11 +72,6 @@ struct ServerSection: View {
         case .refused: Text("It refused this Mac's code. Get a new one from the server.").foregroundStyle(Theme.attention)
         case .silent: Text("No answer. Trying again…").foregroundStyle(Theme.attention)
         }
-    }
-
-    private func chooseApp() {
-        guard let file = FilePanels().open(prompt: String(localized: "Add"), multiple: false, types: [.zip])?.first else { return }
-        Task { await model.installServerApp(file) }
     }
 }
 

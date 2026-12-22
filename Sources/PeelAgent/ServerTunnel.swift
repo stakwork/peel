@@ -133,35 +133,4 @@ extension AutomationsClient {
         let one = packages.first { $0["secrets"]?.array?.contains(.string(ServerCode.secret)) == true }
         return one?["package"]?.string.map { ServerApp(package: $0, version: one?["version"]?.string) }
     }
-
-    /// Installs the app in `file`, a package's `.zip` (strut's `POST
-    /// /packages/import`), once strut has read what it is: one that asks for
-    /// no server is refused, and nothing is installed.
-    public func installServerApp(_ file: Data) async throws {
-        let info = try await upload(file, "packages/import")
-        guard info["requires"]?["secrets"]?.array?.contains(.string(ServerCode.secret)) == true else {
-            throw PeelError(String(localized: "That app is not for a server.", table: "Shared"))
-        }
-        guard let id = try await upload(file, "packages/import?install=true")["install"]?["id"]?.string else {
-            throw PeelError("strut's reply was unreadable.")
-        }
-        // Its app is built as it goes in: seconds, more on a slow Mac.
-        for _ in 0..<240 {
-            let install = try await call("GET", "packages/installs/\(id)", what: "the app")
-            switch install["status"]?.string {
-            case "done": return
-            case "failed": throw PeelError(TextLine.clean(install["error"]?.string ?? "it failed", max: 300))
-            default: try await Task.sleep(for: .milliseconds(500))
-            }
-        }
-        throw PeelError(String(localized: "The app is still installing. Look in Apps in a minute.", table: "Shared"))
-    }
-
-    private func upload(_ file: Data, _ path: String) async throws -> AgentKit.JSONValue {
-        guard let url = URL(string: path, relativeTo: server.base)?.absoluteURL else { throw PeelError("could not address strut") }
-        let (status, data) = try await Web.requestStrut("POST", url, json: file, bearer: server.key,
-                                                        headers: ["Content-Type": "application/zip"],
-                                                        limit: MemoryServer.replyLimit, what: "the app", slow: true)
-        return try Self.read(status, data)
-    }
 }

@@ -375,8 +375,8 @@ final class OffscreenDriver {
 
     /// Account › Connections › Your server (`ServerSection`): `{"server":
     /// "key"}` opens the form there and logs this Mac's key, `"add"` submits the
-    /// form with the code in the file `url`, `"app"` adds the app in the file
-    /// `url`, `"ready"` waits up to two minutes for strut, `"open"` its Open, `"remove"` its Remove once confirmed.
+    /// form with the code in the file `url`, `"app"` picks the app's file
+    /// `url` in Add app… (All apps', while it shows), `"app-add"` its Add, `"ready"` waits up to two minutes for strut, `"open"` its Open, `"remove"` its Remove once confirmed.
     private func server(_ what: String, _ step: Step) async throws {
         guard let model = model() else { throw Failure(description: "no account open") }
         let file = step.url.map { URL(filePath: $0) }
@@ -394,8 +394,12 @@ final class OffscreenDriver {
             if let problem = model.addServer(try String(contentsOf: file, encoding: .utf8)) { throw Failure(description: problem) }
         case "app":
             guard let file else { throw Failure(description: "server app needs a url") }
-            await model.installServerApp(file)
-            if let problem = model.server.problem { throw Failure(description: problem) }
+            await model.readApp(file, from: model.destination == .apps ? .apps : .server)
+            if let problem = model.addingApp.problem { Offscreen.log("drive: app problem \(problem)") }
+            Offscreen.log("drive: app \(model.addingApp.app?.package ?? "none") \(model.addingApp.app?.digest ?? "")")
+        case "app-add":
+            let added = await model.addApp()
+            Offscreen.log("drive: app \(added ? "added" : "not added: \(model.addingApp.problem ?? "no app to add")")")
         case "open":
             guard let page = model.serverAppPage else { throw Failure(description: "the server has no app") }
             model.destination = .app(peer: nil, name: page.name)

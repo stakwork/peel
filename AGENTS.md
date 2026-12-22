@@ -1307,8 +1307,10 @@ is a short plan. Update the status and the journal when you finish something.
     says what they name is no longer in memory
   - `ServerCode.swift`, `ServerTunnel.swift` — the person's own server
     (`docs/server-tunnel.md`): the code it gives, this Mac's key for it, the
-    tunnel's process, and its app put on strut (the Mac's
-    `AppModel+Server`, `ServerSection`)
+    tunnel's process, and which app is its (the Mac's `AppModel+Server`,
+    `ServerSection`)
+  - `AppPackage.swift` — Add app (`docs/add-app.md`): an app's file read, then
+    added to Peel's strut (the Mac's `AppModel+AddApp`, `AddAppButton`)
   - `BundledBridge.swift` — the agent's bridge Peel ships in `Contents/Bridge`
     (every build, in Release inside the app's sandbox; sphinx/runner,
     `docs/agent-on-strut.md` "Built: PR 4" and "Built: PR 10"):

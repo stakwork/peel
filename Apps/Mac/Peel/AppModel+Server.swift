@@ -16,7 +16,6 @@ final class ServerState {
     var status = Status.connecting
     var app: ServerApp?
     var problem: String?
-    var installing = false
     /// The form is open.
     var adding = false
     @ObservationIgnored let tunnel = ServerTunnel()
@@ -32,7 +31,6 @@ final class ServerState {
         status = .connecting
         app = nil
         problem = nil
-        installing = false
         adding = false
     }
 }
@@ -124,25 +122,6 @@ extension AppModel {
         } catch {
             connectServer()
             server.problem = PeelError.noted(error, couldNot: String(localized: "remove your server"))
-        }
-    }
-
-    /// The app in `file` put on Peel's strut, then listed in Apps.
-    func installServerApp(_ file: URL) async {
-        guard let strut = memoryServer, !server.installing else { return }
-        server.installing = true
-        defer { server.installing = false }
-        server.problem = nil
-        do {
-            // strut holds a package's zip to 64 MB: no more is read.
-            let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            guard size <= 64 << 20 else { throw PeelError(String(localized: "That file is too big.")) }
-            let client = AutomationsClient(server: strut)
-            try await client.installServerApp(Data(contentsOf: file))
-            server.app = try await client.serverApp()
-            refreshApps(force: true)
-        } catch {
-            server.problem = PeelError.noted(error, couldNot: String(localized: "add the app"))
         }
     }
 

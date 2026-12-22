@@ -33505,41 +33505,6 @@
         }
       }
     },
-    "That app is not for a server." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese App ist nicht für einen Server."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "That app is not for a server."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esa app no es para un servidor."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "该应用不适用于服务器。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "該 App 不適用於伺服器。"
-          }
-        }
-      }
-    },
     "The app is still installing. Look in Apps in a minute." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33571,6 +33536,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "App 仍在安裝。請稍後在「App」中查看。"
+          }
+        }
+      }
+    },
+    "The one here was changed or is kept up to date some other way, so it can't be replaced." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die vorhandene wurde geändert oder wird anders aktuell gehalten und kann nicht ersetzt werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The one here was changed or is kept up to date some other way, so it can't be replaced."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La que está aquí se modificó o se actualiza de otra forma, así que no se puede reemplazar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此处的应用已被修改或通过其他方式更新，因此无法替换。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此處的 App 已被修改或以其他方式更新，因此無法取代。"
+          }
+        }
+      }
+    },
+    "That file is not an app, or it is damaged." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Datei ist keine App oder beschädigt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That file is not an app, or it is damaged."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ese archivo no es una app o está dañado."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该文件不是应用，或已损坏。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "該檔案不是 App，或已損毀。"
           }
         }
       }

@@ -12,7 +12,7 @@ approvals (Touch ID) are not here.
 
 1. Add server shows this Mac's key. They give it to their server.
 2. The server prints a code. They paste it, and the row says Connected.
-3. Add app… puts the server's app (a package's `.zip`) on Peel's strut.
+3. Add app… puts the server's app on Peel's strut (docs/add-app.md).
 
 Remove forgets the code and this Mac's key. The next Add server makes a new key.
 
@@ -40,7 +40,8 @@ app page > strut > 127.0.0.1:port > peel-tunnel == WireGuard ==> the server's do
 - Anything on this Mac can connect to the port. The door behind it asks for the
   code's token.
 - The code never says what software to run here. The person picks the app's
-  file, and one that does not ask for a server's code is refused.
+  file. Any app that asks for the server's code can use the server, and Add app
+  says so (Can use: Your server).
 - Who may do what on the server is the server's to decide, from signatures.
   The connection alone gives no such right.
 

@@ -10,6 +10,11 @@ PEEL_BUNDLE_ID = com.sphinx.peel
 DEVELOPMENT_TEAM =
 CODE_SIGN_STYLE = Automatic
 
+// The Mac download's releases (docs/mac-download.md): where its update feed
+// is (Apps/Config/DeveloperID.xcconfig), and where a sandboxed Peel sends a
+// person whose account the download holds (`PeelDownload` in Info.plist).
+PEEL_RELEASES = https:/$()/github.com/stakwork/peel/releases
+
 // What TestFlight shows. The build number goes up on every upload.
 MARKETING_VERSION = 1.0.0
 CURRENT_PROJECT_VERSION = 1

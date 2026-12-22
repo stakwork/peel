@@ -1,4 +1,4 @@
-name: Mac download
+name: Mac dmg download
 
 # Peel for Mac outside the App Store (docs/mac-download.md): the Release build
 # signed for Developer ID, unsandboxed, notarized and stapled, packed as

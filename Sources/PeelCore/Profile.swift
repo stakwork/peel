@@ -136,6 +136,18 @@ public struct Profile: Sendable {
         }
     }
 
+    /// Kept by the Mac download while it holds this account outside the App
+    /// Sandbox (docs/mac-download.md), in the Keychain group a sandboxed Peel
+    /// with the same bundle ID shares. Such a Peel finds the words with no
+    /// database of its own beside them, and stops on it instead of taking
+    /// them for leftovers (`SandboxedData.heldOutside`).
+    public var heldOutsideSandbox: any SecretItem {
+        switch kind {
+        case .app: KeychainItem(service: "dev.peel.outside-sandbox", account: name)
+        case .development: FileItem(file: directory.appendingPathComponent("held-outside-sandbox"))
+        }
+    }
+
     /// The strut boxes this account's key is linked to (`BoxLink`, strut's
     /// plans/people-and-hosts.md §2.1): each box's address, the member and
     /// their token. In the Keychain for an app profile, in an item of their
@@ -247,6 +259,8 @@ public struct Profile: Sendable {
         try biometrics?.turnOff()
         rememberedPIN?.forget()
         try secrets.deleteMnemonic()
+        // After the words: while they are kept, a sandboxed Peel must still stop.
+        try heldOutsideSandbox.delete()
         if FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.removeItem(at: directory)
         }

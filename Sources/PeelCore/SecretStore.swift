@@ -189,7 +189,14 @@ public struct KeychainItem: SecretItem {
     }
 
     var exists: Bool {
-        SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+        let status = SecItemCopyMatching(query as CFDictionary, nil)
+        if status == errSecSuccess { return true }
+        if status != errSecItemNotFound {
+            Self.log.error(
+                "KeychainItem.exists failed for service \(service, privacy: .public) (dataProtection=\(dataProtection, privacy: .public)): \(status, privacy: .public) (\(Self.message(status), privacy: .public))"
+            )
+        }
+        return false
     }
 
     /// The secret, or nil when none is kept; `KeychainLocked` while the Mac

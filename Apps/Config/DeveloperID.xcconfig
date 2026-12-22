@@ -1,0 +1,14 @@
+// The Mac download (docs/mac-download.md): the Release build, signed for
+// Developer ID instead of the App Store, outside the sandbox so Peel's strut
+// finds the coding agents installed on the Mac and their sign-ins. Passed
+// with `xcodebuild archive -xcconfig` by .github/workflows/testflight.yml;
+// an -xcconfig reaches every target, so it sets only settings the Mac app
+// alone reads.
+
+// Peel.entitlements: no sandbox, as Debug and scripts/run-app.sh run.
+PEEL_MAC_ENTITLEMENTS = Mac/Peel.entitlements
+// strut's Node and the bridge (scripts/embed-strut.sh): out of the sandbox too.
+PEEL_STRUT_ENTITLEMENTS = strut-node.entitlements
+PEEL_BRIDGE_ENTITLEMENTS =
+// Where the app looks for a newer build (MacUpdater): the latest release's feed.
+PEEL_UPDATE_FEED = $(PEEL_RELEASES)/latest/download/latest.json

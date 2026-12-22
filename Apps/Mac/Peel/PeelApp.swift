@@ -57,23 +57,63 @@ struct PeelApp: App {
         do {
             let broughtOut = try SandboxedData.bringOut(othersRunning: others)
             Self.migrationLog.info("bringOutSandboxedData: finished broughtOut=\(broughtOut, privacy: .public)")
+        } catch SandboxedData.Stop.otherDataOutside {
+            Self.migrationLog.warning("bringOutSandboxedData: conflicting data outside; prompting user")
+            Self.resolveOtherDataOutside(othersRunning: others)
         } catch {
             Self.migrationLog.error("bringOutSandboxedData: failed error=\(String(describing: error), privacy: .public)")
-            let alert = NSAlert()
-            switch error {
-            case SandboxedData.Stop.otherPeelRunning:
-                alert.messageText = String(localized: "Quit the other Peel first")
-            case SandboxedData.Stop.otherDataOutside:
-                alert.messageText = String(localized: "Couldn't bring over your data")
-                alert.informativeText = String(localized: "Another Peel's data is in ~/Library/Application Support/Peel.")
-            default:
-                alert.messageText = String(localized: "Couldn't bring over your data")
-                alert.informativeText = String(describing: error)
-            }
-            NSApplication.shared.activate()
-            alert.runModal()
-            exit(1)
+            Self.showMigrationErrorAndExit(error)
         }
+    }
+
+    /// When `~/Library/Application Support/Peel` already holds a conflicting
+    /// `default/peel.sqlite`, lets the person choose between TestFlight's data,
+    /// starting fresh (Sign up or restore), or quitting. Both recovery choices
+    /// back up the existing folder to a timestamped sibling before continuing.
+    private static func resolveOtherDataOutside(othersRunning: Bool) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Existing Peel data found")
+        alert.informativeText = String(localized: "Another Peel's data is in ~/Library/Application Support/Peel. Either option below keeps a backup copy of that folder.")
+        alert.addButton(withTitle: String(localized: "Use TestFlight data"))
+        alert.addButton(withTitle: String(localized: "Sign up or restore"))
+        alert.addButton(withTitle: String(localized: "Quit"))
+        NSApplication.shared.activate()
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            do {
+                let backup = try SandboxedData.useTestFlightData(othersRunning: othersRunning)
+                Self.migrationLog.info("resolveOtherDataOutside: chose TestFlight data; backed up to \(backup.lastPathComponent, privacy: .public)")
+            } catch {
+                Self.migrationLog.error("resolveOtherDataOutside: useTestFlightData failed error=\(String(describing: error), privacy: .public)")
+                Self.showMigrationErrorAndExit(error)
+            }
+        case .alertSecondButtonReturn:
+            do {
+                let backup = try SandboxedData.startFresh()
+                try? KeychainSecretStore(account: "default").deleteMnemonic()
+                Self.migrationLog.info("resolveOtherDataOutside: chose Sign up or restore; backed up to \(backup.lastPathComponent, privacy: .public)")
+            } catch {
+                Self.migrationLog.error("resolveOtherDataOutside: startFresh failed error=\(String(describing: error), privacy: .public)")
+                Self.showMigrationErrorAndExit(error)
+            }
+        default:
+            Self.migrationLog.info("resolveOtherDataOutside: user chose Quit")
+            exit(0)
+        }
+    }
+
+    private static func showMigrationErrorAndExit(_ error: any Error) -> Never {
+        let alert = NSAlert()
+        switch error {
+        case SandboxedData.Stop.otherPeelRunning:
+            alert.messageText = String(localized: "Quit the other Peel first")
+        default:
+            alert.messageText = String(localized: "Couldn't bring over your data")
+            alert.informativeText = String(describing: error)
+        }
+        NSApplication.shared.activate()
+        alert.runModal()
+        exit(1)
     }
 
     /// `SandboxedData.heldOutside`: offers the download and quits.

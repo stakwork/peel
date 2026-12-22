@@ -77,17 +77,22 @@ struct SandboxedDataTests {
     }
 
     /// Stops with something the person can act on, copying nothing: another
-    /// build's data where Peel's folder goes, or the sandboxed Peel still
-    /// running (its database mid-write).
+    /// build's account database where Peel's folder goes, or the sandboxed Peel
+    /// still running (its database mid-write).
     @Test(arguments: [SandboxedData.Stop.otherDataOutside, .otherPeelRunning])
     func stops(_ stop: SandboxedData.Stop) throws {
         let home = try Home()
         defer { home.remove() }
         if stop == .otherDataOutside {
             try FileManager.default.createDirectory(at: home.outside.appending(path: "default"), withIntermediateDirectories: true)
+            try Data("other-db".utf8).write(to: home.outside.appending(path: "default/peel.sqlite"))
         }
         #expect(throws: stop) { try home.bringOut(othersRunning: stop == .otherPeelRunning) }
-        #expect(!FileManager.default.fileExists(atPath: home.outside.appending(path: "default/peel.sqlite").path))
+        if stop == .otherDataOutside {
+            #expect(FileManager.default.contents(atPath: home.outside.appending(path: "default/peel.sqlite").path) == Data("other-db".utf8))
+        } else {
+            #expect(!FileManager.default.fileExists(atPath: home.outside.appending(path: "default/peel.sqlite").path))
+        }
         #expect(!home.defaults.bool(forKey: SandboxedData.doneKey))
     }
 
@@ -189,6 +194,65 @@ struct SandboxedDataTests {
         #expect(FileManager.default.contents(atPath: home.outside.appending(path: "default/peel.sqlite").path) == Data("db".utf8))
         #expect(FileManager.default.contents(atPath: outsideDiagnostics.appending(path: "ring.log").path) == Data("diag".utf8))
         #expect(FileManager.default.fileExists(atPath: home.outside.appending(path: SandboxedData.markerFile).path))
+    }
+
+    /// A developer Mac with `dev/` or `Bridge/` in `~/Library/Application Support/Peel`
+    /// but no `default/peel.sqlite` auto-migrates TestFlight's `default/` cleanly
+    /// and preserves all existing folders untouched.
+    @Test func outsideWithDevFolderAndNoDefaultDatabaseMigratesAndPreservesDev() throws {
+        let home = try Home()
+        defer { home.remove() }
+        let devProfile = home.outside.appending(path: "dev/local", directoryHint: .isDirectory)
+        let bridgeDir = home.outside.appending(path: "Bridge", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: devProfile, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: bridgeDir, withIntermediateDirectories: true)
+        try Data("dev-db".utf8).write(to: devProfile.appending(path: "peel.sqlite"))
+        try Data("bridge-state".utf8).write(to: bridgeDir.appending(path: "state.json"))
+
+        #expect(try home.bringOut())
+        #expect(FileManager.default.contents(atPath: home.outside.appending(path: "default/peel.sqlite").path) == Data("db".utf8))
+        #expect(FileManager.default.contents(atPath: devProfile.appending(path: "peel.sqlite").path) == Data("dev-db".utf8))
+        #expect(FileManager.default.contents(atPath: bridgeDir.appending(path: "state.json").path) == Data("bridge-state".utf8))
+        #expect(FileManager.default.fileExists(atPath: home.outside.appending(path: SandboxedData.markerFile).path))
+        #expect(home.defaults.bool(forKey: SandboxedData.doneKey))
+    }
+
+    /// "Use TestFlight data" backs up the conflicting outside folder to a
+    /// timestamped sibling, migrates TestFlight's data cleanly, and marks done.
+    @Test func useTestFlightDataBacksUpOutsideAndMigrates() throws {
+        let home = try Home()
+        defer { home.remove() }
+        try FileManager.default.createDirectory(at: home.outside.appending(path: "default"), withIntermediateDirectories: true)
+        try Data("other-db".utf8).write(to: home.outside.appending(path: "default/peel.sqlite"))
+
+        let backup = try SandboxedData.useTestFlightData(
+            home: home.url, bundleID: home.bundleID, defaults: home.defaults, othersRunning: false
+        )
+        #expect(backup.lastPathComponent.hasPrefix("Peel.backup-"))
+        #expect(FileManager.default.contents(atPath: backup.appending(path: "default/peel.sqlite").path) == Data("other-db".utf8))
+        #expect(FileManager.default.contents(atPath: home.outside.appending(path: "default/peel.sqlite").path) == Data("db".utf8))
+        #expect(FileManager.default.fileExists(atPath: home.outside.appending(path: SandboxedData.markerFile).path))
+        #expect(home.defaults.bool(forKey: SandboxedData.doneKey))
+    }
+
+    /// "Sign up or restore" backs up the conflicting outside folder, wipes the
+    /// Keychain via the wiper, creates a marked empty outside folder, and sets
+    /// `doneKey` and `FreshInstall.markerKey` so Peel opens to Sign Up / Restore.
+    @Test func startFreshBacksUpOutsideClearsKeychainAndMarksDone() throws {
+        let home = try Home()
+        defer { home.remove() }
+        try FileManager.default.createDirectory(at: home.outside.appending(path: "default"), withIntermediateDirectories: true)
+        try Data("other-db".utf8).write(to: home.outside.appending(path: "default/peel.sqlite"))
+        let wiper = Wiper()
+
+        let backup = try SandboxedData.startFresh(home: home.url, defaults: home.defaults, wiper: wiper)
+        #expect(backup.lastPathComponent.hasPrefix("Peel.backup-"))
+        #expect(FileManager.default.contents(atPath: backup.appending(path: "default/peel.sqlite").path) == Data("other-db".utf8))
+        #expect(wiper.wipes == 1)
+        #expect(FileManager.default.fileExists(atPath: home.outside.appending(path: SandboxedData.markerFile).path))
+        #expect(!FileManager.default.fileExists(atPath: home.outside.appending(path: "default/peel.sqlite").path))
+        #expect(home.defaults.bool(forKey: SandboxedData.doneKey))
+        #expect(home.defaults.object(forKey: FreshInstall.markerKey) != nil)
     }
 }
 #endif

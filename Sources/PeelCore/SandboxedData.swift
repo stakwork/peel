@@ -25,10 +25,6 @@ public enum SandboxedData {
     /// setting `doneKey` knows the folder outside is this copy.
     static let markerFile = ".brought-out-of-sandbox"
     private static let log = Logger(subsystem: "dev.peel.mac", category: "migration")
-    /// Entries that may sit in `~/Library/Application Support/Peel` without
-    /// representing an account (for example `Diagnostics/`, created by
-    /// `CrashRecorder.install()`).
-    private static let ignorableOutsideEntries: Set<String> = ["Diagnostics", ".DS_Store", markerFile]
 
     /// When the launch must stop with something the person can act on.
     public enum Stop: Error, Equatable {
@@ -115,13 +111,13 @@ public enum SandboxedData {
                 defaults.set(true, forKey: doneKey)
                 return false
             }
-            guard outsideKind == S_IFDIR, try onlyIgnorableEntries(in: outside) else {
+            guard outsideKind == S_IFDIR, !outsideHasDB else {
                 log.error(
                     "bringOut: stopping with otherDataOutside (outsideKind=\(outsideKind, privacy: .public), hasMarker=\(hasMarker, privacy: .public), outsideHasDB=\(outsideHasDB, privacy: .public))"
                 )
                 throw Stop.otherDataOutside
             }
-            log.info("bringOut: outside folder has no account data (hasMarker=\(hasMarker, privacy: .public)); merging container data")
+            log.info("bringOut: outside folder has no default/peel.sqlite (hasMarker=\(hasMarker, privacy: .public)); merging container data")
             mergeIntoOutside = true
         }
         guard kind == S_IFDIR else { throw PeelError("\(peel.path) is not a folder") }
@@ -155,11 +151,84 @@ public enum SandboxedData {
         return true
     }
 
-    /// Whether `directory` is empty or holds only non-account items
-    /// (`Diagnostics/`, `.DS_Store`, `.brought-out-of-sandbox`).
-    private static func onlyIgnorableEntries(in directory: URL) throws -> Bool {
-        let entries = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-        return entries.allSatisfy { ignorableOutsideEntries.contains($0) }
+    /// Recovery choice for `Stop.otherDataOutside`: moves the existing
+    /// `~/Library/Application Support/Peel` aside to a timestamped backup
+    /// sibling, then brings TestFlight's data out cleanly. Returns the backup
+    /// folder's URL. Restores the backup if copying fails.
+    @discardableResult
+    public static func useTestFlightData(
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        bundleID: String? = Bundle.main.bundleIdentifier,
+        defaults: UserDefaults = .standard,
+        othersRunning: Bool,
+        now: Date = Date()
+    ) throws -> URL {
+        guard !othersRunning else {
+            log.error("useTestFlightData: stopping with otherPeelRunning")
+            throw Stop.otherPeelRunning
+        }
+        let backup = try backupOutside(home: home, now: now)
+        defaults.removeObject(forKey: doneKey)
+        do {
+            try bringOut(home: home, bundleID: bundleID, defaults: defaults, othersRunning: false, hasAccount: { true })
+            log.info("useTestFlightData: backed up outside folder and migrated TestFlight data")
+            return backup
+        } catch {
+            let outside = home.appending(path: "Library/Application Support/Peel", directoryHint: .isDirectory)
+            if (try? fileType(at: outside)) == nil {
+                try? FileManager.default.moveItem(at: backup, to: outside)
+            }
+            throw error
+        }
+    }
+
+    /// Recovery choice for `Stop.otherDataOutside`: moves the existing
+    /// `~/Library/Application Support/Peel` aside to a timestamped backup
+    /// sibling, wipes the shared Keychain entries for the default account,
+    /// creates a fresh marked `Peel` folder, and marks migration done so Peel
+    /// opens cleanly to Sign Up / Restore. Returns the backup folder's URL.
+    @discardableResult
+    public static func startFresh(
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        defaults: UserDefaults = .standard,
+        wiper: any KeychainWiping = SystemKeychainWiper(),
+        now: Date = Date()
+    ) throws -> URL {
+        let backup = try backupOutside(home: home, now: now)
+        let outside = home.appending(path: "Library/Application Support/Peel", directoryHint: .isDirectory)
+        do {
+            try wiper.deleteAll(services: FreshInstall.services)
+            try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+            try Data().write(to: outside.appending(path: markerFile))
+            defaults.set(true, forKey: doneKey)
+            defaults.set(true, forKey: FreshInstall.markerKey)
+            log.info("startFresh: backed up outside folder, cleared Keychain, and marked fresh start")
+            return backup
+        } catch {
+            if (try? fileType(at: outside)) == nil {
+                try? FileManager.default.moveItem(at: backup, to: outside)
+            }
+            throw error
+        }
+    }
+
+    /// Moves `~/Library/Application Support/Peel` to a unique timestamped
+    /// sibling (`Peel.backup-<timestamp>`) so no existing data is deleted.
+    static func backupOutside(home: URL, now: Date = Date()) throws -> URL {
+        let fm = FileManager.default
+        let support = home.appending(path: "Library/Application Support", directoryHint: .isDirectory)
+        let outside = support.appending(path: "Peel", directoryHint: .isDirectory)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let stamp = formatter.string(from: now)
+        var backup = support.appending(path: "Peel.backup-\(stamp)", directoryHint: .isDirectory)
+        if try fileType(at: backup) != nil {
+            backup = support.appending(path: "Peel.backup-\(stamp)-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
+        }
+        try fm.moveItem(at: outside, to: backup)
+        return backup
     }
 
     /// The file's bytes, nil only when it is not there.
@@ -192,10 +261,10 @@ public enum SandboxedData {
         }
     }
 
-    /// Copies `from`'s entries into an existing directory `to` (which holds
-    /// only non-account items such as `Diagnostics/`) by way of a partial copy
-    /// beside `to`, skipping entries already present in `to`, then writes the
-    /// marker once complete.
+    /// Copies `from`'s entries into an existing directory `to` (which has no
+    /// conflicting `default/peel.sqlite`) by way of a partial copy beside `to`,
+    /// merging without overwriting existing items, then writes the marker once
+    /// complete.
     static func copyIntoExisting(_ from: URL, to: URL, marking: Bool) throws {
         let fm = FileManager.default
         let parent = to.deletingLastPathComponent()
@@ -208,15 +277,27 @@ public enum SandboxedData {
         defer { try? fm.removeItem(at: partial) }
         do {
             try fm.copyItem(at: from, to: partial)
-            for item in try fm.contentsOfDirectory(atPath: partial.path) where item != markerFile {
-                let destination = to.appending(path: item)
-                if try fileType(at: destination) == nil {
-                    try fm.moveItem(at: partial.appending(path: item), to: destination)
-                }
-            }
+            try mergeDirectory(partial, into: to)
             if marking { try Data().write(to: to.appending(path: markerFile)) }
         } catch {
             throw PeelError("could not copy \(from.path) out of the sandbox: \(error.localizedDescription)")
+        }
+    }
+
+    /// Moves entries from `source` into `destination` without overwriting any
+    /// file already present; merges subdirectories recursively.
+    private static func mergeDirectory(_ source: URL, into destination: URL) throws {
+        let fm = FileManager.default
+        for item in try fm.contentsOfDirectory(atPath: source.path) where item != markerFile {
+            let src = source.appending(path: item)
+            let dst = destination.appending(path: item)
+            if let dstKind = try fileType(at: dst) {
+                if dstKind == S_IFDIR, try fileType(at: src) == S_IFDIR {
+                    try mergeDirectory(src, into: dst)
+                }
+            } else {
+                try fm.moveItem(at: src, to: dst)
+            }
         }
     }
 }

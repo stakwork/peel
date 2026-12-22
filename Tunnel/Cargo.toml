@@ -1,0 +1,26 @@
+[package]
+name = "peel-tunnel"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "One private connection to a person's own server, for Peel's strut"
+
+[workspace]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+# WireGuard, by Mullvad. Security code: keep it at the latest release.
+gotatun = { version = "0.11", default-features = false, features = ["device", "ring"] }
+smoltcp = { version = "0.14", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp"] }
+tokio = { version = "1", features = ["rt", "macros", "net", "time", "sync", "io-util", "io-std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+anyhow = "1"
+
+[profile.release]
+lto = true
+strip = true
+overflow-checks = true

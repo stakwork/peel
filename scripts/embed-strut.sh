@@ -17,6 +17,11 @@
 # staged from the commit Vendor/runner.lock names. When Xcode signs, it is
 # signed with the build's identity and, in Release, the entitlements that
 # keep it in the app's sandbox (PEEL_BRIDGE_ENTITLEMENTS).
+#
+# And the tunnel to a person's own server, as scripts/stage-tunnel.sh left it,
+# in Contents/Tunnel, only if it was staged from this checkout's Tunnel/;
+# signed as the bridge is. Without it a Release fails and any other build
+# leaves Add server out.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 sign() { codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --options runtime --timestamp "$@"; }
@@ -41,6 +46,20 @@ elif [ -x "$BRIDGE_STAGE/sphinx-runner" ]; then
   fi
 else
   bridge_missing "no bridge staged at $BRIDGE_STAGE (scripts/stage-bridge.sh <sphinx checkout>); this Peel's agent cannot start"
+fi
+TUNNEL_STAGE="${PEEL_TUNNEL_STAGE:-$HOME/Library/Caches/dev.peel.build/tunnel}"
+case "$TUNNEL_STAGE" in /*) ;; *) TUNNEL_STAGE="$PWD/$TUNNEL_STAGE" ;; esac
+TUNNEL_DEST="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Tunnel"
+rm -rf "$TUNNEL_DEST"
+if [ -x "$TUNNEL_STAGE/peel-tunnel" ] && [ "$(cat "$TUNNEL_STAGE/STAGED_FROM")" = "$("$ROOT/scripts/stage-tunnel.sh" --source)" ]; then
+  mkdir -p "$TUNNEL_DEST"
+  ditto "$TUNNEL_STAGE/peel-tunnel" "$TUNNEL_DEST/peel-tunnel"
+  if [ "${CODE_SIGNING_ALLOWED:-NO}" = YES ]; then
+    sign ${PEEL_BRIDGE_ENTITLEMENTS:+--entitlements "$ROOT/scripts/$PEEL_BRIDGE_ENTITLEMENTS"} "$TUNNEL_DEST/peel-tunnel"
+  fi
+else
+  echo "warning: no tunnel staged from this checkout's Tunnel/ (scripts/stage-tunnel.sh); this Peel cannot add a server"
+  [ "${CONFIGURATION:-}" != Release ] || exit 1
 fi
 STRUT_STAGE="${PEEL_STRUT_STAGE:-$HOME/Library/Caches/dev.peel.build/strut}/strut"
 case "$STRUT_STAGE" in /*) ;; *) STRUT_STAGE="$PWD/$STRUT_STAGE" ;; esac

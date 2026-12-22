@@ -1305,6 +1305,10 @@ is a short plan. Update the status and the journal when you finish something.
     beside it (`graph.lbug.pre-graph.bak`); never when the import failed
     or never ran. Rows from before the graph still read; the memory panel
     says what they name is no longer in memory
+  - `ServerCode.swift`, `ServerTunnel.swift` — the person's own server
+    (`docs/server-tunnel.md`): the code it gives, this Mac's key for it, the
+    tunnel's process, and its app put on strut (the Mac's
+    `AppModel+Server`, `ServerSection`)
   - `BundledBridge.swift` — the agent's bridge Peel ships in `Contents/Bridge`
     (every build, in Release inside the app's sandbox; sphinx/runner,
     `docs/agent-on-strut.md` "Built: PR 4" and "Built: PR 10"):
@@ -1620,6 +1624,10 @@ is a short plan. Update the status and the journal when you finish something.
   names, from that commit's tree alone, with `Vendor/runner.Cargo.lock`
   (`--update-lock` after moving the commit). `embed-strut.sh` copies it
   into every build, and `run-app.sh` refuses without it
+- `scripts/stage-tunnel.sh` — stages `Tunnel/` (`peel-tunnel`, the connection
+  to a person's own server, `docs/server-tunnel.md`) once per Mac, in
+  `~/Library/Caches/dev.peel.build/tunnel` (or `$PEEL_TUNNEL_STAGE`), and again
+  after `Tunnel/` changes. `embed-strut.sh` copies it to `Contents/Tunnel`
 - `scripts/check-app.sh` — `bundle-app.sh` into `.build/PeelCheck.app`
   (bundle ID `dev.peel.mac.check`), then runs a drive file offscreen on a
   development profile (see "Checking the app")
@@ -1745,6 +1753,7 @@ quitting before any window opens.
   {"type": "green"}
   {"wait": 0.5}
   {"snapshot": "search"}                  // search.png; open menus and panels as search-1.png, …
+  //                                         a web page's own picture as search-page.png
   ```
 
   The message list journeys add a frame probe and the steps they need

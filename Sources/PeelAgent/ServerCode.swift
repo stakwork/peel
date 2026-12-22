@@ -1,0 +1,105 @@
+import CryptoKit
+import Foundation
+import PeelCore
+
+/// The code a person's own server printed for this Mac: how to reach it
+/// through a tunnel only the two of them are in, and what strut needs once
+/// there (docs/server-tunnel.md). A secret: it holds a token.
+public struct ServerCode: Equatable, Sendable {
+    /// The server's name.
+    public let server: String
+    let address: String
+    let peer: String
+    let endpoint: String
+    /// The one place behind the tunnel, `10.77.0.1:8080`.
+    let door: String
+    let token: String
+    private let key: String
+
+    private struct Tunnel: Codable {
+        let address, peer, endpoint: String
+    }
+
+    private struct Wire: Codable {
+        let url, token, server, key: String
+        var tunnel: Tunnel?
+    }
+
+    static let prefix = "srun1_"
+    /// The secret strut's apps for a server read it from.
+    public static let secret = "RUNNER_CONNECTION"
+
+    /// Nil for anything but a whole code with a tunnel in it.
+    public init?(_ text: String) {
+        // A terminal may have broken the line where it was copied.
+        let text = text.filter { !$0.isWhitespace }
+        guard text.hasPrefix(Self.prefix), text.count <= 4096 else { return nil }
+        var base64 = String(text.dropFirst(Self.prefix.count)).replacing("-", with: "+").replacing("_", with: "/")
+        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+        guard let data = Data(base64Encoded: base64), let wire = try? JSONDecoder().decode(Wire.self, from: data),
+              let tunnel = wire.tunnel,
+              let door = wire.url.wholeMatch(of: /http:\/\/([0-9.]+):([0-9]{1,5})/),
+              Self.isIPv4(String(door.1)), UInt16(door.2) != nil,
+              Self.isIPv4(tunnel.address),
+              Data(base64Encoded: tunnel.peer)?.count == 32,
+              let endpoint = tunnel.endpoint.wholeMatch(of: /[A-Za-z0-9.\-]{1,253}:([0-9]{1,5})/), UInt16(endpoint.1) != nil,
+              wire.server.wholeMatch(of: /[a-z0-9\-]{1,40}/) != nil,
+              wire.token.wholeMatch(of: /[!-~]{1,512}/) != nil,
+              wire.key.wholeMatch(of: /[0-9a-f]{64}/) != nil else { return nil }
+        server = wire.server
+        address = tunnel.address
+        peer = tunnel.peer
+        self.endpoint = tunnel.endpoint
+        self.door = "\(door.1):\(door.2)"
+        token = wire.token
+        key = wire.key
+    }
+
+    private static func isIPv4(_ text: String) -> Bool {
+        var address = in_addr()
+        return inet_pton(AF_INET, text, &address) == 1
+    }
+
+    /// The code strut gets: the same server, at the tunnel's port on this Mac.
+    func forStrut(port: Int) throws -> String {
+        let wire = Wire(url: "http://127.0.0.1:\(port)", token: token, server: server, key: key)
+        return Self.prefix + (try JSONEncoder().encode(wire)).base64EncodedString()
+            .replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
+    }
+}
+
+/// What Peel keeps of the person's server (`Profile.server`): this Mac's own
+/// WireGuard key, made here, whose public half the person gives the server,
+/// and the code that came back.
+public struct KeptServer: Codable, Equatable, Sendable {
+    let privateKey: Data
+    public private(set) var code: String?
+
+    /// The one kept, or a new key kept from now on.
+    public static func read(in item: any SecretItem) throws -> KeptServer {
+        if let data = try item.read(), let kept = try? JSONDecoder().decode(KeptServer.self, from: data) { return kept }
+        let new = KeptServer(privateKey: Curve25519.KeyAgreement.PrivateKey().rawRepresentation, code: nil)
+        try new.keep(in: item)
+        return new
+    }
+
+    /// One already there, without making a key.
+    public static func existing(in item: any SecretItem) -> KeptServer? {
+        (try? item.read()).flatMap { $0 }.flatMap { try? JSONDecoder().decode(KeptServer.self, from: $0) }
+    }
+
+    public func with(code: String) -> KeptServer {
+        var kept = self
+        kept.code = code
+        return kept
+    }
+
+    public func keep(in item: any SecretItem) throws {
+        try item.write(JSONEncoder().encode(self))
+    }
+
+    /// What the person gives their server.
+    public func publicKey() throws -> String {
+        try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: privateKey).publicKey.rawRepresentation.base64EncodedString()
+    }
+}

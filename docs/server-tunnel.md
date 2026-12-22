@@ -1,0 +1,51 @@
+# A person's own server
+
+An app on Peel's strut can use a server of the person's own, one that has no
+public address for it: a machine with a Lightning node, say. Peel holds one
+private connection to it, and the app reaches it as an address on this Mac.
+
+**Status (2026-12-22).** Built: the tunnel, Account > Connections > Your
+server, adding the server's app from a file. One server at a time. The person's
+approvals (Touch ID) are not here.
+
+## What the person does
+
+1. Add server shows this Mac's key. They give it to their server.
+2. The server prints a code. They paste it, and the row says Connected.
+3. Add app… puts the server's app (a package's `.zip`) on Peel's strut.
+
+Remove forgets the code and this Mac's key. The next Add server makes a new key.
+
+## How it works
+
+```
+app page > strut > 127.0.0.1:port > peel-tunnel == WireGuard ==> the server's door
+```
+
+- `Tunnel/` is `peel-tunnel`: WireGuard (GotaTun, Mullvad's) and a TCP stack
+  (smoltcp) in one process. There is no system VPN, network interface or route,
+  so it needs no rights and should not clash with a VPN already running
+  (untested beside one). It reaches the one address the code names.
+- `ServerTunnel` starts it when strut starts and stops it with the account. Its
+  settings, the key among them, go over stdin; it exits when that pipe closes.
+  If it dies it is started again after 5 seconds.
+- `KeptServer` (`Profile.server`, the Keychain) holds this Mac's key and the code.
+- `ServerCode` is the code: `srun1_` and base64url JSON, `{ url, token, server,
+  key, tunnel: { address, peer, endpoint } }`. strut gets it as the secret
+  `RUNNER_CONNECTION`, with `url` at the tunnel's port and no `tunnel`. The port
+  is new each time, so the secret is written on each start.
+
+## What it trusts
+
+- Anything on this Mac can connect to the port. The door behind it asks for the
+  code's token.
+- The code never says what software to run here. The person picks the app's
+  file, and one that does not ask for a server's code is refused.
+- Who may do what on the server is the server's to decide, from signatures.
+  The connection alone gives no such right.
+
+## Building
+
+`scripts/stage-tunnel.sh` builds it once for this Mac (needs cargo), and again
+after `Tunnel/` changes. Without it a development build has no Add server, and
+a Release fails. Tests: `cargo test --release` in `Tunnel/`, and `ServerTests`.

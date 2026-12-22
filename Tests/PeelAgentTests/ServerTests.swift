@@ -1,0 +1,93 @@
+import CryptoKit
+import Foundation
+import Testing
+@testable import PeelAgent
+import PeelCore
+
+/// The person's own server: the code it gives, this Mac's key for it, and the
+/// tunnel's process (what it carries is tested in Tunnel/src/tests.rs).
+@MainActor
+struct ServerTests {
+    private static let peer = Curve25519.KeyAgreement.PrivateKey().publicKey.rawRepresentation.base64EncodedString()
+
+    private static func code(_ change: (inout [String: Any]) -> Void = { _ in }) throws -> String {
+        var wire: [String: Any] = [
+            "url": "http://10.77.0.1:8080", "token": "tok-en_1", "server": "node-1", "key": String(repeating: "ab", count: 32),
+            "tunnel": ["address": "10.77.0.2", "peer": peer, "endpoint": "ln.example.com:51820"],
+        ]
+        change(&wire)
+        return "srun1_" + (try JSONSerialization.data(withJSONObject: wire)).base64EncodedString()
+            .replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
+    }
+
+    @Test func aCodeIsReadAndStrutGetsItAtThisMacsPort() throws {
+        let text = try Self.code()
+        let code = try #require(ServerCode(text))
+        #expect(code.server == "node-1" && code.door == "10.77.0.1:8080" && code.endpoint == "ln.example.com:51820")
+        // As a terminal breaks it.
+        #expect(ServerCode(" " + text.prefix(40) + "\n  " + text.dropFirst(40) + "\n") == code)
+
+        var given = String(try code.forStrut(port: 4321).dropFirst(ServerCode.prefix.count)).replacing("-", with: "+").replacing("_", with: "/")
+        given += String(repeating: "=", count: (4 - given.count % 4) % 4)
+        let data = try #require(Data(base64Encoded: given))
+        let wire = try JSONSerialization.jsonObject(with: data) as? [String: String]
+        #expect(wire == ["url": "http://127.0.0.1:4321", "token": "tok-en_1", "server": "node-1", "key": String(repeating: "ab", count: 32)])
+    }
+
+    @Test func nothingElseIsACode() throws {
+        let tunnel: [String: Any] = ["address": "10.77.0.2", "peer": Self.peer, "endpoint": "ln.example.com:51820"]
+        func with(_ name: String, _ value: String) -> [String: Any] { tunnel.merging([name: value]) { $1 } }
+        let bad = [
+            "", "srun1_", "hello", String(try Self.code().dropLast(9)), String(try Self.code().dropFirst(6)),
+            try Self.code { $0["tunnel"] = nil },
+            try Self.code { $0["url"] = "https://example.com" },
+            try Self.code { $0["url"] = "http://10.77.0.1:8080/path" },
+            try Self.code { $0["url"] = "http://10.77.0.999:8080" },
+            try Self.code { $0["url"] = "http://10.77.0.1:80800" },
+            try Self.code { $0["token"] = "a\r\nb" },
+            try Self.code { $0["server"] = "Node <b>" },
+            try Self.code { $0["key"] = "abcd" },
+            try Self.code { $0["tunnel"] = with("address", "nowhere") },
+            try Self.code { $0["tunnel"] = with("peer", "AAAA") },
+            try Self.code { $0["tunnel"] = with("endpoint", "ln.example.com") },
+            try Self.code { $0["tunnel"] = with("endpoint", "ln.example.com:99999") },
+        ]
+        for text in bad { #expect(ServerCode(text) == nil, "\(text)") }
+    }
+
+    @Test func thisMacsKeyStaysTheSameUntilItIsForgotten() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "peel-server-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let item = FileItem(file: file)
+        #expect(KeptServer.existing(in: item) == nil)
+        let kept = try KeptServer.read(in: item)
+        #expect(try KeptServer.read(in: item) == kept && Data(base64Encoded: kept.publicKey())?.count == 32)
+        try kept.with(code: "a code").keep(in: item)
+        #expect(try KeptServer.read(in: item).code == "a code" && KeptServer.read(in: item).publicKey() == kept.publicKey())
+        try item.delete()
+        #expect(try KeptServer.read(in: item).publicKey() != kept.publicKey())
+    }
+
+    nonisolated private static let staged = FileManager.default.homeDirectoryForCurrentUser
+        .appending(path: "Library/Caches/dev.peel.build/tunnel/peel-tunnel")
+
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: staged.path)))
+    func theTunnelStartsWithItsServerAwayAndStops() async throws {
+        let tunnel = try #require(ServerTunnel(executable: Self.staged))
+        var ends = 0
+        tunnel.onEnd = { ends += 1 }
+        let file = FileManager.default.temporaryDirectory.appending(path: "peel-server-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        // Port 9 on this Mac: nobody there.
+        let code = try #require(ServerCode(try Self.code { $0["tunnel"] = ["address": "10.77.0.2", "peer": Self.peer, "endpoint": "127.0.0.1:9"] }))
+        let port = try await tunnel.start(KeptServer.read(in: FileItem(file: file)), code)
+        #expect(await ServerTunnel.ask(code, port: port, within: 1) == .silent)
+        tunnel.stop()
+        // Gone: its port takes nobody.
+        await #expect(throws: (any Error).self) {
+            try await Web.requestStrut("GET", URL(string: "http://127.0.0.1:\(port)/")!, limit: 100, what: "it", timeout: 2)
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(ends == 0)
+    }
+}

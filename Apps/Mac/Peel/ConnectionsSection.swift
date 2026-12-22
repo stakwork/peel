@@ -43,6 +43,7 @@ struct ConnectionsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
             }
+            if model.takesServer || model.server.code != nil { ServerSection() }
             BoxesSection()
         }
         // Read again whenever strut is (again) reachable.

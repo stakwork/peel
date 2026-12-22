@@ -1,5 +1,8 @@
 {
   "manifest": {
+    "does": {
+      "cln/open": "Opens a channel"
+    },
     "input": {
       "feerate": {
         "enum": [
@@ -38,6 +41,9 @@
   "manifests_refused": [
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "every": 60,
         "input": {
           "feerate": {
@@ -115,21 +121,135 @@
     },
     {
       "manifest": {
-        "every": 60,
-        "input": {},
-        "level": "look",
+        "does": {
+          "cln/pay": "Pays an invoice"
+        },
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
         "secrets": [
-          "read"
+          "channels"
         ],
         "steps": [
           "cln/open"
         ],
-        "title": "Check the node"
+        "title": "Open a {sats} sat channel to {id}"
       },
-      "name": "a look that opens channels"
+      "name": "words for a step it doesn't list"
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens‮"
+        },
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a step's words with a hidden mark"
+    },
+    {
+      "manifest": {
+        "does": {
+          "cln/open": ""
+        },
+        "input": {
+          "feerate": {
+            "enum": [
+              "slow",
+              "normal",
+              "urgent"
+            ],
+            "label": "Fee rate",
+            "type": "string"
+          },
+          "id": {
+            "label": "Node",
+            "pattern": "0[23][0-9a-f]{64}",
+            "type": "string"
+          },
+          "private": {
+            "label": "Private",
+            "type": "bool"
+          },
+          "sats": {
+            "label": "Size in sats",
+            "max": 1000000,
+            "min": 20000,
+            "type": "int"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "a step with empty words"
+    },
+    {
+      "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -170,6 +290,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -207,6 +330,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -246,6 +372,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -285,6 +414,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -324,6 +456,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -363,6 +498,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -402,6 +540,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -441,6 +582,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -482,6 +626,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -520,6 +667,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -562,6 +712,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -600,6 +753,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -639,6 +795,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -677,6 +836,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "Bad-Name": {
             "label": "X",
@@ -720,6 +882,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -759,6 +924,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -798,6 +966,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -837,6 +1008,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -876,6 +1050,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -915,6 +1092,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -954,6 +1134,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [
@@ -993,6 +1176,9 @@
     },
     {
       "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
         "input": {
           "feerate": {
             "enum": [

@@ -56,15 +56,13 @@ refuses unless all of this holds (`RunProblem`, a sentence for each):
   it could read as something else. The rule is the format's, so an emoji
   written with U+FE0F is refused too;
 - this Peel's own permission: the server, the level (`look` can't approve a
-  `fix`), the workflow, and `max_sats` for a payment;
+  `fix`), the workflow, and `limits.sats` for a payment;
 - a payment's invoice, read by the core: an amount, not expired. The screen
-  shows the amount and payee from the invoice, never from the workflow. With
-  `max_sats`, `cln/withdraw` is refused, since it names no amount.
+  shows the amount and payee from the invoice, never from the workflow.
 
-The screen shows the title filled in, then Peel's own facts (the server, what
-the steps change, a payment's amount and payee, whose signature the action
-carries, when it runs out), and apart from them every value under the author's
-labels. It runs out after ten minutes, sooner if the proposal or a chain does.
+The screen shows the title filled in, then the facts (the server, what the
+steps do, a payment's amount and payee, whose signature the action carries,
+when it runs out), and apart from them every value under the author's labels. It runs out after ten minutes, sooner if the proposal or a chain does.
 Nothing is cut short: a long request scrolls, and Approve waits until its end
 has been on screen. Approve has no key of its own; Escape declines. Another link never replaces a request on
 screen, and one opened while Peel is locked waits.
@@ -76,7 +74,21 @@ cause one run. If the store does not answer, **Send again** sends the same
 bytes; after Close the link can be approved again, which is harmless, since an
 id runs at most once. One the store took is not asked about again. Decline signs nothing and leaves `declined/<id>.json`, a hint.
 
+## A new kind of server
+
+Peel knows no kind of server, so approving something new (restarting a
+machine, say) needs no change here. What a step does is in its author's words,
+signed with the workflow (the manifest's `does`), and beside them the step's
+own name. A step with no words shows by its name; only the runner's own plain
+steps (`log`, `wait` and so on) are left out. The one kind of value Peel reads
+for itself is a Lightning invoice.
+
 ## What Peel does not do
+
+- **An author's words** are not checked against the step: Peel shows both, and
+  who signed them. Only the runner knows which steps change something, so it
+  is the runner that refuses a `look` workflow with one, or a change without
+  words.
 
 - **secp256k1 keys**: the format allows them, the core exposes no verifier for
   them, so a chain through one is refused. A policy needs enough Ed25519 keys
@@ -93,12 +105,13 @@ id runs at most once. One the store took is not asked about again. Decline signs
 - **An invoice and the `sats` beside it**: the runner refuses a payment unless
   they agree. Peel cannot tell which value the YAML hands to `sats`, so its
   Amount is the invoice's and the author's own figure is shown as it is.
-- `max_sats` is held to the invoice amount here, and to the whole by the runner.
+- **Limits** other than an invoice's `sats` are not checked before approving.
+  The runner holds every step to every limit, and refuses what goes over.
 
 ## The fixtures
 
 `Tests/PeelCoreTests/StrutRunVectors` is strut-run's `docs/fixtures` at its
-commit `66f211d` (`secret.json` and `runner.json` left out: Peel reads neither).
+commit `59093e7` (`secret.json` and `runner.json` left out: Peel reads neither).
 `RunFixtureTests` holds Peel to the same bytes, hashes and refusals. Copy them
 again when the format moves.
 

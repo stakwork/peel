@@ -105,6 +105,9 @@
       "kind": "workflow",
       "payload": {
         "manifest": {
+          "does": {
+            "cln/open": "Opens a channel"
+          },
           "input": {
             "feerate": {
               "enum": [
@@ -145,14 +148,14 @@
         "yaml": "name: open-channel\nsteps:\n  - id: open\n    type: cln/open\n    config:\n      rune: channels\n      id: \"{{ input.id }}\"\n      sats: \"{{ input.sats }}\"\n      feerate: \"{{ input.feerate }}\"\n"
       },
       "server": "lsp",
-      "sig": "8decfd9a47eaa3191b66bd1acf001e78c60f2120e8efc5e8ff3d20ca643cbb442f19fe3682953c470f775d5cecf26fc53f5aa404c72042603d8896fb7dd4d70a",
+      "sig": "fdf8fbe29baab6bd6b59500b6b4550c02f522464e4a5373e03c1c3c5e90e2f093aa105989a9438ab10962172e38724f567f13bc6d7e523709263b2e152a6ea0d",
       "v": 1
     },
     "key": "servers/lsp/workflows/open-channel.json",
     "kind": "workflow",
     "name": "a fix workflow",
-    "payload_hash": "b8267ab61fbd5be4d268820c6bcfab999e70663fd4f38a236cf1c0d8bb252bf8",
-    "signing_text": "strut-run/v1/workflow\n{\"chain\":\"649a877157997731f86465fcacda517c9982d306ec7227637cdbbea789beb428\",\"payload\":{\"manifest\":{\"input\":{\"feerate\":{\"enum\":[\"slow\",\"normal\",\"urgent\"],\"label\":\"Fee rate\",\"type\":\"string\"},\"id\":{\"label\":\"Node\",\"pattern\":\"0[23][0-9a-f]{64}\",\"type\":\"string\"},\"private\":{\"label\":\"Private\",\"type\":\"bool\"},\"sats\":{\"label\":\"Size in sats\",\"max\":1000000,\"min\":20000,\"type\":\"int\"}},\"level\":\"fix\",\"secrets\":[\"channels\"],\"steps\":[\"cln/open\"],\"title\":\"Open a {sats} sat channel to {id}\"},\"name\":\"open-channel\",\"version\":2,\"yaml\":\"name: open-channel\\nsteps:\\n  - id: open\\n    type: cln/open\\n    config:\\n      rune: channels\\n      id: \\\"{{ input.id }}\\\"\\n      sats: \\\"{{ input.sats }}\\\"\\n      feerate: \\\"{{ input.feerate }}\\\"\\n\"},\"server\":\"lsp\"}"
+    "payload_hash": "889df3909ceef68edf6f5531b365455159e5732cdc37188a873ca4ffa862b11a",
+    "signing_text": "strut-run/v1/workflow\n{\"chain\":\"649a877157997731f86465fcacda517c9982d306ec7227637cdbbea789beb428\",\"payload\":{\"manifest\":{\"does\":{\"cln/open\":\"Opens a channel\"},\"input\":{\"feerate\":{\"enum\":[\"slow\",\"normal\",\"urgent\"],\"label\":\"Fee rate\",\"type\":\"string\"},\"id\":{\"label\":\"Node\",\"pattern\":\"0[23][0-9a-f]{64}\",\"type\":\"string\"},\"private\":{\"label\":\"Private\",\"type\":\"bool\"},\"sats\":{\"label\":\"Size in sats\",\"max\":1000000,\"min\":20000,\"type\":\"int\"}},\"level\":\"fix\",\"secrets\":[\"channels\"],\"steps\":[\"cln/open\"],\"title\":\"Open a {sats} sat channel to {id}\"},\"name\":\"open-channel\",\"version\":2,\"yaml\":\"name: open-channel\\nsteps:\\n  - id: open\\n    type: cln/open\\n    config:\\n      rune: channels\\n      id: \\\"{{ input.id }}\\\"\\n      sats: \\\"{{ input.sats }}\\\"\\n      feerate: \\\"{{ input.feerate }}\\\"\\n\"},\"server\":\"lsp\"}"
   },
   {
     "envelope": {
@@ -317,17 +320,17 @@
           "sats": 100000
         },
         "workflow": "open-channel",
-        "workflow_hash": "b8267ab61fbd5be4d268820c6bcfab999e70663fd4f38a236cf1c0d8bb252bf8"
+        "workflow_hash": "889df3909ceef68edf6f5531b365455159e5732cdc37188a873ca4ffa862b11a"
       },
       "server": "lsp",
-      "sig": "64f0b379d4e51ede89f5ce2edc79f158536004d19e5f2313646dc24e76fd56a468dd9bc895d986253089376cb0e566fb992487380735ed53a21b1edc7de42a0f",
+      "sig": "28a06b4a6d09bc22e6989f7c5a43b355b9eae1e1d67438bf5e74cb48e164086123ca6e11119a070e35d1ceab4f8a8a0d744646531593b71ac911749d47eb9404",
       "v": 1
     },
     "key": "servers/lsp/requests/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.json",
     "kind": "request",
     "name": "a person asks for a fix",
-    "payload_hash": "f9e2892fdce8de577091d78193693aba041632359c40726586df266a4efbae85",
-    "signing_text": "strut-run/v1/request\n{\"chain\":\"6b24f5611b4e5dfcad131876f37168f50596beda1b7f25e59a991439d36d2231\",\"payload\":{\"exp\":\"2026-12-21T12:09:00Z\",\"iat\":\"2026-12-21T11:59:00Z\",\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"input\":{\"feerate\":\"normal\",\"id\":\"02abababababababababababababababababababababababababababababababab\",\"private\":false,\"sats\":100000},\"workflow\":\"open-channel\",\"workflow_hash\":\"b8267ab61fbd5be4d268820c6bcfab999e70663fd4f38a236cf1c0d8bb252bf8\"},\"server\":\"lsp\"}"
+    "payload_hash": "638148b0775c4004d93f25a364edeae917a121a354d3b9958a5387841dff36da",
+    "signing_text": "strut-run/v1/request\n{\"chain\":\"6b24f5611b4e5dfcad131876f37168f50596beda1b7f25e59a991439d36d2231\",\"payload\":{\"exp\":\"2026-12-21T12:09:00Z\",\"iat\":\"2026-12-21T11:59:00Z\",\"id\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"input\":{\"feerate\":\"normal\",\"id\":\"02abababababababababababababababababababababababababababababababab\",\"private\":false,\"sats\":100000},\"workflow\":\"open-channel\",\"workflow_hash\":\"889df3909ceef68edf6f5531b365455159e5732cdc37188a873ca4ffa862b11a\"},\"server\":\"lsp\"}"
   },
   {
     "envelope": {
@@ -455,16 +458,16 @@
           "sats": 100000
         },
         "workflow": "open-channel",
-        "workflow_hash": "b8267ab61fbd5be4d268820c6bcfab999e70663fd4f38a236cf1c0d8bb252bf8"
+        "workflow_hash": "889df3909ceef68edf6f5531b365455159e5732cdc37188a873ca4ffa862b11a"
       },
       "server": "lsp",
-      "sig": "49c855559b43bcd1bbfa6d7aa5141d4e8e96c36322caf74031f3ed77b5e526d2b2afb5e700afc0584577d11a3f44c39b0f5e59b8f54366eeafde73347a359804",
+      "sig": "c72d6e4f4641be29e751bdb737c37d8f375081955f517ab9bb835e40be967ef1e117302f3c10a7663ebeb1f6e2ff5dd9c21cf61fca568bd374c0ecf70f8a9904",
       "v": 1
     },
     "key": "servers/lsp/requests/a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3.json",
     "kind": "request",
     "name": "a person's agent asks for a fix",
-    "payload_hash": "30e093293dec88f7ac602ba8f6a70662825ae5830af21325fcde4b7549467336",
-    "signing_text": "strut-run/v1/request\n{\"chain\":\"f942933df02adb4af3ff19286fb1fa5301d4dbed57d081e08549bb2b1857906a\",\"payload\":{\"exp\":\"2026-12-21T12:09:00Z\",\"iat\":\"2026-12-21T11:59:00Z\",\"id\":\"a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3\",\"input\":{\"feerate\":\"normal\",\"id\":\"02abababababababababababababababababababababababababababababababab\",\"private\":false,\"sats\":100000},\"workflow\":\"open-channel\",\"workflow_hash\":\"b8267ab61fbd5be4d268820c6bcfab999e70663fd4f38a236cf1c0d8bb252bf8\"},\"server\":\"lsp\"}"
+    "payload_hash": "0786904c05a9c2708e55e775a9cf5543e0671184c1f923073ac4463b8a9ffa05",
+    "signing_text": "strut-run/v1/request\n{\"chain\":\"f942933df02adb4af3ff19286fb1fa5301d4dbed57d081e08549bb2b1857906a\",\"payload\":{\"exp\":\"2026-12-21T12:09:00Z\",\"iat\":\"2026-12-21T11:59:00Z\",\"id\":\"a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3\",\"input\":{\"feerate\":\"normal\",\"id\":\"02abababababababababababababababababababababababababababababababab\",\"private\":false,\"sats\":100000},\"workflow\":\"open-channel\",\"workflow_hash\":\"889df3909ceef68edf6f5531b365455159e5732cdc37188a873ca4ffa862b11a\"},\"server\":\"lsp\"}"
   }
 ]

@@ -27,7 +27,7 @@ struct RunFixture {
     var date = Self.now
     var levels = ["look", "fix"]
     var workflows: [String]?
-    var maxSats: Int64?
+    var limits: [String: Int64] = [:]
     var chainLasts: TimeInterval = 86_400
     var chainSigner = Self.bob
     var holder = Self.mine
@@ -47,7 +47,7 @@ struct RunFixture {
 
     /// A chain of one block, signed by `signer` alone for the organization.
     func chain(levels: [String], servers: [String], signer: Curve25519.Signing.PrivateKey,
-               holder: Curve25519.Signing.PrivateKey, lasts: TimeInterval, maxSats: Int64? = nil,
+               holder: Curve25519.Signing.PrivateKey, lasts: TimeInterval, limits: [String: Int64] = [:],
                workflows: [String]? = nil) -> SignedJSON {
         var caveats: [String: SignedJSON] = [
             "nonce": .string(String(repeating: "ab", count: 16)), "who": .string("Alice"),
@@ -55,7 +55,7 @@ struct RunFixture {
             "exp": .string(RunReview.text(date.addingTimeInterval(lasts))),
             "servers": .array(servers.map(SignedJSON.string)), "levels": .array(levels.map(SignedJSON.string)),
         ]
-        if let maxSats { caveats["max_sats"] = .int(maxSats) }
+        if !limits.isEmpty { caveats["limits"] = .object(limits.mapValues(SignedJSON.int)) }
         if let workflows { caveats["workflows"] = .array(workflows.map(SignedJSON.string)) }
         let message = RunChain.signingBytes(organization: "stakwork", previous: nil, caveats: .object(caveats), nextKey: Self.pub(holder))
         let index: Int64 = signer.rawRepresentation == Self.bob.rawRepresentation ? 1 : 0
@@ -70,16 +70,17 @@ struct RunFixture {
     /// The permission given to this Peel.
     var permission: String {
         String(decoding: chain(levels: levels, servers: ["lsp"], signer: chainSigner, holder: holder, lasts: chainLasts,
-                               maxSats: maxSats, workflows: workflows).canonical, as: UTF8.self)
+                               limits: limits, workflows: workflows).canonical, as: UTF8.self)
     }
 
-    static func action(_ name: String, title: String, steps: String, input: String, level: String = "fix") -> SignedJSON {
-        json(#"{"name":"\#(name)","version":3,"yaml":"steps: []\n","manifest":{"level":"\#(level)","steps":["\#(steps)"],"secrets":["channels"],"title":"\#(title)","input":\#(input)}}"#)
+    static func action(_ name: String, title: String, steps: String, input: String, level: String = "fix", does: String = "{}") -> SignedJSON {
+        json(#"{"name":"\#(name)","version":3,"yaml":"steps: []\n","manifest":{"level":"\#(level)","steps":["\#(steps)"],"does":\#(does),"secrets":["channels"],"title":"\#(title)","input":\#(input)}}"#)
     }
 
     static let openChannel = action(
         "open-channel", title: "Open a channel of {sats} sats", steps: "cln/open",
-        input: #"{"id":{"type":"string","pattern":"[0-9a-f]{6}","label":"Node"},"sats":{"type":"int","min":20000,"max":5000000,"label":"Size in sats"},"feerate":{"type":"string","enum":["normal","urgent"],"label":"Speed"}}"#)
+        input: #"{"id":{"type":"string","pattern":"[0-9a-f]{6}","label":"Node"},"sats":{"type":"int","min":20000,"max":5000000,"label":"Size in sats"},"feerate":{"type":"string","enum":["normal","urgent"],"label":"Speed"}}"#,
+        does: #"{"cln/open":"Opens a channel"}"#)
     static let openInput = #"{"id":"02abcd","sats":100000,"feerate":"normal"}"#
     static let payInvoice = action(
         "pay-invoice", title: "Pay an invoice", steps: "cln/pay",

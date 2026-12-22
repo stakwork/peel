@@ -92,12 +92,11 @@ struct RunAction: Sendable, Equatable {
     let fields: [Field]
     private let titleParts: [Part]
 
-    /// What an action that only looks may use, as the runner holds it to: a
-    /// change named `look` is refused rather than signed under that level.
-    private static let lookSteps: Set = [
-        "if", "foreach", "wait", "log", "state/get", "state/set", "report", "alert",
-        "cln/state", "cln/look", "cln/watch",
-    ]
+    /// What the author says each step does, by the step's name.
+    private let does: [String: String]
+
+    /// The runner's own steps: they reach nothing but its notes and reports.
+    private static let plainSteps: Set = ["if", "foreach", "wait", "log", "state/get", "state/set", "report", "alert"]
 
     init(_ payload: SignedJSON) throws {
         hash = SHA256.hash(data: payload.canonical).hex
@@ -115,7 +114,15 @@ struct RunAction: Sendable, Equatable {
             guard level == .look, inputs.isEmpty, let seconds = every.int, seconds >= 10 else { throw SignedJSON.Unreadable() }
         }
         steps = try SignedFields.names(manifest.value("steps"), RunNames.isStep)
-        guard level != .look || steps.allSatisfy(Self.lookSteps.contains) else { throw SignedJSON.Unreadable() }
+        var does: [String: String] = [:]
+        if let words = manifest.optional("does") {
+            guard let words = words.object else { throw SignedJSON.Unreadable() }
+            for (step, said) in words {
+                guard steps.contains(step), let said = said.string, RunNames.isLabel(said) else { throw SignedJSON.Unreadable() }
+                does[step] = said
+            }
+        }
+        self.does = does
         let secrets = try manifest.value("secrets")
         if secrets != .array([]) { _ = try SignedFields.names(secrets, RunNames.isName) }
         title = try manifest.string("title")
@@ -217,23 +224,12 @@ struct RunAction: Sendable, Equatable {
         return matched
     }
 
-    /// What its steps change, in Peel's own words: the title and the labels
-    /// are the author's, who could name them anything. A step Peel has no
-    /// words for shows by its own name.
+    /// What its steps do: the author's words, each beside the step's own name,
+    /// which the runner holds them to. A step the author has no words for
+    /// shows by its name, so none is hidden: only the runner knows which of
+    /// them change something. So a new kind of server needs nothing new here.
     var effects: [String] {
-        steps.filter { !Self.lookSteps.contains($0) }.map { step in
-            switch step {
-            case "cln/pay": String(localized: "Pays an invoice", table: "Shared")
-            case "cln/withdraw": String(localized: "Sends bitcoin out of the wallet", table: "Shared")
-            case "cln/open": String(localized: "Opens a channel", table: "Shared")
-            case "cln/close": String(localized: "Closes a channel", table: "Shared")
-            case "cln/connect": String(localized: "Connects to another node", table: "Shared")
-            case "cln/set-fees": String(localized: "Changes channel fees", table: "Shared")
-            case "cln/invoice": String(localized: "Creates an invoice", table: "Shared")
-            case "cln/new-address": String(localized: "Creates an address", table: "Shared")
-            default: step
-            }
-        }
+        steps.filter { !Self.plainSteps.contains($0) }.map { step in does[step].map { "\($0) (\(step))" } ?? step }
     }
 
     private enum Part: Equatable { case text(String), field(String) }

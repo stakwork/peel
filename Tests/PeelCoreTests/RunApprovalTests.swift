@@ -80,8 +80,8 @@ struct RunApprovalTests {
         #expect(review.values.map(\.label) == ["Size in sats", "Speed", "Node"])
         #expect(review.values.map(\.text) == [100_000.formatted(), "normal", "02abcd"])
         #expect(review.payment == nil && review.expires == F.now.addingTimeInterval(600))
-        // In Peel's words, whatever the author calls it.
-        #expect(review.effects == ["Opens a channel"] && review.signer == "Alice")
+        // The author's words, and beside them the step the runner will run.
+        #expect(review.effects == ["Opens a channel (cln/open)"] && review.signer == "Alice")
 
         let presence = F.Presence()
         let keeper = FileApprovalKey(file: F.Item(F.mine.rawRepresentation), checker: presence)
@@ -118,12 +118,29 @@ struct RunApprovalTests {
         late.date = F.now.addingTimeInterval(7200)
         #expect(await refusal(late.objects(F.payInvoice, F.payInput(F.invoice)), late, at: late.date) == .badInvoice)
         var small = F()
-        small.maxSats = 2_499
+        small.limits = ["sats": 2_499]
         #expect(await refusal(small.objects(F.payInvoice, F.payInput(F.invoice)), small) == .tooMuch)
-        small.maxSats = 2_500
+        small.limits = ["sats": 2_500, "servers": 1]
         #expect(await refusal(small.objects(F.payInvoice, F.payInput(F.invoice)), small) == nil)
-        let rescue = F.action("rescue", title: "Move everything", steps: "cln/withdraw", input: "{}")
-        #expect(await refusal(small.objects(rescue, "{}"), small) == .tooMuch)
+    }
+
+    /// A kind of server Peel has never heard of: nothing here knows of AWS.
+    @Test func anActionOfAnyKindIsShownAndHeldToItsLimits() async throws {
+        var fixture = F()
+        fixture.limits = ["servers": 1]
+        let input = #"{"name":{"type":"string","enum":["web-1","web-2"],"label":"Server"}}"#
+        let restart = F.action("restart", title: "Restart {name}", steps: "aws/restart-server", input: input,
+                               does: #"{"aws/restart-server":"Restarts a server"}"#)
+        let store = try store(fixture)
+        let review = try await load(fixture.objects(restart, #"{"name":"web-1"}"#), store: store)
+        #expect(review.title == "Restart web-1" && review.payment == nil)
+        #expect(review.effects == ["Restarts a server (aws/restart-server)"])
+        // No words from the author: the step still shows. Words for another are refused.
+        let silent = F.action("restart", title: "Look at {name}", steps: "aws/restart-server", input: input)
+        #expect(try await load(fixture.objects(silent, #"{"name":"web-1"}"#), store: store).effects == ["aws/restart-server"])
+        #expect(throws: (any Error).self) {
+            try RunAction(F.action("restart", title: "Restart", steps: "aws/restart-server", input: "{}", does: #"{"aws/other":"Looks"}"#))
+        }
     }
 
     // MARK: Refused

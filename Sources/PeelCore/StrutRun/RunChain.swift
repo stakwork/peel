@@ -86,7 +86,8 @@ struct RunChain: Sendable, Equatable {
         let servers: [String]
         let levels: Set<RunLevel>
         let workflows: [String]?
-        let maxSats: Int64?
+        /// The most of each unit one run may use, e.g. `sats`.
+        let limits: [String: Int64]
         let nextKey: RunKey
         let signature: Signature
     }
@@ -117,14 +118,18 @@ struct RunChain: Sendable, Equatable {
 
         _ = try caveats.hex("nonce", bytes: 16)
         let levels = try SignedFields.names(caveats.value("levels")) { RunLevel(rawValue: $0) != nil }.compactMap(RunLevel.init)
-        let maxSats = try caveats.optional("max_sats").map { json in
-            guard let sats = json.int, sats > 0 else { throw SignedJSON.Unreadable() }
-            return sats
+        var limits: [String: Int64] = [:]
+        if let json = caveats.optional("limits") {
+            guard let units = json.object, !units.isEmpty, units.keys.allSatisfy(RunNames.isField) else { throw SignedJSON.Unreadable() }
+            limits = try units.mapValues { json in
+                guard let most = json.int, most > 0 else { throw SignedJSON.Unreadable() }
+                return most
+            }
         }
         let block = Block(
             json: json, issued: try caveats.date("iat"), expires: try caveats.date("exp"), who: try caveats.string("who"),
             servers: try SignedFields.names(caveats.value("servers"), RunNames.isName), levels: Set(levels),
-            workflows: try caveats.optional("workflows").map { try SignedFields.names($0, RunNames.isName) }, maxSats: maxSats,
+            workflows: try caveats.optional("workflows").map { try SignedFields.names($0, RunNames.isName) }, limits: limits,
             nextKey: nextKey, signature: signature
         )
         try caveats.done()
@@ -194,8 +199,8 @@ struct RunChain: Sendable, Equatable {
     func covers(server: String) -> Bool { blocks.allSatisfy { $0.servers.contains(server) } }
     func allows(_ level: RunLevel) -> Bool { blocks.allSatisfy { $0.levels.contains(level) } }
     func covers(workflow: String) -> Bool { blocks.allSatisfy { $0.workflows?.contains(workflow) ?? true } }
-    /// The least any block lets one run move; nil for no limit.
-    var maxSats: Int64? { blocks.compactMap(\.maxSats).min() }
+    /// The least any block lets one run use of `unit`; nil for no limit.
+    func limit(_ unit: String) -> Int64? { blocks.compactMap { $0.limits[unit] }.min() }
     /// The servers every block covers.
     var servers: [String] { blocks[0].servers.filter(covers(server:)) }
 }

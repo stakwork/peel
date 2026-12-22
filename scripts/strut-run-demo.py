@@ -62,9 +62,9 @@ def chain(who, holder, levels):
     return {"org_id": ORG, "blocks": [block]}
 def text(kind, server, payload, chain): return f"strut-run/v1/{kind}\n".encode() + jcs({"server": server, "payload": payload, "chain": sha(chain)})
 AUTHORS = chain("Demo author", AUTHOR.public, ["author"])
-def workflow(name, title, step, fields):
+def workflow(name, title, step, does, fields):
     payload = {"name": name, "version": 1, "yaml": f"name: {name}\n", "manifest": {
-        "level": "fix", "steps": [step], "secrets": [], "input": fields, "title": title}}
+        "level": "fix", "steps": [step], "does": {step: does}, "secrets": [], "input": fields, "title": title}}
     return {"v": 1, "kind": "workflow", "server": "demo-node", "payload": payload, "chain": AUTHORS,
             "sig": AUTHOR.sign(text("workflow", "demo-node", payload, AUTHORS))}
 
@@ -79,14 +79,14 @@ try: PEEL = bytes.fromhex(args.key.strip()); assert len(PEEL) == 32
 except (ValueError, AssertionError): sys.exit("That is not an approval key: copy all 64 characters from Account > Approvals.")
 
 TOKEN, STORE = secrets.token_hex(16), f"http://127.0.0.1:{args.port}"
-open_channel = workflow("open-channel", "Open a {sats} sat channel", "cln/open", {
+open_channel = workflow("open-channel", "Open a {sats} sat channel", "cln/open", "Opens a channel", {
     "id": {"type": "string", "pattern": "0[23][0-9a-f]{64}", "label": "Node"},
     "sats": {"type": "int", "min": 20000, "max": 1000000, "label": "Size in sats"},
     "private": {"type": "bool", "label": "Private"}})
-pay = workflow("pay-invoice", "Pay an invoice", "cln/pay", {
+pay = workflow("pay-invoice", "Pay an invoice", "cln/pay", "Pays an invoice", {
     "invoice": {"type": "string", "pattern": "lnbcrt[0-9a-z]+", "label": "Invoice"},
     "max_fee_sats": {"type": "int", "min": 0, "max": 1000, "label": "Most in fees"}})
-note = workflow("set-fees", "Set fees: {note}", "cln/set-fees", {
+note = workflow("set-fees", "Set fees: {note}", "cln/set-fees", "Changes channel fees", {
     "fee": {"type": "int", "min": 0, "max": 5000, "label": "Fee in ppm"},
     "note": {"type": "string", "pattern": "[a-z ]{1,4000}", "label": "Note"}})
 node = "02" + "ab" * 32

@@ -26,7 +26,7 @@ public struct RunReview: Sendable, Equatable, Identifiable {
     public var server: String { link.server }
     public let title: String
     public let values: [Value]
-    /// What the action changes, in Peel's words (`RunAction.effects`).
+    /// What the action does, in its author's words (`RunAction.effects`).
     public let effects: [String]
     /// Who signed the action, as their permission names them.
     public let signer: String
@@ -80,10 +80,11 @@ public struct RunReview: Sendable, Equatable, Identifiable {
         guard chain.covers(workflow: action.name) else { throw .actionNotAllowed }
         let values = try action.values(proposal.input)
         let payment = try payment(in: values, action: action, now: start)
-        if let most = chain.maxSats {
-            // Everything on-chain has no amount to hold to a limit.
-            guard !action.steps.contains("cln/withdraw"),
-                  (payment?.amountMsat ?? 0) <= UInt64(most) * 1000 else { throw .tooMuch }
+        // An invoice is the one amount Peel can read for itself. The runner
+        // holds every step to every limit, whatever Peel made of it.
+        if let payment, let most = chain.limit("sats") {
+            let (cap, past) = UInt64(most).multipliedReportingOverflow(by: 1000)
+            guard past || payment.amountMsat <= cap else { throw .tooMuch }
         }
         return RunReview(
             link: link, title: action.title(with: values), values: values,

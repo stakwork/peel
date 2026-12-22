@@ -142,8 +142,8 @@
         "signing_text": "{\"caveats\":{\"exp\":\"2027-12-01T00:00:00Z\",\"iat\":\"2026-12-01T00:00:00Z\",\"levels\":[\"look\",\"fix\",\"author\"],\"nonce\":\"01010101010101010101010101010101\",\"servers\":[\"lsp\"],\"who\":\"Alice\"},\"next_key\":{\"alg\":\"ed25519\",\"key\":\"d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737\"},\"org_id\":\"org_demo\",\"prev\":\"\"}"
       },
       {
-        "hash": "31e56c5df4e4765b055d777425626c7606ef16411e36147bc5f82b0b269c00f4",
-        "signing_text": "{\"caveats\":{\"exp\":\"2027-12-01T00:00:00Z\",\"iat\":\"2026-12-01T00:00:00Z\",\"levels\":[\"look\",\"fix\"],\"max_sats\":50000,\"nonce\":\"04040404040404040404040404040404\",\"servers\":[\"lsp\"],\"who\":\"Night shift\",\"workflows\":[\"open-channel\"]},\"next_key\":{\"alg\":\"ed25519\",\"key\":\"884b8857f4eaa1613c61504db34d4beaf346517a0e31de3cddd4d9b4201d9d0b\"},\"org_id\":\"org_demo\",\"prev\":\"989184608abbfb771770586e9015786e4e0afdc94af58a935906ad8546067721\"}"
+        "hash": "7639a5a5f673878285c4bc11ac02780ec447f53573c9a56563e2b348e5553df8",
+        "signing_text": "{\"caveats\":{\"exp\":\"2027-12-01T00:00:00Z\",\"iat\":\"2026-12-01T00:00:00Z\",\"levels\":[\"look\",\"fix\"],\"limits\":{\"sats\":50000},\"nonce\":\"04040404040404040404040404040404\",\"servers\":[\"lsp\"],\"who\":\"Night shift\",\"workflows\":[\"open-channel\"]},\"next_key\":{\"alg\":\"ed25519\",\"key\":\"884b8857f4eaa1613c61504db34d4beaf346517a0e31de3cddd4d9b4201d9d0b\"},\"org_id\":\"org_demo\",\"prev\":\"989184608abbfb771770586e9015786e4e0afdc94af58a935906ad8546067721\"}"
       }
     ],
     "chain": {
@@ -186,7 +186,9 @@
               "look",
               "fix"
             ],
-            "max_sats": 50000,
+            "limits": {
+              "sats": 50000
+            },
             "nonce": "04040404040404040404040404040404",
             "servers": [
               "lsp"
@@ -202,13 +204,13 @@
           },
           "sig": {
             "alg": "ed25519",
-            "sig": "6eec48766552e435e6cb93ea7b06fa8ee7edf026ac641f0f0e363079b990c691b3cca095c1317f744f5d1cc2029d91c1ada681c5e7b1ef71da898c99d3ef2f03"
+            "sig": "b05ea238943e3f7504962d0a302b80e2517d97ec0e7f736593be4d315a56052fbf1d6f457d892057d686634f8a042c1edd79f9f9338251b3dbc700f0ee0e4a05"
           }
         }
       ],
       "org_id": "org_demo"
     },
-    "hash": "8f028227a4631521b65989731a4e479fc3f1cc68037b3348abcb375ccbfe8b74",
+    "hash": "3c8f12645185516c266cd7fbb51f7fc95691ac5ab6e9e8bc346a2099e19f4641",
     "holder": "agent",
     "name": "a person hands an agent less"
   },

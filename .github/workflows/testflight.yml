@@ -1,4 +1,4 @@
-name: TestFlight
+name: iOS TestFlight
 
 # Archives the iPhone app from the branch it runs on, on a clean runner, and
 # uploads it to App Store Connect for TestFlight. It gets the next iOS build

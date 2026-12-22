@@ -3,7 +3,7 @@
 `.github/workflows/testflight.yml` archives the iPhone app on a clean
 `macos-26` runner with Xcode 26.2 and uploads it to App Store Connect, where it
 shows up in TestFlight once Apple has processed it. Run it from the Actions
-tab ("TestFlight", Run workflow) and pick the branch (normally `main`). The Mac
+tab ("iOS TestFlight", Run workflow) and pick the branch (normally `main`). The Mac
 app no longer goes to TestFlight: it ships as a download outside the App
 Store, from its own workflow, `mac-download.yml` (docs/mac-download.md).
 

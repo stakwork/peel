@@ -45,7 +45,7 @@ struct MessageActions {
     var text: String? {
         if message.deleted { return nil }
         if row.kind == .payment { return message.content?.trimmed.nilIfEmpty }
-        return message.shownText.nilIfEmpty
+        return row.displayText.nilIfEmpty
     }
 
     /// The link a message carries: its call's, else the first https link in its text.

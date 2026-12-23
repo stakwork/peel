@@ -499,7 +499,7 @@ enum MessageMenu {
         var copy: [MenuEntry] = []
         if let call = row.call {
             copy = CallCard.menuEntries(call)
-        } else if let text = message.shownText.nilIfEmpty {
+        } else if let text = row.displayText.nilIfEmpty {
             if row.longPreview != nil {
                 copy.append(.button(String(localized: "Show full message", table: "Shared"), systemImage: "text.alignleft") {
                     model.openReader(row)
@@ -597,7 +597,7 @@ struct MessageContent: View {
 
     var body: some View {
         let message = row.message
-        let text = row.card?.text ?? message.shownText
+        let text = row.card?.text ?? row.displayText
         if message.deleted {
             Label("This message has been deleted", systemImage: "trash")
                 .font(Theme.font(13))

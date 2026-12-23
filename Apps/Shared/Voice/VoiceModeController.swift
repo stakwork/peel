@@ -1,3 +1,4 @@
+import AgentKit
 import AVFoundation
 import Foundation
 import Observation
@@ -109,6 +110,8 @@ final class VoiceModeController {
     private static let approval = String(localized: "Peel is waiting for your approval. Approve it on your Mac.", table: "Shared")
     /// How long a sent message may take to show in the chat before voice mode stops waiting for it.
     private static let findTimeout: TimeInterval = 20
+    /// How long to wait for an agent reply before unsticking voice mode.
+    static let replyTimeout: TimeInterval = 90
 
     /// The strings the recogniser should expect.
     private var contextualStrings: [String] {
@@ -192,6 +195,14 @@ final class VoiceModeController {
         restoreHeldDraft()
     }
 
+    /// Stops waiting for the current reply and returns to listening without
+    /// tearing down voice mode.
+    func cancelWaiting() {
+        guard pendingTurn != nil || phase == .waiting else { return }
+        pendingTurn = nil
+        perform(machine.apply(.replyReady(hasReply: false)))
+    }
+
     /// Voice mode, any way it ends: everything it holds is given back.
     private func teardown() {
         silence?.cancel()
@@ -270,7 +281,12 @@ final class VoiceModeController {
             case .speakFullReply:
                 if let lastReply, !lastReply.full.isEmpty { say(lastReply.full) } else { say([String(localized: "There is nothing more to read.", table: "Shared")]) }
             case .stopAgent:
-                if let stop = hooks?.stopAgentTurn { stop() } else { say([String(localized: "I can't stop the agent from here. Use your Mac.", table: "Shared")]) }
+                if let stop = hooks?.stopAgentTurn {
+                    stop()
+                } else {
+                    cancelWaiting()
+                    say([String(localized: "Stopped waiting for a reply.", table: "Shared")])
+                }
             }
         }
     }
@@ -563,7 +579,8 @@ final class VoiceModeController {
         guard !new.isEmpty else { return }
         new.compactMap(\.uuid).forEach { seen.insert($0) }
         guard speaksReplies ?? settings.spokenReplies else { return }
-        let spoken = new.map { SpokenText(markdown: $0.shownText) }.filter { !$0.chunks.isEmpty }
+        let spoken = new.map { SpokenText(markdown: AgentErrorClassifier.friendlyBridgeReply($0.shownText) ?? $0.shownText) }
+            .filter { !$0.chunks.isEmpty }
         guard !spoken.isEmpty else { return }
         let intro = new.contains { $0.replyUUID != nil } ? String(localized: "Peel answered an earlier message.", table: "Shared") : String(localized: "A new message from Peel.", table: "Shared")
         lastReply = spoken.last
@@ -596,12 +613,19 @@ final class VoiceModeController {
         if let reply {
             let already = reply.uuid.map { seen.contains($0) } ?? false
             reply.uuid.map { _ = seen.insert($0) }
-            finishTurn(&turn, reply: already ? nil : reply.shownText)
+            let text = AgentErrorClassifier.friendlyBridgeReply(reply.shownText) ?? reply.shownText
+            finishTurn(&turn, reply: already ? nil : text)
         } else if !hooks.isAnswering() {
             // Not answering and nothing came (the turn was stopped here): stop waiting.
             let since = turn.idleSince ?? Date()
             turn.idleSince = since
             if Date().timeIntervalSince(since) > 3 { finishTurn(&turn, reply: nil) }
+        } else if !hooks.isWaitingApproval(), Date().timeIntervalSince(turn.since) > Self.replyTimeout {
+            // No reply arrived in time: return to listening instead of locking up.
+            finishTurn(&turn, reply: nil)
+            if let chat = model.agentChat {
+                model.conversationNotices[chat] = String(localized: "No reply arrived. Try again or check your assistant settings.", table: "Shared")
+            }
         } else {
             turn.idleSince = nil
         }

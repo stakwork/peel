@@ -140,6 +140,17 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
         return images.isEmpty ? [message] : images
     }
 
+    /// The message text as shown in the chat: for an agent's reply, a raw
+    /// bridge error such as a rejected API key is replaced with a friendly
+    /// sentence (hiding raw JSON and any key fragments).
+    public var displayText: String {
+        let raw = message.shownText
+        if byAgent, let friendly = AgentErrorClassifier.friendlyBridgeReply(raw) {
+            return friendly
+        }
+        return raw
+    }
+
     /// Where the row sits in time: a collapsed thread at its newest message.
     public var date: Date
     public var startsDay = false
@@ -293,7 +304,7 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
         for index in rows.indices where rows[index].kind == .message {
             rows[index].call = callServer.flatMap { CallLink(in: rows[index].message, server: $0) }
             if rows[index].call == nil, !rows[index].message.deleted {
-                let text = rows[index].message.shownText
+                let text = rows[index].displayText
                 // A long message gets no card: finding one reads every word of
                 // hundreds of kilobytes on each rebuild, and its links are all in
                 // the reader. It gets its bounded preview instead (`longPreview`).

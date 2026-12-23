@@ -245,7 +245,7 @@ struct MessageBodyView: View {
         } else {
             nil
         }
-        let text = tribeCard?.text ?? message.shownText
+        let text = tribeCard?.text ?? row.displayText
         if message.deleted {
             Label("This message has been deleted", systemImage: "trash")
                 .phoneFont(.secondary)

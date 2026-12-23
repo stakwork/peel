@@ -38,10 +38,13 @@ struct AppPackageTests {
         #expect(try Self.read(here(door: "distro")).installed?.replaceable == false)
         #expect(try Self.read(here(door: "repo")).installed?.replaceable == false)
         #expect(try Self.read(here(modified: true)).installed?.replaceable == false)
+        // Peel's own page, whatever way strut has it: only while nobody changed it.
+        #expect(try Self.read(here(door: "repo")).installed?.untouched == true && Self.read(here(modified: true)).installed?.untouched == false)
         #expect(try Self.read(here(digest: old.digest)).isHere)
         // A page strut can't vouch for stays when the app goes, and a data type always does.
         func holding(_ item: String) -> String { here().replacing(#"{"modified":false}"#, with: item) }
         #expect(try Self.read(holding(#"{"kind":"concept"}"#)).installed?.replaceable == false)
+        #expect(try Self.read(holding(#"{"kind":"concept"}"#)).installed?.untouched == false)
         #expect(try Self.read(holding(#"{"kind":"concept","modified":false},{"kind":"type"}"#)).installed?.replaceable == true)
     }
 

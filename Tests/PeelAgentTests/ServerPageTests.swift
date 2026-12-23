@@ -22,11 +22,12 @@ struct ServerPageTests {
         #expect(MessageMarkup.serverScreenLinks(in: ServerPage.page).count == 1)
     }
 
-    /// In the strut Peel ships: put there once, replaced by the next Peel's,
-    /// and left alone once the person changed it.
+    /// In the strut Peel ships: replaced by the next Peel's, and never put
+    /// over a page of the person's own. (One strut says was changed, or can't
+    /// tell of: `AppPackageTests`.)
     @Test(.enabled(if: FileManager.default.fileExists(atPath: BundledStrut.staged.appending(path: "build/steps/lib/automation/create.js").path)),
-          .timeLimit(.minutes(3)))
-    func aChangedPageIsLeftAlone() async throws {
+          .timeLimit(.minutes(3)), arguments: [false, true])
+    func onlyPeelsOwnPageIsReplaced(theirs: Bool) async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "peel-page-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let strut = try #require(BundledStrut(folder: BundledStrut.staged, data: root.appending(path: "data"),
@@ -39,27 +40,30 @@ struct ServerPageTests {
             PackageZip.make(["strut.yaml": Data("package: \(ServerPage.package)\nversion: 0.9.0\ndescription: Old.\n".utf8),
                              "concepts/\(ServerPage.title).md": Data(ServerPage.page.replacing("A person can connect", with: text).utf8)])
         }
-        func page() async throws -> (id: String, docs: String) {
+        func page() async throws -> String {
             let found = try await server.run(step: "graph/find", ["node_type": "Concept", "limit": 500])
             let all = found["nodes"]?.array ?? found["results"]?.array ?? []
             let mine = all.filter { ($0["name"] ?? $0["properties"]?["name"])?.string?.contains(ServerPage.title) == true }
             #expect(mine.count == 1, "\(String("\(found)".prefix(600)))")
             let id = try #require(mine.first?["ref_id"]?.string)
             let whole = try await server.run(step: "graph/graph-get", ["ref_id": .string(id)])
-            return (id, "\(whole)")
+            return "\(whole)"
         }
 
-        try await client.install(page: older("Old words: a person can connect"))
-        #expect(try await page().docs.contains("Old words"))
-        try await client.installServerPage()
-        #expect(try await !page().docs.contains("Old words"))
-        try await client.installServerPage()
-
-        let id = try await page().id
-        _ = try await server.run(step: "graph/edit-node", ["ref_id": .string(id), "edits": [["old": "A person can connect", "new": "My words: a person can connect"]]])
-        #expect(try await page().docs.contains("My words"))
-        try await client.install(page: older("Newer words: a person can connect"))
-        let docs = try await page().docs
-        #expect(docs.contains("My words") && !docs.contains("Newer words"))
+        if theirs {
+            // A page of the person's own by the same name, there before Peel's.
+            _ = try await server.run(step: "graph/create-node", ["node_type": "Concept", "node_data": [
+                "name": .string(ServerPage.title), "docs": "My words: a person can connect"]])
+            // strut may refuse the whole package for it; what counts is the page.
+            try? await client.installServerPage()
+            try? await client.install(page: older("Newer words: a person can connect"))
+            let docs = try await page()
+            #expect(docs.contains("My words") && !docs.contains("Newer words"))
+        } else {
+            try await client.install(page: older("Old words: a person can connect"))
+            #expect(try await page().contains("Old words"))
+            try await client.installServerPage()
+            #expect(try await !page().contains("Old words"))
+        }
     }
 }

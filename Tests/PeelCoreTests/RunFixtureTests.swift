@@ -102,13 +102,11 @@ struct RunFixtureTests {
         let proposal = try #require(SignedJSON(Self.data("signed")).object?["proposals"]?.array?.first { $0.object?["id"] == .string(id) })
         let alice = try #require(SignedJSON(Self.data("keys")).object?["alice"]?.object)
         let secret = try #require(Data(hex: alice["private"]?.string ?? "")), key = try #require(Data(hex: alice["public"]?.string ?? ""))
-        let setup = SignedJSON.object([
-            "store": .string(RunFixture.storeURL), "token": .string("t"),
-            "trust": try #require(SignedJSON(Self.data("trust")).object?["trust"]),
-        ])
-        var store = try #require(RunStore(setup: String(decoding: setup.canonical, as: UTF8.self), allowsLoopback: false))
         let grant = try #require(theirs.object?["grant"])
-        try store.add(permission: String(decoding: grant.canonical, as: UTF8.self), key: key, now: now)
+        let approval = SignedJSON.object([
+            "trust": try #require(SignedJSON(Self.data("trust")).object?["trust"]), "permission": grant,
+        ])
+        let store = try RunStore(String(decoding: approval.canonical, as: UTF8.self), server: "lsp", key: key, now: now)
         let objects = [
             "servers/lsp/proposals/\(id).json": proposal.canonical,
             "servers/lsp/workflows/open-channel.json": try message("a fix workflow").canonical,

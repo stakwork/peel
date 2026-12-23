@@ -10,7 +10,8 @@ import PeelUI
 final class ServerState {
     enum Status { case connecting, connected, refused, silent }
 
-    /// What the person gives their server; made when the form opens.
+    /// What the person gives their server, made when the form opens: this
+    /// Mac's key for the tunnel and, after a colon, the one it approves with.
     var publicKey: String?
     var code: ServerCode?
     var status = Status.connecting
@@ -42,11 +43,14 @@ extension AppModel {
     /// strut its app would run on is this Mac's.
     var takesServer: Bool { server.tunnel != nil && brain == .thisMac && hasOwnStrut }
 
-    /// This Mac's key for its server, kept from the first time it shows.
+    /// This Mac's keys for its server, kept from the first time they show.
     func prepareServer() {
-        guard let profile, server.publicKey == nil else { return }
+        guard let profile else { return }
         do {
-            server.publicKey = try KeptServer.read(in: profile.server).publicKey()
+            let key = try KeptServer.read(in: profile.server).publicKey()
+            // Without the second it can still look.
+            server.publicKey = key
+            server.publicKey = try "\(key):\(runApprovals.makeKey().hex)"
         } catch {
             server.problem = PeelError.noted(error, couldNot: String(localized: "make this Mac's key"))
         }
@@ -69,6 +73,7 @@ extension AppModel {
         server.code = code
         server.status = .connecting
         server.problem = nil
+        runApprovals.door = nil
         // Still starting: again once it runs (`lookForMemory`).
         guard let strut = memoryServer else { return }
         let client = AutomationsClient(server: strut)
@@ -77,6 +82,7 @@ extension AppModel {
         tunnel.onEnd = { [weak self] in
             self?.server.opening?.cancel()
             self?.server.status = .silent
+            self?.runApprovals.door = nil
             self?.server.opening = Task {
                 try? await client.removeServer()
                 self?.connectServer(in: .seconds(5))
@@ -89,6 +95,7 @@ extension AppModel {
                 let port = try await tunnel.start(kept, code)
                 guard !Task.isCancelled else { return }
                 try await client.setServer(code, port: port)
+                runApprovals.door = code.door(port: port)
                 server.app = try await client.serverApp()
                 // Now and then, for as long as it is the server: a Mac that slept, a server that was away.
                 var silent = 0
@@ -125,10 +132,13 @@ extension AppModel {
 
     /// Keeps the code the server gave. Nil when done; else why not.
     func addServer(_ text: String) -> String? {
-        guard ServerCode(text) != nil else { return String(localized: "That is not a whole code. Copy it again.") }
+        guard let code = ServerCode(text) else { return String(localized: "That is not a whole code. Copy it again.") }
         guard let profile else { return String(localized: "Peel's account is not open.") }
         do {
+            try runApprovals.set(code.approval, server: code.server)
             try KeptServer.read(in: profile.server).with(code: text).keep(in: profile.server)
+        } catch let problem as RunProblem {
+            return problem.description
         } catch {
             return PeelError.noted(error, couldNot: String(localized: "keep the code"))
         }
@@ -137,7 +147,7 @@ extension AppModel {
         return nil
     }
 
-    /// Closes the tunnel and forgets the server, this Mac's key for it included.
+    /// Closes the tunnel and forgets the server, this Mac's keys for it included.
     func removeServer() async {
         guard let profile else { return }
         // strut has the code too, and only a running one can forget it.
@@ -149,7 +159,10 @@ extension AppModel {
         server.opening?.cancel()
         do {
             try await AutomationsClient(server: strut).removeServer()
+            // What may be approved there first: the next one may be anyone's.
+            try runApprovals.remove()
             try profile.server.delete()
+            runApprovals.door = nil
             server.close()
         } catch {
             connectServer()

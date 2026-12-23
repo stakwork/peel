@@ -194,7 +194,7 @@ public struct Profile: Sendable {
         }
     }
 
-    /// The stores Peel approves requests from, with their tokens (`RunStore`).
+    /// What Peel may approve on the person's private server (`RunStore`).
     public var runStores: any SecretItem {
         switch kind {
         case .app: KeychainItem(service: "dev.peel.run-stores", account: name)

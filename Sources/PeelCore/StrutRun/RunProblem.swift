@@ -3,8 +3,6 @@ import Foundation
 /// Why Peel won't approve a server's request, in the person's words. Each
 /// refusal is its own case, so a test names the one it means.
 public enum RunProblem: Error, Equatable, Sendable, LocalizedError, CustomStringConvertible {
-    /// The link names a store this Peel was not set up with, by its host.
-    case unknownStore(String)
     /// The store answered with a status, or not at all (nil).
     case storeFailed(Int?)
     /// No such request in the store.
@@ -25,7 +23,7 @@ public enum RunProblem: Error, Equatable, Sendable, LocalizedError, CustomString
     case badValue(String)
     /// The invoice cannot be read, names no amount, or ran out.
     case badInvoice
-    /// No permission was added for this server yet.
+    /// The server's code gave no permission, or there is no server.
     case noPermission
     /// The permission is not signed by the organization, or not for this key.
     case permissionNotTrusted
@@ -45,10 +43,8 @@ public enum RunProblem: Error, Equatable, Sendable, LocalizedError, CustomString
 
     public var description: String {
         switch self {
-        case .unknownStore(let host):
-            String(localized: "Peel isn't set up to approve anything from \(host).", table: "Shared")
         case .storeFailed(401), .storeFailed(403):
-            String(localized: "The server's store no longer takes Peel's token. Set the server up again.", table: "Shared")
+            String(localized: "The server's store no longer takes Peel's token. Get a new code.", table: "Shared")
         case .storeFailed: String(localized: "The server's store didn't answer. Try again.", table: "Shared")
         case .noRequest: String(localized: "This request is no longer there.", table: "Shared")
         case .unreadable: String(localized: "Peel can't read this request.", table: "Shared")
@@ -59,7 +55,7 @@ public enum RunProblem: Error, Equatable, Sendable, LocalizedError, CustomString
         case .actionExpired: String(localized: "This action's signature ran out. It has to be signed again.", table: "Shared")
         case .badValue(let label): String(localized: "“\(label)” is outside what this action allows.", table: "Shared")
         case .badInvoice: String(localized: "This invoice can't be paid: it ran out, has no amount or can't be read.", table: "Shared")
-        case .noPermission: String(localized: "Add your permission for this server first.", table: "Shared")
+        case .noPermission: String(localized: "You can't approve anything here yet. Ask for a new code.", table: "Shared")
         case .permissionNotTrusted: String(localized: "Your permission isn't signed by this organization.", table: "Shared")
         case .permissionForOtherKey: String(localized: "This permission is for another key.", table: "Shared")
         case .permissionExpired: String(localized: "Your permission ran out.", table: "Shared")
@@ -69,7 +65,7 @@ public enum RunProblem: Error, Equatable, Sendable, LocalizedError, CustomString
         case .tooMuch: String(localized: "This is more than your permission lets one request move.", table: "Shared")
         case .alreadyApproved: String(localized: "You already approved this request.", table: "Shared")
         case .notConfirmed: String(localized: "Not approved.", table: "Shared")
-        case .noKey: String(localized: "Create your approval key first.", table: "Shared")
+        case .noKey: String(localized: "This Mac's approval key is gone. Get a new code.", table: "Shared")
         }
     }
 

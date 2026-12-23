@@ -56,8 +56,8 @@ struct RunPermission: Sendable, Equatable {
     func covers(workflow: String) -> Bool { terms.allSatisfy { $0.workflows?.contains(workflow) ?? true } }
     /// The least any layer lets one run use of `unit`; nil for no limit.
     func limit(_ unit: String) -> Int64? { terms.compactMap { $0.limits[unit] }.min() }
-    /// The servers every layer covers.
-    var servers: [String] { terms[0].servers.filter(covers(server:)) }
+    /// The only workflows every layer covers, nil for no such limit.
+    var workflows: [String]? { terms.compactMap(\.workflows).first?.filter(covers(workflow:)) }
 
     /// Whether `key` signs under it with nobody else's help. Peel does not add
     /// its signature to a group's.

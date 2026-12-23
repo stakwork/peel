@@ -34,6 +34,16 @@ struct ServerTests {
         #expect(wire == ["url": "http://127.0.0.1:4321", "token": "tok-en_1", "server": "node-1", "key": String(repeating: "ab", count: 32)])
     }
 
+    /// What it says of approving is Peel's alone: strut never gets it.
+    @Test func aCodeCanSayWhatThisMacMayApprove() throws {
+        #expect(try #require(ServerCode(Self.code())).approval == nil)
+        // As long as a real one: a permission is a few thousand characters.
+        let text = #"{"permission":""# + String(repeating: "a", count: 6000) + #"","trust":{}}"#
+        let code = try #require(ServerCode(try Self.code { $0["approval"] = text }))
+        #expect(code.approval == text)
+        #expect(try code.forStrut(port: 4321) == #require(ServerCode(Self.code())).forStrut(port: 4321))
+    }
+
     @Test func nothingElseIsACode() throws {
         let tunnel: [String: Any] = ["address": "10.77.0.2", "peer": Self.peer, "endpoint": "ln.example.com:51820"]
         func with(_ name: String, _ value: String) -> [String: Any] { tunnel.merging([name: value]) { $1 } }

@@ -6,17 +6,18 @@ private connection to it, and the app reaches it as an address on this Mac.
 
 **Status (2026-12-22).** Built: the tunnel, Account > Connections >
 Private server, adding the server's app from a file. One server at a time. The person's
-approvals (Touch ID) are not here.
+approvals (Touch ID) go through the same tunnel: docs/strut-run.md.
 
 ## What the person does
 
-1. Connect private server shows this Mac's public key. They give it to their server.
-2. The server prints a code. They paste it, and the row says Connected.
+1. Connect private server shows this Mac's public key. They give it to whoever
+   runs the server.
+2. They get a code back. They paste it, and the row says Connected, and what this
+   Mac may approve there, or "View only".
 3. Add app… puts the server's app on Peel's strut (docs/add-app.md).
 
-While the server refuses or does not answer, New code takes another code for the
-same key. Remove forgets the code and this Mac's key. The next
-Connect private server makes a new key.
+New code takes another code for the same key. Remove forgets the code, what may
+be approved, and this Mac's keys. The next Connect private server makes new ones.
 
 ## How it works
 
@@ -32,10 +33,11 @@ app page > strut > 127.0.0.1:port > peel-tunnel == WireGuard ==> the server's do
   settings, the key among them, go over stdin; it exits when that pipe closes.
   If it dies it is started again after 5 seconds, if it does not start after 10,
   and once more when the server has been silent for two minutes or longer.
-- `KeptServer` (`Profile.server`, the Keychain) holds this Mac's key and the code.
+- `KeptServer` (`Profile.server`, the Keychain) holds this Mac's key for the tunnel and the code.
 - `ServerCode` is the code: `srun1_` and base64url JSON, `{ url, token, server,
-  key, tunnel: { address, peer, endpoint } }`. strut gets it as the secret
-  `RUNNER_CONNECTION`, with `url` at the tunnel's port and no `tunnel`. The port
+  key, tunnel: { address, peer, endpoint }, approval? }`; `approval` is
+  docs/strut-run.md's. strut gets it as the secret
+  `RUNNER_CONNECTION`, with `url` at the tunnel's port and neither of the last two. The port
   is new each time, so the secret is written on each start, and taken out while
   there is no tunnel, also when this start can't open one: another program could
   have the old port by then.

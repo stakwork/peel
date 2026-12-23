@@ -12,9 +12,7 @@ struct RunApprovalTests {
     private let mine = F.mine.publicKey.rawRepresentation
 
     private func store(_ fixture: F = F()) throws -> RunStore {
-        var store = try #require(RunStore(setup: F.setup(), allowsLoopback: false))
-        try store.add(permission: fixture.permission, key: mine, now: fixture.date)
-        return store
+        try RunStore(fixture.approval, server: "lsp", key: mine, now: fixture.date)
     }
 
     private func load(_ objects: [String: Data], store: RunStore, link: URL = F.link(), at now: Date = F.now) async throws -> RunReview {
@@ -213,9 +211,8 @@ struct RunApprovalTests {
         func add(_ change: (inout F) -> Void) -> RunProblem? {
             var fixture = F()
             change(&fixture)
-            var store = RunStore(setup: F.setup(), allowsLoopback: false)!
-            do { try store.add(permission: fixture.permission, key: mine, now: F.now) } catch { return error }
-            return store.permission == nil ? .noPermission : nil
+            do { _ = try RunStore(fixture.approval, server: "lsp", key: mine, now: F.now) } catch { return error }
+            return nil
         }
         #expect(add { _ in } == nil)
         #expect(add { $0.holder = F.pub(F.stranger) } == .permissionForOtherKey)
@@ -228,6 +225,7 @@ struct RunApprovalTests {
         #expect(add { $0.grantSigner = F.stranger } == .permissionNotTrusted)
         #expect(add { $0.grantLasts = -1 } == .permissionExpired)
         #expect(add { $0.levels = ["look", "root"] } == .permissionNotTrusted)
+        #expect(throws: RunProblem.permissionForOtherServer) { try RunStore(F().approval, server: "other", key: mine, now: F.now) }
     }
 
     @Test func aRequestThatRanOutOrIsNotItsOwnIsRefused() async {
@@ -266,30 +264,39 @@ struct RunApprovalTests {
     // MARK: Links
 
     @Test(arguments: [
-        "peel://strut-run/approve?store=https%3A%2F%2Fstore.example.com%2Frun&server=lsp",
-        "peel://strut-run/approve?store=https%3A%2F%2Fstore.example.com%2Frun&server=lsp&proposal=00112233445566778899aabbccddeeff&title=Safe",
-        "peel://strut-run/approve?store=https%3A%2F%2Fstore.example.com%2Frun&server=..%2Fother&proposal=00112233445566778899aabbccddeeff",
-        "peel://strut-run/approve?store=https%3A%2F%2Fstore.example.com%2Frun&server=lsp&proposal=..%2F..%2Fx",
-        "peel://strut-run/approve?store=https%3A%2F%2Fu%3Ap%40store.example.com&server=lsp&proposal=00112233445566778899aabbccddeeff",
-        "peel://strut-run/approve?store=http%3A%2F%2Fstore.example.com&server=lsp&proposal=00112233445566778899aabbccddeeff",
-        "peel://strut-run/sign?store=https%3A%2F%2Fstore.example.com%2Frun&server=lsp&proposal=00112233445566778899aabbccddeeff",
+        "peel://strut-run/approve?store=private-server&server=lsp",
+        "peel://strut-run/approve?store=private-server&server=lsp&proposal=00112233445566778899aabbccddeeff&title=Safe",
+        "peel://strut-run/approve?store=private-server&server=..%2Fother&proposal=00112233445566778899aabbccddeeff",
+        "peel://strut-run/approve?store=private-server&server=lsp&proposal=..%2F..%2Fx",
+        "peel://strut-run/approve?store=https%3A%2F%2Fstore.example.com&server=lsp&proposal=00112233445566778899aabbccddeeff",
+        "peel://strut-run/approve?store=http%3A%2F%2F127.0.0.1%3A8080&server=lsp&proposal=00112233445566778899aabbccddeeff",
+        "peel://strut-run/sign?store=private-server&server=lsp&proposal=00112233445566778899aabbccddeeff",
     ])
     func aHostileLinkIsNone(text: String) throws {
         #expect(RunApprovalLink(peelLink: try #require(URL(string: text))) == nil)
     }
 
-    /// A setup Peel can't hold anyone to, or an address it sends no token to.
-    @Test func aSetupThatCannotBeTrustedIsRefused() {
-        #expect(RunStore(setup: F.setup("http://store.example.com"), allowsLoopback: true) == nil)
-        #expect(RunStore(setup: F.setup("http://127.0.0.1:8080"), allowsLoopback: false) == nil)
-        #expect(RunStore(setup: F.setup("http://127.0.0.1:8080"), allowsLoopback: true) != nil)
+    /// An organization Peel can't hold anyone to, or text that is no permission.
+    @Test func whatCannotBeTrustedIsRefused() throws {
+        let good = F().approval
         // The same person twice is not two people.
-        let twice = F.setup().replacing(F.bob.publicKey.rawRepresentation.hex, with: F.alice.publicKey.rawRepresentation.hex)
-        #expect(RunStore(setup: twice, allowsLoopback: false) == nil)
-        let secret = RunStore(setup: F.setup(), allowsLoopback: false)!
-        #expect(!"\(secret) \(String(reflecting: secret))".contains("store-secret"))
-        var dumped = ""
-        dump(secret, to: &dumped)
-        #expect(!dumped.contains("store-secret"))
+        let twice = good.replacing(F.bob.publicKey.rawRepresentation.hex, with: F.alice.publicKey.rawRepresentation.hex)
+        for text in [twice, "", "{}", String(good.dropLast()), good.replacing("{\"permission\"", with: "{\"extra\":1,\"permission\"")] {
+            #expect(throws: RunProblem.permissionNotTrusted) { try RunStore(text, server: "lsp", key: mine, now: F.now) }
+        }
+    }
+
+    /// What a Peel that kept several stores left: a list, with an address in it.
+    @Test func whatAnEarlierPeelKeptIsStillRead() throws {
+        var store = try store()
+        store.approved = ["lsp/1"]
+        var row = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(store)) as? [String: Any])
+        row.merge(["url": "peel://private-server", "token": "", "organization": "stakwork"]) { $1 }
+        let item = F.Item(try JSONSerialization.data(withJSONObject: [row]))
+        #expect(try RunStore.read(item) == store)
+        try RunStore.write(store, to: item)
+        #expect(try RunStore.read(item) == store)
+        try RunStore.write(nil, to: item)
+        #expect(try item.read() == nil && RunStore.read(item) == nil)
     }
 }

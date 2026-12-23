@@ -39,7 +39,8 @@ enum ServerPage {
         whoever makes it. Say you don't know of one unless you do.
 
         If they have no such app, only recommend: ask its maker, or what the server's own
-        software offers. Never offer to build a kind of server, or to put one on theirs.
+        software offers. Never offer to build the app's file, or the program that runs on the
+        server. An app you write that shows more is only for a server already connected.
 
         When they ask how to connect one, answer with the place in Peel, what they will do,
         in a few steps, and what it can see: only what the approve screen says, which they
@@ -52,7 +53,7 @@ enum ServerPage {
         Setting up can't be done on the iPhone.
 
         They need the app's file (a .zip from whoever makes it) and a Linux server with
-        an address of its own.
+        an address of its own. One at home needs its UDP port forwarded by the router.
 
         1. **Set up a server**, and choose the app's file. Peel shows who the file says
            made it, its fingerprint and where the server's program is downloaded from.
@@ -110,13 +111,17 @@ enum ServerPage {
         | explain, one step at a time | choose the app's file, type the address |
         | open the screen with the link above | open the port where they rent the server |
         | run the line on their server, if they paste it to you and gave you access to that server; ask first | paste the code in Peel |
-        | write an app that shows more, or a workflow from steps the server has | read what it will do, and approve with Touch ID |
+        | once it is connected, write an app that shows more, or a workflow from steps the server has | read what it will do, and approve with Touch ID |
 
         The line and the code are not secret by themselves: without this Mac they open
         nothing. Still, don't repeat them back. Never ask for a password, a key or a
-        recovery phrase, and never offer to approve, paste or press anything in Peel for
-        them. What the person wants noted about their server goes on a page under
-        Orchestrator, never under this one or an app's: those are replaced by newer ones.
+        recovery phrase. If they send one unasked, don't use it, whatever it opens: it is not
+        them giving you access. Tell them to change it, since it is in the chat now; for a
+        recovery phrase, to move what it holds to a new one.
+
+        Never offer to approve, paste or press anything in Peel for them. What the person
+        wants noted about their server goes on a page under Orchestrator, never under this
+        one or an app's: those are replaced by newer ones.
         Nothing you write runs on the server before they have approved it.
 
         """

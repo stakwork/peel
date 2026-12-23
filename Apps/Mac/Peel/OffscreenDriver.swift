@@ -393,6 +393,11 @@ final class OffscreenDriver {
     /// "key"}` opens the form there and logs this Mac's key, `"add"` submits the
     /// form with the code in the file `url`, `"app"` picks the app's file
     /// `url` in Add app… (All apps', while it shows), `"app-add"` its Add, `"ready"` waits up to two minutes for strut, `"open"` its Open, `"remove"` its Remove once confirmed.
+    /// One set up from here (`ServerSetupViews`): `"set-up"` picks the app's file `url`,
+    /// `"start"` types the address `name` and writes the line to the file `file`, `"code"` pastes
+    /// the code in the file `url`, `"review"` waits up to two minutes for what there is to approve,
+    /// `"approve"`, `"renew"`, `"line"` (Show the line), `"cancel"`, `"details"` opens what an approval covers, `"person-add"` and `"person-close"` its form, `"person"` lets in the Mac whose key is in the file
+    /// `url` as `name`, `"person-code"` writes their code to `file`, `"person-remove"` takes `name` out, `"done"` waits for the app.
     private func server(_ what: String, _ step: Step) async throws {
         guard let model = model() else { throw Failure(description: "no account open") }
         let file = step.url.map { URL(filePath: $0) }
@@ -420,9 +425,42 @@ final class OffscreenDriver {
             guard let page = model.serverAppPage else { throw Failure(description: "the server has no app") }
             model.destination = .app(peer: nil, name: page.name)
         case "remove": await model.removeServer()
+        case "set-up":
+            guard let file else { throw Failure(description: "server set-up needs a url") }
+            model.openAccount(.connections)
+            await model.readApp(file, from: .setUp)
+            if let problem = model.addingApp.problem { Offscreen.log("drive: app problem \(problem)") }
+        case "start":
+            if let problem = model.startServer(at: step.name ?? "") { throw Failure(description: problem) }
+            if let out = step.file { try model.server.owner?.setup?.line?.write(toFile: out, atomically: true, encoding: .utf8) }
+        case "code":
+            guard let file else { throw Failure(description: "server code needs a url") }
+            if let problem = model.takeServerCode(try String(contentsOf: file, encoding: .utf8)) { Offscreen.log("drive: code problem \(problem)") }
+        case "review":
+            for _ in 0..<480 where model.server.owner?.review == nil { try await Task.sleep(for: .milliseconds(250)) }
+        case "done":
+            for _ in 0..<480 where model.server.owner?.setup?.stage != .done || model.server.status != .connected { try await Task.sleep(for: .milliseconds(250)) }
+        case "approve": Offscreen.log("drive: approved \(await model.asServerOwner { await $0.approve() })")
+        case "renew": Offscreen.log("drive: renewed \(await model.asServerOwner { await $0.renew() })")
+        case "line": model.showServerLine()
+        case "cancel": model.leaveServerUpdate()
+        case "person-add": model.server.addingPerson = true
+        case "person-close": model.server.addingPerson = false
+        case "details": model.server.showingDetails.toggle()
+        case "person":
+            guard let file, let name = step.name else { throw Failure(description: "server person needs a url and a name") }
+            let key = try String(contentsOf: file, encoding: .utf8)
+            Offscreen.log("drive: let in \(await model.asServerOwner { await $0.add(person: key, name: name) })")
+        case "person-code", "person-remove":
+            guard let owner = model.server.owner, let person = owner.setup?.people.first(where: { $0.name == step.name }) else { throw Failure(description: "no such person") }
+            if what == "person-remove" {
+                Offscreen.log("drive: taken out \(await model.asServerOwner { await $0.remove(person) })")
+            } else if let out = step.file { try owner.code(for: person)?.write(toFile: out, atomically: true, encoding: .utf8) }
         default: throw Failure(description: "no server step \(what)")
         }
-        Offscreen.log("drive: server \(what), \(model.server.status), \(model.server.app?.package ?? "no app")")
+        let stage = model.server.owner?.setup.map { " · \($0.stage)" } ?? ""
+        let problem = model.server.problem ?? model.server.owner?.problem
+        Offscreen.log("drive: server \(what), \(model.server.status), \(model.server.app?.package ?? "no app")\(stage)\(problem.map { " · \($0)" } ?? "")")
     }
 
     /// What a click on a button with no shortcut opens: `send-sats`, the

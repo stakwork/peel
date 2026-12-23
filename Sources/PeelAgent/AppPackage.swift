@@ -15,6 +15,10 @@ public struct AppPackage: Equatable, Sendable {
         let url: String?
         /// A person added it, and nothing of it was changed here since.
         public let replaceable: Bool
+        /// Nothing of it was changed here, however it came.
+        let untouched: Bool
+        /// Its pages, by name.
+        let pages: [String]
     }
 
     /// `stakwork/lightning`.
@@ -57,10 +61,12 @@ public struct AppPackage: Equatable, Sendable {
         asks = (requires?.object ?? [:]).filter { !["secrets", "optional"].contains($0.key) && $0.value != .bool(false) && $0.value.array?.isEmpty != true }
             .keys.map { TextLine.clean($0, max: 40) }.sorted()
         self.installed = installed.first { $0["package"]?.string == package }.map { here in
-            Installed(version: here["version"]?.string, digest: here["digest"]?.string,
+            let untouched = (here["items"]?.array ?? []).allSatisfy(Self.isUntouched)
+            return Installed(version: here["version"]?.string, digest: here["digest"]?.string,
                       ref: here["source"]?["ref"]?.string, url: here["source"]?["url"]?.string,
-                      replaceable: here["door"]?.string == "install" && here["source"]?["ref"]?.string != nil
-                          && (here["items"]?.array ?? []).allSatisfy(Self.isUntouched))
+                      replaceable: here["door"]?.string == "install" && here["source"]?["ref"]?.string != nil && untouched,
+                      untouched: untouched,
+                      pages: (here["items"]?.array ?? []).filter { $0["kind"] == .string("concept") }.compactMap { $0["name"]?.string })
         }
     }
 
@@ -92,27 +98,40 @@ extension AutomationsClient {
     /// Installs `file`, which `readApp` read as `app`. strut takes no other
     /// version over one that is there: the old one is removed first, with what
     /// it saved, and put back when the new one is not there in the end.
-    /// `patience`: how long strut may say nothing.
-    public func addApp(_ file: Data, _ app: AppPackage, patience: Duration = .seconds(30)) async throws {
+    /// Why an app whose `Installed` is not `replaceable` stays as it is.
+    public static var keepsItsOwn: PeelError {
+        PeelError(String(localized: "The one here was changed or is kept up to date some other way, so it can't be replaced.", table: "Shared"))
+    }
+
+    /// `patience`: how long strut may say nothing. `ours`: a page Peel put
+    /// there itself, for which strut keeps no word of how it came.
+    public func addApp(_ file: Data, _ app: AppPackage, ours: Bool = false, patience: Duration = .seconds(30)) async throws {
         guard !app.isHere else { return }
         if let old = app.installed {
-            guard old.replaceable else {
-                throw PeelError(String(localized: "The one here was changed or is kept up to date some other way, so it can't be replaced.", table: "Shared"))
+            guard ours ? old.untouched : old.replaceable else {
+                throw Self.keepsItsOwn
             }
         }
+        guard try await !holdsOthers(under: app.installed?.pages ?? []) else {
+            throw PeelError(String(localized: "You have pages of your own under this app's. Ask your assistant to move them, then try again.", table: "Shared"))
+        }
+        var held = false
         do {
             if app.installed != nil {
                 let gone = try await call("DELETE", "packages/\(app.package)", what: "the app")
                 // strut leaves a page that others hang under, and then takes no
                 // other version. A data type always stays, and is no trouble.
                 guard (gone["kept"]?.array ?? []).allSatisfy({ $0["kind"] == .string("type") }) else {
+                    held = true
                     throw PeelError(String(localized: "Pages of the one here are still in use, so it can't be replaced.", table: "Shared"))
                 }
             }
             try await install(app.package, app.digest, patience) { try await upload(file, "packages/import?install=true") }
         } catch let error where !(error is Unsure) {
-            // Still there: strut did not remove it.
-            guard let old = app.installed, let ref = old.ref, try await digest(of: app.package) == nil else { throw error }
+            // Still there: strut did not remove it. But one held by its
+            // pages has nothing else left.
+            guard let old = app.installed, let ref = old.ref else { throw error }
+            if !held { guard try await digest(of: app.package) == nil else { throw error } }
             var body: [String: AgentKit.JSONValue] = ["ref": .string(ref), "wait": .bool(false)]
             if let digest = old.digest { body["digest"] = .string(digest) }
             if let url = old.url { body["url"] = .string(url) }
@@ -154,7 +173,8 @@ extension AutomationsClient {
                 if !mine.contains(where: { ["queued", "running"].contains($0["status"]?.string) }) { return id == nil ? nil : mine.first }
             }
             guard clock.now - heard < patience, clock.now - start < .seconds(900) else { throw Unsure() }
-            try await Task.sleep(for: .milliseconds(500))
+            // Stopped while it installs: that is no answer either.
+            do { try await Task.sleep(for: .milliseconds(500)) } catch { throw Unsure() }
         }
     }
 

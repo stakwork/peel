@@ -1,5 +1,4 @@
 import Foundation
-import os
 import Testing
 @testable import PeelCore
 @testable import PeelTestSupport
@@ -12,31 +11,7 @@ import Testing
 struct RunApprovalsTests {
     typealias F = RunFixture
 
-    /// strut-run's store: objects behind a token.
-    private final class Store: Sendable {
-        let objects = OSAllocatedUnfairLock(initialState: [String: Data]())
-        let down = OSAllocatedUnfairLock(initialState: false)
-        let stub: HTTPStub
-
-        init() async throws {
-            stub = try await HTTPStub { [objects, down] _, request in
-                let parts = request.components(separatedBy: "\r\n\r\n")
-                let line = parts[0].split(separator: " ")
-                guard request.lowercased().contains("authorization: bearer store-secret") else { return (401, "") }
-                if down.withLock({ $0 }) { return (503, "") }
-                let key = String(line[1].dropFirst("/o/".count))
-                if line[0] == "PUT" {
-                    objects.withLock { $0[key] = Data(parts[1].utf8) }
-                    return (204, "")
-                }
-                return objects.withLock { $0[key] }.map { (200, String(decoding: $0, as: UTF8.self)) } ?? (404, "")
-            }
-        }
-
-        /// Peel's tunnel to it.
-        var door: RunStore.Door? { RunStore.Door(port: Int(stub.port), token: "store-secret") }
-        var requests: [String] { objects.withLock { $0.keys.filter { $0.contains("/requests/") } } }
-    }
+    private typealias Store = RunStoreStub
 
     private let kept = F.Item()
     private let presence = F.Presence()
@@ -275,5 +250,53 @@ struct RunApprovalsTests {
         guard case .asking = try await settled(approvals) else { Issue.record("not asking"); return }
         approvals.close()
         #expect(approvals.stage == nil && approvals.store == nil && approvals.publicKey == nil)
+    }
+
+    /// The server set up from this Mac: approved with that server's key, not
+    /// the one for codes, and sent through a later tunnel.
+    @Test func approvesForTheServerSetUpHereWhileItsTunnelRuns() async throws {
+        let (first, second) = (try await Store(), try await Store())
+        var setup = try ServerFixture.setup()
+        let offer = try ServerFixture.offer(for: setup)
+        setup.keep(try await setup.approval(server: "garden", signKey: ServerFixture.signKey, now: Date()) { _ in offer }.sign(with: ServerFixture.keeper(), reason: ""))
+        let trust = try #require(setup.store(through: nil).trust), id = F.proposal
+        var signed = try ServerFixture.setup(ServerFixture.file(workflows: "[\(ServerFixture.water)]"))
+        signed.keep(try await signed.approval(server: "garden", signKey: ServerFixture.signKey, now: Date()) { _ in offer }.sign(with: ServerFixture.keeper(), reason: ""))
+        let workflow = try #require(signed.unsent["servers/garden/workflows/water.json"])
+        let water = try RunSigned(workflow).action.body
+        let objects = ["servers/garden/proposals/\(id).json": F(date: Date()).draft(water, "{}"),
+                       "servers/garden/workflows/water.json": workflow]
+        first.objects.withLock { $0 = objects }
+
+        let approvals = RunApprovals()
+        approvals.open(kept: kept, keeper: keeper)
+        let link = F.link(server: "garden")
+        approvals.take(link)
+        guard case .refused = try await settled(approvals) else { Issue.record("shown with no server"); return }
+        #expect(first.stub.requests.isEmpty)
+
+        var noted: [RunStore] = []
+        approvals.own = RunApprovals.Own(store: setup.store(through: nil), keeper: ServerFixture.keeper(presence)) { noted.append($0) }
+        // No tunnel yet: nobody is asked.
+        approvals.take(link)
+        guard case .refused = try await settled(approvals) else { Issue.record("shown with no tunnel"); return }
+        approvals.door = first.door
+        approvals.take(link)
+        guard case .asking(let review, nil) = try await settled(approvals) else { Issue.record("\(String(describing: approvals.stage))"); return }
+        #expect(review.title == "Water the garden")
+        first.down.withLock { $0 = true }
+        approvals.approve()
+        guard case .unsent = try await settled(approvals) else { Issue.record("sent"); return }
+        // Between two tunnels it waits, and is not lost.
+        approvals.door = nil
+        approvals.sendAgain()
+        guard case .unsent = try await settled(approvals) else { Issue.record("lost: \(String(describing: approvals.stage))"); return }
+        approvals.door = second.door
+        approvals.sendAgain()
+        #expect(try await settled(approvals) == .sent(review))
+        let sent = try #require(second.objects.withLock { $0["servers/garden/requests/\(id).json"] })
+        try RunSigned(sent).check(.request, server: "garden", trust: trust, now: Date())
+        #expect(presence.reasons.count == 1 && noted.count == 1 && approvals.store == nil)
+        #expect(noted.first?.hasApproved("garden", id) == true)
     }
 }

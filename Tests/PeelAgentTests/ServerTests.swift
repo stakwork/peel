@@ -47,6 +47,19 @@ struct ServerTests {
         #expect(try Self.wire(code.forStrut(port: 4321)) == Self.wire(#require(ServerCode(Self.code())).forStrut(port: 4321)))
     }
 
+    /// A second `key` in it could be read here one way and by strut another.
+    @Test func aCodeThatSaysAThingTwiceIsNone() throws {
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: ["address": "10.77.0.2", "peer": Self.peer, "endpoint": "a.example.com:1"]), as: UTF8.self)
+        func code(_ more: String) -> ServerCode? {
+            let text = #"{"key":"\#(String(repeating: "ab", count: 32))","server":"node-1","token":"t","url":"http://10.77.0.1:8080","tunnel":\#(json)\#(more)}"#
+            return ServerCode("srun1_" + Data(text.utf8).base64EncodedString().replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: ""))
+        }
+        #expect(code("") != nil)
+        for more in [#","key":"\#(String(repeating: "cd", count: 32))""#, #","k\u0065y":"\#(String(repeating: "cd", count: 32))""#, #","token":"t""#] {
+            #expect(code(more) == nil, "\(more)")
+        }
+    }
+
     @Test func nothingElseIsACode() throws {
         let tunnel: [String: Any] = ["address": "10.77.0.2", "peer": Self.peer, "endpoint": "ln.example.com:51820"]
         func with(_ name: String, _ value: String) -> [String: Any] { tunnel.merging([name: value]) { $1 } }

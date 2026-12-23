@@ -306,3 +306,9 @@ struct SignedFields {
         guard fields.isEmpty else { throw SignedJSON.Unreadable() }
     }
 }
+
+/// Text from elsewhere that every reader takes the same way.
+public enum StrictJSON {
+    /// Whether `data` is JSON with no name in it twice: readers differ on which of the two counts.
+    public static func isRead(_ data: Data) -> Bool { (try? SignedJSON(data)) != nil }
+}

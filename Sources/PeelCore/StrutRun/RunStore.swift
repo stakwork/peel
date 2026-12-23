@@ -73,6 +73,11 @@ public struct RunStore: Codable, Sendable, Equatable {
         guard permission.covers(server: server) else { throw .permissionForOtherServer }
     }
 
+    /// One set up from this Mac: its record and permission are its own (`ServerSetup.store`).
+    init(trustJSON: Data, grantJSON: Data, approved: [String]) {
+        (self.trustJSON, self.grantJSON, self.approved) = (trustJSON, grantJSON, approved)
+    }
+
     var trust: BaklavaTrust? { try? BaklavaTrust(SignedJSON(trustJSON)) }
     var runPermission: RunPermission? { try? RunPermission(SignedJSON(grantJSON)) }
 

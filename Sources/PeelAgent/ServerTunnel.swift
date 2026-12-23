@@ -15,6 +15,8 @@ public final class ServerTunnel {
     private let executable: URL
     private var process: Process?
     private var stdin: Pipe?
+    /// Where it listens on this Mac, while it runs.
+    public private(set) var port: Int?
 
     /// It looks its server's name up first, and everything is slow in a Peel
     /// whose windows are all hidden.
@@ -71,12 +73,14 @@ public final class ServerTunnel {
             if self.process === process { stop() }
             throw PeelError(String(localized: "The connection to your server did not start.", table: "Shared"))
         }
+        self.port = port
         return port
     }
 
     public func stop() {
         guard let process else { return }
         self.process = nil
+        port = nil
         try? stdin?.fileHandleForWriting.close()
         stdin = nil
         endProcess(process.processIdentifier, isRunning: { process.isRunning })
@@ -85,6 +89,7 @@ public final class ServerTunnel {
     private func ended(_ ended: Process) {
         guard ended === process else { return }
         process = nil
+        port = nil
         stdin = nil
         onEnd?()
     }

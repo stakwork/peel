@@ -40,22 +40,12 @@ struct AddAppPanel: View {
         Panel(adding.app.map { $0.installed == nil || $0.isHere ? String(localized: "Add \($0.name)?") : String(localized: "Replace \($0.name)?") } ?? String(localized: "Add app"), close: adding.close) {
             if let app = adding.app {
                 VStack(alignment: .leading, spacing: 12) {
-                    if let about = app.about { Text(verbatim: about).fixedSize(horizontal: false, vertical: true) }
-                    line(String(localized: "Version"), app.version)
-                    line(String(localized: "Made by"), String(localized: "\(app.maker), says the file. Peel can't check."))
-                    line(String(localized: "Contains"), contents(app))
-                    if !uses(app).isEmpty { line(String(localized: "Can use"), uses(app)) }
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack {
-                            Text("Fingerprint").muted()
-                            Spacer()
-                            CopyButton(String(localized: "Copy fingerprint"), text: app.digest, iconOnly: true)
-                        }
-                        Text(verbatim: app.fingerprint)
-                            .font(.system(size: 12, design: .monospaced))
-                            .textSelection(.enabled)
+                    // For a server set up from here, with what it would install there.
+                    let news = model.server.owner?.hasNews(app, adding.sets) == true ? adding.sets : nil
+                    AppFacts(app: app, downloads: news?.address)
+                    if let _ = news {
+                        Text("It installs a program on your server and an app on this Mac. Go on only if you trust who gave it to you.")
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("Compare it with the one its maker gives you.").muted()
                     }
                     if app.isHere {
                         Text("You already have this version.")
@@ -86,10 +76,40 @@ struct AddAppPanel: View {
             }
         }
     }
+}
+
+/// What an app's file says of itself: who it says made it, what it can use,
+/// where its server program comes from, and its fingerprint.
+struct AppFacts: View {
+    let app: AppPackage
+    var downloads: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let about = app.about { Text(verbatim: about).fixedSize(horizontal: false, vertical: true) }
+            line(String(localized: "Version"), app.version)
+            line(String(localized: "Made by"), String(localized: "\(app.maker), says the file. Peel can't check."))
+            line(String(localized: "Contains"), contents(app))
+            if !uses(app).isEmpty { line(String(localized: "Can use"), uses(app)) }
+            if let downloads { line(String(localized: "Downloads from"), downloads) }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text("Fingerprint").muted()
+                    Spacer()
+                    CopyButton(String(localized: "Copy fingerprint"), text: app.digest, iconOnly: true)
+                }
+                Text(verbatim: app.fingerprint)
+                    .font(.system(size: 12, design: .monospaced))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Compare it with the one its maker gives you.").muted()
+            }
+        }
+    }
 
     private func line(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.md) {
-            Text(label).muted().frame(width: 72, alignment: .leading)
+            Text(label).muted().frame(width: downloads == nil ? 72 : 110, alignment: .leading)
             Text(verbatim: value).fixedSize(horizontal: false, vertical: true)
         }
     }

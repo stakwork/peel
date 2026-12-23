@@ -38,10 +38,13 @@ struct AppPackageTests {
         #expect(try Self.read(here(door: "distro")).installed?.replaceable == false)
         #expect(try Self.read(here(door: "repo")).installed?.replaceable == false)
         #expect(try Self.read(here(modified: true)).installed?.replaceable == false)
+        // Peel's own page, whatever way strut has it: only while nobody changed it.
+        #expect(try Self.read(here(door: "repo")).installed?.untouched == true && Self.read(here(modified: true)).installed?.untouched == false)
         #expect(try Self.read(here(digest: old.digest)).isHere)
         // A page strut can't vouch for stays when the app goes, and a data type always does.
         func holding(_ item: String) -> String { here().replacing(#"{"modified":false}"#, with: item) }
         #expect(try Self.read(holding(#"{"kind":"concept"}"#)).installed?.replaceable == false)
+        #expect(try Self.read(holding(#"{"kind":"concept"}"#)).installed?.untouched == false)
         #expect(try Self.read(holding(#"{"kind":"concept","modified":false},{"kind":"type"}"#)).installed?.replaceable == true)
     }
 
@@ -56,14 +59,17 @@ struct AppPackageTests {
 
     /// A strut with version 0.1.0 in it. `import` and `installs`
     /// are its answers, nil for a failed one, and `after` what the file left there.
-    private func replace(import imported: String?, installs: @escaping @Sendable (Int) -> String?, here after: String?) async throws -> (error: String?, asked: [String]) {
+    private func replace(import imported: String?, installs: @escaping @Sendable (Int) -> String?, here after: String?, held: Bool = false) async throws -> (error: String?, asked: [String]) {
         let old = #"{"package":"acme/shop","version":"0.1.0","digest":"sha256:00","door":"install","source":{"ref":"file:/x"},"items":[]}"#
         let seen = OSAllocatedUnfairLock(initialState: (here: old as String?, polls: 0))
         let stub = try await HTTPStub { _, request in
             let line = (request.components(separatedBy: "\r\n").first ?? "").dropLast(" HTTP/1.1".count)
             let answer: String? = seen.withLock { now in
                 switch line {
-                case "DELETE /packages/acme/shop": now.here = nil; return #"{"kept":[]}"#
+                case "DELETE /packages/acme/shop":
+                    if held { return #"{"kept":[{"kind":"concept","name":"Shop"}]}"# }
+                    now.here = nil
+                    return #"{"kept":[]}"#
                 case "POST /packages/import?install=true": now.here = after; return imported
                 case "POST /packages/install": now.here = old; return #"{"install":{"id":"back"}}"#
                 case "GET /packages/installs": now.polls += 1; return installs(now.polls).map { "{\"installs\":[\($0)]}" }
@@ -103,6 +109,10 @@ struct AppPackageTests {
     @Test func theOldOneComesBackOnlyWhenTheNewOneFailed() async throws {
         let failed = try await replace(import: #"{"install":{"id":"i"}}"#, installs: { _ in #"{"id":"i","status":"failed","error":"no such step"}"# }, here: nil)
         #expect(failed.error == "no such step" && failed.asked.contains("POST /packages/install"))
+        // A page of it stayed, and nothing else: strut lists it still, and the rest is put back.
+        let held = try await replace(import: nil, installs: { _ in #"{"id":"back","status":"done"}"# }, here: nil, held: true)
+        #expect(held.error?.contains("still in use") == true && held.asked.contains("POST /packages/install"))
+        #expect(!held.asked.contains("POST /packages/import?install=true"))
         // strut says nothing more: it may still be at it.
         let unsure = try await replace(import: #"{"install":{"id":"i"}}"#, installs: { _ in nil }, here: nil)
         #expect(unsure.error?.contains("still installing") == true && !unsure.asked.contains("POST /packages/install"))

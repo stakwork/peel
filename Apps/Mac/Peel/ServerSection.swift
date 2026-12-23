@@ -2,11 +2,13 @@ import PeelAgent
 import PeelCore
 import PeelUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Account › Connections › Private server (`AppModel+Server`): added with this
 /// Mac's key and the code the server gives for it; then whether it answers,
 /// what this Mac may approve there (docs/strut-run.md), its app (added from a
-/// file, opened from here), New code and Remove.
+/// file, opened from here), New code and Remove. Or set up from here, with its
+/// people and Renew (`ServerSetupViews`).
 struct ServerSection: View {
     @Environment(AppModel.self) private var model
     @State private var removing = false
@@ -17,34 +19,46 @@ struct ServerSection: View {
             SettingsSection(String(localized: "Private server")) {
                 if server.adding {
                     AddServerForm()
+                } else if model.addingApp.place == .setUp {
+                    ServerSetUpForm()
+                } else if let owner = server.owner, let setup = owner.setup, setup.stage == .line {
+                    ServerLineForm(owner: owner, setup: setup)
+                } else if let owner = server.owner, let setup = owner.setup, setup.stage == .approve {
+                    ServerApproveForm(owner: owner, setup: setup)
                 } else if let code = server.code {
                     row(code)
+                    if let owner = server.owner, let setup = owner.setup { ServerOwnerRows(owner: owner, setup: setup) }
                 } else {
                     Fact(String(localized: "Private server")) {
                         Text("For apps that need a server you run yourself.").muted()
                     } trailing: {
-                        Button("Connect private server") { server.adding = true }
-                            .buttonStyle(.peel(.outline))
-                            .disabled(model.memoryServer == nil)
+                        HStack(spacing: Theme.Space.sm) {
+                            Button("Set up a server") { setUp() }
+                            Button("Connect private server") { server.adding = true }
+                        }
+                        .buttonStyle(.peel(.outline))
+                        .disabled(model.memoryServer == nil)
                     }
                 }
             }
-            if let problem = server.problem {
-                Text(problem)
-                    .font(Theme.font(12))
-                    .foregroundStyle(Theme.attention)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
+            if let problem = server.problem ?? (server.owner?.setup == nil ? server.owner?.problem : nil) {
+                ServerProblemLine(problem).padding(.horizontal, 4)
             }
         }
+        .onAppear { model.readServerOwner() }
         .task(id: server.app) { if server.app != nil { model.refreshApps(force: true) } }
+    }
+
+    private func setUp() {
+        guard let file = FilePanels().open(prompt: String(localized: "Open"), multiple: false, types: [.zip])?.first else { return }
+        Task { await model.readApp(file, from: .setUp) }
     }
 
     private func row(_ code: ServerCode) -> some View {
         Fact(code.server) {
             VStack(alignment: .leading, spacing: 2) {
                 status
-                permission
+                if model.server.owner?.setup == nil { permission }
                 if let app = model.server.app {
                     Text(verbatim: [app.package, app.version].compactMap { $0 }.joined(separator: " ")).muted()
                 }
@@ -56,8 +70,12 @@ struct ServerSection: View {
                         Button("Open") { model.destination = .app(peer: nil, name: page.name) }
                             .buttonStyle(.peel(.outline))
                     }
-                    Button("New code") { model.server.adding = true }
-                        .buttonStyle(.peel(.outline))
+                    if model.server.owner?.setup == nil {
+                        Button("New code") { model.server.adding = true }
+                            .buttonStyle(.peel(.outline))
+                    } else if [.refused, .silent].contains(model.server.status) {
+                        Button("Show the line") { model.showServerLine() }.buttonStyle(.peel(.outline))
+                    }
                     AddAppButton(place: .server, title: model.server.app == nil ? String(localized: "Add app…") : String(localized: "Update app…"))
                 }
                 InlineConfirm(trigger: String(localized: "Remove"), prompt: String(localized: "Remove \(code.server)?"),
@@ -109,7 +127,7 @@ private struct AddServerForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            FormLabel(model.server.code == nil ? "Connect a private server" : "New code", detail: "Give your server this Mac's public key. It gives you a code.")
+            FormLabel(model.server.code == nil ? "Connect a private server" : "New code", detail: "Send this key to whoever set the server up. They send you a code.")
             FormItem(label: "This Mac's public key") {
                 HStack(spacing: Theme.Space.sm) {
                     Text(verbatim: model.server.publicKey ?? "")

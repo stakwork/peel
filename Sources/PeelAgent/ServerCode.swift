@@ -41,6 +41,8 @@ public struct ServerCode: Equatable, Sendable {
         var base64 = String(text.dropFirst(Self.prefix.count)).replacing("-", with: "+").replacing("_", with: "/")
         base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
         guard let data = Data(base64Encoded: base64), let wire = try? JSONDecoder().decode(Wire.self, from: data),
+              // A name twice in it would be read one way here and another there.
+              StrictJSON.isRead(data),
               let tunnel = wire.tunnel,
               let door = wire.url.wholeMatch(of: /http:\/\/([0-9.]+):([0-9]{1,5})/),
               Self.isHost(String(door.1)), Self.isPort(door.2),
@@ -71,13 +73,31 @@ public struct ServerCode: Equatable, Sendable {
 
     private static func isPort(_ text: Substring) -> Bool { UInt16(text).map { $0 > 0 && String($0) == text } ?? false }
 
+    /// Where it says the server is, `example.com:51820`.
+    public var place: String { endpoint }
+    /// The server's own key: only what it signed is its word.
+    public var signKey: String { key }
+
+    /// The server's objects, as `setup` approves them, through the tunnel at `port`.
+    func store(for setup: ServerSetup, port: Int) -> RunStore { setup.store(through: door(port: port)) }
+
+    /// The code for another Mac the owner let in: the same server, at an
+    /// address of its own. Of no use without that Mac's key.
+    func text(for person: ServerPerson) throws -> String {
+        try Self.text(Wire(url: "http://\(door)", token: token, server: server, key: key,
+                           tunnel: Tunnel(address: person.address, peer: peer, endpoint: endpoint)))
+    }
+
     /// The server through the tunnel's port on this Mac, for its approvals.
     public func door(port: Int) -> RunStore.Door? { RunStore.Door(port: port, token: token) }
 
     /// The code strut gets: the same server, at the tunnel's port on this Mac.
     func forStrut(port: Int) throws -> String {
-        let wire = Wire(url: "http://127.0.0.1:\(port)", token: token, server: server, key: key)
-        return Self.prefix + (try JSONEncoder().encode(wire)).base64EncodedString()
+        try Self.text(Wire(url: "http://127.0.0.1:\(port)", token: token, server: server, key: key))
+    }
+
+    private static func text(_ wire: Wire) throws -> String {
+        prefix + (try JSONEncoder().encode(wire)).base64EncodedString()
             .replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
     }
 }

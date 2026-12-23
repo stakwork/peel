@@ -100,6 +100,8 @@ struct MainView: View {
             if model.openTribeLink(url.absoluteString) { return .handled }
             // A public app's link opens in Peel's web pane, as an external peel:// link does.
             if PublicAppLink(peelLink: url) != nil, model.openPeelLink(url) { return .handled }
+            // The screen for the person's own server: opened, and nothing more.
+            if ServerScreenLink.isOne(url), model.openPeelLink(url) { return .handled }
             // A server's request opens Peel's own approval screen.
             if RunApprovalLink.isMeant(by: url), model.openPeelLink(url) { return .handled }
             // A linked box's app link (?app=...) opens authenticated in a new Peel window.

@@ -92,7 +92,23 @@ struct RunFixtureTests {
             try read.check(kind, server: server, trust: trust, now: now)
             held += 1
         }
-        #expect(held >= 6)
+        #expect(held >= 8)
+    }
+
+    /// What a server signs about itself, and whom it says it obeys.
+    @Test func readsWhatARunnerSigned() throws {
+        let all = try #require(SignedJSON(Self.data("runner")).object)
+        let key = try #require(all["sign_key"]?.string)
+        func open(_ each: SignedJSON) throws -> SignedJSON {
+            let object = try #require(each.object?["object"]), kind = try #require(each.object?["kind"]?.string)
+            return try RunnerSigned.open(object.canonical, kind: kind, server: server, signKey: key)
+        }
+        let objects = try #require(all["objects"]?.array), refused = try #require(all["refused"]?.array)
+        #expect(objects.count >= 6 && refused.count >= 9)
+        for each in objects { #expect(try open(each) == each.object?["object"]?.object?["body"]) }
+        for each in refused { #expect(throws: SignedJSON.Unreadable.self, "\(each)") { try open(each) } }
+        let offer = try #require(objects.first { $0.object?["kind"] == .string("offer") })
+        #expect(try open(offer).object?["trust"] == .string(trust.id))
     }
 
     /// From the stored proposal and workflow to the request the runner takes:

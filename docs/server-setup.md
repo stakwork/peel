@@ -1,0 +1,102 @@
+# Setting up a person's own server
+
+A person connects a server of their own with one line pasted on it. Everything
+else happens in Peel, and no secret is ever shown. The server's half is
+strut-run (`strut-rs`, its `docs/FORMATS.md`); [server-tunnel.md](server-tunnel.md)
+is the connection, [strut-run.md](strut-run.md) approving a request.
+
+**Status (2026-12-23).** Built, on the Mac, and tried hidden against a throwaway server set up
+by the pasted line (Touch ID answered by the driver): setting up, adding and removing a
+person (who connects from their own Peel), renewing, the app's updates. Not tried: Touch ID itself,
+a request approved on a real server, and Jamie answering from its page with a real model.
+Peel knows no kind of server: what one can do comes from its app.
+
+## What the person does
+
+1. **Set up a server** (Account, Connections, Private server) and picks the app's file.
+   Peel shows who the file says made it, its fingerprint and where the program for
+   the server is downloaded from. They type the server's address.
+2. Peel shows **one line**. They paste it on the server and open its UDP port.
+3. The line ends with a code. They paste it in Peel.
+4. Peel shows what the server can do, what it will do and until when. **Approve**
+   asks for Touch ID once. The app is added. **Show details** has the bound itself, as the
+   server holds it, whatever the app's file says of itself above it.
+
+**Add a person**: the other Mac's Connect private server shows its public key;
+the owner pastes that, names them, Touch ID, then sends them the code from Copy their code.
+**Renew** shows from 14 days before the end of the 90, and works after it.
+Someone removed shows as **Not removed yet** until the server says it has the new list,
+and after two minutes with a command to run there.
+**Update app…** asks for approval again when what the server does is new, and shows
+a new line when its program is.
+
+Only the Mac that set the server up can do any of this. A lost Mac: set it up again
+from the new one, with a new line on the same server. Any new code, even from the same
+server, is approved again before an app gets it.
+
+## How it works
+
+| | |
+| --- | --- |
+| `ServerFile`, `PackageZip` | `server.json` out of the app's zip, held to a strict form: everything in the line is checked before a person pastes it in a shell. The zip is believed only when it is byte for byte what strut read (the same digest) |
+| `ServerSetup` | the record (`Profile.serverSetup`), kept before each next step, so Peel can quit at any of them. Its `stage` picks the screen. No secret in it |
+| `Profile.serverOwner` | the Ed25519 key the server obeys: made for this one server, in the Keychain behind Touch ID |
+| `ServerSigning` | everything one Touch ID signs, made before it asks, and read back as the server will |
+| `ServerOwner` (PeelAgent) | the steps, over the record, the key and the tunnel |
+| `AppModel+Server`, `ServerSetupViews` | the tunnel's life and the screens |
+
+**What is signed.** A permission for this Mac (90 days); the very `secret` body the server
+offered; the workflows from the app's file, never one the server sent; the list
+of people, whole. A version is one above the highest of what the server has and
+what was signed here. What was signed is kept before it is sent, and sent again as it is.
+
+**What an offer must be** before it is shown: signed by the key in the code, for
+this Mac's own record (`trust`), with the name, steps and limits in the app's file.
+
+**The connection for apps.** strut gets the server's code only once the person
+approved (`ServerOwner.allows`). A server connected by hand has no
+owner here, and works as before.
+
+**Approvals.** `RunApprovals.own` is this server while there is one, with its own key;
+`RunApprovals.door` is the way to it, only while Peel's own tunnel runs. A link says
+which request, never where.
+
+**The code** of a server set up here never says what may be approved: one with an
+`approval` in it is refused (`ServerProblem.notItsCode`). Any code with a name in it twice is no code.
+
+**People.** The key another Mac shows is two, `<tunnel>:<approval>`: only the first goes
+on the list, or it is given alone. Someone let in only looks, and can ask; their code has no `approval`.
+Someone taken off is out once the server's own signed word (`info.macs`) has reached the
+version signed here. After two minutes without it, the program that hands over the list may
+be holding it back: Peel shows the command that takes them off on the server.
+
+**The line pasted again**, as often as one likes, gives a new token: every older code
+stops working, so everyone let in needs a new one too.
+
+**`peel://server`** opens the screen and carries nothing (`ServerScreenLink`).
+
+## Jamie's page
+
+`ServerPage` is the Concept page "Your Own Server", a strut package of one page
+inside Peel. `installServerPage` compares its digest each time the agent's
+bridge starts, and replaces an older one. A page the person changed, or whose change
+strut can't rule out, stays. A page of the person's own under it
+keeps the older one too (docs/add-app.md, "Replacing"), so it tells Jamie to put notes elsewhere. The orchestrator's prompt says to read it first. Its buttons are held to
+the app's own by `ServerPageTests`: change both together.
+
+## What it can't do
+
+- Tell a closed port from a wrong address: there is no answer either way, so Peel says both.
+- Check who made an app's file. It shows the fingerprint.
+- See through a server whose administrator lies: it can show anything. It gets no
+  key of the person's.
+- Take back a code from someone at once: the list without them has to reach the server first.
+
+## Trying it
+
+With Docker, and a throwaway server from strut-run's `demo/check-setup`. A Mac can't
+reach a container's own address: publish the UDP port on 127.0.0.1 and type
+`127.0.0.1:<port>`. The line downloads from the address in the app's file; for an
+unpublished file, change that address in the pasted line. `scripts/check-app.sh` with the
+`server` steps (`OffscreenDriver`) does it hidden; Touch ID is answered no until
+`{"approval": "present"}`.

@@ -35,7 +35,9 @@ panel says so first. If the new one fails, the old one is put back, without
 what it saved. What counts is what strut has in the end, so a slow install or a
 lost answer is no failure, and while strut does not say, nothing is put back. One that was changed here, or that a subscription or a
 repository keeps, is not replaced, nor one with a page strut can't tell was
-edited. If Peel quits in between, neither is there: add the file again.
+edited. strut never changes the text of a page an app brought, so a person's own words
+go on a page under it. strut would then remove the rest of the app and take no newer one,
+so Peel looks first, and removes nothing while there is one (`PagesUnder`). If Peel quits in between, neither is there: add the file again.
 
 ## Where it is
 

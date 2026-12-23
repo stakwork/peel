@@ -43,7 +43,26 @@ public final class RunApprovals {
     /// Counts what is on screen: an answer for one that is gone is dropped.
     @ObservationIgnored private var turn = 0
 
+    /// The server set up from this Mac; nil for one connected with a code, or none.
+    @ObservationIgnored public var own: Own?
+
     public init() {}
+
+    /// A server set up from this Mac (docs/server-setup.md): what is approved
+    /// there, the key it obeys, and who keeps what was. In place of `store`,
+    /// which came with a code. Only Peel itself puts one here.
+    public struct Own {
+        var store: RunStore
+        let keeper: any ApprovalKeeper
+        let noteApproved: @MainActor (RunStore) -> Void
+
+        public init(store: RunStore, keeper: any ApprovalKeeper, noteApproved: @escaping @MainActor (RunStore) -> Void) {
+            (self.store, self.keeper, self.noteApproved) = (store, keeper, noteApproved)
+        }
+    }
+
+    /// The one server's objects, through its tunnel.
+    private var reached: RunStore? { (own?.store ?? store)?.through(door) }
 
     func open(_ profile: Profile) { open(kept: profile.runStores, keeper: profile.approvalKey) }
 
@@ -65,6 +84,7 @@ public final class RunApprovals {
     /// The account closed: nothing of it stays on screen or in memory.
     func close() {
         leave(nil)
+        own = nil
         (store, publicKey) = (nil, nil)
         (kept, keeper) = (nil, nil)
         door = nil
@@ -83,9 +103,9 @@ public final class RunApprovals {
         guard let link = RunApprovalLink(peelLink: url) else {
             return leave(.refused(String(localized: "That approval link doesn't work.", table: "Shared")))
         }
-        guard let store = store?.through(door) else { return leave(.refused(RunProblem.noPermission.description)) }
+        guard let store = reached else { return leave(.refused(RunProblem.noPermission.description)) }
         leave(.reading(link))
-        let (turn, key) = (turn, publicKey)
+        let (turn, key) = (turn, own == nil ? publicKey : try? own?.keeper.publicKey())
         work = Task {
             do {
                 let review = try await store.review(link, key: key)
@@ -98,7 +118,8 @@ public final class RunApprovals {
 
     /// Approve: Touch ID or the passcode, the signature, then the store.
     public func approve() {
-        guard case .asking(let review, _) = stage, let keeper else { return }
+        guard case .asking(let review, _) = stage else { return }
+        guard let keeper = own?.keeper ?? keeper else { return }
         stage = .approving(review)
         let turn = turn
         work = Task {
@@ -110,7 +131,7 @@ public final class RunApprovals {
             } catch {
                 guard turn == self.turn else { return }
                 // A key the device let go of shows as none, so it can be made again.
-                publicKey = try? keeper.publicKey()
+                publicKey = try? self.keeper?.publicKey()
                 stage = .asking(review, problem: PeelError.noted(error))
             }
         }
@@ -125,14 +146,17 @@ public final class RunApprovals {
 
     private func send(_ request: SignedRequest, for review: RunReview) async {
         let turn = turn
-        guard let store = store?.through(door) else {
+        guard let store = reached else {
             return leave(.refused(RunProblem.noPermission.description))
         }
         do {
             try await store.send(request)
             // Only once the store has it: one that never got there can be
             // approved again, and the runner runs an id at most once.
-            if var noted = self.store {
+            if own != nil {
+                own?.store.noteApproved(review)
+                if let own { own.noteApproved(own.store) }
+            } else if var noted = self.store {
                 noted.noteApproved(review)
                 try? keep(noted)
             }
@@ -144,7 +168,7 @@ public final class RunApprovals {
 
     /// Decline: nothing is signed, and the store is told so.
     public func decline() {
-        guard case .asking(let review, _) = stage, let store = store?.through(door) else { return }
+        guard case .asking(let review, _) = stage, let store = reached else { return }
         leave(nil)
         Task { await store.decline(review) }
     }

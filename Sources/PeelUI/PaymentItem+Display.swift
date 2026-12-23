@@ -48,9 +48,22 @@ extension PaymentItem {
 
     private var isRefund: Bool { message?.type == MessageType.purchaseDeny }
 
+    /// Why it failed, in words for the person; never the server's own text,
+    /// which `errorDetails` copies.
+    public var failureWords: String? {
+        guard status == .failed, let error else { return nil }
+        guard incoming else { return PaymentFailure(error).words }
+        return error == Self.notArrived ? error : nil
+    }
+
+    /// The server's own text for a failed payment, whole, for its detail's Copy.
+    public var errorDetails: String? {
+        status == .failed && error != Self.notArrived ? error : nil
+    }
+
     /// The one line under the name.
     public var subtitle: String {
-        if status == .failed, let error { return error }
+        if let failureWords { return failureWords }
         if kind == .boost { return isTribe ? String(localized: "Boost in #\(chatName ?? "")", table: "Shared") : String(localized: "Boost", table: "Shared") }
         if let note { return note }
         switch kind {
@@ -147,9 +160,9 @@ extension PaymentItem {
         case .unsettled:
             (Self.notSettled, "questionmark.circle", false)
         case .failed where incoming:
-            (error ?? String(localized: "Not received", table: "Shared"), "xmark", false)
+            (failureWords ?? String(localized: "Not received", table: "Shared"), "xmark", false)
         case .failed:
-            (error.map { String(localized: "Failed: \($0), nothing was sent", table: "Shared") } ?? String(localized: "Failed, nothing was sent", table: "Shared"), "xmark", false)
+            (failureWords ?? String(localized: "Failed, nothing was sent", table: "Shared"), "xmark", false)
         }
     }
 }

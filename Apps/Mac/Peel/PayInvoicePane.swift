@@ -89,8 +89,9 @@ struct PayInvoicePane: View {
 
     private func payForm(_ invoice: Invoice) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.sm) {
-            if let failed = payment?.error {
-                Text("Last try failed (\(failed)). Nothing was sent.")
+            // Our payment of it failed: any other status has no form.
+            if let payment {
+                Text(PaymentFailure(payment.error).words)
                     .muted()
             }
             FormFooter(problem: attempt.problem) {

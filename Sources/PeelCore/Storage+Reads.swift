@@ -546,6 +546,23 @@ extension Storage {
         }
     }
 
+    /// Whether a send of ours, by its tag, was a payment: an invoice we pay,
+    /// an app's keysend, a payment or a boost.
+    func isPayment(tag: String) throws -> Bool {
+        try pool.read { db in
+            try Bool.fetchOne(
+                db,
+                sql: """
+                    SELECT EXISTS (SELECT 1 FROM invoice WHERE tag = ?1 AND incoming = 0)
+                        OR EXISTS (SELECT 1 FROM keysend WHERE tag = ?1)
+                        OR EXISTS (SELECT 1 FROM message WHERE tag = ?1 AND fromMe = 1
+                            AND type IN (\(MessageType.sqlList(MessageType.moneySends))))
+                    """,
+                arguments: [tag]
+            ) ?? false
+        }
+    }
+
     /// Every tribe this account knows, joined or left, by pubkey,
     /// re-emitted whenever one changes.
     public func tribesByPubkey() -> some AsyncSequence<[String: Tribe], any Error> {

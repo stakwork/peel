@@ -1920,10 +1920,13 @@ public actor Engine {
             // A refused send carries its tag; a live message names its sender.
             let chat = try sent?.tag.flatMap { try storage.chat(forTag: $0) } ?? expectedSender
             Diagnostics.recordCoreFailure(site: .commit, kind: nil, detail: error)
+            // A failed payment's is the Lightning node's own text, never for the person.
+            let isPayment = try sent?.tag.map { try storage.isPayment(tag: $0) } ?? false
+            let message = isPayment ? PaymentFailure(error).words : error
             if let chat {
-                emit.yield(.conversationError(chat: chat, message: error))
+                emit.yield(.conversationError(chat: chat, message: message))
             } else {
-                emit.yield(.coreError(error))
+                emit.yield(.coreError(message))
             }
         }
         return followUps

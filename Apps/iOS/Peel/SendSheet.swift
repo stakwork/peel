@@ -179,8 +179,9 @@ private struct PayInvoiceForm: View {
                 blocker(problem, paidAt: checked.paidAt)
             } else {
                 BalanceLine()
-                if let failed = payment?.error {
-                    ProblemText(String(localized: "Last try failed (\(String(describing: failed))). Nothing was sent."))
+                // Our payment of it failed.
+                if let payment {
+                    ProblemText(PaymentFailure(payment.error).words)
                 }
             }
         } actions: {

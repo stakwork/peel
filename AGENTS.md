@@ -301,6 +301,9 @@ is a short plan. Update the status and the journal when you finish something.
     public view's only app)
   - `PaymentHistory.swift` — `PaymentItem`, `PaymentRequest`,
     `PurchaseState` and the Storage reads that join the money tables
+  - `PaymentFailure.swift` — why a payment failed, read from the server's raw
+    error, and the few words the apps show for it. The raw error is kept with
+    the payment and copied from its detail page, never shown
   - `Sats.swift` — amounts as people see and type them (display and input
     only; money is kept in msat): `format` drops the rest of a sat as the
     official apps do, `exact` keeps it for a tribe's prices

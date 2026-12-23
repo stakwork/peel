@@ -4,19 +4,19 @@ An app on Peel's strut can use a server of the person's own, one that has no
 public address for it: a machine with a Lightning node, say. Peel holds one
 private connection to it, and the app reaches it as an address on this Mac.
 
-**Status (2026-12-22).** Built: the tunnel, Account > Connections > Your
-server, adding the server's app from a file. One server at a time. The person's
+**Status (2026-12-22).** Built: the tunnel, Account > Connections >
+Private server, adding the server's app from a file. One server at a time. The person's
 approvals (Touch ID) are not here.
 
 ## What the person does
 
-1. Add server shows this Mac's key. They give it to their server.
+1. Connect private server shows this Mac's public key. They give it to their server.
 2. The server prints a code. They paste it, and the row says Connected.
 3. Add app… puts the server's app on Peel's strut (docs/add-app.md).
 
 While the server refuses or does not answer, New code takes another code for the
-same key. Remove forgets the code and this Mac's key. The next Add server makes
-a new key.
+same key. Remove forgets the code and this Mac's key. The next
+Connect private server makes a new key.
 
 ## How it works
 
@@ -49,12 +49,12 @@ app page > strut > 127.0.0.1:port > peel-tunnel == WireGuard ==> the server's do
   one is held for up to 20 seconds.
 - The code never says what software to run here. The person picks the app's
   file. Any app that asks for the server's code can use the server, and Add app
-  says so (Can use: Your server).
+  says so (Can use: Private server).
 - Who may do what on the server is the server's to decide, from signatures.
   The connection alone gives no such right.
 
 ## Building
 
 `scripts/stage-tunnel.sh` builds it once for this Mac (needs cargo), and again
-after `Tunnel/` changes. Without it a development build has no Add server, and
+after `Tunnel/` changes. Without it a development build has no Connect private server, and
 a Release fails. Tests: `cargo test --release` in `Tunnel/`, and `ServerTests`.

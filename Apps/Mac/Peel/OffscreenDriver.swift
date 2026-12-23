@@ -373,7 +373,7 @@ final class OffscreenDriver {
         Offscreen.log("drive: mcp \(what) \(name)")
     }
 
-    /// Account › Connections › Your server (`ServerSection`): `{"server":
+    /// Account › Connections › Private server (`ServerSection`): `{"server":
     /// "key"}` opens the form there and logs this Mac's key, `"add"` submits the
     /// form with the code in the file `url`, `"app"` picks the app's file
     /// `url` in Add app… (All apps', while it shows), `"app-add"` its Add, `"ready"` waits up to two minutes for strut, `"open"` its Open, `"remove"` its Remove once confirmed.

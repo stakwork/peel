@@ -4,7 +4,7 @@ Puts an app someone gave the person, as a file, on Peel's own strut. The file is
 a strut package's `.zip`.
 
 **Status (2026-12-22).** Built: from a file, on the Mac, in All apps and in
-Your server (`docs/server-tunnel.md`). Later: from a link or a repository,
+Private server (`docs/server-tunnel.md`). Later: from a link or a repository,
 removing an app, sharing one from Peel.
 
 ## What the person does

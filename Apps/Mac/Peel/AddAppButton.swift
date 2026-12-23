@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Add app…: picks an app's file, then shows what is in it to add or leave
-/// (`AppModel+AddApp`). In All apps, and in Your server for its app.
+/// (`AppModel+AddApp`). In All apps, and in Private server for its app.
 struct AddAppButton: View {
     @Environment(AppModel.self) private var model
     let place: AddAppState.Place
@@ -102,7 +102,7 @@ struct AddAppPanel: View {
     }
 
     private func uses(_ app: AppPackage) -> String {
-        (app.secrets.map { $0 == ServerCode.secret ? String(localized: "Your server") : $0 } + app.asks.map(ask)).joined(separator: ", ")
+        (app.secrets.map { $0 == ServerCode.secret ? String(localized: "Private server") : $0 } + app.asks.map(ask)).joined(separator: ", ")
     }
 
     /// What strut's manifest calls it, in words. One it adds later shows by its own name.

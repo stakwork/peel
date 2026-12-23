@@ -196,8 +196,7 @@ struct ServerOwnerRows: View {
         }
         ForEach(setup.people) { ServerPersonRow(owner: owner, person: $0) }
         ForEach(setup.notOutYet, id: \.self) { name in
-            // Looked at once more, when the wait is over.
-            TimelineView(.explicit([setup.outBy])) { _ in ServerLeavingRow(name: name, late: setup.outBy <= .now) }
+            ServerLeavingRow(name: name, outBy: setup.outBy)
         }
         if adding {
             AddServerPersonForm(owner: owner) {
@@ -248,7 +247,8 @@ private struct ServerPersonRow: View {
 /// it has the new one; after a while, how to do it there.
 private struct ServerLeavingRow: View {
     let name: String
-    let late: Bool
+    let outBy: Date
+    @State private var late = false
 
     var body: some View {
         let command = ServerSetup.removal(of: name)
@@ -267,6 +267,11 @@ private struct ServerLeavingRow: View {
             }
         } trailing: {
             if late { CopyButton(String(localized: "Copy"), text: command).buttonStyle(.peel(.outline)) }
+        }
+        .task(id: outBy) {
+            late = outBy <= .now
+            guard !late, (try? await Task.sleep(for: .seconds(outBy.timeIntervalSinceNow))) != nil else { return }
+            late = true
         }
     }
 }

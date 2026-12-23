@@ -7,7 +7,8 @@ is the connection, [strut-run.md](strut-run.md) approving a request.
 
 **Status (2026-12-23).** Built, on the Mac, and tried hidden against a throwaway server set up
 by the pasted line (Touch ID answered by the driver): setting up, adding and removing a
-person, renewing, the app's updates, approving the server's requests, and Jamie's page.
+person (who connects from their own Peel), renewing, the app's updates. Not tried: Touch ID itself,
+a request approved on a real server, and Jamie answering from its page with a real model.
 Peel knows no kind of server: what one can do comes from its app.
 
 ## What the person does
@@ -79,7 +80,8 @@ stops working, so everyone let in needs a new one too.
 `ServerPage` is the Concept page "Your Own Server", a strut package of one page
 inside Peel. `installServerPage` compares its digest each time the agent's
 bridge starts, and replaces an older one. A page the person changed, or whose change
-strut can't rule out, stays. The orchestrator's prompt says to read it first. Its buttons are held to
+strut can't rule out, stays. The person's own words go on a page under it, and stay there
+through an update (docs/add-app.md, "Replacing"). The orchestrator's prompt says to read it first. Its buttons are held to
 the app's own by `ServerPageTests`: change both together.
 
 ## What it can't do

@@ -17,6 +17,8 @@ public struct AppPackage: Equatable, Sendable {
         public let replaceable: Bool
         /// Nothing of it was changed here, however it came.
         let untouched: Bool
+        /// Its pages, by name.
+        let pages: [String]
     }
 
     /// `stakwork/lightning`.
@@ -63,7 +65,8 @@ public struct AppPackage: Equatable, Sendable {
             return Installed(version: here["version"]?.string, digest: here["digest"]?.string,
                       ref: here["source"]?["ref"]?.string, url: here["source"]?["url"]?.string,
                       replaceable: here["door"]?.string == "install" && here["source"]?["ref"]?.string != nil && untouched,
-                      untouched: untouched)
+                      untouched: untouched,
+                      pages: (here["items"]?.array ?? []).filter { $0["kind"] == .string("concept") }.compactMap { $0["name"]?.string })
         }
     }
 
@@ -109,19 +112,30 @@ extension AutomationsClient {
                 throw Self.keepsItsOwn
             }
         }
+        let own = try await takeOffPages(under: app.installed?.pages ?? [])
+        do { try await put(file, app, patience) } catch { await hang(own); throw error }
+        await hang(own)
+    }
+
+    /// The old out, the new in; the old back when the new one fails.
+    func put(_ file: Data, _ app: AppPackage, _ patience: Duration) async throws {
+        var held = false
         do {
             if app.installed != nil {
                 let gone = try await call("DELETE", "packages/\(app.package)", what: "the app")
                 // strut leaves a page that others hang under, and then takes no
                 // other version. A data type always stays, and is no trouble.
                 guard (gone["kept"]?.array ?? []).allSatisfy({ $0["kind"] == .string("type") }) else {
+                    held = true
                     throw PeelError(String(localized: "Pages of the one here are still in use, so it can't be replaced.", table: "Shared"))
                 }
             }
             try await install(app.package, app.digest, patience) { try await upload(file, "packages/import?install=true") }
         } catch let error where !(error is Unsure) {
-            // Still there: strut did not remove it.
-            guard let old = app.installed, let ref = old.ref, try await digest(of: app.package) == nil else { throw error }
+            // Still there: strut did not remove it. But one held by its
+            // pages has nothing else left.
+            guard let old = app.installed, let ref = old.ref else { throw error }
+            if !held { guard try await digest(of: app.package) == nil else { throw error } }
             var body: [String: AgentKit.JSONValue] = ["ref": .string(ref), "wait": .bool(false)]
             if let digest = old.digest { body["digest"] = .string(digest) }
             if let url = old.url { body["url"] = .string(url) }

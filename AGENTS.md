@@ -1342,7 +1342,7 @@ is a short plan. Update the status and the journal when you finish something.
     tunnel's process, and which app is its (the Mac's `AppModel+Server`,
     `ServerSection`, `ServerSetupViews`)
   - `AppPackage.swift` — Add app (`docs/add-app.md`): an app's file read, then
-    added to Peel's strut (the Mac's `AppModel+AddApp`, `AddAppButton`)
+    added to Peel's strut; `PagesUnder.swift`, a person's own pages kept through its update (the Mac's `AppModel+AddApp`, `AddAppButton`)
   - `BundledBridge.swift` — the agent's bridge Peel ships in `Contents/Bridge`
     (every build, in Release inside the app's sandbox; sphinx/runner,
     `docs/agent-on-strut.md` "Built: PR 4" and "Built: PR 10"):

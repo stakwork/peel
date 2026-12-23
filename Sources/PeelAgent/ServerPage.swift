@@ -32,10 +32,18 @@ enum ServerPage {
         then shows what is on it. Peel on their Mac keeps a private connection to the
         server. The server does only what the person approved with Touch ID.
 
-        Which kinds of server there are is not said here. Each comes with its app, and
-        most apps bring a page of their own: search for the kind, "<kind> Server", and
-        read it too. No page and no app for it: say "This kind of server isn't
-        supported yet". Never offer to build one and put it on their server.
+        Each kind of server comes with its own app, and most apps bring a page of their
+        own: search for "<kind> Server" and read it too. Before that app is added there is
+        no page, so finding none says nothing about whether the kind works. Then tell them
+        how setting up goes, below, and that they need the app's file for that kind, from
+        whoever makes it. Say you don't know of one unless you do.
+
+        If they have no such app, only recommend: ask its maker, or what the server's own
+        software offers. Never offer to build a kind of server, or to put one on theirs.
+
+        When they ask how to connect one, answer with the place in Peel, what they will do,
+        in a few steps, and what it can see: only what the approve screen says, which they
+        read before anything runs. It asks for no password and no key.
 
         ## Set one up
 

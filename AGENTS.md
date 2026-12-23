@@ -756,8 +756,8 @@ is a short plan. Update the status and the journal when you finish something.
   (`Platform.mac()`: `MacPresence`, `LiveKitCalls`, and
   `MenuPresenter`, `MediaPlayback`, `WebPane` and `CallSession` conforming;
   `CallStore.session` and `AppModel.web`, the Mac's own types), `StatusBarController`
-  (the macOS menu bar icon: monochrome `PeelGlyph` with a bottom-right red dot
-  when `MacPresence.showBadge` has unread messages, clicking brings `MainWindow`
+  (the macOS menu bar icon: monochrome `PeelGlyph` with a bottom-right blue
+  (`Theme.accent`) dot when `MacPresence.showBadge` has unread messages, clicking brings `MainWindow`
   to the front; off in offscreen mode), `AppModel+Agent`
   (`MacAgent`, the `AgentHost` that holds the memory, Peel's strut and the
   automations, which `AppModel` reaches as `macAgent`; opening the

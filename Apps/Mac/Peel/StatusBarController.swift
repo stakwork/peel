@@ -3,8 +3,9 @@ import SwiftUI
 
 /// Peel's macOS menu bar status item (top-right, next to the system icons):
 /// a small monochrome Peel spiral that adapts to dark and light menu bars,
-/// with a red dot in the bottom-right when unread messages await (badge > 0).
-/// Clicking it activates Peel and brings the main window to the front.
+/// with a blue dot (`Theme.accent`) in the bottom-right when unread messages
+/// await (badge > 0). Clicking it activates Peel and brings the main window to
+/// the front.
 @MainActor
 final class StatusBarController: NSObject {
     static let shared = StatusBarController()
@@ -34,7 +35,7 @@ final class StatusBarController: NSObject {
         updateIcon()
     }
 
-    /// Shows or hides the unread red dot on the menu bar icon.
+    /// Shows or hides the unread dot on the menu bar icon.
     func setUnread(_ unread: Bool) {
         guard unread != hasUnread else { return }
         hasUnread = unread
@@ -57,17 +58,19 @@ final class StatusBarController: NSObject {
         }
     }
 
-    /// Monochrome Peel spiral (`PeelGlyph`), optionally overlaid with a red
-    /// unread dot in the bottom-right corner. Uses a template image when there
-    /// is no dot so macOS handles tinting natively; when the red dot is shown,
-    /// resolves dark vs light menu bar appearance dynamically in the drawing
-    /// handler so the spiral stays white on dark menu bars and black on light.
+    /// Monochrome Peel spiral (`PeelGlyph`), optionally overlaid with a blue
+    /// unread dot (`Theme.accent`) in the bottom-right corner. Uses a template
+    /// image when there is no dot so macOS handles tinting natively; when the
+    /// dot is shown, resolves dark vs light menu bar appearance dynamically in
+    /// the drawing handler so the spiral stays white on dark menu bars and
+    /// black on light.
     private static func makeIcon(hasUnread: Bool) -> NSImage {
         let size = iconSize
         let glyphPath = PeelGlyph().path(in: CGRect(origin: .zero, size: size)).cgPath
         let strokeWidth = self.strokeWidth
         let dotDiameter = self.dotDiameter
         let dotInset = self.dotInset
+        let dotColor = NSColor(Theme.accent)
 
         let image = NSImage(size: size, flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
@@ -100,7 +103,7 @@ final class StatusBarController: NSObject {
                     height: dotDiameter
                 )
                 ctx.saveGState()
-                ctx.setFillColor(NSColor.systemRed.cgColor)
+                ctx.setFillColor(dotColor.cgColor)
                 ctx.fillEllipse(in: dotRect)
                 ctx.restoreGState()
             }

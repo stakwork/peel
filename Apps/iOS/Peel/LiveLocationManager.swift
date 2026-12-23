@@ -22,14 +22,6 @@ enum LiveLocationDuration: Int, CaseIterable, Identifiable, Sendable {
         case .hours8: String(localized: "8 hours")
         }
     }
-
-    /// Estimated message count (start + periodic updates + stop) for a tribe session
-    /// using the tribe cadence (1 min moving, 3 min stationary).
-    func estimatedTribeMessageRange() -> (min: Int, max: Int) {
-        let minUpdates = max(1, rawValue / 3) + 2
-        let maxUpdates = rawValue + 2
-        return (minUpdates, maxUpdates)
-    }
 }
 
 /// Manages active foreground and background live-location sharing sessions on iOS.

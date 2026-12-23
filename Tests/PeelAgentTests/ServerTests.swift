@@ -51,6 +51,11 @@ struct ServerTests {
             try Self.code { $0["tunnel"] = with("address", "255.255.255.255") },
             try Self.code { $0["tunnel"] = with("address", "127.0.0.1") },
             try Self.code { $0["tunnel"] = with("endpoint", "ln.example.com:0") },
+            // The tunnel takes none of these, however a Mac reads them.
+            try Self.code { $0["tunnel"] = with("address", "10.77.0.02") },
+            try Self.code { $0["url"] = "http://10.77.0.01:8080" },
+            try Self.code { $0["url"] = "http://10.77.0.1:08080" },
+            try Self.code { $0["tunnel"] = with("peer", String(repeating: "A", count: 42) + "B=") },
             try Self.code { $0["token"] = "a\r\nb" },
             try Self.code { $0["server"] = "Node <b>" },
             try Self.code { $0["key"] = "abcd" },
@@ -66,17 +71,21 @@ struct ServerTests {
         let file = FileManager.default.temporaryDirectory.appending(path: "peel-server-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: file) }
         let item = FileItem(file: file)
-        #expect(KeptServer.existing(in: item) == nil)
+        #expect(try KeptServer.existing(in: item) == nil)
         let kept = try KeptServer.read(in: item)
         #expect(try KeptServer.read(in: item) == kept && Data(base64Encoded: kept.publicKey())?.count == 32)
         try kept.with(code: "a code").keep(in: item)
         #expect(try KeptServer.read(in: item).code == "a code" && KeptServer.read(in: item).publicKey() == kept.publicKey())
+        // One that can't be read is not taken for none.
+        try item.write(Data("?".utf8))
+        #expect(throws: (any Error).self) { try KeptServer.existing(in: item) }
         try item.delete()
         #expect(try KeptServer.read(in: item).publicKey() != kept.publicKey())
     }
 
-    nonisolated private static let staged = FileManager.default.homeDirectoryForCurrentUser
-        .appending(path: "Library/Caches/dev.peel.build/tunnel/peel-tunnel")
+    /// Where scripts/stage-tunnel.sh puts it.
+    nonisolated private static let staged = (ProcessInfo.processInfo.environment["PEEL_TUNNEL_STAGE"].map { URL(filePath: $0) }
+        ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/dev.peel.build/tunnel")).appending(path: "peel-tunnel")
 
     @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: staged.path)))
     func theTunnelStartsWithItsServerAwayAndStops() async throws {

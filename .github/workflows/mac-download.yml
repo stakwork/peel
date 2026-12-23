@@ -10,18 +10,14 @@ name: Mac dmg download
 # Run it on the branch to build ("Use workflow from", or
 # `gh workflow run mac-download.yml --ref <branch>`): the run checks out that
 # branch and uses its copy of this file, so the branch must have it too.
-# Without `publish` the files stay as the run's artifact (download-mac). With
-# it they become the GitHub Release `mac-<build>`, marked as a pre-release so
-# it can be downloaded and tested before being manually promoted to `latest`
-# (which triggers automatic updates for every installed download).
+# Each run uploads the files as the run's artifact (download-mac), creates the
+# GitHub Release `mac-<build>` marked as a pre-release so it can be downloaded
+# and tested before being manually promoted to `latest` (which triggers
+# automatic updates for every installed download), and commits the bumped build
+# number back to the branch.
 
 on:
   workflow_dispatch:
-    inputs:
-      publish:
-        description: "Publish as a pre-release (promote to latest manually once tested)"
-        type: boolean
-        default: false
 
 # The same group as testflight.yml: both take the Mac's next build number,
 # so a download and a TestFlight upload run one after the other.
@@ -61,7 +57,7 @@ jobs:
           main=$(python3 .build/main/scripts/build-number.py mac)
           mac=$(( (here > main ? here : main) + 1 ))
           echo "mac_build=$mac" >> "$GITHUB_OUTPUT"
-          echo "Mac download from $GITHUB_REF_NAME: build $mac (publish: ${{ inputs.publish }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "Mac download from $GITHUB_REF_NAME: build $mac" >> "$GITHUB_STEP_SUMMARY"
 
   archive:
     needs: prepare
@@ -342,12 +338,11 @@ jobs:
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2> /dev/null || true
           rm -f "$RUNNER_TEMP"/AuthKey_*.p8
 
-  # Only when asked: creates a pre-release so the build can be downloaded and
-  # tested first. Promote it to `latest` manually to update installed downloads
-  # (and point .../releases/latest/download/Peel.dmg at it).
+  # Creates a pre-release so the build can be downloaded and tested first.
+  # Promote it to `latest` manually to update installed downloads (and point
+  # .../releases/latest/download/Peel.dmg at it).
   publish:
     needs: [prepare, archive]
-    if: ${{ inputs.publish }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -366,12 +361,10 @@ jobs:
             --notes "Peel for Mac outside the App Store, with the coding agents installed on your Mac. Open Peel.dmg and drag Peel into Applications. Built from $GITHUB_REF_NAME at $GITHUB_SHA."
           echo "Mac download build $BUILD_NUMBER published as pre-release" >> "$GITHUB_STEP_SUMMARY"
 
-  # A published build's number, committed to the branch the run started
-  # from, so the next download is newer (the updater takes only a higher
-  # build). An unpublished run commits nothing.
+  # Commits the build number to the branch the run started from, so the next
+  # download is newer (the updater takes only a higher build).
   commit-build-number:
     needs: [prepare, publish]
-    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

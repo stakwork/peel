@@ -8,7 +8,7 @@ import PeelUI
 /// 2026-11-27; the board's "Automations and Segments"), as Payments' history
 /// is: Record, then the recordings made, newest first. Beside it Record (a
 /// new segment, the camera, how long one runs) or the recording picked, to
-/// play and drag into a chat. ⌃⌘S puts the column away.
+/// play, save and share to a chat. ⌃⌘S puts the column away.
 struct SegmentsView: View {
     /// MainView's: where the page's header starts when it starts at the rail.
     @Environment(\.headerLeadingInset) private var pageInset
@@ -69,7 +69,7 @@ struct SegmentsView: View {
                     .padding(.top, Theme.Space.md)
                     .padding(.bottom, 4)
                 if recording.recordings.isEmpty {
-                    Text("No segments yet. Each one you record shows here, to drag into a chat.")
+                    Text("No segments yet. Each one you record shows here, to share or save.")
                         .muted()
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 8)
@@ -169,12 +169,16 @@ private struct RecordPage: View {
 }
 
 /// A recording picked in the column, beside it: played in place, what it
-/// is, and the way to send it (drag it into a chat).
+/// is, and the ways to send it: Share to a chat picked from a list, or Download a copy.
 private struct SegmentPage: View {
     let recording: RecordingController.Recording
     @State private var player: AVPlayer
     @State private var duration: TimeInterval?
+    @State private var sharing = false
+    @State private var saveProblem: String?
+    @Environment(AppModel.self) private var model
     private var controller: RecordingController { .shared }
+    private var sendable: Bool { recording.bytes <= Engine.sendLimit }
 
     init(recording: RecordingController.Recording) {
         self.recording = recording
@@ -182,11 +186,26 @@ private struct SegmentPage: View {
     }
 
     var body: some View {
-        let sendable = recording.bytes <= Engine.sendLimit
         VStack(spacing: 0) {
             DetailHeader(title: Formatting.dateAndTime(recording.created), subtitle: recording.name, leading: { EmptyView() }) {
-                Button("Show in Finder") { controller.showInFinder(recording) }
-                    .buttonStyle(.peel(.outline, size: .sm))
+                HStack(spacing: Theme.Space.sm) {
+                    Button("Share") { sharing = true }
+                        .buttonStyle(.peel(.outline, size: .sm))
+                        .disabled(!sendable)
+                        .help(sendable ? String(localized: "Send it in a chat")
+                              : String(localized: "Too large to send in Peel: drag it to Drive or Dropbox, or share it from Finder"))
+                        .popover(isPresented: $sharing, arrowEdge: .bottom) {
+                            ChatPicker { chat in
+                                sharing = false
+                                model.destination = .chat(chat)
+                                model.addFiles([recording.url], to: .chat(chat))
+                            }
+                        }
+                    Button("Download") { download() }
+                        .buttonStyle(.peel(.outline, size: .sm))
+                    Button("Show in Finder") { controller.showInFinder(recording) }
+                        .buttonStyle(.peel(.outline, size: .sm))
+                }
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.md) {
@@ -196,18 +215,9 @@ private struct SegmentPage: View {
                         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                         .frame(maxWidth: 860)
                     Text(RecordingRow.detail(recording, duration: duration, captions: controller.captions[recording.url])).muted()
-                    HStack(spacing: Theme.Space.sm) {
-                        Label(recording.name, systemImage: "film")
-                            .font(Theme.font(12, .medium))
-                            .lineLimit(1)
-                            .padding(.horizontal, Theme.Space.sm)
-                            .frame(height: 26)
-                            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(Theme.divider))
-                            .onDrag { NSItemProvider(contentsOf: recording.url) ?? NSItemProvider() }
-                            .help(String(localized: "Drag into a chat to send it"))
-                        Text(sendable ? String(localized: "Drag it into a chat to send it.")
-                             : String(localized: "Too large to send in Peel: drag it to Drive or Dropbox, or share it from Finder"))
-                            .muted()
+                    if let saveProblem { Text(saveProblem).muted() }
+                    if !sendable {
+                        Text("Too large to send in Peel: drag it to Drive or Dropbox, or share it from Finder").muted()
                     }
                 }
                 .padding(.horizontal, Theme.Space.xl)
@@ -220,9 +230,63 @@ private struct SegmentPage: View {
     }
 }
 
+extension SegmentPage {
+    /// Saves a copy where a save panel says.
+    fileprivate func download() {
+        saveProblem = nil
+        guard let target = FilePanels().saveLocation(named: recording.url.lastPathComponent) else { return }
+        do {
+            if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+            try FileManager.default.copyItem(at: recording.url, to: target)
+        } catch {
+            saveProblem = PeelError.problem(error, couldNot: String(localized: "save the segment"))
+        }
+    }
+}
+
+/// The conversations to send a segment to: searchable, one click to pick.
+/// The segment then waits in that chat's composer until the person sends it.
+private struct ChatPicker: View {
+    @Environment(AppModel.self) private var model
+    let pick: (String) -> Void
+    @State private var query = ""
+
+    private var matches: [Conversation] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? model.conversations : model.conversations.filter { $0.name.localizedCaseInsensitiveContains(q) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.sm) {
+            Text("Send to…").font(Theme.font(13, .semibold))
+            TextField(String(localized: "Search chats"), text: $query)
+                .textFieldStyle(.roundedBorder)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(matches) { conversation in
+                        Button { pick(conversation.chat) } label: {
+                            HStack(spacing: Theme.Space.sm) {
+                                ConversationIcon(conversation: conversation, size: 24)
+                                Text(conversation.name).lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.vertical, 3)
+                    }
+                }
+            }
+            .frame(height: 240)
+        }
+        .padding(Theme.Space.md)
+        .frame(width: 280)
+    }
+}
+
 /// One recording in the column: its first picture, when it was made, then
 /// how long it runs, its size and captions; a click shows it beside the
-/// column, a drag puts it in a chat.
+/// column (where it is shared or saved); a drag still works into other apps.
 private struct RecordingRow: View {
     let recording: RecordingController.Recording
     let selected: Bool
@@ -241,7 +305,6 @@ private struct RecordingRow: View {
             EmptyView()
         }
         .onDrag { NSItemProvider(contentsOf: recording.url) ?? NSItemProvider() }
-        .help(recording.bytes <= Engine.sendLimit ? String(localized: "Drag into a chat to send it") : String(localized: "Too large to send in Peel: drag it to Drive or Dropbox, or share it from Finder"))
         .task(id: recording.url) { info = await RecordingPosters.info(of: recording.url) }
     }
 

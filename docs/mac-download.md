@@ -110,14 +110,13 @@ Mac build number, plus one.
 2. `xcodebuild -exportArchive` with `Apps/Config/ExportOptions-DeveloperID.plist`
    (`developer-id`, automatic signing, the App Store Connect key).
 3. `notarytool` with the same key, `stapler`, and a check with `spctl`.
-4. `Peel.zip` (what an update unpacks), `Peel.dmg` and `latest.json`: the
-   run's artifact `download-mac`. Only with the `publish` input does the next
-   job publish them as the GitHub Release `mac-<build>`, marked as a
-   pre-release, and commit the build number to the branch the run started
-   from. Pre-releases can be downloaded and tested without triggering
-   automatic updates; promoting a release to `latest` manually updates
-   `.../releases/latest/download/Peel.dmg` and rolls the build out to every
-   installed download.
+4. `Peel.zip` (what an update unpacks), `Peel.dmg` and `latest.json`: uploaded
+   as the run's artifact `download-mac`, then published as the GitHub Release
+   `mac-<build>`, marked as a pre-release, and the build number is committed to
+   the branch the run started from. Pre-releases can be downloaded and tested
+   without triggering automatic updates; promoting a release to `latest`
+   manually updates `.../releases/latest/download/Peel.dmg` and rolls the build
+   out to every installed download.
 
 ### Signing
 

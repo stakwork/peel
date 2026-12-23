@@ -561,3 +561,28 @@ public struct LiveLocationThrottle: Sendable, Equatable {
         return elapsedSeconds >= movingInterval && distanceMeters >= minDistanceMeters
     }
 }
+
+/// Estimated message count and sat spend for sharing live location in a tribe,
+/// matching `LiveLocationThrottle.tribe` (60s moving, 3 min stationary, plus start and stop).
+public struct TribeLiveLocationCost: Sendable, Equatable {
+    /// Price per message in sats (at least the tribe's 3-sat floor).
+    public let pricePerMessageSats: Int
+    /// Stationary cadence (every 3 min) + 1 start + 1 stop.
+    public let minMessages: Int
+    /// Moving cadence (every 60s) + 1 start + 1 stop.
+    public let maxMessages: Int
+    public let minSats: Int
+    public let maxSats: Int
+
+    public init(durationMinutes: Int, messageAmountMsat: UInt64) {
+        let perMsg = max(1, Int((messageAmountMsat + 999) / 1000))
+        let mins = max(0, durationMinutes)
+        let minMsgs = (mins / 3) + 2
+        let maxMsgs = mins + 2
+        self.pricePerMessageSats = perMsg
+        self.minMessages = minMsgs
+        self.maxMessages = maxMsgs
+        self.minSats = minMsgs * perMsg
+        self.maxSats = maxMsgs * perMsg
+    }
+}

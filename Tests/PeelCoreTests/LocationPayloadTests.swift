@@ -377,4 +377,28 @@ struct LocationPayloadTests {
         #expect(tribe.shouldSend(elapsedSeconds: 180, distanceMeters: 0))
         #expect(!tribe.shouldSend(elapsedSeconds: 179, distanceMeters: 0))
     }
+
+    @Test func tribeLiveLocationCostEstimateMatchesThrottle() {
+        let floorMsat = Tribe(pubkey: "02tribe").messageAmountMsat
+        #expect(floorMsat == 3_000)
+
+        let m15 = TribeLiveLocationCost(durationMinutes: 15, messageAmountMsat: floorMsat)
+        #expect(m15.pricePerMessageSats == 3)
+        #expect(m15.minMessages == 7 && m15.maxMessages == 17)
+        #expect(m15.minSats == 21 && m15.maxSats == 51)
+
+        let h1 = TribeLiveLocationCost(durationMinutes: 60, messageAmountMsat: floorMsat)
+        #expect(h1.pricePerMessageSats == 3)
+        #expect(h1.minMessages == 22 && h1.maxMessages == 62)
+        #expect(h1.minSats == 66 && h1.maxSats == 186)
+
+        let h8 = TribeLiveLocationCost(durationMinutes: 480, messageAmountMsat: floorMsat)
+        #expect(h8.minMessages == 162 && h8.maxMessages == 482)
+        #expect(h8.minSats == 486 && h8.maxSats == 1_446)
+
+        let paidTribe = Tribe(pubkey: "02paid", pricePerMessageMsat: 10_000)
+        let paid1h = TribeLiveLocationCost(durationMinutes: 60, messageAmountMsat: paidTribe.messageAmountMsat)
+        #expect(paid1h.pricePerMessageSats == 10)
+        #expect(paid1h.minSats == 220 && paid1h.maxSats == 620)
+    }
 }

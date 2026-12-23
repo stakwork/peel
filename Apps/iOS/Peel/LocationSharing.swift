@@ -207,6 +207,7 @@ struct LocationConfirmSheet: View {
     @State private var shareMode: ShareMode = .current
     @State private var duration: LiveLocationDuration = .hour1
     @State private var sending = false
+    @State private var pendingTribeLiveFix: LocationFix?
 
     private var tribe: Tribe? {
         composer.chat.flatMap { model.tribes[$0] }
@@ -379,6 +380,30 @@ struct LocationConfirmSheet: View {
         .onDisappear {
             fetcher.cancelPending()
         }
+        .alert(
+            "Share live location in this tribe?",
+            isPresented: Binding(
+                get: { pendingTribeLiveFix != nil },
+                set: { if !$0 { pendingTribeLiveFix = nil } }
+            ),
+            presenting: pendingTribeLiveFix
+        ) { fix in
+            Button("Cancel", role: .cancel) {
+                pendingTribeLiveFix = nil
+            }
+            Button("Share Live Location") {
+                pendingTribeLiveFix = nil
+                startLive(fix)
+            }
+        } message: { _ in
+            if let tribe {
+                let cost = TribeLiveLocationCost(
+                    durationMinutes: duration.rawValue,
+                    messageAmountMsat: tribe.messageAmountMsat
+                )
+                Text("Messages in this tribe cost \(cost.pricePerMessageSats) sats each. Peel sends an update every 60 seconds while you move (at least 25 meters) and every 3 minutes while you stay still. It also sends one message when sharing starts and one when it stops.\n\nFor \(duration.label), this will cost about \(cost.minSats) to \(cost.maxSats) sats (\(cost.minMessages) to \(cost.maxMessages) messages). You can stop sharing at any time.")
+            }
+        }
     }
 
     private func subtitle(for fix: LocationFix) -> String {
@@ -390,17 +415,16 @@ struct LocationConfirmSheet: View {
 
     @ViewBuilder
     private func tribeCostNotice(for tribe: Tribe) -> some View {
-        let perMessageMsat = tribe.messageAmountMsat
-        let perMessageSats = max(1, Int((perMessageMsat + 999) / 1000))
-        let range = duration.estimatedTribeMessageRange()
-        let minSats = range.min * perMessageSats
-        let maxSats = range.max * perMessageSats
+        let cost = TribeLiveLocationCost(
+            durationMinutes: duration.rawValue,
+            messageAmountMsat: tribe.messageAmountMsat
+        )
         HStack(alignment: .top, spacing: Theme.Space.sm) {
             Image(systemName: "bolt.fill")
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.accent)
                 .padding(.top, 2)
-            Text("Tribe updates send every 1–3 min (\(perMessageSats) sats each, est. \(minSats)–\(maxSats) sats for \(duration.label)).")
+            Text("Tribe updates send every 1–3 min (\(cost.pricePerMessageSats) sats each, est. \(cost.minSats)–\(cost.maxSats) sats for \(duration.label)).")
                 .phoneFont(.time)
                 .foregroundStyle(Theme.secondaryText)
         }
@@ -412,20 +436,33 @@ struct LocationConfirmSheet: View {
 
     private func send(_ fix: LocationFix) {
         guard !sending else { return }
+        switch shareMode {
+        case .current:
+            sending = true
+            Task {
+                let ok = await model.sendLocation(fix.payload, from: composer)
+                sending = false
+                if ok { dismiss() }
+            }
+        case .live:
+            if tribe != nil {
+                pendingTribeLiveFix = fix
+            } else {
+                startLive(fix)
+            }
+        }
+    }
+
+    private func startLive(_ fix: LocationFix) {
+        guard !sending else { return }
         sending = true
         Task {
-            let ok: Bool
-            switch shareMode {
-            case .current:
-                ok = await model.sendLocation(fix.payload, from: composer)
-            case .live:
-                ok = await LiveLocationManager.shared.start(
-                    fix: fix,
-                    duration: duration,
-                    composer: composer,
-                    isTribe: tribe != nil
-                )
-            }
+            let ok = await LiveLocationManager.shared.start(
+                fix: fix,
+                duration: duration,
+                composer: composer,
+                isTribe: tribe != nil
+            )
             sending = false
             if ok { dismiss() }
         }

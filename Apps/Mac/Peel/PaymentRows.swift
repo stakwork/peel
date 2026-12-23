@@ -225,6 +225,11 @@ struct PaymentDetailPane: View {
             if let ping = item.pingMsat {
                 Fact(String(localized: "Ping"), text: Sats.format(msat: ping))
             }
+            if let details = item.errorDetails {
+                Fact(String(localized: "Details")) {
+                    CopyButton(String(localized: "Copy"), text: details).buttonStyle(.peel(.outline, size: .sm))
+                }
+            }
             if let hash = item.paymentHash {
                 Fact(String(localized: "Payment hash"), text: Formatting.shortKey(hash), monospaced: true) {
                     CopyButton(String(localized: "Copy"), text: hash).buttonStyle(.peel(.outline, size: .sm))

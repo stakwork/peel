@@ -19907,41 +19907,6 @@
         }
       }
     },
-    "Last try failed (%@). Nothing was sent." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Letzter Versuch fehlgeschlagen (%@). Es wurde nichts gesendet."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last try failed (%@). Nothing was sent."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El último intento falló (%@). No se envió nada."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上次尝试失败（%@）。未发送任何内容。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上次嘗試失敗（%@）。未傳送任何內容。"
-          }
-        }
-      }
-    },
     "Later" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24628,76 +24593,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "暫不"
-          }
-        }
-      }
-    },
-    "Not paid: %@. Nothing was sent." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht bezahlt: %@. Es wurde nichts gesendet."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not paid: %@. Nothing was sent."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pagó: %@. No se envió nada."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未支付：%@。未发送任何内容。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未支付：%@。未傳送任何內容。"
-          }
-        }
-      }
-    },
-    "Not paid. Nothing was sent." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht bezahlt. Es wurde nichts gesendet."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not paid. Nothing was sent."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pagó. No se envió nada."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未支付。未发送任何内容。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未支付。未傳送任何內容。"
           }
         }
       }

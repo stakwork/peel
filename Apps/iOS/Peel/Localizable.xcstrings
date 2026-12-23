@@ -9114,41 +9114,6 @@
         }
       }
     },
-    "Last try failed (%@). Nothing was sent." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Letzter Versuch fehlgeschlagen (%@). Es wurde nichts gesendet."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last try failed (%@). Nothing was sent."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El último intento falló (%@). No se envió nada."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上次尝试失败（%@）。未发送任何内容。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上次嘗試失敗（%@）。未傳送任何內容。"
-          }
-        }
-      }
-    },
     "Leave and join" : {
       "extractionState" : "manual",
       "localizations" : {

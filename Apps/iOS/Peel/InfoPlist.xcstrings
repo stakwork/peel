@@ -77,31 +77,31 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Peel teilt deinen Standort mit einer Website, die du in Peel öffnest, nur wenn diese Website danach fragt und du zustimmst. Peel speichert oder sendet ihn nirgendwohin."
+            "value" : "Peel verwendet deinen Standort nur, wenn du ihn in einem Chat teilst oder einer in Peel geöffneten Website erlaubst."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Peel shares your location with a website you open in Peel, only when that site asks and you allow it. Peel doesn't keep or send it anywhere."
+            "value" : "Peel uses your location only when you choose to share it in a chat or allow a website you open in Peel."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Peel comparte tu ubicación con un sitio web que abres en Peel, solo cuando ese sitio la pide y tú lo permites. Peel no la guarda ni la envía a ningún lado."
+            "value" : "Peel usa tu ubicación solo cuando eliges compartirla en un chat o se la permites a un sitio web que abres en Peel."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "仅当你同意网站请求时，Peel 才会与你在 Peel 中打开的网站共享你的位置。Peel 不会保留或向任何地方发送你的位置。"
+            "value" : "仅当你选择在聊天中分享位置或允许你在 Peel 中打开的网站请求时，Peel 才会使用你的位置。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "僅當你同意網站請求時，Peel 才會與你在 Peel 中開啟的網站共享你的位置。Peel 不會保留或向任何地方傳送你的位置。"
+            "value" : "僅當你選擇在聊天中分享位置或允許你在 Peel 中開啟的網站請求時，Peel 才會使用你的位置。"
           }
         }
       }

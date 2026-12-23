@@ -326,6 +326,7 @@ public struct Message: Codable, Sendable, Identifiable, Equatable, FetchableReco
     /// caption what it is ("Image", "File: notes.pdf").
     public var preview: String {
         if deleted { return String(localized: "Message deleted", table: "Shared") }
+        if let location { return location.previewText }
         if let giphy {
             let caption = MessageMarkup.plainText(giphy.text, maxCharacters: 500)
             return caption.isEmpty ? "GIF" : String(localized: "GIF: \(caption)", table: "Shared")
@@ -358,6 +359,7 @@ extension Message {
     /// string itself is never cut; the row clamps it to two lines), or for a message with no words what it is ("Photo", "Video", "Voice message", "File", "Payment"…).
     public var threadReplyPreview: String {
         if deleted { return String(localized: "Message deleted", table: "Shared") }
+        if let location { return location.previewText }
         if giphy == nil, let text = content.map({ MessageMarkup.plainText($0, maxCharacters: 1_000) }), !text.isEmpty {
             return text
         }

@@ -18,6 +18,8 @@
 	<dict>
 		<key>PagePrecise</key>
 		<string>The site you allowed asked for your precise location for this visit.</string>
+		<key>ShareLocation</key>
+		<string>Peel uses your precise location so you can share an accurate pin in chat.</string>
 	</dict>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>

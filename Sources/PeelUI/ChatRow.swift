@@ -121,6 +121,8 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     public var card: MessageLink.Card?
     /// A GIF from Giphy: drawn above its caption, the row's text.
     public var giphy: Giphy?
+    /// A shared location (`metadata.peel.location`): drawn as an inline map card.
+    public var location: LocationPayload?
     /// A message too long to lay out in a list (`MessageMarkup.isLong`): the
     /// row draws this bounded preview and "Show more", which opens the whole
     /// text in the reader (`AppModel.openReader`), outside any list.
@@ -314,6 +316,7 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
                     rows[index].card = MessageLink.card(in: text)
                 }
                 rows[index].giphy = rows[index].message.giphy
+                rows[index].location = rows[index].message.location
             }
             rows[index].boosts = boostsOn(rows[index].message)
             rows[index].purchase = rows[index].message.id.flatMap { purchases[$0] }

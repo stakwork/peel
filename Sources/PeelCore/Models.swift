@@ -129,6 +129,8 @@ public struct Conversation: Codable, Sendable, Identifiable, Equatable, Fetchabl
     public var lastMsat: Int64?
     /// For a boost: whether the message it boosts is ours.
     public var lastBoostOnMine: Bool?
+    /// Raw JSON body of the newest message, for metadata-driven previews (e.g. location).
+    public var lastBody: String?
 
     public var id: String { chat }
 

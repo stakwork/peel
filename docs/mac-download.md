@@ -112,10 +112,12 @@ Mac build number, plus one.
 3. `notarytool` with the same key, `stapler`, and a check with `spctl`.
 4. `Peel.zip` (what an update unpacks), `Peel.dmg` and `latest.json`: the
    run's artifact `download-mac`. Only with the `publish` input does the next
-   job publish them as the GitHub Release `mac-<build>`, marked latest, and
-   commit the build number to the branch the run started from. Every
-   installed download updates itself to what is published, from whatever
-   branch, so publish only a build everyone should be on.
+   job publish them as the GitHub Release `mac-<build>`, marked as a
+   pre-release, and commit the build number to the branch the run started
+   from. Pre-releases can be downloaded and tested without triggering
+   automatic updates; promoting a release to `latest` manually updates
+   `.../releases/latest/download/Peel.dmg` and rolls the build out to every
+   installed download.
 
 ### Signing
 

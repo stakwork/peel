@@ -1,6 +1,7 @@
 import PeelUI
 #if os(macOS)
 import AppKit
+import LocalAuthentication
 import ObjectiveC
 
 /// Development only: `-profile <dev> -offscreen YES` runs Peel where nobody
@@ -9,7 +10,7 @@ import ObjectiveC
 /// placed beyond all screens, never full screen or minimised; its own
 /// clipboard; no notifications, no beeps; and nothing that would bring
 /// another app or a system panel forward (links, the Finder and System
-/// Settings through NSWorkspace, file panels, device prompts, the share
+/// Settings through NSWorkspace, file panels, device prompts, Touch ID, the share
 /// picker and menu, Services).
 /// `-drive <file>` then runs a script against Peel's own windows
 /// (`OffscreenDriver`). See AGENTS.md, "Checking the app".
@@ -70,6 +71,11 @@ enum Offscreen {
     /// or clears the person's; released at quit.
     nonisolated(unsafe) fileprivate static var pasteboard: NSPasteboard?
 
+    /// What Touch ID answers offscreen, where nobody is asked: no, until a
+    /// drive's `{"approval": "present"}`. Only Peel's own check is answered; a
+    /// Keychain item behind the person's presence asks the system itself.
+    nonisolated(unsafe) static var isPresent = false
+
     /// Before the first window: no Dock icon, windows kept off the screens,
     /// a private clipboard, and nothing handed to another app.
     @MainActor static func start() {
@@ -115,6 +121,9 @@ enum Offscreen {
         replace(NSWorkspace.self, NSSelectorFromString("openURL:configuration:completionHandler:"),
                 #selector(NSWorkspace.offscreenOpen(_:configuration:completionHandler:)))
         replace(NSWorkspace.self, NSSelectorFromString("activateFileViewerSelectingURLs:"), #selector(NSWorkspace.offscreenReveal(_:)))
+        // Touch ID and the login password: the system's prompt, over every app.
+        replace(LAContext.self, NSSelectorFromString("evaluatePolicy:localizedReason:reply:"),
+                #selector(LAContext.offscreenEvaluate(_:localizedReason:reply:)))
         let isPrivate = NSPasteboard.general === board && NSPasteboard(name: .general) === board
         log("offscreen: on; clipboard \(isPrivate ? "private" : "NOT private")")
     }
@@ -173,6 +182,13 @@ extension NSWindow {
     /// Full screen takes a Space; minimising goes to the Dock.
     @objc fileprivate func offscreenRefuse(_ sender: Any?) {
         Offscreen.log("offscreen: not taking full screen or the Dock")
+    }
+}
+
+extension LAContext {
+    @objc fileprivate func offscreenEvaluate(_ policy: LAPolicy, localizedReason: String, reply: @escaping (Bool, (any Error)?) -> Void) {
+        Offscreen.log("offscreen: Touch ID answered \(Offscreen.isPresent ? "yes" : "no")")
+        reply(Offscreen.isPresent, Offscreen.isPresent ? nil : LAError(.userCancel))
     }
 }
 

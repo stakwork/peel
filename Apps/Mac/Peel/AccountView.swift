@@ -101,6 +101,8 @@ struct AccountView: View {
             BrainSection()
         case .connections:
             ConnectionsSection()
+        case .approvals:
+            RunApprovalsSection()
         case .dictation:
             DictationSettingsSection()
         case .notifications:
@@ -138,6 +140,7 @@ extension AccountPage {
         case .assistant: String(localized: "Assistant")
         case .brain: String(localized: "Always on")
         case .connections: String(localized: "Connections")
+        case .approvals: String(localized: "Approvals")
         case .dictation: String(localized: "Dictation")
         case .notifications: String(localized: "Notifications")
         case .security: String(localized: "Privacy and security")
@@ -151,6 +154,7 @@ extension AccountPage {
         case .assistant: "sparkles"
         case .brain: "house"
         case .connections: "powerplug"
+        case .approvals: "checkmark.seal"
         case .dictation: "mic"
         case .notifications: "bell"
         case .security: "lock"
@@ -175,6 +179,7 @@ extension AccountPage {
                           "revoke", "old assistant chats"]
         case .brain: ["Peel Home", "brain", "home server", "this Mac", "move", "turn off", "restore", "sync"]
         case .connections: ["services", "MCP server", "Stadeum", "servers"]
+        case .approvals: ["approval key", "permission", "servers"]
         case .dictation: ["key", "speech", "history", "microphone", "input monitoring", "accessibility", "voice"]
         case .notifications: ["message text", "alerts"]
         case .security: ["PIN", "lock", "twelve words", "recovery", "website data", "forget account", "sign out"]

@@ -12,7 +12,7 @@ files=$(git diff --name-only "$base"...HEAD)
 
 # Money, keys and secrets, storage, untrusted input, the core boundary,
 # the message list, and keyboard and focus handling.
-high='Engine\+Payments|Engine\+Account|Invoice|PaymentHistory|Sats\.swift|MoneyArrivals|Pay[A-Za-z]*\.swift|StateCodec|Keychain|PIN|Mnemonic|Clipboard|Storage\+Migrations|Storage\+Writes|Web\.swift|WebPage|ServerAddress|MessageMarkup|Contacts\.swift|Sources/Sphinxrs|Engine\.swift|ConversationView|MessageViews|ChatSearch|Sidebar\.swift|KeyMonitor|PeelMenu|MenuPresenter'
+high='Engine\+Payments|Engine\+Account|Invoice|PaymentHistory|Sats\.swift|MoneyArrivals|Pay[A-Za-z]*\.swift|StateCodec|Keychain|PIN|Mnemonic|Clipboard|Storage\+Migrations|Storage\+Writes|Web\.swift|WebPage|ServerAddress|MessageMarkup|Contacts\.swift|Sources/Sphinxrs|Engine\.swift|ConversationView|MessageViews|ChatSearch|Sidebar\.swift|KeyMonitor|PeelMenu|MenuPresenter|StrutRun/|RunApproval'
 # Everything else that runs: engine, storage, app code, scripts.
 medium='^Sources/|^Apps/|^scripts/|^Package'
 

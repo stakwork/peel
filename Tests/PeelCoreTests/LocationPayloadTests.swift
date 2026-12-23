@@ -214,27 +214,31 @@ struct LocationPayloadTests {
         let spoofTribeMsg = try locationMessage(
             uuid: "t1", chat: "02tribe", fromMe: false, senderAlias: "Bob", payload: spoofTribe
         )
-        #expect(!state.apply(spoofTribeMsg, payload: spoofTribe, inTribe: true))
+        let acceptedSpoofTribe = state.apply(spoofTribeMsg, payload: spoofTribe, inTribe: true)
+        #expect(!acceptedSpoofTribe)
         #expect(state.latestSeq == 0)
 
         // Spoofed update with fromMe flipped -> rejected
         let spoofFromMeMsg = try locationMessage(
             uuid: "t2", chat: "02tribe", fromMe: true, senderAlias: "Alice", payload: spoofTribe
         )
-        #expect(!state.apply(spoofFromMeMsg, payload: spoofTribe, inTribe: true))
+        let acceptedSpoofFromMe = state.apply(spoofFromMeMsg, payload: spoofTribe, inTribe: true)
+        #expect(!acceptedSpoofFromMe)
 
         // Spoofed update from a different chat -> rejected
         let spoofChatMsg = try locationMessage(
             uuid: "t3", chat: "02other", fromMe: false, senderAlias: "Alice", payload: spoofTribe
         )
-        #expect(!state.apply(spoofChatMsg, payload: spoofTribe, inTribe: true))
+        let acceptedSpoofChat = state.apply(spoofChatMsg, payload: spoofTribe, inTribe: true)
+        #expect(!acceptedSpoofChat)
 
         // Valid update from Alice at seq 2 -> accepted
         let valid2 = LocationPayload.liveUpdate(id: "tribe-sess", lat: 37.78, lng: -122.42, ts: t0 + 60_000, seq: 2)
         let valid2Msg = try locationMessage(
             uuid: "t4", chat: "02tribe", fromMe: false, senderAlias: "Alice", payload: valid2
         )
-        #expect(state.apply(valid2Msg, payload: valid2, inTribe: true))
+        let acceptedValid2 = state.apply(valid2Msg, payload: valid2, inTribe: true)
+        #expect(acceptedValid2)
         #expect(state.latestSeq == 2 && state.lat == 37.78)
 
         // Out-of-order seq 1 and duplicate seq 2 -> rejected
@@ -242,8 +246,10 @@ struct LocationPayloadTests {
         let stale1Msg = try locationMessage(
             uuid: "t5", chat: "02tribe", fromMe: false, senderAlias: "Alice", payload: stale1
         )
-        #expect(!state.apply(stale1Msg, payload: stale1, inTribe: true))
-        #expect(!state.apply(valid2Msg, payload: valid2, inTribe: true))
+        let acceptedStale1 = state.apply(stale1Msg, payload: stale1, inTribe: true)
+        let acceptedDup2 = state.apply(valid2Msg, payload: valid2, inTribe: true)
+        #expect(!acceptedStale1)
+        #expect(!acceptedDup2)
 
         // Within 60s clock-skew grace past expires_at -> accepted
         let withinGrace = LocationPayload.liveUpdate(
@@ -252,7 +258,8 @@ struct LocationPayloadTests {
         let graceMsg = try locationMessage(
             uuid: "t6", chat: "02tribe", fromMe: false, senderAlias: "Alice", payload: withinGrace
         )
-        #expect(state.apply(graceMsg, payload: withinGrace, inTribe: true))
+        let acceptedGrace = state.apply(graceMsg, payload: withinGrace, inTribe: true)
+        #expect(acceptedGrace)
         #expect(state.latestSeq == 3)
 
         // Beyond 60s grace past expires_at -> rejected
@@ -262,7 +269,8 @@ struct LocationPayloadTests {
         let expiredMsg = try locationMessage(
             uuid: "t7", chat: "02tribe", fromMe: false, senderAlias: "Alice", payload: expired
         )
-        #expect(!state.apply(expiredMsg, payload: expired, inTribe: true))
+        let acceptedExpired = state.apply(expiredMsg, payload: expired, inTribe: true)
+        #expect(!acceptedExpired)
         #expect(state.latestSeq == 3)
         #expect(!state.isActive(at: Date(millisecondsSince1970: expires)))
     }

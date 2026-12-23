@@ -7,7 +7,8 @@ one. What is signed is Baklava (`stakwork/baklava`), a format for signed
 permission that knows no app; strut-run adds its own terms and actions
 (`docs/FORMATS.md` in its repo). This is what Peel does with them.
 
-Built for the Mac, on a branch. The iPhone has the engine and the model, no
+Built for the Mac, for one server: the person's private server
+(docs/server-tunnel.md). The iPhone has the engine and the model, no
 screens yet; before it gets any, a PIN lock must close `RunApprovals` as
 closing the account does (the Mac locks only at launch).
 
@@ -15,8 +16,8 @@ closing the account does (the Mac locks only at launch).
 
 An Ed25519 key made at random by Peel (`ApprovalKey.swift`), one per account
 on one device. It has nothing to do with the twelve words or the wallet, is
-never synced or backed up, and goes with the account (Forget). A new device
-makes its own and is given its own permission.
+never synced or backed up, and goes with the server (Remove) or the account
+(Forget). A new device makes its own and is given its own permission.
 
 - In the app the private half is a data-protection Keychain item behind
   `.userPresence`, `WhenPasscodeSetThisDeviceOnly`: the Keychain itself gives
@@ -27,29 +28,38 @@ makes its own and is given its own permission.
 - A development profile keeps it in an owner-only file and asks for the person
   itself. That is for testing; the file is not protected by Touch ID.
 
-## Setting up: why a link can't point Peel at a stranger's store
+## Setting up: why a link can't point Peel at a stranger's server
 
-Everything Peel trusts is pasted in by the person, in Account > Approvals:
+Everything Peel trusts is pasted in by the person, once, in Account >
+Connections > Private server:
 
-1. Create the approval key and give its public half to whoever runs the server.
-2. **Add a server**: `{ "store", "token", "trust" }`, the store's address
-   and token, and who may sign for the organization there (the trust record
-   the runner has in its own config). The store must be https; a development
-   profile also takes this machine over http.
-   For the private server Peel already has a connection to
-   (docs/server-tunnel.md) it is `{ "trust", "permission" }` in one: nothing in
-   it is secret, and there is no step 3.
-3. **Add permission**: the grant made for the approval key. Peel keeps it only
-   if the organization signed it, it has not run out and this key can sign
-   under it with nobody else's help.
+1. Connect private server shows one public key to copy. It is two, with a colon
+   between: this Mac's key for the tunnel, and the approval key in hex. Whoever
+   runs the server needs both, and the person need not know.
+2. The code they get back has an optional `approval`: the text of
+   `{ "trust", "permission" }`, who may sign for the organization (the trust
+   record the runner has in its own config) and the grant made for the approval
+   key. Peel takes the code only if the organization signed the grant, it has not
+   run out, it covers that server, and this key can sign under it with nobody
+   else's help.
 
-`peel://strut-run/approve?store=<url>&server=<name>&proposal=<32 hex>` then
-only *picks* one of those stores. `store=private-server` picks the private
-server, asked through its tunnel at the port that has now: a page is never told
-the port, and with no tunnel nobody is asked. A link to any other is refused before Peel
-contacts anything, and there is no link that adds or changes one, not even
-with a question: a yes to a stranger's organization would make every later check
-pass. The link has exactly those three fields; it carries no words to show.
+Nothing in `approval` is secret, and strut never gets it. It is signed on the
+owner's own machine, not on the server: a server that was broken into can hand
+out no right to approve. A code without one lets this Mac look, and leaves what
+the same server's last code gave. **New code** takes another at any time, for a
+new permission or a new connection. The row says what this Mac may approve and
+until when, or "View only".
+
+`RunStore` (`Profile.runStores`) keeps the `approval` and the ids approved last.
+Where the server is and its token are the tunnel's, given to `RunApprovals.door`
+while there is one.
+
+`peel://strut-run/approve?store=private-server&server=<name>&proposal=<32 hex>`
+then only says which request. It is read through the tunnel, at the port that
+has now: a page is never told the port, an address in a link is refused, and
+with no tunnel nobody is asked. No link adds or changes what Peel trusts, not
+even with a question: a yes to a stranger's organization would make every later
+check pass. The link has exactly those three fields; it carries no words to show.
 
 An app on Peel's own strut can have a button that opens such a link (the kit's
 `openLink`). Strut's page follows it by script, so WebKit does not call it a
@@ -134,40 +144,18 @@ samples, which are not copied: it says how to run them.
 
 ## Trying it
 
-With strut-run's own demo: a Lightning node on this Mac, test money only. You
-need Docker, and the test account `strutrun` ("First time on a Mac" below).
+With the demo of `stakwork/strut-rs-packages`: Lightning nodes on this Mac, test
+money only. You need Docker, and a development profile (docs/server-tunnel.md).
 
-1. In strut-run, run `./demo/start`. Open the app address it prints, all of it.
-2. In Peel's checkout, run `open -n .build/PeelApprovals.app --args -profile strutrun`.
-   This is a Peel of its own, beside the one you use.
-3. In that Peel, click your picture at the bottom left, then Approvals. Click
-   Create, then Copy. (It may offer dictation: "Not now".)
-4. In strut-run, run `./demo/peel <the key you copied>`. It prints two long lines.
-5. In Peel, click Add under "Servers you approve for" and paste the first line.
-   Then click Add permission and paste the second.
-6. In the app, choose Create invoice, fill it in and click "Ask for approval".
-   Don't click "Open signer": that is the stand-in Peel replaces.
-7. In strut-run, run `./demo/peel links` and copy the `peel://` link.
-8. In Peel's checkout, run `open -a "$PWD/.build/PeelApprovals.app" '<the link>'`.
-   Without `-a` the link goes to the Peel you use every day.
-9. Read it, click Approve and use Touch ID. The app then shows it ran.
+1. There, run `./demo/start`.
+2. In that Peel: Account > Connections > Connect private server, and copy the key.
+3. There, run `./demo/mac add <name> <the key>`. Paste the code it prints in Peel.
+4. Add app…, with the file `packages/lightning/strut/pack` makes.
+5. In the app, choose Create invoice, fill it in, Ask for approval, then Approve.
 
-A request lasts ten minutes; ask again if it ran out. The permission lasts 7
-days. After `docker compose down -v` the demo has new keys: in Peel, Remove the
-server and do steps 4 and 5 again.
-
-**First time on a Mac.** `scripts/try-approvals.sh` builds the app. The account
-needs no server: `peel --profile strutrun --server 127.0.0.1:9 --tribe-host
-127.0.0.1:9 init`, stopped once it says "connecting".
-
-**Without the demo**, `scripts/strut-run-demo.py <key>` takes the place of steps
-1, 4, 6 and 7: a stand-in store with published test keys. It prints what to
-paste and five links, says whether what Peel sent is signed right, and runs
-nothing. One of the links makes you read to the end first, and two Peel must refuse.
-
-Offscreen (`scripts/check-app.sh`), the drive's `approval` steps do the same;
-Touch ID is answered no there until `{"approval": "present"}`, and no system
-prompt is ever shown.
+Offscreen (`scripts/check-app.sh`), the drive's `server` and `approval` steps do
+the same; Touch ID is answered no there until `{"approval": "present"}`, and no
+system prompt is ever shown.
 
 ## Checked by hand
 

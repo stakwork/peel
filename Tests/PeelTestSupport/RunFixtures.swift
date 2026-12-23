@@ -8,7 +8,6 @@ import Foundation
 struct RunFixture {
     /// 2026-11-18, while `invoice` is good; on the real clock, pass `Date()`.
     static let now = Date(timeIntervalSince1970: 1_795_000_100)
-    static let storeURL = "https://store.example.com/run"
     static let proposal = "00112233445566778899aabbccddeeff"
     /// 2,500 sats on regtest, made and signed outside Peel by a throwaway key.
     static let invoice = "lnbcrt25u1p40mpkqpp5qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqssp5qgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqdq2vdhkven9v5xqxqqqrss9qrsgq9l9k237gtzc9mmrt9fds0da0lzew3qpcdg3h39n7js9hqes20y8szg3unkm34e57egmfqz4un4d0nkeakg2jnpc8cnnt7ddm0qaygtqqsu3ht4"
@@ -39,19 +38,16 @@ struct RunFixture {
         .object(["alg": .string("ed25519"), "key": .string(key.publicKey.rawRepresentation.hex)])
     }
 
-    static func setup(_ url: String = storeURL) -> String {
+    /// The organization's record: Alice or Bob signs for it.
+    static let trust: SignedJSON = {
         let people = SignedJSON.object(["need": .int(1), "of": .array([pub(alice), pub(bob)])])
-        let trust = SignedJSON.object(["v": .int(1), "org": .string("stakwork"), "seq": .int(1), "prev": .string(""),
-                                       "grants": people, "changes": people])
-        return String(decoding: SignedJSON.object([
-            "store": .string(url), "token": .string("store-secret"), "trust": trust,
-        ]).canonical, as: UTF8.self)
-    }
+        return .object(["v": .int(1), "org": .string("stakwork"), "seq": .int(1), "prev": .string(""),
+                        "grants": people, "changes": people])
+    }()
 
-    /// What is pasted for a private server: no address and no token.
-    func privateSetup() -> String {
-        let trust = (try! SignedJSON(Data(Self.setup().utf8))).object!["trust"]!
-        return String(decoding: SignedJSON.object(["trust": trust, "permission": Self.json(permission)]).canonical, as: UTF8.self)
+    /// What a server's code says this Mac may approve.
+    var approval: String {
+        String(decoding: SignedJSON.object(["trust": Self.trust, "permission": Self.json(permission)]).canonical, as: UTF8.self)
     }
 
     static func seconds(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970) }
@@ -132,7 +128,7 @@ struct RunFixture {
                 "servers/lsp/workflows/\(name).json": signed(action)]
     }
 
-    static func link(store: String = storeURL, server: String = "lsp", proposal: String = proposal) -> URL {
+    static func link(store: String = "private-server", server: String = "lsp", proposal: String = proposal) -> URL {
         var parts = URLComponents(string: "peel://strut-run/approve")!
         parts.queryItems = [.init(name: "store", value: store), .init(name: "server", value: server),
                             .init(name: "proposal", value: proposal)]

@@ -47,7 +47,6 @@ public struct RunReview: Sendable, Equatable, Identifiable {
         _ link: RunApprovalLink, store: RunStore, key: Data?, now: @Sendable () -> Date = { Date() },
         fetch: @Sendable (String) async throws(RunProblem) -> Data?
     ) async throws(RunProblem) -> RunReview {
-        guard link.store == store.url else { throw .unknownStore(Seller.host(of: link.store) ?? "") }
         guard let key else { throw .noKey }
         guard let permission = store.runPermission, let trust = store.trust else { throw .noPermission }
         guard !store.hasApproved(link.server, link.proposal) else { throw .alreadyApproved }

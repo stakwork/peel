@@ -5,8 +5,8 @@ import SwiftUI
 
 /// Account › Connections › Private server (`AppModel+Server`): added with this
 /// Mac's key and the code the server gives for it; then whether it answers,
-/// its app (added from a file, opened from here), New code while it does not
-/// answer, and Remove.
+/// what this Mac may approve there (docs/strut-run.md), its app (added from a
+/// file, opened from here), New code and Remove.
 struct ServerSection: View {
     @Environment(AppModel.self) private var model
     @State private var removing = false
@@ -44,6 +44,7 @@ struct ServerSection: View {
         Fact(code.server) {
             VStack(alignment: .leading, spacing: 2) {
                 status
+                permission
                 if let app = model.server.app {
                     Text(verbatim: [app.package, app.version].compactMap { $0 }.joined(separator: " ")).muted()
                 }
@@ -55,10 +56,8 @@ struct ServerSection: View {
                         Button("Open") { model.destination = .app(peer: nil, name: page.name) }
                             .buttonStyle(.peel(.outline))
                     }
-                    if [.refused, .silent].contains(model.server.status) {
-                        Button("New code") { model.server.adding = true }
-                            .buttonStyle(.peel(.outline))
-                    }
+                    Button("New code") { model.server.adding = true }
+                        .buttonStyle(.peel(.outline))
                     AddAppButton(place: .server, title: model.server.app == nil ? String(localized: "Add app…") : String(localized: "Update app…"))
                 }
                 InlineConfirm(trigger: String(localized: "Remove"), prompt: String(localized: "Remove \(code.server)?"),
@@ -68,6 +67,27 @@ struct ServerSection: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private var permission: some View {
+        if let permission = model.runApprovals.store?.permission, permission.approves {
+            let day = permission.expires.formatted(date: .abbreviated, time: .omitted)
+            if permission.expires <= .now {
+                Text("Your permission ran out \(day). Get a new code.").foregroundStyle(Theme.attention)
+            } else if let names = permission.workflows {
+                Text("Can approve until \(day): \(names.map(Self.title).formatted(.list(type: .and)))").muted()
+            } else {
+                Text("Can approve everything until \(day)").muted()
+            }
+        } else {
+            Text("View only").muted()
+        }
+    }
+
+    /// `create-invoice` as "Create invoice".
+    private static func title(_ name: String) -> String {
+        let words = name.replacing("-", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
     }
 
     @ViewBuilder private var status: some View {

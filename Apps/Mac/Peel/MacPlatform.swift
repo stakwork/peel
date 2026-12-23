@@ -35,6 +35,7 @@ struct MacPresence: AppPresence {
 
     func showBadge(_ count: Int) {
         NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
+        StatusBarController.shared.setUnread(count > 0)
     }
 
     /// Peel's page in System Settings > Notifications.

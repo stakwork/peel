@@ -758,7 +758,10 @@ is a short plan. Update the status and the journal when you finish something.
 - `Apps/Mac/Peel/` — the SwiftUI Mac app over `PeelUI` (the target "Peel macOS" of `Apps/Peel.xcodeproj`, see `Apps/`): `MacPlatform`
   (`Platform.mac()`: `MacPresence`, `LiveKitCalls`, and
   `MenuPresenter`, `MediaPlayback`, `WebPane` and `CallSession` conforming;
-  `CallStore.session` and `AppModel.web`, the Mac's own types), `AppModel+Agent`
+  `CallStore.session` and `AppModel.web`, the Mac's own types), `StatusBarController`
+  (the macOS menu bar icon: monochrome `PeelGlyph` with a bottom-right blue
+  (`Theme.accent`) dot when `MacPresence.showBadge` has unread messages, clicking brings `MainWindow`
+  to the front; off in offscreen mode), `AppModel+Agent`
   (`MacAgent`, the `AgentHost` that holds the memory, Peel's strut and the
   automations, which `AppModel` reaches as `macAgent`; opening the
   account's `AgentSession` (the connected model, the name, the rules and

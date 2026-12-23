@@ -115,6 +115,38 @@ struct RunApprovalsTests {
         #expect(store.objects.withLock { $0[request.key] } == request.data)
     }
 
+    /// It ran out while it waited to be sent: the store would take it, and the server never do it.
+    @Test func whatRanOutIsNotSent() async throws {
+        let store = try await Store()
+        let approvals = try open(store)
+        let review = try await review(approvals, store)
+        store.down.withLock { $0 = true }
+        approvals.approve()
+        guard case .unsent = try await settled(approvals) else { Issue.record("sent"); return }
+        store.down.withLock { $0 = false }
+        approvals.sendAgain(at: review.expires)
+        #expect(try await settled(approvals) == .refused(RunProblem.ranOut.description))
+        #expect(store.requests.isEmpty)
+    }
+
+    /// The link that started Peel comes before the tunnel to a server set up
+    /// here: it can be tried again, and no new code is asked for.
+    @Test func aLinkBeforeTheTunnelIsToldToTryAgain() async throws {
+        let temp = TempProfile()
+        let profile = Profile(developmentAt: temp.url)
+        var setup = try ServerFixture.setup()
+        let offer = try ServerFixture.offer(for: setup)
+        let signing = try await setup.approval(server: "garden", signKey: ServerFixture.signKey, now: Date()) { $0.contains("/offers/") ? offer : nil }
+        setup.keep(try await signing.sign(with: ServerFixture.keeper(), reason: "look"))
+        try FileManager.default.createDirectory(at: temp.url, withIntermediateDirectories: true)
+        try setup.write(to: profile.serverSetup)
+        try ServerFixture.owner.rawRepresentation.write(to: temp.url.appendingPathComponent("server-owner"))
+        let approvals = RunApprovals()
+        approvals.take(F.link(server: "garden"))
+        approvals.open(profile)
+        #expect(try await settled(approvals) == .refused("The server's store didn't answer. Try again."))
+    }
+
     /// Closed before the store ever got it: not lost, the link asks again.
     @Test func anApprovalThatWasNeverSentCanBeGivenAgain() async throws {
         let store = try await Store()

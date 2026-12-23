@@ -32,7 +32,11 @@ public final class ServerOwner {
 
     init(kept: any SecretItem, item: any SecretItem, keeper: any ApprovalKeeper, appFile: URL) {
         (self.kept, self.item, self.keeper, self.appFile) = (kept, item, keeper, appFile)
-        do { setup = try ServerSetup.read(item) } catch {
+        do {
+            setup = try ServerSetup.read(item)
+            // Removing it was cut short: the code went, and this is what is left.
+            if setup?.needsCode == false, try KeptServer.existing(in: kept)?.code == nil { try forget() }
+        } catch {
             problem = PeelError.noted(error, couldNot: String(localized: "read your server's setup", table: "Shared"))
         }
     }
@@ -118,7 +122,10 @@ public final class ServerOwner {
         return file
     }
 
-    public func addedApp() throws {
+    /// The app is there, from `file`: one picked while that went in still waits.
+    /// Nil for one the person added just now, whichever waited.
+    public func addedApp(_ file: Data? = nil) throws {
+        if let file, SHA256.hash(data: file).hex != setup?.waitingApp { return }
         try change { $0.waitingApp = nil }
         try? FileManager.default.removeItem(at: appFile)
     }
@@ -230,8 +237,8 @@ public final class ServerOwner {
             let (code, store) = try reach()
             guard let setup else { return }
             let review = try await setup.approval(on: store, server: code.server, signKey: code.signKey)
-            // Another file, or no more, meanwhile.
-            guard self.setup == setup, !closed else { return }
+            // Another file or another server's code, or no more, meanwhile.
+            guard self.setup == setup, link?.code == code, !closed else { return }
             self.review = review
         }
     }

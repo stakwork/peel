@@ -39,6 +39,8 @@ struct RunAction: Sendable, Equatable {
     let hash: String
     let level: RunLevel
     let steps: [String]
+    /// How many seconds apart it runs by itself; nil for one that runs when asked.
+    let every: Int64?
     let title: String
     let fields: [Field]
     private let titleParts: [Part]
@@ -63,6 +65,9 @@ struct RunAction: Sendable, Equatable {
         guard let inputs = try manifest.value("input").object, inputs.keys.allSatisfy(RunNames.isField) else { throw SignedJSON.Unreadable() }
         if let every = manifest.optional("every") {
             guard level == .look, inputs.isEmpty, let seconds = every.int, seconds >= 10 else { throw SignedJSON.Unreadable() }
+            self.every = seconds
+        } else {
+            self.every = nil
         }
         steps = try SignedFields.names(manifest.value("steps"), RunNames.isStep)
         var does: [String: String] = [:]
@@ -181,6 +186,22 @@ struct RunAction: Sendable, Equatable {
     /// them change something. So a new kind of server needs nothing new here.
     var effects: [String] {
         steps.filter { !Self.plainSteps.contains($0) }.map { step in does[step].map { "\($0) (\(step))" } ?? step }
+    }
+
+    /// The same in the author's words alone, for where the steps are shown
+    /// apart; none for one that only looks.
+    var changes: [String] {
+        level == .look ? [] : steps.filter { !Self.plainSteps.contains($0) }.map { does[$0] ?? $0 }
+    }
+
+    /// The title before anyone asked for it: its values are yet to come.
+    var openTitle: String {
+        titleParts.map { if case .text(let text) = $0 { text } else { "…" } }.joined()
+    }
+
+    /// Its title, its steps by name and how often it runs, as one text.
+    var bounds: String {
+        ([openTitle] + steps + (every.map { [String(localized: "Every \($0) seconds", table: "Shared")] } ?? [])).joined(separator: "\n")
     }
 
     private enum Part: Equatable { case text(String), field(String) }

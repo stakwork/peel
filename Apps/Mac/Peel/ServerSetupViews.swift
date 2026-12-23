@@ -99,9 +99,10 @@ struct ServerApproveForm: View {
             if let review = owner.review {
                 FactList(labelWidth: 110) {
                     ServerTextFact(String(localized: "It can"), review.can.joined(separator: "\n"))
-                    ForEach(review.actions) { action in
-                        ServerTextFact(String(localized: "It will"), ([action.title] + action.effects).joined(separator: "\n"))
-                    }
+                    let will = review.actions.filter { !$0.asksFirst }.flatMap(\.does), asks = review.actions.filter(\.asksFirst).flatMap(\.does)
+                    if !will.isEmpty { ServerTextFact(String(localized: "It will"), will.joined(separator: "\n")) }
+                    if !asks.isEmpty { ServerTextFact(String(localized: "Asks you first"), asks.joined(separator: "\n")) }
+                    if !review.people.isEmpty { ServerTextFact(String(localized: "People"), review.people.joined(separator: "\n")) }
                     ServerTextFact(String(localized: "Until"), review.until.formatted(date: .abbreviated, time: .omitted))
                     // Whatever its maker's words above say, this is all it can use.
                     Fact(String(localized: "In detail")) {

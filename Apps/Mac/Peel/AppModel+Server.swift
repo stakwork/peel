@@ -78,6 +78,8 @@ extension AppModel {
         guard let profile else { return }
         // `own` stays: a request approved there may still have to go out.
         runApprovals.door = nil
+        // Its port with it: nothing may give strut that one any more.
+        server.tunnel?.stop()
         server.owner?.disconnected()
         server.given = false
         readServerOwner()
@@ -171,6 +173,11 @@ extension AppModel {
     func addServer(_ text: String) -> String? {
         guard let code = ServerCode(text) else { return String(localized: "That is not a whole code. Copy it again.") }
         guard let profile else { return String(localized: "Peel's account is not open.") }
+        // One set up here takes no code this way, not even while it can't be read.
+        readServerOwner()
+        if let owner = server.owner, owner.setup != nil || owner.problem != nil {
+            return owner.problem ?? String(localized: "Remove your server first.")
+        }
         do {
             try runApprovals.set(code.approval, server: code.server)
             try KeptServer.read(in: profile.server).with(code: text).keep(in: profile.server)
@@ -215,7 +222,7 @@ extension AppModel {
                 let app = try await client.readApp(file)
                 if !app.isHere { try await client.addApp(file, app) }
                 guard server.owner === owner else { return }
-                try owner.addedApp()
+                try owner.addedApp(file)
                 server.app = try await client.serverApp()
                 server.problem = nil
                 refreshApps(force: true)
@@ -239,7 +246,7 @@ extension AppModel {
     private func offerApprovals(_ code: ServerCode, port: Int) {
         runApprovals.door = code.door(port: port)
         runApprovals.own = server.owner.flatMap { owner in
-            owner.store().map { RunApprovals.Own(store: $0, keeper: owner.approvalKeeper) { [weak owner] in owner?.noteApproved($0) } }
+            owner.setup.map { RunApprovals.Own(store: $0.store(through: nil), keeper: owner.approvalKeeper) { [weak owner] in owner?.noteApproved($0) } }
         }
     }
 

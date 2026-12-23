@@ -95,26 +95,28 @@ extension AutomationsClient {
         return app
     }
 
-    /// Installs `file`, which `readApp` read as `app`. strut takes no other
-    /// version over one that is there: the old one is removed first, with what
-    /// it saved, and put back when the new one is not there in the end.
     /// Why an app whose `Installed` is not `replaceable` stays as it is.
     public static var keepsItsOwn: PeelError {
         PeelError(String(localized: "The one here was changed or is kept up to date some other way, so it can't be replaced.", table: "Shared"))
     }
 
+    /// Throws why `app` can't take the place of the one that is there, if there is one.
+    public func checkReplaceable(_ app: AppPackage, ours: Bool = false) async throws {
+        guard let old = app.installed, !app.isHere else { return }
+        guard ours ? old.untouched : old.replaceable else { throw Self.keepsItsOwn }
+        guard try await !holdsOthers(under: old.pages) else {
+            throw PeelError(String(localized: "You have pages of your own under this app's. Ask your assistant to move them, then try again.", table: "Shared"))
+        }
+    }
+
+    /// Installs `file`, which `readApp` read as `app`. strut takes no other
+    /// version over one that is there: the old one is removed first, with what
+    /// it saved, and put back when the new one is not there in the end.
     /// `patience`: how long strut may say nothing. `ours`: a page Peel put
     /// there itself, for which strut keeps no word of how it came.
     public func addApp(_ file: Data, _ app: AppPackage, ours: Bool = false, patience: Duration = .seconds(30)) async throws {
         guard !app.isHere else { return }
-        if let old = app.installed {
-            guard ours ? old.untouched : old.replaceable else {
-                throw Self.keepsItsOwn
-            }
-        }
-        guard try await !holdsOthers(under: app.installed?.pages ?? []) else {
-            throw PeelError(String(localized: "You have pages of your own under this app's. Ask your assistant to move them, then try again.", table: "Shared"))
-        }
+        try await checkReplaceable(app, ours: ours)
         var held = false
         do {
             if app.installed != nil {

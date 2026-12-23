@@ -124,8 +124,12 @@ struct ServerSetupTests {
         let now = Date(), presence = RunFixture.Presence()
         let signing = try await setup.approval(server: "garden", signKey: F.signKey, now: now) { [store = try store(setup)] in store[$0] }
         #expect(signing.can == ["Can see the beds. Can't water."])
-        #expect(signing.actions.map(\.title) == ["Watch the garden", "Water the garden"])
-        #expect(signing.actions.map(\.effects) == [[], ["Opens the tap (garden/water)"]])
+        // What looks goes by its title; what changes something by what its maker says it does, asked each time.
+        #expect(signing.actions.map(\.does) == [["Watch the garden"], ["Opens the tap"]])
+        #expect(signing.actions.map(\.asksFirst) == [false, true])
+        // Each step by its own name below, whatever the words above say.
+        #expect(signing.bounds.suffix(2) == ["Watch the garden\ngarden/look\nreport\nEvery 60 seconds", "Water the garden\ngarden/water"])
+        #expect(signing.people == [])
         setup.keep(try await signing.sign(with: F.keeper(presence), reason: "look"))
         #expect(presence.reasons == ["look"])
         #expect(setup.stage == .send)
@@ -142,6 +146,19 @@ struct ServerSetupTests {
         #expect(try body(setup.unsent, "secrets/read") == RunFixture.json(F.secret))
         let watch = try #require(body(setup.unsent, "workflows/watch").object)
         #expect(watch["version"] == .int(1) && .object(watch.filter { $0.key != "version" }) == RunFixture.json(F.watch))
+    }
+
+    /// A title's fields have no values yet, and a step its maker says nothing of still shows.
+    @Test func anActionsWordsNeverShowBraces() async throws {
+        func does(_ steps: String) async throws -> [String] {
+            let action = #"{"name":"water","yaml":"steps: []\n","manifest":{"level":"fix","steps":[\#(steps)],"secrets":[],"title":"Water {beds} beds ({beds})","input":{"beds":{"type":"int","min":1,"max":9,"label":"Beds"}}}}"#
+            let setup = try F.setup(F.file(workflows: "[\(action)]"))
+            let signing = try await setup.approval(server: "garden", signKey: F.signKey, now: Date()) { [store = try store(setup)] in store[$0] }
+            #expect(signing.actions.allSatisfy(\.asksFirst) && !signing.bounds.joined().contains("{"))
+            return signing.actions.flatMap(\.does)
+        }
+        #expect(try await does(#""log""#) == ["Water … beds (…)"])
+        #expect(try await does(#""garden/water","log""#) == ["garden/water"])
     }
 
     @Test func aCancelledTouchIDSignsNothing() async throws {

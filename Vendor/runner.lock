@@ -1,2 +1,2 @@
-# stakwork/sphinx master at the merge of #451 (the daemon's proposal posts, wasm/daemon only), after #450 (runner: a room on each peer under its own actor, PUT /peers actors).
-19b9225cd5e691e7ab19f7527bb24a3d259d7ef3
+# stakwork/sphinx master at the merge of #477 (mixer preimage check), after #460 and #462 (the core follows the LSP's new key: a reply to an owner whose route hint names the new key finds its route).
+7683794e9c62d3da5585f25f0ff070066d6a305b

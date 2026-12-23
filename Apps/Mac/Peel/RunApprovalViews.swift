@@ -193,6 +193,12 @@ struct RunApprovalsSection: View {
                 }
             }
             SettingsSection(String(localized: "Servers you approve for")) {
+                // The server set up from this Mac: looked after in Connections.
+                if let mine = approvals.ownPermission {
+                    Fact(mine.servers.formatted(.list(type: .and))) {
+                        Text(RunStoreRow.words(mine)).muted()
+                    } trailing: { EmptyView() }
+                }
                 ForEach(approvals.stores) { RunStoreRow(store: $0) }
                 if adding {
                     PasteForm(label: String(localized: "Server setup"), helper: String(localized: "From whoever runs the server"),
@@ -255,18 +261,17 @@ private struct RunStoreRow: View {
 
     @ViewBuilder private var permission: some View {
         if let permission = store.permission {
-            let servers = permission.servers.formatted(.list(type: .and))
-            let day = permission.expires.formatted(date: .abbreviated, time: .omitted)
-            if permission.expires <= .now {
-                Text("Permission ran out \(day)")
-            } else if permission.approves {
-                Text("Approves for \(servers) until \(day)")
-            } else {
-                Text("Only looks at \(servers) until \(day)")
-            }
+            Text(Self.words(permission))
         } else {
             Text("No permission yet")
         }
+    }
+
+    static func words(_ permission: RunStore.Permission) -> String {
+        let servers = permission.servers.formatted(.list(type: .and))
+        let day = permission.expires.formatted(date: .abbreviated, time: .omitted)
+        if permission.expires <= .now { return String(localized: "Permission ran out \(day)") }
+        return permission.approves ? String(localized: "Approves for \(servers) until \(day)") : String(localized: "Only looks at \(servers) until \(day)")
     }
 }
 

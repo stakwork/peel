@@ -6,12 +6,14 @@ private connection to it, and the app reaches it as an address on this Mac.
 
 **Status (2026-12-22).** Built: the tunnel, Account > Connections >
 Private server, adding the server's app from a file. One server at a time. The person's
-approvals (Touch ID) are not here.
+approvals (Touch ID) are in [server-setup.md](server-setup.md), with setting a server
+up from Peel; this page is the connection, and a server someone else set up.
 
 ## What the person does
 
-1. Connect private server shows this Mac's public key. They give it to their server.
-2. The server prints a code. They paste it, and the row says Connected.
+1. Connect private server shows this Mac's name and public key. They send it to
+   whoever set the server up (or give the key alone to the server's own command).
+2. They get a code back. They paste it, and the row says Connected.
 3. Add app… puts the server's app on Peel's strut (docs/add-app.md).
 
 While the server refuses or does not answer, New code takes another code for the

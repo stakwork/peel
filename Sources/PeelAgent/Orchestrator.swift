@@ -200,7 +200,7 @@ public enum Orchestrator {
                 """),
             displayPrompt, AgentMessageLink.instruction, SphinxTools.systemPrompt, waiting,
             SphinxTools.sendPrompt(tool: DeviceStep.send.type), workspacesPrompt, memoryPrompt, automationsPrompt,
-            commitmentsPrompt, diagnosticsPrompt, attachmentsPrompt,
+            commitmentsPrompt, diagnosticsPrompt, attachmentsPrompt, ServerPage.prompt,
         ].joined(separator: " ")
 
     /// How the chat agent handles DM replies about tracked commitments and

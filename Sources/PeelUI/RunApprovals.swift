@@ -41,7 +41,37 @@ public final class RunApprovals {
     /// Counts what is on screen: an answer for one that is gone is dropped.
     @ObservationIgnored private var turn = 0
 
+    /// The server set up from this Mac, while Peel's own tunnel to it runs.
+    private var own: Own?
+    /// The request on screen is that server's: found again by this, since the
+    /// tunnel's port is another one each time.
+    @ObservationIgnored private var isOwn = false
+
     public init() {}
+
+    /// The person's own server (docs/server-setup.md): its objects through the
+    /// tunnel, the key it obeys, and who keeps what was approved. Only Peel
+    /// itself puts one here; a link that names its port picks it, as it does any other.
+    public struct Own {
+        var store: RunStore
+        let keeper: any ApprovalKeeper
+        let noteApproved: @MainActor (RunStore) -> Void
+
+        public init(store: RunStore, keeper: any ApprovalKeeper, noteApproved: @escaping @MainActor (RunStore) -> Void) {
+            (self.store, self.keeper, self.noteApproved) = (store, keeper, noteApproved)
+        }
+    }
+
+    /// The tunnel to it opened, with what is approved there; nil once it closed.
+    public func use(own: Own?) { self.own = own }
+
+    /// What may be approved on it, for Account › Approvals.
+    public var ownPermission: RunStore.Permission? { own?.store.permission }
+
+    /// The store the request on screen came from, as it is reached now.
+    private func store(of review: RunReview) -> RunStore? {
+        isOwn ? own?.store : stores.first { $0.url == review.link.store }
+    }
 
     func open(_ profile: Profile) {
         open(kept: profile.runStores, keeper: profile.approvalKey, allowsLoopback: profile.kind == .development)
@@ -67,6 +97,7 @@ public final class RunApprovals {
     /// The account closed: nothing of it stays on screen or in memory.
     func close() {
         leave(nil)
+        own = nil
         (stores, publicKey, problem) = ([], nil, nil)
         (kept, keeper) = (nil, nil)
     }
@@ -85,12 +116,14 @@ public final class RunApprovals {
             return leave(.refused(String(localized: "That approval link doesn't work.", table: "Shared")))
         }
         // A store that was not set up here is never asked anything.
-        guard let store = stores.first(where: { $0.url == link.store }) else {
+        let mine = own.flatMap { $0.store.url == link.store ? $0 : nil }
+        guard let store = mine?.store ?? stores.first(where: { $0.url == link.store }) else {
             let host = TextLine.clean(Seller.host(of: link.store) ?? "", max: 80)
             return leave(.refused(RunProblem.unknownStore(host).description))
         }
         leave(.reading(link))
-        let (turn, key) = (turn, publicKey)
+        isOwn = mine != nil
+        let (turn, key) = (turn, mine == nil ? publicKey : try? mine?.keeper.publicKey())
         work = Task {
             do {
                 let review = try await store.review(link, key: key)
@@ -103,7 +136,7 @@ public final class RunApprovals {
 
     /// Approve: Touch ID or the passcode, the signature, then the store.
     public func approve() {
-        guard case .asking(let review, _) = stage, let keeper else { return }
+        guard case .asking(let review, _) = stage, let keeper = isOwn ? own?.keeper : keeper else { return }
         stage = .approving(review)
         let turn = turn
         work = Task {
@@ -115,7 +148,7 @@ public final class RunApprovals {
             } catch {
                 guard turn == self.turn else { return }
                 // A key the device let go of shows as none, so it can be made again.
-                publicKey = try? keeper.publicKey()
+                publicKey = try? self.keeper?.publicKey()
                 stage = .asking(review, problem: PeelError.noted(error))
             }
         }
@@ -130,15 +163,25 @@ public final class RunApprovals {
 
     private func send(_ request: SignedRequest, for review: RunReview) async {
         let turn = turn
-        guard let store = stores.first(where: { $0.url == review.link.store }) else {
+        guard let store = store(of: review) else {
+            // Its tunnel is away for a moment.
+            if isOwn {
+                stage = .unsent(review, request, problem: ServerProblem.failed.description)
+                return
+            }
             return leave(.refused(RunProblem.noPermission.description))
         }
         do {
             try await store.send(request)
             // Only once the store has it: one that never got there can be
             // approved again, and the runner runs an id at most once.
-            try? change { stores in
-                if let index = stores.firstIndex(where: { $0.url == store.url }) { stores[index].noteApproved(review) }
+            if isOwn {
+                own?.store.noteApproved(review)
+                if let own { own.noteApproved(own.store) }
+            } else {
+                try? change { stores in
+                    if let index = stores.firstIndex(where: { $0.url == store.url }) { stores[index].noteApproved(review) }
+                }
             }
             if turn == self.turn { stage = .sent(review) }
         } catch {
@@ -148,7 +191,7 @@ public final class RunApprovals {
 
     /// Decline: nothing is signed, and the store is told so.
     public func decline() {
-        guard case .asking(let review, _) = stage, let store = stores.first(where: { $0.url == review.link.store }) else { return }
+        guard case .asking(let review, _) = stage, let store = store(of: review) else { return leave(nil) }
         leave(nil)
         Task { await store.decline(review) }
     }

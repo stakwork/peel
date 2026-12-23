@@ -138,9 +138,18 @@ extension ServerSetup {
         guard permission.expires > now else { throw ServerProblem.ended }
         guard Set(people.map(\.key)).count == people.count, Set(people.map(\.name)).count == people.count,
               Set(people.map(\.host)).count == people.count else { throw ServerProblem.keyTaken }
+        let there = try await listVersion(server: approved.server, signKey: approved.signKey, fetch)
         let item = try await next(.macs, "macs", ["macs": .array(people.map(\.json))], server: approved.server,
-                                  kept: approved.bodies, trust: trust, fetch)
+                                  kept: approved.bodies, above: there, trust: trust, fetch)
         return try signing([item], server: approved.server, signKey: approved.signKey, file: file, under: permission.grant, now: now)
+    }
+
+    /// The version of the list of people the server says it has; 0 for none,
+    /// or when it says nothing its key signed.
+    func listVersion(server: String, signKey: String, _ fetch: Fetch) async throws -> Int64 {
+        guard let data = try await get("servers/\(server)/info.json", fetch),
+              let info = try? RunnerSigned.open(data, kind: "info", server: server, signKey: signKey) else { return 0 }
+        return info.object?["macs"]?.int ?? 0
     }
 
     private func get(_ key: String, _ fetch: Fetch) async throws -> Data? {
@@ -177,15 +186,16 @@ extension ServerSetup {
     /// if nothing in it changed, or one more. Anyone with the code can put
     /// one there with the highest version there is, after which no other
     /// would count: one that isn't ours is not counted from, and after it
-    /// comes the time, which is above any counted from 1.
+    /// comes the time, which is above any counted from 1. Never at or below
+    /// `above`, which the server has already gone past.
     private func next(_ kind: RunSigned.Kind, _ place: String, _ content: [String: SignedJSON], server: String, kept: [String: Data],
-                      trust: BaklavaTrust, _ fetch: Fetch) async throws -> Item {
+                      above: Int64 = 0, trust: BaklavaTrust, _ fetch: Fetch) async throws -> Item {
         let (last, foreign) = try await last(kind, place, kept[place], server: server, trust: trust, fetch)
         let version = last?.object?["version"]?.int ?? 0
         func body(_ version: Int64) -> SignedJSON { .object(content.merging(["version": .int(version)]) { $1 }) }
-        if let last, last == body(version) { return Item(kind: kind, place: place, body: last) }
+        if let last, version >= above, last == body(version) { return Item(kind: kind, place: place, body: last) }
         let next = foreign && last == nil ? max(1, Int64(Date().timeIntervalSince1970)) : version + 1
-        return Item(kind: kind, place: place, body: body(next))
+        return Item(kind: kind, place: place, body: body(max(next, above + 1)))
     }
 
     private func latest(_ kind: RunSigned.Kind, _ place: String, _ kept: Data, server: String, trust: BaklavaTrust,

@@ -18,7 +18,14 @@ final class ServerState {
     var problem: String?
     /// The form is open.
     var adding = false
+    /// Setting it up from here, and what its owner does since (docs/server-setup.md).
+    var owner: ServerOwner?
     @ObservationIgnored let tunnel = ServerTunnel()
+    /// strut has the code, at the tunnel's port of now.
+    @ObservationIgnored var given = false
+    @ObservationIgnored var settling = false
+    /// Said once each time Peel runs, not each time it connects.
+    @ObservationIgnored var saidItEnds = false
     /// The connecting under way, and which one it is: an older one's end changes nothing.
     @ObservationIgnored var opening: Task<Void, Never>?
 
@@ -26,6 +33,9 @@ final class ServerState {
         opening?.cancel()
         opening = nil
         tunnel?.stop()
+        owner?.close()
+        owner = nil
+        given = false
         publicKey = nil
         code = nil
         status = .connecting
@@ -56,6 +66,10 @@ extension AppModel {
     /// where it is: each time strut starts, and once a server is added.
     func connectServer() {
         guard let profile else { return }
+        runApprovals.use(own: nil)
+        server.owner?.disconnected()
+        server.given = false
+        readServerOwner()
         let found = Result { try KeptServer.existing(in: profile.server) }
         // None given: strut has none either.
         if case .success(let none) = found, none?.code == nil { return }
@@ -70,12 +84,21 @@ extension AppModel {
         server.status = .connecting
         server.problem = nil
         // Still starting: again once it runs (`lookForMemory`).
-        guard let strut = memoryServer else { return }
+        guard let strut = memoryServer, let owner = server.owner else { return }
+        // Whether it was set up here can't be read now: strut is told of no server yet.
+        if owner.setup == nil, let problem = owner.problem {
+            server.status = .silent
+            server.problem = problem
+            return connectServer(in: .seconds(10))
+        }
         let client = AutomationsClient(server: strut)
         // It should not: a moment, then once more. Its port is free for any
         // program now, so nothing is asked there, and strut forgets it.
         tunnel.onEnd = { [weak self] in
             self?.server.opening?.cancel()
+            self?.runApprovals.use(own: nil)
+            self?.server.owner?.disconnected()
+            self?.server.given = false
             self?.server.status = .silent
             self?.server.opening = Task {
                 try? await client.removeServer()
@@ -88,7 +111,8 @@ extension AppModel {
                 try await client.removeServer()
                 let port = try await tunnel.start(kept, code)
                 guard !Task.isCancelled else { return }
-                try await client.setServer(code, port: port)
+                owner.opened(code, port: port)
+                try await settleServer()
                 server.app = try await client.serverApp()
                 // Now and then, for as long as it is the server: a Mac that slept, a server that was away.
                 var silent = 0
@@ -100,10 +124,19 @@ extension AppModel {
                     case .refused: .refused
                     case .silent: .silent
                     }
+                    var waits = answer != .connected
+                    switch answer {
+                    case .connected:
+                        waits = await !owner.connected()
+                        guard !Task.isCancelled else { return }
+                        try await settleServer()
+                    case .silent: owner.noAnswer()
+                    case .refused: break
+                    }
                     // Away this long, two minutes or more: the tunnel itself may be stuck. A new one.
                     silent = answer == .silent ? silent + 1 : 0
                     if silent == 12 { return connectServer() }
-                    try await Task.sleep(for: .seconds(answer == .connected ? 60 : 10))
+                    try await Task.sleep(for: .seconds(waits ? 10 : 60))
                 }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -137,6 +170,95 @@ extension AppModel {
         return nil
     }
 
+    // MARK: One set up from here
+
+    /// Reads what is kept of a server set up here; again while there is none.
+    func readServerOwner() {
+        guard let profile, server.owner?.setup == nil else { return }
+        server.owner = ServerOwner(profile)
+    }
+
+    /// strut gets the code, and the app is added, once the person approved
+    /// what the server may do: whoever does it first, the tunnel's own turn or
+    /// Approve.
+    private func settleServer() async throws {
+        guard !server.settling, let owner = server.owner, let code = server.code, owner.allows(code), let strut = memoryServer,
+              let port = server.tunnel?.port else { return }
+        server.settling = true
+        defer { server.settling = false }
+        let client = AutomationsClient(server: strut)
+        if !server.given {
+            try await client.setServer(code, port: port)
+            // Another tunnel meanwhile: it tells strut of its own port.
+            guard server.owner === owner, server.tunnel?.port == port else { return }
+            server.given = true
+        }
+        offerApprovals()
+        if owner.setup?.stage == .app {
+            let file = try owner.waitingApp()
+            let app = try await client.readApp(file)
+            if !app.isHere { try await client.addApp(file, app) }
+            guard server.owner === owner else { return }
+            try owner.addedApp()
+            server.app = try await client.serverApp()
+            refreshApps(force: true)
+        }
+        if !server.saidItEnds, let setup = owner.setup, setup.stage == .done, setup.needsRenewal(), let ends = setup.ends {
+            server.saidItEnds = true
+            notice = String(localized: "Your server: \(ServerWords.ends(ends)). Renew it in Account › Connections.")
+        }
+    }
+
+    /// Its requests are approved here too, with the key it obeys, while the tunnel runs.
+    private func offerApprovals() {
+        guard let owner = server.owner, owner.setup != nil, let store = owner.store() else { return runApprovals.use(own: nil) }
+        runApprovals.use(own: RunApprovals.Own(store: store, keeper: owner.approvalKeeper) { [weak owner] in owner?.noteApproved($0) })
+    }
+
+    /// Set up a server: makes the line from the app that was picked. Nil when done; else why not.
+    func startServer(at typed: String) -> String? {
+        readServerOwner()
+        guard let app = addingApp.app, let file = addingApp.sets, let owner = server.owner, server.code == nil else {
+            return ServerProblem.noFile.description
+        }
+        guard let place = ServerPlace(typed) else { return ServerProblem.badAddress.description }
+        do {
+            try owner.start(app, addingApp.file, sets: file, at: place)
+        } catch {
+            return PeelError.noted(error, couldNot: String(localized: "make the line"))
+        }
+        addingApp.close()
+        return nil
+    }
+
+    /// The code the line ended with. Nil when it is kept; else why not.
+    func takeServerCode(_ text: String) -> String? {
+        do { try server.owner?.take(code: text) } catch { return PeelError.noted(error) }
+        connectServer()
+        return nil
+    }
+
+    /// What the owner does with Touch ID, and what follows from it.
+    func asServerOwner(_ body: @MainActor (ServerOwner) async -> Bool) async -> Bool {
+        guard let owner = server.owner else { return false }
+        let done = await body(owner)
+        guard server.owner === owner else { return false }
+        do { try await settleServer() } catch {
+            server.problem = PeelError.noted(error, couldNot: String(localized: "add the app"))
+        }
+        return done
+    }
+
+    /// Back to the line: the server no longer knows this Mac, or never answered.
+    func showServerLine() {
+        do { try server.owner?.showLine() } catch { server.problem = PeelError.noted(error) }
+    }
+
+    /// Leaves an update of its app, or the line shown again.
+    func leaveServerUpdate() {
+        do { _ = try server.owner?.cancel() } catch { server.problem = PeelError.noted(error) }
+    }
+
     /// Closes the tunnel and forgets the server, this Mac's key for it included.
     func removeServer() async {
         guard let profile else { return }
@@ -149,8 +271,11 @@ extension AppModel {
         server.opening?.cancel()
         do {
             try await AutomationsClient(server: strut).removeServer()
+            try server.owner?.forget()
             try profile.server.delete()
+            runApprovals.use(own: nil)
             server.close()
+            readServerOwner()
         } catch {
             connectServer()
             server.problem = PeelError.noted(error, couldNot: String(localized: "remove your server"))
@@ -160,5 +285,14 @@ extension AppModel {
     /// Its app's page, once Apps has read it.
     var serverAppPage: WorkspaceApp? {
         server.app.flatMap { app in localApps.apps.first { $0.isOwn && $0.name.hasPrefix(app.package + "/") } }
+    }
+}
+
+/// What Peel says of a server set up from here.
+enum ServerWords {
+    static func ends(_ date: Date, now: Date = Date()) -> String {
+        guard date > now else { return String(localized: "Ended") }
+        let days = Int((date.timeIntervalSince(now) / 86_400).rounded(.up))
+        return String(localized: "Ends in \(days) days")
     }
 }

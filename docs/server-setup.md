@@ -1,0 +1,83 @@
+# Setting up a person's own server
+
+A person connects a server of their own with one line pasted on it. Everything
+else happens in Peel, and no secret is ever shown. The server's half is
+strut-run (`strut-rs`, its `docs/FORMATS.md`); [server-tunnel.md](server-tunnel.md)
+is the connection, [strut-run.md](strut-run.md) approving a request.
+
+**Status (2026-12-23).** Built, on the Mac: setting up, adding and removing a
+person, renewing, the app's updates, approving the server's requests, and Jamie's page.
+Peel knows no kind of server: what one can do comes from its app.
+
+## What the person does
+
+1. **Set up a server** (Account, Connections, Private server) and picks the app's file.
+   Peel shows who the file says made it, its fingerprint and where the program for
+   the server is downloaded from. They type the server's address.
+2. Peel shows **one line**. They paste it on the server and open its UDP port.
+3. The line ends with a code. They paste it in Peel.
+4. Peel shows what the server can do, what it will do and until when. **Approve**
+   asks for Touch ID once. The app is added.
+
+**Add a person**: the other Mac's Connect private server shows its name and key;
+the owner pastes that, names them, Touch ID, then sends them the code from Copy their code.
+**Renew** shows from 14 days before the end of the 90, and works after it.
+**Update app…** asks for approval again when what the server does is new, and shows
+a new line when its program is.
+
+Only the Mac that set the server up can do any of this. A lost Mac: set it up again
+from the new one, with a new line on the same server.
+
+## How it works
+
+| | |
+| --- | --- |
+| `ServerFile`, `PackageZip` | `server.json` out of the app's zip, held to a strict form: everything in the line is checked before a person pastes it in a shell. The zip is believed only when it is byte for byte what strut read (the same digest) |
+| `ServerSetup` | the record (`Profile.serverSetup`), kept before each next step, so Peel can quit at any of them. Its `stage` picks the screen. No secret in it |
+| `Profile.serverOwner` | the Ed25519 key the server obeys: made for this one server, in the Keychain behind Touch ID |
+| `ServerSigning` | everything one Touch ID signs, made before it asks, and read back as the server will |
+| `ServerOwner` (PeelAgent) | the steps, over the record, the key and the tunnel |
+| `AppModel+Server`, `ServerSetupViews` | the tunnel's life and the screens |
+
+**What is signed.** A permission for this Mac (90 days); the very `secret` body the server
+offered; the workflows from the app's file, never one the server sent; the list
+of people, whole. A version is one above the highest of what the server has and
+what was signed here. What was signed is kept before it is sent, and sent again as it is.
+
+**What an offer must be** before it is shown: signed by the key in the code, for
+this Mac's own record (`trust`), with the name, steps and limits in the app's file.
+
+**The connection for apps.** strut gets the server's code only once the person
+approved (`ServerOwner.allows`). A server connected by hand has no
+owner here, and works as before.
+
+**Approvals.** `RunApprovals.use(own:)` holds this server's store while Peel's
+own tunnel runs, at the port Peel opened, with this server's key. A link can
+pick it, as any store; it can't add one.
+
+**`peel://server`** opens the screen and carries nothing (`ServerScreenLink`).
+
+## Jamie's page
+
+`ServerPage` is the Concept page "Your Own Server", a strut package of one page
+inside Peel. `installServerPage` compares its digest each time the agent's
+bridge starts, and replaces an older one. A page the person changed, or whose change
+strut can't rule out, stays. The orchestrator's prompt says to read it first. Its buttons are held to
+the app's own by `ServerPageTests`: change both together.
+
+## What it can't do
+
+- Tell a closed port from a wrong address: there is no answer either way, so Peel says both.
+- Check who made an app's file. It shows the fingerprint.
+- See through a server whose administrator lies: it can show anything. It gets no
+  key of the person's.
+- Take back a code from someone at once: the list without them has to reach the server first.
+
+## Trying it
+
+With Docker, and a throwaway server from strut-run's `demo/check-setup`. A Mac can't
+reach a container's own address: publish the UDP port on 127.0.0.1 and type
+`127.0.0.1:<port>`. The line downloads from the address in the app's file; for an
+unpublished file, change that address in the pasted line. `scripts/check-app.sh` with the
+`server` steps (`OffscreenDriver`) does it hidden; Touch ID is answered no until
+`{"approval": "present"}`.

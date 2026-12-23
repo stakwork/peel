@@ -139,6 +139,7 @@ private struct AgentChatColumn: View {
         .environment(\.openURL, OpenURLAction { url in
             if model.openAgentLink(url) || model.openTribeLink(url.absoluteString)
                 || (PublicAppLink(peelLink: url) != nil && model.openPeelLink(url))
+                || (ServerScreenLink.isOne(url) && model.openPeelLink(url))
                 || model.openBoxAppLink(url) { return .handled }
             model.web.linkAction(url)
             return .handled

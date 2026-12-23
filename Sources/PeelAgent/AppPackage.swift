@@ -15,6 +15,8 @@ public struct AppPackage: Equatable, Sendable {
         let url: String?
         /// A person added it, and nothing of it was changed here since.
         public let replaceable: Bool
+        /// Nothing of it was changed here, however it came.
+        let untouched: Bool
     }
 
     /// `stakwork/lightning`.
@@ -57,10 +59,11 @@ public struct AppPackage: Equatable, Sendable {
         asks = (requires?.object ?? [:]).filter { !["secrets", "optional"].contains($0.key) && $0.value != .bool(false) && $0.value.array?.isEmpty != true }
             .keys.map { TextLine.clean($0, max: 40) }.sorted()
         self.installed = installed.first { $0["package"]?.string == package }.map { here in
-            Installed(version: here["version"]?.string, digest: here["digest"]?.string,
+            let untouched = (here["items"]?.array ?? []).allSatisfy(Self.isUntouched)
+            return Installed(version: here["version"]?.string, digest: here["digest"]?.string,
                       ref: here["source"]?["ref"]?.string, url: here["source"]?["url"]?.string,
-                      replaceable: here["door"]?.string == "install" && here["source"]?["ref"]?.string != nil
-                          && (here["items"]?.array ?? []).allSatisfy(Self.isUntouched))
+                      replaceable: here["door"]?.string == "install" && here["source"]?["ref"]?.string != nil && untouched,
+                      untouched: untouched)
         }
     }
 
@@ -92,11 +95,12 @@ extension AutomationsClient {
     /// Installs `file`, which `readApp` read as `app`. strut takes no other
     /// version over one that is there: the old one is removed first, with what
     /// it saved, and put back when the new one is not there in the end.
-    /// `patience`: how long strut may say nothing.
-    public func addApp(_ file: Data, _ app: AppPackage, patience: Duration = .seconds(30)) async throws {
+    /// `patience`: how long strut may say nothing. `ours`: a page Peel put
+    /// there itself, for which strut keeps no word of how it came.
+    public func addApp(_ file: Data, _ app: AppPackage, ours: Bool = false, patience: Duration = .seconds(30)) async throws {
         guard !app.isHere else { return }
         if let old = app.installed {
-            guard old.replaceable else {
+            guard ours ? old.untouched : old.replaceable else {
                 throw PeelError(String(localized: "The one here was changed or is kept up to date some other way, so it can't be replaced.", table: "Shared"))
             }
         }

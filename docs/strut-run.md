@@ -7,6 +7,9 @@ one. What is signed is Baklava (`stakwork/baklava`), a format for signed
 permission that knows no app; strut-run adds its own terms and actions
 (`docs/FORMATS.md` in its repo). This is what Peel does with them.
 
+A server the person set up from Peel is approved for the same way, with its own key
+and through Peel's own tunnel ([server-setup.md](server-setup.md), "Approvals").
+
 Built for the Mac, on a branch. The iPhone has the engine and the model, no
 screens yet; before it gets any, a PIN lock must close `RunApprovals` as
 closing the account does (the Mac locks only at launch).
@@ -122,7 +125,7 @@ for itself is a Lightning invoice.
 ## The fixtures
 
 `Tests/PeelCoreTests/StrutRunVectors` is strut-run's `docs/fixtures` at its
-commit `9ce1063` (`secret.json` and `runner.json` left out: Peel reads neither).
+commit `f499961` (`secret.json` left out: Peel reads none).
 `RunFixtureTests` holds Peel to the same bytes, ids and refusals. Copy them
 again when the format moves. `BaklavaSampleTests` holds it to Baklava's own
 samples, which are not copied: it says how to run them.

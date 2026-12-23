@@ -281,7 +281,7 @@ public enum MessageMarkup {
         var links = (mayLink ? detector?.matches(in: text, range: whole) ?? [] : []).compactMap { link($0, in: text) }
         // Tribe links (either form) and public-app links (`peel://open?url=…`) are Peel's own to open: found
         // here, as the detector reads only https. They win over an https address inside them.
-        let own = (tribeLinks(in: text) + publicAppLinks(in: text)).sorted(by: inOrder)
+        let own = (tribeLinks(in: text) + publicAppLinks(in: text) + serverScreenLinks(in: text)).sorted(by: inOrder)
         if !own.isEmpty { links = (own + links.filter(outside(own))).sorted(by: inOrder) }
         // A named link opens an address read as a link above (the whole of it), or
         // an `https://` address whose explicit `(...)` delimiters keep trailing
@@ -359,6 +359,14 @@ public enum MessageMarkup {
             URL(string: address).flatMap { PublicAppLink(peelLink: $0) } != nil
         }
     }
+
+    /// `peel://server`, the screen for the person's own server, as a link.
+    static func serverScreenLinks(in text: String) -> [Span] {
+        addressLinks(in: text, matching: serverScreenAddress) { URL(string: $0).map(ServerScreenLink.isOne) == true }
+    }
+
+    private static let serverScreenAddress = try? NSRegularExpression(
+        pattern: #"(?<![A-Za-z0-9])peel://server(?![^\s<>"\[\]{}|\\^)*_.,;:!?'’”])"#, options: .caseInsensitive)
 
     /// The matches of `pattern` with trailing sentence punctuation, closing emphasis marks and an unbalanced
     /// `)` taken off, kept as link spans when `accepts` their address.
@@ -574,6 +582,7 @@ public enum MessageMarkup {
     /// the address's own host (`host(of:)`). Nil when the address names none.
     public static func destination(of url: URL) -> String? {
         if let app = PublicAppLink(peelLink: url) { return app.host }
+        if ServerScreenLink.isOne(url) { return nil }
         if url.scheme?.lowercased() == "peel" || url.scheme?.lowercased() == "sphinx.chat",
            let tribe = TribeLink(url.absoluteString) { return tribe.host }
         return host(of: url)

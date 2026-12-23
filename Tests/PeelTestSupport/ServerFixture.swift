@@ -25,7 +25,7 @@ struct ServerFixture: Sendable {
 
     /// Set up to where the code came back.
     static func setup(_ text: String = file()) throws -> ServerSetup {
-        var setup = ServerSetup(package: "acme/garden", digest: "sha256:1", file: try serverFile(text), place: ServerPlace("garden.example.com")!,
+        var setup = ServerSetup(package: "acme/garden", file: try serverFile(text), place: ServerPlace("garden.example.com")!,
                                 owner: owner.publicKey.rawRepresentation, mac: mac)
         try setup.take(codeFor: "garden.example.com:51820")
         return setup
@@ -40,6 +40,15 @@ struct ServerFixture: Sendable {
             "secret": RunFixture.json(secret), "limits": RunFixture.json(limits), "at": .string("2026-12-21T12:00:00Z"),
             "trust": .string(try trust ?? BaklavaTrust(SignedJSON(setup.trust)).id),
         ])
+        return try signed(body, server: server, kind: kind, signer: signer)
+    }
+
+    /// What the server says of itself: which list of people it has.
+    static func info(macs: Int64, signer: Curve25519.Signing.PrivateKey = runner) throws -> Data {
+        try signed(.object(["macs": .int(macs)]), server: "garden", kind: "info", signer: signer)
+    }
+
+    private static func signed(_ body: SignedJSON, server: String, kind: String, signer: Curve25519.Signing.PrivateKey) throws -> Data {
         let message = Data("strut-run/v1/\(kind)\n".utf8) + SignedJSON.object(["server": .string(server), "body": body]).canonical
         return SignedJSON.object(["v": .int(1), "kind": .string(kind), "server": .string(server), "body": body,
                                   "sig": .string(try signer.signature(for: message).hex)]).canonical

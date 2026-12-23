@@ -314,7 +314,7 @@ extension AppModel {
     /// A `peel://` link Peel takes: a Peel Home link (`HomeLink`), which waits
     /// in Account › Peel Home for the person's yes, a box's link
     /// (`BoxLinkOffer`), whose question waits over the main window, or a
-    /// stranger's public app to open (`PublicAppLink`), a server's request to approve (`RunApprovals`), a tribe (`TribeLink`), or an invite (`InviteLink`), held for onboarding. False for any other scheme.
+    /// stranger's public app to open (`PublicAppLink`), a server's request to approve (`RunApprovals`), the screen for the person's own server (`ServerScreenLink`), a tribe (`TribeLink`), or an invite (`InviteLink`), held for onboarding. False for any other scheme.
     func openPeelLink(_ url: URL) -> Bool {
         if let scheme = url.scheme?.lowercased(), scheme == "otpauth" || scheme == "otpauth-migration" {
             handleAuthenticatorURL(url)
@@ -334,6 +334,8 @@ extension AppModel {
             } else {
                 notice = String(localized: "That link to a Stadeum server doesn't work. Choose Link Peel in Connect on the server again.")
             }
+        } else if ServerScreenLink.isOne(url) {
+            if phase == .ready { openAccount(.connections) }
         } else if RunApprovalLink.isMeant(by: url) {
             runApprovals.take(url)
         } else if url.host?.lowercased() == "stadeum" {

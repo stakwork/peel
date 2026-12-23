@@ -79,7 +79,7 @@ public struct ServerFile: Sendable, Equatable {
 public struct ServerPlace: Sendable, Equatable {
     static let usualPort = 51820
     let host: String
-    let port: Int
+    public let port: Int
 
     /// As the line and the code have it.
     public var text: String { "\(host):\(port)" }

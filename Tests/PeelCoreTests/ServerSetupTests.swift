@@ -54,7 +54,7 @@ struct ServerSetupTests {
     }
 
     @Test func takesACodeOnlyForTheAddressTyped() throws {
-        var setup = ServerSetup(package: "acme/garden", digest: "d", file: try F.serverFile(), place: try #require(ServerPlace("garden.example.com")),
+        var setup = ServerSetup(package: "acme/garden", file: try F.serverFile(), place: try #require(ServerPlace("garden.example.com")),
                                 owner: F.owner.publicKey.rawRepresentation, mac: F.mac)
         #expect(throws: ServerProblem.otherAddress("evil.example.com:51820")) { try setup.take(codeFor: "evil.example.com:51820") }
         #expect(setup.stage == .line)
@@ -186,14 +186,14 @@ struct ServerSetupTests {
         #expect(try body(objects, "workflows/watch").object?["version"] == .int(1))
 
         let changed = try F.serverFile(F.file(workflows: "[\(F.watch.replacing("steps: []", with: "steps: [ ]"))]"))
-        setup.update(digest: "sha256:2", file: changed)
+        setup.update(to: changed)
         #expect(setup.stage == .approve)
         try await approve(&setup, &objects)
         #expect(try body(objects, "workflows/watch").object?["version"] == .int(2))
         #expect(setup.stage == .done)
         // The server lost it, or shows an older one: what is kept here counts.
         objects["servers/garden/workflows/watch.json"] = nil
-        setup.update(digest: "sha256:3", file: try F.serverFile())
+        setup.update(to: try F.serverFile())
         try await approve(&setup, &objects)
         #expect(try body(objects, "workflows/watch").object?["version"] == .int(3))
     }
@@ -217,10 +217,10 @@ struct ServerSetupTests {
         try await approve(&setup, &objects)
         for text in [F.file(sha256: String(repeating: "cd", count: 32)), F.file(limits: "[]"), F.file(url: "https://example.org/x")] {
             var next = setup
-            next.update(digest: "sha256:2", file: try F.serverFile(text))
+            next.update(to: try F.serverFile(text))
             #expect(next.stage == .line)
         }
-        setup.update(digest: "sha256:2", file: try F.serverFile())
+        setup.update(to: try F.serverFile())
         #expect(setup.stage == .done)
     }
 

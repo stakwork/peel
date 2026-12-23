@@ -251,6 +251,14 @@ is a short plan. Update the status and the journal when you finish something.
     picks one), `ApprovalKey` (`Profile.approvalKey`: the Keychain's behind
     Touch ID or the passcode, or a development profile's file) and
     `RunProblem` (every refusal, in words)
+  - `ServerSetup/` — setting up a person's own server
+    (docs/server-setup.md): `PackageZip` (a strut package's zip read, its
+    digest, and a small one made), `ServerFile` (its `server.json`, strictly)
+    and `ServerPlace` (a typed address), `ServerSetup` (the record kept at every step,
+    `Profile.serverSetup`: its stage, the line, the people, what is unsent),
+    `ServerSigning` (all that one Touch ID signs, with `Profile.serverOwner`),
+    `ServerProblem` (every refusal, in words) and `ServerScreenLink`
+    (`peel://server`, which only opens the screen)
   - `BoxPlaces.swift` — a box's own Jamie in tribes (docs/jamie-tribes.md,
     "From a box"; strut's specs/API.md §13.6, "Places"): `BoxPlaces` (the
     box's Jamie key and the person's tribes), `BoxClient.places`,
@@ -1324,10 +1332,13 @@ is a short plan. Update the status and the journal when you finish something.
     beside it (`graph.lbug.pre-graph.bak`); never when the import failed
     or never ran. Rows from before the graph still read; the memory panel
     says what they name is no longer in memory
+  - `ServerOwner.swift` — setting that server up and looking after it, step by
+    step (`docs/server-setup.md`); `ServerPage.swift` — Jamie's page about it, a
+    one-page strut package installed as the bridge starts
   - `ServerCode.swift`, `ServerTunnel.swift` — the person's own server
     (`docs/server-tunnel.md`): the code it gives, this Mac's key for it, the
     tunnel's process, and which app is its (the Mac's `AppModel+Server`,
-    `ServerSection`)
+    `ServerSection`, `ServerSetupViews`)
   - `AppPackage.swift` — Add app (`docs/add-app.md`): an app's file read, then
     added to Peel's strut (the Mac's `AppModel+AddApp`, `AddAppButton`)
   - `BundledBridge.swift` — the agent's bridge Peel ships in `Contents/Bridge`
@@ -1433,6 +1444,8 @@ is a short plan. Update the status and the journal when you finish something.
   `MoneyRefusalTests`, `PaymentTemplateTests`, `SatsTests`, `MediaTests`, `MediaInfoTests`,
   `IncomingFilesTests`, `CallTests`, `CallServerTests`, `CallWatchTests`, `TalkCallTests`,
   `NotificationPolicyTests`, `PersonHueTests`, `TimeZoneTests`, `PreferencesTests`, `PreferencesFileTests` (with a port of the official reader),
+  `ServerSetupTests` (a server set up: the app's file, the line, what is
+  signed and each refusal, people, renewing),
   `RunApprovalTests` (a server's requests: what is shown is what is signed, and each refusal),
   `RunFixtureTests` (strut-run's own fixtures, `StrutRunVectors`),
   `BaklavaSampleTests` (Baklava's samples, only with `BAKLAVA_SAMPLES`),
@@ -1563,6 +1576,9 @@ is a short plan. Update the status and the journal when you finish something.
   words), threads and replies, hidden characters), `DeviceActionsTests`
   (sends and approvals by device request: the card, once, deny, expiry,
   "Always allow", the price cap, send grants),
+  `ServerOwnerTests` (a setup through a quit at each step, Touch ID refused or
+  the account closed, people, an update left), `ServerPageTests` (Jamie's page:
+  its buttons, and on a staged strut a changed one left alone),
   `BrainTests` (what is kept, an old home server read as this Mac),
   `PeelHomeTests` (every point a move out or back can fail leaves at most
   one bridge able to run, and this Mac's runs only when nothing reached the

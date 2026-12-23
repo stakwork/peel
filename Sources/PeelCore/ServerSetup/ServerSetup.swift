@@ -23,9 +23,8 @@ public struct ServerSetup: Codable, Sendable, Equatable {
         var bodies: [String: Data]
     }
 
-    /// The app it is for, as strut names it, and the file it came in.
-    public private(set) var package: String
-    public private(set) var digest: String
+    /// The app it is for, as strut names it.
+    public let package: String
     /// Its `server.json`.
     private(set) var file: Data
     /// Where the person said the server is, `example.com:51820`.
@@ -43,8 +42,13 @@ public struct ServerSetup: Codable, Sendable, Equatable {
     private(set) var unsent: [String: Data] = [:]
     /// The SHA-256 of the app's file while the app is yet to be added.
     public var waitingApp: String?
+    /// Who was taken off the list, name by key, while the server has not said it has that list.
+    private var leaving: [String: String] = [:]
     /// The requests approved here (`RunStore.approved`).
-    public var requests: [String] = []
+    private(set) var requests: [String] = []
+
+    /// Remembers a request approved on its store.
+    public mutating func noteApproved(_ store: RunStore) { requests = store.approved }
 
     public enum Stage: Equatable, Sendable { case line, approve, send, app, done }
 
@@ -55,9 +59,8 @@ public struct ServerSetup: Codable, Sendable, Equatable {
         return waitingApp == nil ? .done : .app
     }
 
-    public init(package: String, digest: String, file: ServerFile, place: ServerPlace, owner: Data, mac: String) {
+    public init(package: String, file: ServerFile, place: ServerPlace, owner: Data, mac: String) {
         self.package = package
-        self.digest = digest
         self.file = file.json.canonical
         self.place = place.text
         name = RunNames.slug(String(package.split(separator: "/").last ?? "")) ?? "server"
@@ -72,9 +75,8 @@ public struct ServerSetup: Codable, Sendable, Equatable {
 
     /// The app's next version. The line has to be pasted again only if what
     /// it installs, or what the server may do, is another.
-    public mutating func update(digest: String, file new: ServerFile) {
+    public mutating func update(to new: ServerFile) {
         if serverFile?.runsOn(new) != true { needsCode = true }
-        self.digest = digest
         file = new.json.canonical
     }
 
@@ -101,6 +103,17 @@ public struct ServerSetup: Codable, Sendable, Equatable {
     /// The code did not work out: back to the line.
     public mutating func askForCode() { needsCode = true }
 
+    /// Leaves an update, or a line shown again, as if it was never begun.
+    /// False when nothing was approved before: then there is nothing to go back to.
+    public mutating func cancel() -> Bool {
+        guard let approved else { return false }
+        (file, needsCode, waitingApp) = (approved.file, false, nil)
+        return true
+    }
+
+    /// Whether something was approved for the server with this name and key.
+    public func approves(server: String, signKey: String) -> Bool { approved?.server == server && approved?.signKey == signKey }
+
     // MARK: What was approved
 
     /// When it runs out; nil before anything was approved.
@@ -112,17 +125,20 @@ public struct ServerSetup: Codable, Sendable, Equatable {
     /// Keeps what was just signed, before any of it is sent: sent again as it
     /// is, and its versions are never used for anything else.
     mutating func keep(_ approved: Approved, unsent: [String: Data]) {
+        let before = people
         self.approved = approved
+        for person in before { leaving[person.key] = person.name }
+        for person in people { leaving[person.key] = nil }
         self.unsent.merge(unsent) { $1 }
     }
 
     public mutating func keep(_ signed: ServerSigning.Signed) { keep(signed.approved, unsent: signed.objects) }
 
     /// Sends what the server has yet to get. Throws at the first it does not take.
-    public func send(to store: RunStore, sent: (String) throws -> Void) async throws {
+    public func send(to store: RunStore, sent: @MainActor (String) throws -> Void) async throws {
         for (key, data) in unsent.sorted(by: { $0.key < $1.key }) {
             do { try await store.put(key, data) } catch { throw problem(error) }
-            try sent(key)
+            try await sent(key)
         }
     }
 
@@ -200,6 +216,24 @@ extension ServerSetup {
     public var people: [ServerPerson] {
         guard let body = approved?.bodies["macs"], let list = try? SignedJSON(body).object?["macs"]?.array else { return [] }
         return list.compactMap { try? ServerPerson($0) }
+    }
+
+    /// The names of those taken off it who may still get in.
+    public var notOutYet: [String] { leaving.values.sorted() }
+
+    /// The server said, in its own signed words, that it has the list of this `version`.
+    mutating func noteList(_ version: Int64) {
+        guard let body = approved?.bodies["macs"], let ours = try? SignedJSON(body).object?["version"]?.int, version >= ours else { return }
+        leaving = [:]
+    }
+
+    /// Asks the server which list it has, for `notOutYet`.
+    public func askingForList(on store: RunStore) async throws -> ServerSetup {
+        guard let approved else { return self }
+        let version = try await listVersion(server: approved.server, signKey: approved.signKey) { key throws(RunProblem) in try await store.get(key) }
+        var next = self
+        next.noteList(version)
+        return next
     }
 
     /// The list with one more on it.

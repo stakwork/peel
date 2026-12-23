@@ -11,7 +11,9 @@ struct MainTabs: View {
     @Environment(AppModel.self) private var model
     @Environment(PhoneRouter.self) private var router
 
-    var body: some View {
+    /// Apart from `body`: with its modifiers on the same expression, the
+    /// compiler gives up type-checking it (Xcode 27.3).
+    @ViewBuilder private var tabs: some View {
         @Bindable var router = router
         TabView(selection: $router.tab) {
             Tab("Chats", systemImage: "bubble.left.and.bubble.right", value: PhoneTab.chats) {
@@ -57,6 +59,11 @@ struct MainTabs: View {
             // Until the twelve words are checked (You's Back up now).
             .badge(model.wordsConfirmed ? nil : Text(verbatim: "!"))
         }
+    }
+
+    var body: some View {
+        @Bindable var router = router
+        tabs
         // A link or a deliverable from a chat: full screen over it, ✕ to close (Apps pushes its own).
         .fullScreenCover(item: $router.orgPage) { page in
             OrgPageSheet(page: page)

@@ -41,14 +41,14 @@ public struct ServerCode: Equatable, Sendable {
               let door = wire.url.wholeMatch(of: /http:\/\/([0-9.]+):([0-9]{1,5})/),
               Self.isHost(String(door.1)), Self.isPort(door.2),
               Self.isHost(tunnel.address), tunnel.address != door.1,
-              Data(base64Encoded: tunnel.peer)?.count == 32,
+              let peer = Data(base64Encoded: tunnel.peer), peer.count == 32, peer.base64EncodedString() == tunnel.peer,
               let endpoint = tunnel.endpoint.wholeMatch(of: /[A-Za-z0-9.\-]{1,253}:([0-9]{1,5})/), Self.isPort(endpoint.1),
               wire.server.wholeMatch(of: /[a-z0-9\-]{1,40}/) != nil,
               wire.token.wholeMatch(of: /[!-~]{1,512}/) != nil,
               wire.key.wholeMatch(of: /[0-9a-f]{64}/) != nil else { return nil }
         server = wire.server
         address = tunnel.address
-        peer = tunnel.peer
+        self.peer = tunnel.peer
         self.endpoint = tunnel.endpoint
         self.door = "\(door.1):\(door.2)"
         token = wire.token
@@ -56,14 +56,15 @@ public struct ServerCode: Equatable, Sendable {
     }
 
     /// One machine's IPv4 address: not this Mac's own, everybody's or nobody's.
+    /// Written the one usual way, as the tunnel, which is stricter, reads it.
     private static func isHost(_ text: String) -> Bool {
         var address = in_addr()
-        guard inet_pton(AF_INET, text, &address) == 1 else { return false }
+        guard inet_pton(AF_INET, text, &address) == 1, String(cString: inet_ntoa(address)) == text else { return false }
         let first = UInt32(bigEndian: address.s_addr) >> 24
         return first > 0 && first < 224 && first != 127
     }
 
-    private static func isPort(_ text: Substring) -> Bool { UInt16(text).map { $0 > 0 } ?? false }
+    private static func isPort(_ text: Substring) -> Bool { UInt16(text).map { $0 > 0 && String($0) == text } ?? false }
 
     /// The code strut gets: the same server, at the tunnel's port on this Mac.
     func forStrut(port: Int) throws -> String {
@@ -88,9 +89,10 @@ public struct KeptServer: Codable, Equatable, Sendable {
         return new
     }
 
-    /// One already there, without making a key.
-    public static func existing(in item: any SecretItem) -> KeptServer? {
-        (try? item.read()).flatMap { $0 }.flatMap { try? JSONDecoder().decode(KeptServer.self, from: $0) }
+    /// One already there, nil when there is none, without making a key.
+    /// Throws for one that can't be read now.
+    public static func existing(in item: any SecretItem) throws -> KeptServer? {
+        try item.read().map { try JSONDecoder().decode(KeptServer.self, from: $0) }
     }
 
     public func with(code: String) -> KeptServer {

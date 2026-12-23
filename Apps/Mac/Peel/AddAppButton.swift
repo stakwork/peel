@@ -102,6 +102,19 @@ struct AddAppPanel: View {
     }
 
     private func uses(_ app: AppPackage) -> String {
-        (app.secrets.map { $0 == ServerCode.secret ? String(localized: "Your server") : $0 } + app.asks).joined(separator: ", ")
+        (app.secrets.map { $0 == ServerCode.secret ? String(localized: "Your server") : $0 } + app.asks.map(ask)).joined(separator: ", ")
+    }
+
+    /// What strut's manifest calls it, in words. One it adds later shows by its own name.
+    private func ask(_ name: String) -> String {
+        switch name {
+        case "git": String(localized: "Your Git logins")
+        case "pay": String(localized: "Payouts from your wallet")
+        case "invites": String(localized: "Invites paid from your wallet")
+        case "sphinx": String(localized: "Messages as Support")
+        case "binaries", "runtimes": String(localized: "Other programs")
+        case "images": String(localized: "Containers")
+        default: name
+        }
     }
 }

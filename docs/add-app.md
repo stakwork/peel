@@ -32,7 +32,8 @@ A file is not signed. Only strut's catalogs are, with their publisher's key. So:
 strut installs no other version over one that is there, so Peel removes the old
 one and then installs the new. Removing an app deletes what it saved, and the
 panel says so first. If the new one fails, the old one is put back, without
-what it saved. One that was changed here, or that a subscription or a
+what it saved. What counts is what strut has in the end, so a slow install or a
+lost answer is no failure, and while strut does not say, nothing is put back. One that was changed here, or that a subscription or a
 repository keeps, is not replaced, nor one with a page strut can't tell was
 edited. If Peel quits in between, neither is there: add the file again.
 

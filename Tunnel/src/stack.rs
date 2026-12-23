@@ -19,8 +19,9 @@ use tokio::sync::{Notify, mpsc};
 use crate::wire::Card;
 
 /// Clients keep idle ones for a while (Node 4 s), so this is well above what is
-/// ever busy at once. The next waits for one to end.
-const MOST: usize = 512;
+/// ever busy at once. The next waits for one to end. Below the 256 files a
+/// program started by an app may have open.
+const MOST: usize = 200;
 const BUFFER: usize = 64 * 1024;
 const PIECE: usize = 16 * 1024;
 /// With no answer for this long, a connection is given up.

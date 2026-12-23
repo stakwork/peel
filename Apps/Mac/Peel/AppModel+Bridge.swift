@@ -148,6 +148,10 @@ extension AppModel {
     /// Polls local `BundledStrut` while `message` is waiting for an agent DM
     /// reply. If the newest `orchestrator` run since `message.date` ended with
     /// `status == "error"`, clears `"writing…"` and surfaces a clear banner.
+    /// Without strut yet it returns; the chat starts it again once
+    /// `memoryServer` is set (`AgentRunWatch`). Stop is kept in memory only,
+    /// so after a relaunch a turn that failed reads as waiting until this
+    /// finds its run again.
     func watchAgentRun(for message: Message) async {
         agentBridge.runFailure = nil
         guard brain == .thisMac,

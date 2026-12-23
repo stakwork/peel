@@ -5,7 +5,8 @@ else happens in Peel, and no secret is ever shown. The server's half is
 strut-run (`strut-rs`, its `docs/FORMATS.md`); [server-tunnel.md](server-tunnel.md)
 is the connection, [strut-run.md](strut-run.md) approving a request.
 
-**Status (2026-12-23).** Built, on the Mac: setting up, adding and removing a
+**Status (2026-12-23).** Built, on the Mac, and tried hidden against a throwaway server set up
+by the pasted line (Touch ID answered by the driver): setting up, adding and removing a
 person, renewing, the app's updates, approving the server's requests, and Jamie's page.
 Peel knows no kind of server: what one can do comes from its app.
 
@@ -17,16 +18,19 @@ Peel knows no kind of server: what one can do comes from its app.
 2. Peel shows **one line**. They paste it on the server and open its UDP port.
 3. The line ends with a code. They paste it in Peel.
 4. Peel shows what the server can do, what it will do and until when. **Approve**
-   asks for Touch ID once. The app is added.
+   asks for Touch ID once. The app is added. **In detail** is the bound itself, as the
+   server holds it, whatever the app's file says of itself above it.
 
 **Add a person**: the other Mac's Connect private server shows its name and key;
 the owner pastes that, names them, Touch ID, then sends them the code from Copy their code.
 **Renew** shows from 14 days before the end of the 90, and works after it.
+Someone removed shows as **Not removed yet** until the server says it has the new list.
 **Update app…** asks for approval again when what the server does is new, and shows
 a new line when its program is.
 
 Only the Mac that set the server up can do any of this. A lost Mac: set it up again
-from the new one, with a new line on the same server.
+from the new one, with a new line on the same server. Any new code, even from the same
+server, is approved again before an app gets it.
 
 ## How it works
 

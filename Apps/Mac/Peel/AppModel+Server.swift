@@ -18,6 +18,8 @@ final class ServerState {
     var problem: String?
     /// The form is open.
     var adding = false
+    /// Add a person is open.
+    var addingPerson = false
     /// Setting it up from here, and what its owner does since (docs/server-setup.md).
     var owner: ServerOwner?
     @ObservationIgnored let tunnel = ServerTunnel()
@@ -25,7 +27,7 @@ final class ServerState {
     @ObservationIgnored var given = false
     @ObservationIgnored var settling = false
     /// Said once each time Peel runs, not each time it connects.
-    @ObservationIgnored var saidItEnds = false
+    @ObservationIgnored var saidItEnds: String?
     /// The connecting under way, and which one it is: an older one's end changes nothing.
     @ObservationIgnored var opening: Task<Void, Never>?
 
@@ -42,6 +44,7 @@ final class ServerState {
         app = nil
         problem = nil
         adding = false
+        addingPerson = false
     }
 }
 
@@ -210,9 +213,14 @@ extension AppModel {
                 server.problem = PeelError.noted(error, couldNot: String(localized: "add the app"))
             }
         }
-        if !server.saidItEnds, let setup = owner.setup, setup.stage == .done, setup.needsRenewal(), let ends = setup.ends {
-            server.saidItEnds = true
-            notice = String(localized: "Your server: \(ServerWords.ends(ends)). Renew it in Account › Connections.")
+        if server.saidItEnds == nil, let setup = owner.setup, setup.stage == .done, setup.needsRenewal(), let ends = setup.ends {
+            let words = String(localized: "Your server: \(ServerWords.ends(ends)). Renew it in Account › Connections.")
+            server.saidItEnds = words
+            notice = words
+        } else if let said = server.saidItEnds, owner.setup?.needsRenewal() != true {
+            // Renewed: its notice goes, and only its own.
+            server.saidItEnds = nil
+            if notice == said { notice = nil }
         }
     }
 

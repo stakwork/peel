@@ -99,11 +99,14 @@ struct ServerApproveForm: View {
             if let review = owner.review {
                 FactList(labelWidth: 110) {
                     ServerTextFact(String(localized: "It can"), review.can.joined(separator: "\n"))
-                    ServerTextFact(String(localized: "In detail"), review.bounds.joined(separator: "\n\n"))
                     ForEach(review.actions) { action in
                         ServerTextFact(String(localized: "It will"), ([action.title] + action.effects).joined(separator: "\n"))
                     }
                     ServerTextFact(String(localized: "Until"), review.until.formatted(date: .abbreviated, time: .omitted))
+                    // Whatever its maker's words above say, this is all it can use.
+                    Fact(String(localized: "In detail")) {
+                        Text(verbatim: review.bounds.joined(separator: "\n\n")).muted().fixedSize(horizontal: false, vertical: true)
+                    } trailing: { EmptyView() }
                 }
             } else if owner.problem == nil {
                 HStack(spacing: Theme.Space.sm) {
@@ -159,9 +162,9 @@ struct ServerOwnerRows: View {
     @Environment(AppModel.self) private var model
     let owner: ServerOwner
     let setup: ServerSetup
-    @State private var adding = false
 
     var body: some View {
+        let adding = model.server.addingPerson
         if let ends = setup.ends {
             Fact(String(localized: "Approved")) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -192,7 +195,7 @@ struct ServerOwnerRows: View {
         }
         if adding {
             AddServerPersonForm(owner: owner) {
-                adding = false
+                model.server.addingPerson = false
                 owner.clearProblem()
             }
         } else {
@@ -201,7 +204,7 @@ struct ServerOwnerRows: View {
             } trailing: {
                 Button("Add a person") {
                     owner.clearProblem()
-                    adding = true
+                    model.server.addingPerson = true
                 }
                 .buttonStyle(.peel(.outline))
                 .disabled(owner.working || setup.stage != .done || model.server.status != .connected)

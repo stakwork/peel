@@ -407,7 +407,7 @@ final class OffscreenDriver {
     /// One set up from here (`ServerSetupViews`): `"set-up"` picks the app's file `url`,
     /// `"start"` types the address `name` and writes the line to the file `file`, `"code"` pastes
     /// the code in the file `url`, `"review"` waits up to two minutes for what there is to approve,
-    /// `"approve"`, `"renew"`, `"line"` (Show the line), `"cancel"`, `"person"` lets in the Mac whose key is in the file
+    /// `"approve"`, `"renew"`, `"line"` (Show the line), `"cancel"`, `"person-add"` and `"person-close"` its form, `"person"` lets in the Mac whose key is in the file
     /// `url` as `name`, `"person-code"` writes their code to `file`, `"person-remove"` takes `name` out, `"done"` waits for the app.
     private func server(_ what: String, _ step: Step) async throws {
         guard let model = model() else { throw Failure(description: "no account open") }
@@ -455,6 +455,8 @@ final class OffscreenDriver {
         case "renew": Offscreen.log("drive: renewed \(await model.asServerOwner { await $0.renew() })")
         case "line": model.showServerLine()
         case "cancel": model.leaveServerUpdate()
+        case "person-add": model.server.addingPerson = true
+        case "person-close": model.server.addingPerson = false
         case "person":
             guard let file, let name = step.name else { throw Failure(description: "server person needs a url and a name") }
             let key = try String(contentsOf: file, encoding: .utf8)

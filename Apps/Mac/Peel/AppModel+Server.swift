@@ -69,6 +69,7 @@ extension AppModel {
         server.code = code
         server.status = .connecting
         server.problem = nil
+        runApprovals.door = nil
         // Still starting: again once it runs (`lookForMemory`).
         guard let strut = memoryServer else { return }
         let client = AutomationsClient(server: strut)
@@ -77,6 +78,7 @@ extension AppModel {
         tunnel.onEnd = { [weak self] in
             self?.server.opening?.cancel()
             self?.server.status = .silent
+            self?.runApprovals.door = nil
             self?.server.opening = Task {
                 try? await client.removeServer()
                 self?.connectServer(in: .seconds(5))
@@ -89,6 +91,7 @@ extension AppModel {
                 let port = try await tunnel.start(kept, code)
                 guard !Task.isCancelled else { return }
                 try await client.setServer(code, port: port)
+                runApprovals.door = code.door(port: port)
                 server.app = try await client.serverApp()
                 // Now and then, for as long as it is the server: a Mac that slept, a server that was away.
                 var silent = 0
@@ -151,6 +154,9 @@ extension AppModel {
             try await AutomationsClient(server: strut).removeServer()
             try profile.server.delete()
             server.close()
+            // What was approved there goes with it: the next one may be anyone's.
+            runApprovals.door = nil
+            if let store = runApprovals.stores.first(where: \.isPrivateServer) { runApprovals.remove(store) }
         } catch {
             connectServer()
             server.problem = PeelError.noted(error, couldNot: String(localized: "remove your server"))

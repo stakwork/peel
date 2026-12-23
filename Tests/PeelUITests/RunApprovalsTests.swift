@@ -175,6 +175,52 @@ struct RunApprovalsTests {
         #expect(!approvals.add(setup: F.setup()) && kept.data == Data("not a list".utf8))
     }
 
+    /// The private server is asked through its tunnel, at whatever port that
+    /// has now, and nobody at all while there is none.
+    @Test func thePrivateServerIsAskedThroughItsTunnel() async throws {
+        let (first, second) = (try await Store(), try await Store())
+        let fixture = F(date: Date())
+        for store in [first, second] { store.objects.withLock { $0 = fixture.objects() } }
+        let approvals = RunApprovals()
+        approvals.open(kept: kept, keeper: FileApprovalKey(file: F.Item(F.mine.rawRepresentation), checker: presence), allowsLoopback: false)
+        #expect(approvals.add(setup: fixture.privateSetup()) && approvals.stores[0].permission?.approves == true)
+        #expect(!approvals.add(setup: fixture.privateSetup()))
+
+        approvals.take(F.link(store: "private-server"))
+        #expect(try await settled(approvals) == .refused("The server's store didn't answer. Try again."))
+        approvals.door = RunStore.Door(port: Int(first.stub.port), token: "store-secret")
+        // Its port is nothing a page can name.
+        approvals.take(F.link(store: first.url))
+        guard case .refused = try await settled(approvals) else { Issue.record("shown"); return }
+        #expect(first.stub.requests.isEmpty)
+
+        approvals.take(F.link(store: "private-server"))
+        guard case .asking(let review, nil) = try await settled(approvals) else { Issue.record("not asking"); return }
+        // The tunnel came back at another port while the person read.
+        approvals.door = RunStore.Door(port: Int(second.stub.port), token: "store-secret")
+        approvals.approve()
+        #expect(try await settled(approvals) == .sent(review))
+        #expect(first.requests.isEmpty && second.requests.count == 1)
+        // Kept without the port or the token, and approved only once.
+        let written = String(decoding: try #require(kept.data), as: UTF8.self)
+        #expect(!written.contains("store-secret") && !written.contains("127.0.0.1"))
+        approvals.take(F.link(store: "private-server"))
+        #expect(try await settled(approvals) == .refused("You already approved this request."))
+    }
+
+    /// Its permission has to be for this key, signed by whom it names.
+    @Test func aPrivateServersPermissionForAnotherKeyIsNotAdded() throws {
+        let approvals = RunApprovals()
+        approvals.open(kept: kept, keeper: FileApprovalKey(file: F.Item(F.mine.rawRepresentation), checker: presence), allowsLoopback: false)
+        for (fixture, says) in [
+            (F(date: Date(), holder: F.pub(F.stranger)), "This permission is for another key."),
+            (F(date: Date(), grantSigner: F.stranger), "Your permission isn't signed by this organization."),
+        ] {
+            #expect(!approvals.add(setup: fixture.privateSetup()) && approvals.problem == says)
+        }
+        #expect(approvals.stores.isEmpty)
+    }
+
     /// A page can open links as fast as it likes: the request being read stays.
     @Test func anotherLinkNeverReplacesTheRequestOnScreen() async throws {
         let store = try await Store()

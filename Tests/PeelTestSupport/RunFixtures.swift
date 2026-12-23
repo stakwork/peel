@@ -48,6 +48,12 @@ struct RunFixture {
         ]).canonical, as: UTF8.self)
     }
 
+    /// What is pasted for a private server: no address and no token.
+    func privateSetup() -> String {
+        let trust = (try! SignedJSON(Data(Self.setup().utf8))).object!["trust"]!
+        return String(decoding: SignedJSON.object(["trust": trust, "permission": Self.json(permission)]).canonical, as: UTF8.self)
+    }
+
     static func seconds(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970) }
 
     /// `content` signed by each of `signers`, as `sigs`.

@@ -66,6 +66,9 @@ public struct ServerCode: Equatable, Sendable {
 
     private static func isPort(_ text: Substring) -> Bool { UInt16(text).map { $0 > 0 && String($0) == text } ?? false }
 
+    /// The server through the tunnel's port on this Mac, for its approvals.
+    public func door(port: Int) -> RunStore.Door? { RunStore.Door(port: port, token: token) }
+
     /// The code strut gets: the same server, at the tunnel's port on this Mac.
     func forStrut(port: Int) throws -> String {
         let wire = Wire(url: "http://127.0.0.1:\(port)", token: token, server: server, key: key)

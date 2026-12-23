@@ -175,7 +175,7 @@ struct RunApprovalsSection: View {
         let approvals = model.runApprovals
         VStack(alignment: .leading, spacing: 6) {
             SettingsSection(String(localized: "Your approval key")) {
-                Fact(String(localized: "Key")) {
+                Fact(approvals.publicKey == nil ? String(localized: "Key") : String(localized: "Public key")) {
                     if let key = approvals.publicKey {
                         Text(verbatim: key.hex)
                             .fontDesign(.monospaced)

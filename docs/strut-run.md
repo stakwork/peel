@@ -36,12 +36,17 @@ Everything Peel trusts is pasted in by the person, in Account > Approvals:
    and token, and who may sign for the organization there (the trust record
    the runner has in its own config). The store must be https; a development
    profile also takes this machine over http.
+   For the private server Peel already has a connection to
+   (docs/server-tunnel.md) it is `{ "trust", "permission" }` in one: nothing in
+   it is secret, and there is no step 3.
 3. **Add permission**: the grant made for the approval key. Peel keeps it only
    if the organization signed it, it has not run out and this key can sign
    under it with nobody else's help.
 
 `peel://strut-run/approve?store=<url>&server=<name>&proposal=<32 hex>` then
-only *picks* one of those stores. A link to any other is refused before Peel
+only *picks* one of those stores. `store=private-server` picks the private
+server, asked through its tunnel at the port that has now: a page is never told
+the port, and with no tunnel nobody is asked. A link to any other is refused before Peel
 contacts anything, and there is no link that adds or changes one, not even
 with a question: a yes to a stranger's organization would make every later check
 pass. The link has exactly those three fields; it carries no words to show.
@@ -169,5 +174,3 @@ prompt is ever shown.
 - A real Touch ID prompt. Trying it as above asks for one.
 - The Keychain item: `strutrun` keeps its key in a file, so this needs the
   signed app on an app profile, with a person there. Try a test account first.
-- An approval the real runner ran. Peel has read the demo's own requests and all
-  its workflows, and sent it nothing.

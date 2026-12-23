@@ -1,8 +1,9 @@
 import Foundation
 
 /// A link asking for an approval,
-/// `peel://strut-run/approve?store=<url>&server=<name>&proposal=<id>`. It
-/// says only where to look: any page can open one, so nothing in it is ever
+/// `peel://strut-run/approve?store=<url>&server=<name>&proposal=<id>`.
+/// `store` is an address, or `private-server` for the person's own, whose
+/// address a page never learns. It says only where to look: any page can open one, so nothing in it is ever
 /// shown as what would be approved.
 public struct RunApprovalLink: Sendable, Equatable {
     public let store: URL
@@ -11,7 +12,7 @@ public struct RunApprovalLink: Sendable, Equatable {
 
     public init?(peelLink link: URL) {
         guard let values = PeelLink.values(link, host: "strut-run", path: "/approve", names: ["store", "server", "proposal"]),
-              let store = values["store"].flatMap(Seller.base), let server = values["server"], RunNames.isName(server),
+              let store = values["store"].flatMap({ $0 == RunStore.privateName ? RunStore.privateServer : Seller.base($0) }), let server = values["server"], RunNames.isName(server),
               let proposal = values["proposal"], RunNames.isID(proposal) else { return nil }
         self.store = store
         self.server = server
@@ -39,9 +40,41 @@ public struct RunStore: Codable, Sendable, Equatable, Identifiable, CustomString
     var grantJSON: Data?
     /// The last requests approved from here, `<server>/<id>`: not asked again.
     var approved: [String] = []
+    /// Where the private server is now; never kept.
+    private var door: Door?
+
+    private enum CodingKeys: String, CodingKey { case url, token, organization, trustJSON, grantJSON, approved }
+
+    /// The `url` of the person's private server (docs/server-tunnel.md), which
+    /// has no address: it is wherever Peel's tunnel to it is.
+    public static let privateServer = URL(string: "peel://\(privateName)")!
+    static let privateName = "private-server"
+
+    /// The private server through its tunnel: the port on this Mac, new each
+    /// time, and the token of the code Peel connected with.
+    public struct Door: Sendable, Equatable {
+        public let url: URL
+        let token: String
+
+        public init?(port: Int, token: String) {
+            guard let url = Seller.base("http://127.0.0.1:\(port)") else { return nil }
+            self.url = url
+            self.token = token
+        }
+    }
 
     public var id: URL { url }
-    public var host: String { Seller.host(of: url) ?? url.absoluteString }
+    public var isPrivateServer: Bool { url == Self.privateServer }
+    public var host: String {
+        isPrivateServer ? String(localized: "Private server", table: "Shared") : Seller.host(of: url) ?? url.absoluteString
+    }
+
+    /// This store, reached through `door` if it is the private server.
+    public func through(_ door: Door?) -> RunStore {
+        var store = self
+        store.door = isPrivateServer ? door : nil
+        return store
+    }
 
     public var description: String { "strut-run store at \(host)" }
     public var debugDescription: String { description }
@@ -60,6 +93,20 @@ public struct RunStore: Codable, Sendable, Equatable, Identifiable, CustomString
         self.token = token
         organization = trust.organization
         self.trustJSON = trustJSON.canonical
+    }
+
+    /// Reads what whoever runs the person's private server hands out,
+    /// `{ "trust", "permission" }`: nothing in it is secret, and where the
+    /// server is Peel knows. Nil when it does not read as that.
+    public init?(privateSetup text: String, key: Data, now: Date = Date()) throws(RunProblem) {
+        guard var fields = try? SignedFields(SignedJSON(Data(text.utf8))),
+              let trustJSON = try? fields.value("trust"), let trust = try? BaklavaTrust(trustJSON),
+              let permission = try? fields.value("permission"), (try? fields.done()) != nil else { return nil }
+        url = Self.privateServer
+        token = ""
+        organization = trust.organization
+        self.trustJSON = trustJSON.canonical
+        try add(permission: String(decoding: permission.canonical, as: UTF8.self), key: key, now: now)
     }
 
     var trust: BaklavaTrust? { try? BaklavaTrust(SignedJSON(trustJSON)) }
@@ -150,6 +197,9 @@ public struct RunStore: Codable, Sendable, Equatable, Identifiable, CustomString
     }
 
     private func request(_ method: String, _ key: String, _ body: Data? = nil) async throws(RunProblem) -> (Int, Data) {
+        // No tunnel now: nobody is asked, least of all whoever has its old port.
+        guard !isPrivateServer || door != nil else { throw .storeFailed(nil) }
+        let (url, token) = door.map { ($0.url, $0.token) } ?? (url, token)
         do {
             return try await Web.requestStrut(method, url.appendingPathComponent("o/\(key)"), json: body, bearer: token,
                                               limit: SignedJSON.maxBytes, what: "the request", timeout: 15)

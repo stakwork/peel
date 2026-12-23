@@ -30,6 +30,9 @@ public final class RunApprovals {
     /// The last thing that went wrong in the settings, in words.
     public private(set) var problem: String?
 
+    /// The person's private server through its tunnel, while there is one.
+    @ObservationIgnored public var door: RunStore.Door?
+
     /// A link opened before the account was.
     @ObservationIgnored private var waiting: URL?
     @ObservationIgnored private var kept: (any SecretItem)?
@@ -69,6 +72,7 @@ public final class RunApprovals {
         leave(nil)
         (stores, publicKey, problem) = ([], nil, nil)
         (kept, keeper) = (nil, nil)
+        door = nil
     }
 
     // MARK: The request
@@ -85,7 +89,7 @@ public final class RunApprovals {
             return leave(.refused(String(localized: "That approval link doesn't work.", table: "Shared")))
         }
         // A store that was not set up here is never asked anything.
-        guard let store = stores.first(where: { $0.url == link.store }) else {
+        guard let store = store(at: link.store) else {
             let host = TextLine.clean(Seller.host(of: link.store) ?? "", max: 80)
             return leave(.refused(RunProblem.unknownStore(host).description))
         }
@@ -99,6 +103,10 @@ public final class RunApprovals {
                 if turn == self.turn { stage = .refused(PeelError.noted(error)) }
             }
         }
+    }
+
+    private func store(at url: URL) -> RunStore? {
+        stores.first { $0.url == url }?.through(door)
     }
 
     /// Approve: Touch ID or the passcode, the signature, then the store.
@@ -130,7 +138,7 @@ public final class RunApprovals {
 
     private func send(_ request: SignedRequest, for review: RunReview) async {
         let turn = turn
-        guard let store = stores.first(where: { $0.url == review.link.store }) else {
+        guard let store = store(at: review.link.store) else {
             return leave(.refused(RunProblem.noPermission.description))
         }
         do {
@@ -148,7 +156,7 @@ public final class RunApprovals {
 
     /// Decline: nothing is signed, and the store is told so.
     public func decline() {
-        guard case .asking(let review, _) = stage, let store = stores.first(where: { $0.url == review.link.store }) else { return }
+        guard case .asking(let review, _) = stage, let store = store(at: review.link.store) else { return }
         leave(nil)
         Task { await store.decline(review) }
     }
@@ -179,7 +187,16 @@ public final class RunApprovals {
     /// Adds the server whoever runs it described in `text`. False, with
     /// `problem`, when it does not read as one.
     public func add(setup text: String) -> Bool {
-        guard let store = RunStore(setup: text, allowsLoopback: allowsLoopback) else {
+        let read: RunStore?
+        do {
+            read = try RunStore(setup: text, allowsLoopback: allowsLoopback) ?? publicKey.flatMap { key throws(RunProblem) in
+                try RunStore(privateSetup: text, key: key)
+            }
+        } catch {
+            problem = PeelError.noted(error)
+            return false
+        }
+        guard let store = read else {
             problem = String(localized: "Peel can't use that setup. Copy all of it, as it was given to you.", table: "Shared")
             return false
         }

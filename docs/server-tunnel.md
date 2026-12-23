@@ -6,7 +6,7 @@ private connection to it, and the app reaches it as an address on this Mac.
 
 **Status (2026-12-22).** Built: the tunnel, Account > Connections >
 Private server, adding the server's app from a file. One server at a time. The person's
-approvals (Touch ID) are not here.
+approvals (Touch ID) go through the same tunnel: docs/strut-run.md.
 
 ## What the person does
 

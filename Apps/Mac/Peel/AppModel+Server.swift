@@ -3,7 +3,7 @@ import PeelAgent
 import PeelCore
 import PeelUI
 
-/// Account › Connections › Your server: one server of the person's own, whose
+/// Account › Connections › Private server: one server of the person's own, whose
 /// app runs on Peel's strut and reaches it through a tunnel Peel keeps open
 /// while its account is (docs/server-tunnel.md).
 @MainActor @Observable

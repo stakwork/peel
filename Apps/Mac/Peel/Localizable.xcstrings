@@ -48980,72 +48980,72 @@
         }
       }
     },
-    "Use an app that runs on a server of yours." : {
+    "For apps that need a server you run yourself." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nutze eine App, die auf deinem eigenen Server läuft."
+            "value" : "Für Apps, die einen Server brauchen, den du selbst betreibst."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use an app that runs on a server of yours."
+            "value" : "For apps that need a server you run yourself."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa una app que funciona en un servidor tuyo."
+            "value" : "Para apps que necesitan un servidor que administras tú."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用在你自己的服务器上运行的应用。"
+            "value" : "用于需要你自己运行的服务器的应用。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用在你自己的伺服器上執行的 App。"
+            "value" : "用於需要你自己營運的伺服器的 App。"
           }
         }
       }
     },
-    "Add server" : {
+    "Connect private server" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Server hinzufügen"
+            "value" : "Privaten Server verbinden"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add server"
+            "value" : "Connect private server"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agregar servidor"
+            "value" : "Conectar servidor privado"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加服务器"
+            "value" : "连接私有服务器"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新增伺服器"
+            "value" : "連接私人伺服器"
           }
         }
       }
@@ -49120,37 +49120,37 @@
         }
       }
     },
-    "Your server" : {
+    "Private server" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dein Server"
+            "value" : "Privater Server"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your server"
+            "value" : "Private server"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu servidor"
+            "value" : "Servidor privado"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的服务器"
+            "value" : "私有服务器"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的伺服器"
+            "value" : "私人伺服器"
           }
         }
       }
@@ -49260,37 +49260,37 @@
         }
       }
     },
-    "Add a server" : {
+    "Connect a private server" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Server hinzufügen"
+            "value" : "Einen privaten Server verbinden"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add a server"
+            "value" : "Connect a private server"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agregar un servidor"
+            "value" : "Conectar un servidor privado"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加服务器"
+            "value" : "连接私有服务器"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新增伺服器"
+            "value" : "連接私人伺服器"
           }
         }
       }

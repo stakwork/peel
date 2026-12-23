@@ -89,7 +89,7 @@ extension Storage {
     public func searchMessages(_ query: MessageQuery, in chat: String?, limit: Int) async throws -> [Message] {
         guard !query.isEmpty else { return [] }
         var conditions = [
-            "m.type IN (\(MessageType.contentSQL))", "m.deleted = 0", "m.noWords = 0",
+            "m.type IN (\(MessageType.contentSQL))", "m.deleted = 0", "m.noWords = 0", "m.isControl = 0",
         ]
         var arguments: StatementArguments = []
         if let match = query.ftsMatch {

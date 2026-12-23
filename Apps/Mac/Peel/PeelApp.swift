@@ -363,6 +363,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DictationController.shared.start()
         RecordingController.sweepLeftovers()
         MacUpdater.shared.start()
+        StatusBarController.shared.start()
         // A key press, click or scroll in Peel's windows is use, which puts
         // the PIN timeout off.
         NSEvent.addLocalMonitorForEvents(
@@ -400,6 +401,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    #if os(macOS)
+    @Environment(\.openWindow) private var openWindow
+    #endif
     /// Voice Mode's screen in place of the standard one; its grid icon turns it off.
     @AppStorage(VoiceModeSetting.key) private var voiceMode = VoiceModeSetting.defaultValue
 
@@ -433,6 +437,11 @@ struct RootView: View {
         }
         .animation(drawnPhase == .locked && model.phase == .ready ? .arrive(0.2) : nil, value: model.phase)
         .onChange(of: model.phase, initial: true) { _, phase in drawnPhase = phase }
+        #if os(macOS)
+        .onAppear {
+            StatusBarController.shared.openMainWindow = { openWindow(id: MainWindow.id, value: MainWindow.Key.main) }
+        }
+        #endif
     }
 
     private var standard: some View {

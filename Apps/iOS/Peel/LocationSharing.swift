@@ -181,15 +181,37 @@ final class CurrentLocationFetcher: NSObject, CLLocationManagerDelegate {
     }
 }
 
-/// Quick map confirmation preview shown before sending a one-time current location pin.
+/// Map confirmation sheet for sending a one-time current location pin or starting
+/// a live-location sharing session (15 min, 1 hour, or 8 hours).
 struct LocationConfirmSheet: View {
+    enum ShareMode: String, CaseIterable, Identifiable {
+        case current
+        case live
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .current: String(localized: "Current Location")
+            case .live: String(localized: "Live Location")
+            }
+        }
+    }
+
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let composer: ComposerID
 
     @State private var fetcher = CurrentLocationFetcher()
     @State private var cameraPosition: MapCameraPosition = .automatic
+    @State private var shareMode: ShareMode = .current
+    @State private var duration: LiveLocationDuration = .hour1
     @State private var sending = false
+    @State private var pendingTribeLiveFix: LocationFix?
+
+    private var tribe: Tribe? {
+        composer.chat.flatMap { model.tribes[$0] }
+    }
 
     var body: some View {
         NavigationStack {
@@ -258,7 +280,7 @@ struct LocationConfirmSheet: View {
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                        VStack(spacing: Theme.Space.sm) {
+                        VStack(spacing: Theme.Space.md) {
                             HStack(spacing: Theme.Space.sm) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(fix.isReducedAccuracy ? "Approximate location" : "Current location")
@@ -286,6 +308,32 @@ struct LocationConfirmSheet: View {
                                 .accessibilityLabel("Refresh location")
                             }
 
+                            Picker("Share mode", selection: $shareMode) {
+                                ForEach(ShareMode.allCases) { mode in
+                                    Text(mode.title).tag(mode)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+
+                            if shareMode == .live {
+                                VStack(alignment: .leading, spacing: Theme.Space.sm) {
+                                    Picker("Duration", selection: $duration) {
+                                        ForEach(LiveLocationDuration.allCases) { preset in
+                                            Text(preset.label).tag(preset)
+                                        }
+                                    }
+                                    .pickerStyle(.segmented)
+
+                                    if let tribe {
+                                        tribeCostNotice(for: tribe)
+                                    } else {
+                                        Text("Updates your location in the background until the timer ends or you tap Stop.")
+                                            .phoneFont(.time)
+                                            .foregroundStyle(Theme.secondaryText)
+                                    }
+                                }
+                            }
+
                             Button {
                                 send(fix)
                             } label: {
@@ -293,9 +341,9 @@ struct LocationConfirmSheet: View {
                                     if sending {
                                         PeelSpinner(size: 16, tint: .white)
                                     } else {
-                                        Image(systemName: "paperplane.fill")
+                                        Image(systemName: shareMode == .live ? "location.fill" : "paperplane.fill")
                                     }
-                                    Text("Send Location")
+                                    Text(shareMode == .live ? "Share Live Location" : "Send Current Location")
                                         .fontWeight(.semibold)
                                 }
                                 .frame(maxWidth: .infinity)
@@ -332,6 +380,30 @@ struct LocationConfirmSheet: View {
         .onDisappear {
             fetcher.cancelPending()
         }
+        .alert(
+            "Share live location in this tribe?",
+            isPresented: Binding(
+                get: { pendingTribeLiveFix != nil },
+                set: { if !$0 { pendingTribeLiveFix = nil } }
+            ),
+            presenting: pendingTribeLiveFix
+        ) { fix in
+            Button("Cancel", role: .cancel) {
+                pendingTribeLiveFix = nil
+            }
+            Button("Share Live Location") {
+                pendingTribeLiveFix = nil
+                startLive(fix)
+            }
+        } message: { _ in
+            if let tribe {
+                let cost = TribeLiveLocationCost(
+                    durationMinutes: duration.rawValue,
+                    messageAmountMsat: tribe.messageAmountMsat
+                )
+                Text("Messages in this tribe cost \(cost.pricePerMessageSats) sats each. Peel sends an update every 60 seconds while you move (at least 25 meters) and every 3 minutes while you stay still. It also sends one message when sharing starts and one when it stops.\n\nFor \(duration.label), this will cost about \(cost.minSats) to \(cost.maxSats) sats (\(cost.minMessages) to \(cost.maxMessages) messages). You can stop sharing at any time.")
+            }
+        }
     }
 
     private func subtitle(for fix: LocationFix) -> String {
@@ -341,13 +413,109 @@ struct LocationConfirmSheet: View {
         return fix.formattedCoordinates
     }
 
+    @ViewBuilder
+    private func tribeCostNotice(for tribe: Tribe) -> some View {
+        let cost = TribeLiveLocationCost(
+            durationMinutes: duration.rawValue,
+            messageAmountMsat: tribe.messageAmountMsat
+        )
+        HStack(alignment: .top, spacing: Theme.Space.sm) {
+            Image(systemName: "bolt.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.accent)
+                .padding(.top, 2)
+            Text("Tribe updates send every 1–3 min (\(cost.pricePerMessageSats) sats each, est. \(cost.minSats)–\(cost.maxSats) sats for \(duration.label)).")
+                .phoneFont(.time)
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Theme.background, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
+    }
+
     private func send(_ fix: LocationFix) {
+        guard !sending else { return }
+        switch shareMode {
+        case .current:
+            sending = true
+            Task {
+                let ok = await model.sendLocation(fix.payload, from: composer)
+                sending = false
+                if ok { dismiss() }
+            }
+        case .live:
+            if tribe != nil {
+                pendingTribeLiveFix = fix
+            } else {
+                startLive(fix)
+            }
+        }
+    }
+
+    private func startLive(_ fix: LocationFix) {
         guard !sending else { return }
         sending = true
         Task {
-            let ok = await model.sendLocation(fix.payload, from: composer)
+            let ok = await LiveLocationManager.shared.start(
+                fix: fix,
+                duration: duration,
+                composer: composer,
+                isTribe: tribe != nil
+            )
             sending = false
             if ok { dismiss() }
         }
+    }
+}
+
+/// Top banner shown in a chat while this device is actively sharing live location in it.
+struct LiveLocationActiveBanner: View {
+    let session: LiveLocationManager.ActiveSession
+    let onStop: () -> Void
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let remaining = session.remainingSeconds(at: context.date)
+            HStack(spacing: Theme.Space.sm) {
+                Circle()
+                    .fill(.green)
+                    .frame(width: 8, height: 8)
+                Image(systemName: "location.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.green)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Sharing live location")
+                        .phoneFont(PhoneFont.secondary.weight(.semibold))
+                        .foregroundStyle(Theme.text)
+                    Text(countdownText(remainingSeconds: remaining))
+                        .phoneFont(.time)
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Spacer(minLength: 8)
+                Button("Stop", role: .destructive, action: onStop)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .tint(.red)
+            }
+            .padding(.horizontal, Theme.Space.md)
+            .padding(.vertical, 8)
+            .background(Theme.panel)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Theme.divider).frame(height: 1)
+            }
+        }
+    }
+
+    private func countdownText(remainingSeconds: TimeInterval) -> String {
+        let total = max(0, Int(ceil(remainingSeconds)))
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let seconds = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d left", hours, minutes, seconds)
+        }
+        return String(format: "%d:%02d left", minutes, seconds)
     }
 }

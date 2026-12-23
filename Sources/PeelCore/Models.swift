@@ -280,6 +280,8 @@ public struct Timeline: Sendable, Equatable {
     public var requests: [Int64: PaymentRequest] = [:]
     /// The paid attachments among `messages`, by row id.
     public var purchases: [Int64: PurchaseState] = [:]
+    /// Folded live-location session states among `messages` (and collapsed thread originals), by session `id`.
+    public var liveLocations: [String: LiveLocationState] = [:]
 }
 
 /// The boosts on one message, summed as the Mac app shows them. Deleted
@@ -350,4 +352,6 @@ public struct ChatThread: Sendable, Equatable {
     public var boosts: [String: BoostSummary] = [:]
     /// The paid attachments among the original and `messages`, by row id.
     public var purchases: [Int64: PurchaseState] = [:]
+    /// Folded live-location session states among the original and `messages`, by session `id`.
+    public var liveLocations: [String: LiveLocationState] = [:]
 }

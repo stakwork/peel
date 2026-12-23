@@ -9,6 +9,10 @@
     <key>PeelDownload</key><string>$(PEEL_RELEASES)/latest/download/Peel.dmg</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Peel reaches your home server on this network, to move Peel Home there and keep dictation's vocabulary in step with it.</string>
+    <key>NSLocationUsageDescription</key>
+    <string>Peel uses your location to show where you are on the map when viewing a shared location.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Peel uses your location to show where you are on the map when viewing a shared location.</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

@@ -123,6 +123,8 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     public var giphy: Giphy?
     /// A shared location (`metadata.peel.location`): drawn as an inline map card.
     public var location: LocationPayload?
+    /// Folded live-location session state when `location?.kind == .live`.
+    public var liveLocation: LiveLocationState?
     /// A message too long to lay out in a list (`MessageMarkup.isLong`): the
     /// row draws this bounded preview and "Show more", which opens the whole
     /// text in the reader (`AppModel.openReader`), outside any list.
@@ -190,10 +192,14 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     public static func rows(
         _ messages: [Message], threads: [String: ThreadSummary] = [:], parents: [String: Message],
         boosts: [String: BoostSummary] = [:], requests: [Int64: PaymentRequest] = [:],
-        purchases: [Int64: PurchaseState] = [:], inTribe: Bool, people: People, callServer: String? = nil,
+        purchases: [Int64: PurchaseState] = [:], liveLocations: [String: LiveLocationState] = [:],
+        inTribe: Bool, people: People, callServer: String? = nil,
         threadRoot: String? = nil, original: Message? = nil, newAfter: Int64? = nil,
         approvals: [String: ToolIntent] = [:], agentDM: Bool = false
     ) -> [ChatRow] {
+        let foldedLocations: [String: LiveLocationState] = liveLocations.isEmpty
+            ? LiveLocationState.fold(from: messages, inTribe: inTribe)
+            : liveLocations
         var answers: [String: Bool] = [:]
         for message in messages where message.type == MessageType.memberApprove || message.type == MessageType.memberReject {
             if let request = message.replyUUID { answers[request] = message.type == MessageType.memberApprove }
@@ -227,6 +233,8 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
             }
         }
         for message in messages {
+            // Hidden live-location updates (`live_update`, `live_stop`) fold into their `live` row.
+            if message.isHiddenLocationUpdate { continue }
             // A control message is only its line, never a thread's row.
             let controlLine = message.isControlLine(inTribe: inTribe)
                 ? message.controlLine(by: people.sender(of: message, inTribe: inTribe)) : nil
@@ -317,6 +325,10 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
                 }
                 rows[index].giphy = rows[index].message.giphy
                 rows[index].location = rows[index].message.location
+                if let loc = rows[index].location, loc.kind == .live {
+                    rows[index].liveLocation = foldedLocations[loc.id]
+                        ?? LiveLocationState(start: loc, message: rows[index].message, inTribe: inTribe)
+                }
             }
             rows[index].boosts = boostsOn(rows[index].message)
             rows[index].purchase = rows[index].message.id.flatMap { purchases[$0] }
@@ -406,7 +418,7 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
         guard let reply = message.replyUUID, reply != threadRoot else { return nil }
         guard let parent = parents[reply] else { return .missing }
         // A control message is a line, never quoted as talk.
-        guard parent.isContent, !parent.isBlank, !parent.isControlLine(inTribe: inTribe) else { return nil }
+        guard parent.isContent, !parent.isBlank, !parent.isControlLine(inTribe: inTribe), !parent.isHiddenLocationUpdate else { return nil }
         return .message(parent, people.sender(of: parent, inTribe: inTribe))
     }
 

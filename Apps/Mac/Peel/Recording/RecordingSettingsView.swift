@@ -178,7 +178,7 @@ private struct SegmentPage: View {
     @State private var saveProblem: String?
     @Environment(AppModel.self) private var model
     private var controller: RecordingController { .shared }
-    private var sendable: Bool { recording.bytes <= Engine.sendLimit }
+    private var sendable: Bool { RecordingRow.canSend(recording) }
 
     init(recording: RecordingController.Recording) {
         self.recording = recording
@@ -231,16 +231,32 @@ private struct SegmentPage: View {
 }
 
 extension SegmentPage {
-    /// Saves a copy where a save panel says.
+    /// Saves a copy where a save panel says. Recordings are kept in
+    /// Downloads, where the panel often opens: picking the segment's own
+    /// file there (and replacing it) keeps it as it is, rather than
+    /// removing it before the copy.
     fileprivate func download() {
         saveProblem = nil
         guard let target = FilePanels().saveLocation(named: recording.url.lastPathComponent) else { return }
         do {
-            if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+            if FileManager.default.fileExists(atPath: target.path) {
+                if Self.sameFile(target, recording.url) { return }
+                try FileManager.default.removeItem(at: target)
+            }
             try FileManager.default.copyItem(at: recording.url, to: target)
         } catch {
             saveProblem = PeelError.problem(error, couldNot: String(localized: "save the segment"))
         }
+    }
+
+    /// Whether both are the same file on disk, whatever the path's case or links.
+    fileprivate static func sameFile(_ a: URL, _ b: URL) -> Bool {
+        let key: Set<URLResourceKey> = [.fileResourceIdentifierKey]
+        guard let one = try? a.resourceValues(forKeys: key).fileResourceIdentifier,
+              let other = try? b.resourceValues(forKeys: key).fileResourceIdentifier else {
+            return a.standardizedFileURL.resolvingSymlinksInPath() == b.standardizedFileURL.resolvingSymlinksInPath()
+        }
+        return one.isEqual(other)
     }
 }
 
@@ -308,11 +324,17 @@ private struct RecordingRow: View {
         .task(id: recording.url) { info = await RecordingPosters.info(of: recording.url) }
     }
 
+    /// Whether it can go in a chat: under the send limit, or a video the
+    /// composer compresses below it (`AppModel.addFiles`) while compression is on.
+    static func canSend(_ recording: RecordingController.Recording) -> Bool {
+        recording.bytes <= Engine.sendLimit || IncomingFiles.awaitsCompression(recording.url)
+    }
+
     /// "2:41 · 38 MB · Captions in", and that it is too large to send.
     static func detail(_ recording: RecordingController.Recording, duration: TimeInterval?, captions: String?) -> String {
         let length = duration.map { MediaInfo.format(duration: $0) }
         let size = AttachmentFormat.size(Int64(recording.bytes))
-        let fits = recording.bytes <= Engine.sendLimit ? nil : String(localized: "Too large to send in Peel")
+        let fits = canSend(recording) ? nil : String(localized: "Too large to send in Peel")
         return [length, size, captions, fits].compactMap { $0 }.joined(separator: " · ")
     }
 }

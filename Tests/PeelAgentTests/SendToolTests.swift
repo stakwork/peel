@@ -23,7 +23,7 @@ struct SendToolTests {
         setup.settings[.balanceMsat] = "1000000"
         let storage = try registeredStorage(profile, contact: keyG, setup)
         try storage.upsertContact(pubkey: keyG, alias: "Kate")
-        try storage.save([Tribe(pubkey: key2G, name: "Bitcoin Devs")])
+        try storage.save([Tribe(pubkey: key2G, name: "Bitcoin Devs", pricePerMessageMsat: 3_000)])
         var joined = Storage.Commit()
         joined.state = registeredState.merging(coreContact(keyG, contactKey: key3G)) { $1 }
             .merging(coreContact(key3G, contactKey: key3G, index: 3)) { $1 }
@@ -85,7 +85,7 @@ struct SendToolTests {
         try await withTool { tool, engine, _ in
             let (intent, run) = try action(try await plan(tool, ["chat": "bitcoin devs", "text": "gm"]))
             #expect(intent.action == "Send to the tribe Bitcoin Devs")
-            #expect(intent.cost == "Costs 3 sats, the minimum. Paid from your balance.")
+            #expect(intent.cost == "Costs 3 sats. Paid from your balance.")
             #expect(!intent.mayBeAlwaysAllowed)
 
             let raised = try #require(JSON.decode(
@@ -202,7 +202,7 @@ struct DeviceActionsTests {
         setup.settings[.balanceMsat] = "1000000"
         let storage = try registeredStorage(profile, contact: keyG, setup)
         try storage.upsertContact(pubkey: keyG, alias: "Kate")
-        try storage.save([Tribe(pubkey: key2G, name: "Bitcoin Devs")])
+        try storage.save([Tribe(pubkey: key2G, name: "Bitcoin Devs", pricePerMessageMsat: 3_000)])
         var joined = Storage.Commit()
         joined.state = registeredState.merging(coreContact(keyG, contactKey: key3G)) { $1 }
             .merging(coreContact(key2G, contactKey: nil, index: 2)) { $1 }

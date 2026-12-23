@@ -221,7 +221,7 @@ struct AuditMoneyTests {
     /// Prices come from the tribes server: a sum that would wrap saturates.
     @Test func aTribesPriceNeverWraps() {
         #expect(Tribe.messageAmount(pricePerMessage: .max, escrow: .max) == UInt64(Int64.max))
-        #expect(Tribe.messageAmount(pricePerMessage: -5, escrow: -5) == 3_000)
+        #expect(Tribe.messageAmount(pricePerMessage: -5, escrow: -5) == 0)
         #expect(Engine.boostTotalMsat(tipMsat: .max, in: Tribe(pubkey: tribe, pricePerMessageMsat: 1)) == nil)
     }
 

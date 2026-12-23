@@ -210,12 +210,12 @@ struct ConnectionDropTests {
         }
     }
 
-    /// A tribe text pays the tribe's price (at least 3 sats), so one cut
+    /// A tribe text pays the tribe's price (3 sats here), so one cut
     /// short waits like a payment: pending, never offered for Retry, and
     /// asked about as money until the server says.
     @Test func aPricedTribeTextCutShortStaysPendingAndIsNotRetried() async throws {
         let (transport, writes) = cutTransport(accepting: 0, then: cutShort)
-        try await withEngine(tribe: Tribe(pubkey: key2G), transport: transport) { engine, storage throws in
+        try await withEngine(tribe: Tribe(pubkey: key2G, pricePerMessageMsat: 3_000), transport: transport) { engine, storage throws in
             let tag = try #require(try await engine.sendText("hello all", to: key2G))
             #expect(writes.count >= 1)
             let row = try #require(try rows(profile, "SELECT id FROM message WHERE tag = '\(tag)'").first)
@@ -231,7 +231,7 @@ struct ConnectionDropTests {
     /// posted: Retry refuses it and sends nothing.
     @Test func aPricedTribeTextUnconfirmedPastTheWaitIsNotSentAgain() async throws {
         let (transport, writes) = recordingTransport()
-        try await withEngine(tribe: Tribe(pubkey: key2G), transport: transport) { engine, storage throws in
+        try await withEngine(tribe: Tribe(pubkey: key2G, pricePerMessageMsat: 3_000), transport: transport) { engine, storage throws in
             let sent = pending(1, type: MessageType.text, minutesAgo: 1, chat: key2G, msat: 3_000)
             _ = try storage.apply(Storage.Commit(messages: [(sent, false, nil)]))
             let id = try #require(try storage.message(uuid: uuid(1), in: key2G)?.id)
@@ -247,7 +247,7 @@ struct ConnectionDropTests {
     /// have paid and is never offered for Retry again.
     @Test func aRetriedTribeTextTakesTheSatsItNowCarries() async throws {
         let (transport, writes) = cutTransport(accepting: 0, then: cutShort)
-        try await withEngine(tribe: Tribe(pubkey: key2G), transport: transport) { engine, storage throws in
+        try await withEngine(tribe: Tribe(pubkey: key2G, pricePerMessageMsat: 3_000), transport: transport) { engine, storage throws in
             var free = pending(1, type: MessageType.text, minutesAgo: 1, chat: key2G)
             free.status = Message.Delivery.failed.rawValue
             _ = try storage.apply(Storage.Commit(messages: [(free, false, nil)]))

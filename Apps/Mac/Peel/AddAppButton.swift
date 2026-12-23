@@ -40,7 +40,13 @@ struct AddAppPanel: View {
         Panel(adding.app.map { $0.installed == nil || $0.isHere ? String(localized: "Add \($0.name)?") : String(localized: "Replace \($0.name)?") } ?? String(localized: "Add app"), close: adding.close) {
             if let app = adding.app {
                 VStack(alignment: .leading, spacing: 12) {
-                    AppFacts(app: app)
+                    // For a server set up from here, with what it would install there.
+                    let news = model.server.owner?.hasNews(app, adding.sets) == true ? adding.sets : nil
+                    AppFacts(app: app, downloads: news?.address)
+                    if let _ = news {
+                        Text("It installs a program on your server and an app on this Mac. Go on only if you trust who gave it to you.")
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if app.isHere {
                         Text("You already have this version.")
                     } else {

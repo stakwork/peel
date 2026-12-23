@@ -26,6 +26,9 @@ public struct ServerSigning: Sendable, Equatable {
     }
 
     public let can: [String]
+    /// What bounds it whatever its maker's words say: the steps that may use
+    /// each pass, and the pass's own limits.
+    public let bounds: [String]
     public let actions: [Action]
     /// When all of it runs out.
     public let until: Date
@@ -113,8 +116,9 @@ extension ServerSetup {
         for (body, action) in zip(file.workflows, file.actions) {
             items.append(try await next(.workflow, "workflows/\(action.name)", body, server: server, kept: kept, trust: trust, fetch))
         }
-        if let macs = kept["macs"] {
-            items.append(try await latest(.macs, "macs", macs, server: server, trust: trust, fetch))
+        if let macs = kept["macs"], let list = try SignedJSON(macs).object?["macs"] {
+            let there = try await listVersion(server: server, signKey: signKey, fetch)
+            items.append(try await next(.macs, "macs", ["macs": list], server: server, kept: kept, above: there, trust: trust, fetch))
         }
         return try signing(items, server: server, signKey: signKey, file: file, under: nil, now: now)
     }
@@ -260,7 +264,7 @@ extension ServerSetup {
         var bodies = under == nil ? [:] : approved?.bodies ?? [:]
         for item in items { bodies[item.place] = item.body.canonical }
         let actions = file.actions.map { ServerSigning.Action(id: $0.name, title: $0.title, effects: $0.level == .look ? [] : $0.effects) }
-        return ServerSigning(can: file.can, actions: actions, until: grant.expires, layer: layer, grant: grant, parts: parts,
+        return ServerSigning(can: file.can, bounds: file.passes.map(\.bounds), actions: actions, until: grant.expires, layer: layer, grant: grant, parts: parts,
                              trust: try BaklavaTrust(SignedJSON(trust)), owner: owner,
                              next: Approved(server: server, signKey: signKey, file: file.json.canonical,
                                             grant: grant.json.canonical, bodies: bodies))

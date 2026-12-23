@@ -91,7 +91,7 @@ public final class ServerOwner {
     /// Whether `app` is this server's, with something new to approve first.
     public func hasNews(_ app: AppPackage, _ up: ServerFile?) -> Bool {
         guard let setup, let up else { return false }
-        return app.package == setup.package && setup.serverFile != up
+        return app.package == setup.package && setup.hasNews(up)
     }
 
     /// The app's next version, `file`: whatever is new in it is approved before it is added.
@@ -182,6 +182,13 @@ public final class ServerOwner {
         return (link.code, store)
     }
 
+    /// Only the server that was approved: nothing is signed for another here.
+    private func approvedStore() throws -> RunStore {
+        let (code, store) = try reach()
+        guard allows(code), ![.line, .approve].contains(setup?.stage) else { throw ServerProblem.notASetup }
+        return store
+    }
+
     /// The tunnel closed.
     public func disconnected() { link = nil }
 
@@ -197,9 +204,11 @@ public final class ServerOwner {
     /// The server answered: reads what there is to approve, or sends what it
     /// has yet to get. False when it has nothing ready, so to ask again soon.
     public func connected() async -> Bool {
+        // What was signed for this very server goes first, whatever is on
+        // screen: someone taken off the list is out only once it has it.
+        if let setup, setup.hasUnsent, let link, allows(link.code), await !send() { return false }
         switch setup?.stage {
         case .approve where review == nil: return await read()
-        case .send: return await send()
         default: return await seeWhoIsOut()
         }
     }
@@ -239,7 +248,7 @@ public final class ServerOwner {
     public func renew() async -> Bool {
         await work {
             guard let setup else { throw ServerProblem.notASetup }
-            let signing = try await setup.renewal(on: reach().store)
+            let signing = try await setup.renewal(on: approvedStore())
             try await sign(signing, reason: String(localized: "renew what your server can do", table: "Shared"))
             try await sendAll()
         }
@@ -256,13 +265,14 @@ public final class ServerOwner {
     public func remove(_ person: ServerPerson) async -> Bool {
         await work {
             guard let setup else { throw ServerProblem.notASetup }
+            if setup.hasEnded() { return try change { try $0.drop(person) } }
             try await change(people: setup.people.filter { $0.key != person.key })
         }
     }
 
     private func change(people: [ServerPerson]) async throws {
         guard let setup else { throw ServerProblem.notASetup }
-        let signing = try await setup.approval(of: people, on: reach().store)
+        let signing = try await setup.approval(of: people, on: approvedStore())
         try await sign(signing, reason: String(localized: "change who can use your server", table: "Shared"))
         try await sendAll()
     }

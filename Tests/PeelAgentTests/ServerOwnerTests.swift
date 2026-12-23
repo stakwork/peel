@@ -155,6 +155,71 @@ struct ServerOwnerTests {
         #expect(owner.problem == ServerProblem.notASetup.description && key.data == nil && item.data == nil)
     }
 
+    /// The line pasted again, on the same server or on one built anew: what
+    /// is there is approved again, and nothing of the old one goes to the new.
+    @Test func aNewCodeIsApprovedAgain() async throws {
+        let server = try await RunStoreStub()
+        let (owner, code) = try await offered(server)
+        #expect(await owner.approve())
+        try owner.addedApp()
+        let theirs = Data(repeating: 9, count: 32).base64EncodedString()
+        #expect(await owner.add(person: theirs, name: "Ana"))
+
+        try owner.showLine()
+        #expect(try owner.cancel() && owner.setup?.stage == .done)
+        try owner.showLine()
+        // The server lost all it had.
+        server.objects.withLock { $0 = $0.filter { $0.key.contains("/offers/") } }
+        try owner.take(code: Self.code())
+        #expect(owner.setup?.stage == .approve && owner.allows(code))
+        #expect(try !owner.cancel())
+        #expect(await owner.connected())
+        #expect(await owner.approve())
+        #expect(server.objects.withLock { $0.keys.sorted() } == ["servers/garden/macs.json", "servers/garden/offers/read.json", "servers/garden/secrets/read.json", "servers/garden/workflows/watch.json"])
+
+        // Another server under the same name. A removal the old one never got stays here.
+        // Away between Touch ID and the sending.
+        presence.waiting = { server.down.withLock { $0 = true } }
+        #expect(await !owner.remove(try #require(owner.setup?.people.first)))
+        presence.waiting = {}
+        #expect(owner.setup?.hasUnsent == true)
+        server.down.withLock { $0 = false }
+        let anew = RunFixture.key(22), key = anew.publicKey.rawRepresentation.hex
+        let offer = try F.offer(for: try #require(owner.setup), signer: anew)
+        server.objects.withLock { $0 = ["servers/garden/offers/read.json": offer] }
+        try owner.showLine()
+        try owner.take(code: Self.code(key: key))
+        let other = try #require(try ServerCode(Self.code(key: key)))
+        owner.opened(other, port: Int(server.stub.port))
+        #expect(!owner.allows(other))
+        #expect(await owner.connected())
+        #expect(server.objects.withLock { $0.count } == 1)
+        #expect(await owner.approve())
+        #expect(owner.allows(other) && owner.setup?.people == [] && owner.setup?.notOutYet == [])
+        #expect(server.objects.withLock { $0["servers/garden/macs.json"] } == nil)
+        try owner.forget()
+    }
+
+    /// Quit after Touch ID, then an update begun: who was taken out is out
+    /// all the same.
+    @Test func aRemovalGoesFirst() async throws {
+        let server = try await RunStoreStub()
+        let (owner, _) = try await offered(server)
+        #expect(await owner.approve())
+        try owner.addedApp()
+        #expect(await owner.add(person: Data(repeating: 9, count: 32).base64EncodedString(), name: "Ana"))
+        // Away between Touch ID and the sending.
+        presence.waiting = { server.down.withLock { $0 = true } }
+        #expect(await !owner.remove(try #require(owner.setup?.people.first)))
+        presence.waiting = {}
+        server.down.withLock { $0 = false }
+        try owner.showLine()
+        _ = await owner.connected()
+        let list = try RunSigned(try #require(server.objects.withLock { $0["servers/garden/macs.json"] })).action.body
+        #expect(list == RunFixture.json(#"{"version":2,"macs":[]}"#))
+        try owner.forget()
+    }
+
     @Test func anUpdateCanBeLeft() async throws {
         let server = try await RunStoreStub()
         let (owner, code) = try await offered(server)
@@ -165,6 +230,8 @@ struct ServerOwnerTests {
         let file = try #require(try ServerOwner.serverFile(in: next, app))
         try owner.update(app, next, sets: file)
         #expect(owner.setup?.stage == .line && owner.allows(code))
+        // Picked once more, it is still not approved.
+        #expect(owner.hasNews(app, file))
         #expect(try owner.cancel())
         #expect(owner.setup?.stage == .done && !FileManager.default.fileExists(atPath: appFile.path))
         try owner.forget()

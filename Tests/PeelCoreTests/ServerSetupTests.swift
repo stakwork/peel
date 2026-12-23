@@ -267,7 +267,7 @@ struct ServerSetupTests {
         let old = try await setup.approval(server: "garden", signKey: F.signKey, now: start) { [objects] in objects[$0] }
         await #expect(throws: (any Error).self) { _ = try await old.sign(with: F.keeper(), reason: "") }
         setup.keep(old.next, unsent: [:])
-        #expect(setup.needsRenewal())
+        #expect(setup.needsRenewal() && setup.hasEnded())
         await #expect(throws: ServerProblem.ended) { _ = try await setup.approval(of: [], now: Date()) { _ in nil } }
 
         let signing = try await setup.renewal(now: Date()) { [objects] in objects[$0] }

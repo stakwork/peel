@@ -95,13 +95,18 @@ extension AutomationsClient {
     /// Installs `file`, which `readApp` read as `app`. strut takes no other
     /// version over one that is there: the old one is removed first, with what
     /// it saved, and put back when the new one is not there in the end.
+    /// Why an app whose `Installed` is not `replaceable` stays as it is.
+    public static var keepsItsOwn: PeelError {
+        PeelError(String(localized: "The one here was changed or is kept up to date some other way, so it can't be replaced.", table: "Shared"))
+    }
+
     /// `patience`: how long strut may say nothing. `ours`: a page Peel put
     /// there itself, for which strut keeps no word of how it came.
     public func addApp(_ file: Data, _ app: AppPackage, ours: Bool = false, patience: Duration = .seconds(30)) async throws {
         guard !app.isHere else { return }
         if let old = app.installed {
             guard ours ? old.untouched : old.replaceable else {
-                throw PeelError(String(localized: "The one here was changed or is kept up to date some other way, so it can't be replaced.", table: "Shared"))
+                throw Self.keepsItsOwn
             }
         }
         do {

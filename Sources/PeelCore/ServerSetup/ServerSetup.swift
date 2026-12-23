@@ -37,6 +37,9 @@ public struct ServerSetup: Codable, Sendable, Equatable {
     let trust: Data
     /// The line is yet to be pasted on the server, or its code here.
     public private(set) var needsCode = true
+    /// A code came since the last approval: whatever server it is of, and
+    /// whatever that one still has, is approved again.
+    private var needsApproval = false
     private(set) var approved: Approved?
     /// Signed, and not on the server yet, by its key there.
     private(set) var unsent: [String: Data] = [:]
@@ -54,7 +57,7 @@ public struct ServerSetup: Codable, Sendable, Equatable {
 
     public var stage: Stage {
         if needsCode { return .line }
-        if approved?.file != file { return .approve }
+        if needsApproval || approved?.file != file { return .approve }
         if !unsent.isEmpty { return .send }
         return waitingApp == nil ? .done : .app
     }
@@ -98,17 +101,27 @@ public struct ServerSetup: Codable, Sendable, Equatable {
     public mutating func take(codeFor place: String) throws(ServerProblem) {
         guard place == self.place else { throw .otherAddress(place) }
         needsCode = false
+        needsApproval = true
     }
 
     /// The code did not work out: back to the line.
     public mutating func askForCode() { needsCode = true }
 
     /// Leaves an update, or a line shown again, as if it was never begun.
-    /// False when nothing was approved before: then there is nothing to go back to.
+    /// False when nothing was approved for the code there is now: then there
+    /// is nothing to go back to.
     public mutating func cancel() -> Bool {
-        guard let approved else { return false }
+        guard canCancel, let approved else { return false }
         (file, needsCode, waitingApp) = (approved.file, false, nil)
         return true
+    }
+
+    public var canCancel: Bool { approved != nil && !needsApproval }
+
+    /// Whether `new`, of the same app, is anything but what was approved and is in use.
+    public func hasNews(_ new: ServerFile) -> Bool {
+        let new = new.json.canonical
+        return needsCode || needsApproval || file != new || approved?.file != new
     }
 
     /// Whether something was approved for the server with this name and key.
@@ -120,14 +133,23 @@ public struct ServerSetup: Codable, Sendable, Equatable {
     public var ends: Date? { approved.flatMap { try? RunPermission(SignedJSON($0.grant)).expires } }
 
     /// Whether it is time to renew, or past it.
+    public func hasEnded(at now: Date = Date()) -> Bool { ends.map { $0 <= now } ?? false }
+
     public func needsRenewal(at now: Date = Date()) -> Bool { ends.map { $0.timeIntervalSince(now) <= Self.renews } ?? false }
 
     /// Keeps what was just signed, before any of it is sent: sent again as it
     /// is, and its versions are never used for anything else.
     mutating func keep(_ approved: Approved, unsent: [String: Data]) {
         let before = people
+        if self.approved.map({ $0.server == approved.server && $0.signKey == approved.signKey }) == false {
+            // Another server: nobody was ever on its list, and nothing is still to be sent there.
+            (leaving, self.unsent) = ([:], [:])
+            self.approved = nil
+        }
+        let same = self.approved != nil
         self.approved = approved
-        for person in before { leaving[person.key] = person.name }
+        needsApproval = false
+        for person in before where same { leaving[person.key] = person.name }
         for person in people { leaving[person.key] = nil }
         self.unsent.merge(unsent) { $1 }
     }
@@ -141,6 +163,8 @@ public struct ServerSetup: Codable, Sendable, Equatable {
             try await sent(key)
         }
     }
+
+    public var hasUnsent: Bool { !unsent.isEmpty }
 
     public mutating func noteSent(_ key: String) { unsent[key] = nil }
 
@@ -216,6 +240,15 @@ extension ServerSetup {
     public var people: [ServerPerson] {
         guard let body = approved?.bodies["macs"], let list = try? SignedJSON(body).object?["macs"]?.array else { return [] }
         return list.compactMap { try? ServerPerson($0) }
+    }
+
+    /// Takes `person` off once all of it has ended: nobody gets in any more,
+    /// and the next Renew signs the list without them.
+    public mutating func drop(_ person: ServerPerson) throws {
+        guard hasEnded(), let body = approved?.bodies["macs"], let version = try SignedJSON(body).object?["version"]?.int else { throw ServerProblem.notASetup }
+        let left = people.filter { $0.key != person.key }
+        approved?.bodies["macs"] = SignedJSON.object(["version": .int(version + 1), "macs": .array(left.map(\.json))]).canonical
+        unsent = unsent.filter { !$0.key.hasSuffix("/macs.json") }
     }
 
     /// The names of those taken off it who may still get in.

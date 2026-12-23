@@ -195,13 +195,20 @@ extension AppModel {
         }
         offerApprovals()
         if owner.setup?.stage == .app {
-            let file = try owner.waitingApp()
-            let app = try await client.readApp(file)
-            if !app.isHere { try await client.addApp(file, app) }
-            guard server.owner === owner else { return }
-            try owner.addedApp()
-            server.app = try await client.serverApp()
-            refreshApps(force: true)
+            // The server is fine without it: the tunnel stays, and it is tried again with the next look.
+            do {
+                let file = try owner.waitingApp()
+                let app = try await client.readApp(file)
+                if !app.isHere { try await client.addApp(file, app) }
+                guard server.owner === owner else { return }
+                try owner.addedApp()
+                server.app = try await client.serverApp()
+                server.problem = nil
+                refreshApps(force: true)
+            } catch {
+                guard server.owner === owner, !Task.isCancelled else { return }
+                server.problem = PeelError.noted(error, couldNot: String(localized: "add the app"))
+            }
         }
         if !server.saidItEnds, let setup = owner.setup, setup.stage == .done, setup.needsRenewal(), let ends = setup.ends {
             server.saidItEnds = true
@@ -271,8 +278,9 @@ extension AppModel {
         server.opening?.cancel()
         do {
             try await AutomationsClient(server: strut).removeServer()
-            try server.owner?.forget()
+            // The code first: one left with no setup beside it would pass for a server connected by hand.
             try profile.server.delete()
+            try server.owner?.forget()
             runApprovals.use(own: nil)
             server.close()
             readServerOwner()

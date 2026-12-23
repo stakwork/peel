@@ -136,7 +136,12 @@ public final class RunApprovals {
 
     /// Approve: Touch ID or the passcode, the signature, then the store.
     public func approve() {
-        guard case .asking(let review, _) = stage, let keeper = isOwn ? own?.keeper : keeper else { return }
+        guard case .asking(let review, _) = stage else { return }
+        guard let keeper = isOwn ? own?.keeper : keeper else {
+            // The tunnel to the server is away for now.
+            if isOwn { stage = .asking(review, problem: ServerProblem.failed.description) }
+            return
+        }
         stage = .approving(review)
         let turn = turn
         work = Task {

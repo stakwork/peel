@@ -64,7 +64,11 @@ extension AppModel {
         guard let strut = memoryServer, let app = adding.app, !adding.working else { return false }
         // New for the server too: approved there first, then added.
         if let owner = server.owner, owner.hasNews(app, adding.sets), let sets = adding.sets {
-            do { try owner.update(app, adding.file, sets: sets) } catch {
+            do {
+                // Or it would be approved, and then not added.
+                if let old = app.installed, !old.replaceable, !app.isHere { throw AutomationsClient.keepsItsOwn }
+                try owner.update(app, adding.file, sets: sets)
+            } catch {
                 adding.problem = PeelError.noted(error, couldNot: String(localized: "add the app"))
                 return false
             }
@@ -84,6 +88,8 @@ extension AppModel {
             refreshApps(force: true)
             return false
         }
+        // The one a server set up here still waited for.
+        if server.owner?.setup?.package == app.package, server.owner?.setup?.stage == .app { try? server.owner?.addedApp() }
         adding.close()
         server.app = try? await client.serverApp()
         refreshApps(force: true)

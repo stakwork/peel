@@ -16,7 +16,7 @@ struct ServerSetUpForm: View {
         VStack(alignment: .leading, spacing: 14) {
             if let app = adding.app, let file = adding.sets {
                 FormLabel(String(localized: "Set up a server for \(app.name)"))
-                AppFacts(app: app, downloads: file.host).font(Theme.font(13))
+                AppFacts(app: app, downloads: file.address).font(Theme.font(13))
                 Text("It installs a program on your server and an app on this Mac. Go on only if you trust who gave it to you.")
                     .font(Theme.font(13))
                     .fixedSize(horizontal: false, vertical: true)
@@ -99,6 +99,7 @@ struct ServerApproveForm: View {
             if let review = owner.review {
                 FactList(labelWidth: 110) {
                     ServerTextFact(String(localized: "It can"), review.can.joined(separator: "\n"))
+                    ServerTextFact(String(localized: "In detail"), review.bounds.joined(separator: "\n\n"))
                     ForEach(review.actions) { action in
                         ServerTextFact(String(localized: "It will"), ([action.title] + action.effects).joined(separator: "\n"))
                     }
@@ -133,12 +134,21 @@ struct ServerApproveForm: View {
 private struct ServerCancelButton: View {
     @Environment(AppModel.self) private var model
     let setup: ServerSetup
+    @State private var removing = false
 
     var body: some View {
-        Button("Cancel") {
-            if setup.ends == nil { Task { await model.removeServer() } } else { model.leaveServerUpdate() }
+        Group {
+            if setup.ends != nil, !setup.canCancel {
+                // A new code after an approval: there is no going back to the old one.
+                InlineConfirm(trigger: String(localized: "Remove"), prompt: String(localized: "Remove \(setup.place)?"),
+                              confirm: String(localized: "Remove"), alignment: .trailing, confirming: $removing) { await model.removeServer() }
+            } else {
+                Button("Cancel") {
+                    if setup.ends == nil { Task { await model.removeServer() } } else { model.leaveServerUpdate() }
+                }
+                .buttonStyle(.peel(.outline))
+            }
         }
-        .buttonStyle(.peel(.outline))
         .disabled(model.server.owner?.working == true)
     }
 }

@@ -11,6 +11,17 @@ public struct ServerFile: Sendable, Equatable {
         let steps: [String]
         /// The package's own: compared, never read.
         let limits: SignedJSON
+
+        /// Its steps and limits as one text: every limit holds, each by any one of its parts.
+        var bounds: String {
+            let all: [String] = limits.array?.map { limit in
+                guard let parts = limit.array, parts.allSatisfy({ $0.string != nil }) else { return Self.text(limit) }
+                return parts.compactMap(\.string).joined(separator: " | ")
+            } ?? [Self.text(limits)]
+            return TextLine.block((steps + all).joined(separator: "\n"), max: .max)
+        }
+
+        private static func text(_ json: SignedJSON) -> String { String(decoding: json.canonical, as: UTF8.self) }
         let can: String
     }
 
@@ -20,6 +31,8 @@ public struct ServerFile: Sendable, Equatable {
     let sha256: String
     /// Where it downloads from.
     public let host: String
+    /// The whole address, as the line has it.
+    public var address: String { url }
     let passes: [Pass]
     /// Each workflow's body, but for its version.
     let workflows: [[String: SignedJSON]]

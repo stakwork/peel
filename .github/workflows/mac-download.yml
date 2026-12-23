@@ -11,15 +11,15 @@ name: Mac dmg download
 # `gh workflow run mac-download.yml --ref <branch>`): the run checks out that
 # branch and uses its copy of this file, so the branch must have it too.
 # Without `publish` the files stay as the run's artifact (download-mac). With
-# it they become the GitHub Release `mac-<build>`, marked latest, and every
-# installed download updates itself to that build, whatever branch it came
-# from: publish only what you want everyone on.
+# it they become the GitHub Release `mac-<build>`, marked as a pre-release so
+# it can be downloaded and tested before being manually promoted to `latest`
+# (which triggers automatic updates for every installed download).
 
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Publish as the latest release (every installed download updates to it)"
+        description: "Publish as a pre-release (promote to latest manually once tested)"
         type: boolean
         default: false
 
@@ -342,8 +342,9 @@ jobs:
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2> /dev/null || true
           rm -f "$RUNNER_TEMP"/AuthKey_*.p8
 
-  # Only when asked: the release every installed download updates itself to.
-  # The disk image's link stays .../releases/latest/download/Peel.dmg.
+  # Only when asked: creates a pre-release so the build can be downloaded and
+  # tested first. Promote it to `latest` manually to update installed downloads
+  # (and point .../releases/latest/download/Peel.dmg at it).
   publish:
     needs: [prepare, archive]
     if: ${{ inputs.publish }}
@@ -361,9 +362,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "mac-$BUILD_NUMBER" download/Peel.dmg download/Peel.zip download/latest.json \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Peel for Mac, build $BUILD_NUMBER" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Peel for Mac, build $BUILD_NUMBER" \
             --notes "Peel for Mac outside the App Store, with the coding agents installed on your Mac. Open Peel.dmg and drag Peel into Applications. Built from $GITHUB_REF_NAME at $GITHUB_SHA."
-          echo "Mac download build $BUILD_NUMBER published" >> "$GITHUB_STEP_SUMMARY"
+          echo "Mac download build $BUILD_NUMBER published as pre-release" >> "$GITHUB_STEP_SUMMARY"
 
   # A published build's number, committed to the branch the run started
   # from, so the next download is newer (the updater takes only a higher

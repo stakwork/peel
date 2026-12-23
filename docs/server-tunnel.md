@@ -10,7 +10,7 @@ approvals (Touch ID) are not here.
 
 ## What the person does
 
-1. Add server shows this Mac's key. They give it to their server.
+1. Add server shows this Mac's public key. They give it to their server.
 2. The server prints a code. They paste it, and the row says Connected.
 3. Add app… puts the server's app on Peel's strut (docs/add-app.md).
 

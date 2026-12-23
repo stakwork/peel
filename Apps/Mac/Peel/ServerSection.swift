@@ -89,15 +89,15 @@ private struct AddServerForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            FormLabel(model.server.code == nil ? "Add a server" : "New code", detail: "Give your server this Mac's key. It gives you a code.")
-            FormItem(label: "This Mac's key") {
+            FormLabel(model.server.code == nil ? "Add a server" : "New code", detail: "Give your server this Mac's public key. It gives you a code.")
+            FormItem(label: "This Mac's public key") {
                 HStack(spacing: Theme.Space.sm) {
                     Text(verbatim: model.server.publicKey ?? "")
                         .font(.system(size: 12, design: .monospaced))
                         .textSelection(.enabled)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    if let key = model.server.publicKey { CopyButton(String(localized: "Copy key"), text: key) }
+                    if let key = model.server.publicKey { CopyButton(String(localized: "Copy public key"), text: key) }
                 }
             }
             FormItem(label: "Code") {

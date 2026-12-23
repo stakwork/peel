@@ -99,6 +99,17 @@ jobs:
           echo "strut=$(awk '!/^#/ && NF { print $1; exit }' Vendor/strut.lock)" >> "$GITHUB_OUTPUT"
           echo "PEEL_BRIDGE_STAGE=$PWD/.build/stage/bridge" >> "$GITHUB_ENV"
           echo "PEEL_STRUT_STAGE=$PWD/.build/stage/strut" >> "$GITHUB_ENV"
+          echo "PEEL_TUNNEL_STAGE=$PWD/.build/stage/tunnel" >> "$GITHUB_ENV"
+      # The tunnel to a person's own server (Tunnel/), built from this commit.
+      - env:
+          RUSTUP_TOOLCHAIN: 1.99.1
+        run: |
+          if ! command -v rustup > /dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          scripts/stage-tunnel.sh
       - id: bridge-cache
         uses: actions/cache/restore@v4
         with:
@@ -223,7 +234,7 @@ jobs:
             -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8" \
             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" PEEL_REQUIRE_STRUT=1 \
-            PEEL_BRIDGE_STAGE="$PEEL_BRIDGE_STAGE" PEEL_STRUT_STAGE="$PEEL_STRUT_STAGE" \
+            PEEL_BRIDGE_STAGE="$PEEL_BRIDGE_STAGE" PEEL_STRUT_STAGE="$PEEL_STRUT_STAGE" PEEL_TUNNEL_STAGE="$PEEL_TUNNEL_STAGE" \
             2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: |\*\* ARCHIVE"
       - name: Keep the dSYMs
         run: ditto -c -k --keepParent "$RUNNER_TEMP/Peel-mac-download.xcarchive/dSYMs" "$RUNNER_TEMP/dSYMs.zip"

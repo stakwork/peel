@@ -148,6 +148,16 @@ public struct Profile: Sendable {
         }
     }
 
+    /// The person's own server (PeelAgent's `KeptServer`,
+    /// docs/server-tunnel.md): this Mac's key for the tunnel to it, and the
+    /// code the server gave. In the Keychain for an app profile.
+    public var server: any SecretItem {
+        switch kind {
+        case .app: KeychainItem(service: "dev.peel.server", account: name)
+        case .development: FileItem(file: directory.appendingPathComponent("server"))
+        }
+    }
+
     /// The strut boxes this account's key is linked to (`BoxLink`, strut's
     /// plans/people-and-hosts.md §2.1): each box's address, the member and
     /// their token. In the Keychain for an app profile, in an item of their
@@ -243,6 +253,7 @@ public struct Profile: Sendable {
         try strutKey.delete()
         try brain.delete()
         try homePeer.delete()
+        try server.delete()
         // The boxes' links are this account key's: a restore links again from the box.
         try boxes.delete()
         // Authenticator secrets live only in the hardware-backed item and go with the account.

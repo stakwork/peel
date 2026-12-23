@@ -36,6 +36,7 @@ struct AppsView: View {
                 // No icon: the title starts where every page's does.
                 EmptyView()
             } trailing: {
+                AddAppButton(place: .apps, small: true)
                 IconButton("arrow.clockwise", help: String(localized: "Refresh"), working: model.localApps.readingApps) {
                     model.refreshApps(force: true)
                 }

@@ -4,6 +4,7 @@ import PeelAgent
 import AppKit
 import PeelCore
 import PeelUI
+import WebKit
 
 /// Runs a check script against Peel's own windows, offscreen only
 /// (`Offscreen.drive`): events go into this app's own queue for its own
@@ -66,7 +67,7 @@ import PeelUI
 final class OffscreenDriver {
     private struct Step: Decodable {
         var select, open, notification, key, type, snapshot, link: String?
-        var probe, thread, close, expect, signal, list, note, reveal, appearance, agent, unread: String?
+        var probe, thread, close, expect, signal, list, note, reveal, appearance, agent, unread, server: String?
         var mcp, name, url, token, proposal, approval, file: String?
         var mods: [String]?
         var wait, duration, scroll, overscroll, width, over, back, next, wheel: Double?
@@ -76,7 +77,7 @@ final class OffscreenDriver {
 
         enum CodingKeys: String, CodingKey {
             case select, open, notification, key, type, snapshot, link, probe, thread, close, expect, signal, note, reveal
-            case appearance, agent, wheel, turns, unread, mcp, name, url, token, proposal, approval, file
+            case appearance, agent, wheel, turns, unread, mcp, name, url, token, proposal, approval, file, server
             case mods, wait, scroll, overscroll, width, over, back, scrollTo, jump, steps, next, hover
             case list = "in", duration = "for", submit = "return"
         }
@@ -216,7 +217,7 @@ final class OffscreenDriver {
             for character in text { try post(String(character), modifiers: []) }
             if step.submit == true { try post("return", modifiers: []) }
         } else if let name = step.snapshot {
-            try snapshot(name)
+            try await snapshot(name)
         } else if let name = step.probe {
             try startProbe(name, for: step.duration ?? 1)
         } else if let which = step.thread {
@@ -234,6 +235,8 @@ final class OffscreenDriver {
             try await agent(what, step)
         } else if let what = step.mcp {
             try await mcp(what, step)
+        } else if let what = step.server {
+            try await server(what, step)
         } else if let what = step.proposal {
             try await proposal(what)
         } else if let what = step.approval {
@@ -395,6 +398,42 @@ final class OffscreenDriver {
         default: throw Failure(description: "no mcp step \(what)")
         }
         Offscreen.log("drive: mcp \(what) \(name)")
+    }
+
+    /// Account › Connections › Your server (`ServerSection`): `{"server":
+    /// "key"}` opens the form there and logs this Mac's key, `"add"` submits the
+    /// form with the code in the file `url`, `"app"` picks the app's file
+    /// `url` in Add app… (All apps', while it shows), `"app-add"` its Add, `"ready"` waits up to two minutes for strut, `"open"` its Open, `"remove"` its Remove once confirmed.
+    private func server(_ what: String, _ step: Step) async throws {
+        guard let model = model() else { throw Failure(description: "no account open") }
+        let file = step.url.map { URL(filePath: $0) }
+        switch what {
+        case "key":
+            model.openAccount(.connections)
+            model.server.adding = true
+            model.prepareServer()
+            Offscreen.log("drive: server key \(model.server.publicKey ?? "none")")
+        case "ready":
+            for _ in 0..<480 where model.memoryServer == nil { try await Task.sleep(for: .milliseconds(250)) }
+            guard model.memoryServer != nil else { throw Failure(description: "strut did not start") }
+        case "add":
+            guard let file else { throw Failure(description: "server add needs a url") }
+            if let problem = model.addServer(try String(contentsOf: file, encoding: .utf8)) { throw Failure(description: problem) }
+        case "app":
+            guard let file else { throw Failure(description: "server app needs a url") }
+            await model.readApp(file, from: model.destination == .apps ? .apps : .server)
+            if let problem = model.addingApp.problem { Offscreen.log("drive: app problem \(problem)") }
+            Offscreen.log("drive: app \(model.addingApp.app?.package ?? "none") \(model.addingApp.app?.digest ?? "")")
+        case "app-add":
+            let added = await model.addApp()
+            Offscreen.log("drive: app \(added ? "added" : "not added: \(model.addingApp.problem ?? "no app to add")")")
+        case "open":
+            guard let page = model.serverAppPage else { throw Failure(description: "the server has no app") }
+            model.destination = .app(peer: nil, name: page.name)
+        case "remove": await model.removeServer()
+        default: throw Failure(description: "no server step \(what)")
+        }
+        Offscreen.log("drive: server \(what), \(model.server.status), \(model.server.app?.package ?? "no app")")
     }
 
     /// What a click on a button with no shortcut opens: `send-sats`, the
@@ -1172,7 +1211,7 @@ final class OffscreenDriver {
     /// The main window as `name.png`, any other window Peel shows (a menu,
     /// a panel) as `name-1.png` and on, front to back. At the screen's
     /// scale: on a Retina Mac a point is two pixels.
-    private func snapshot(_ name: String) throws {
+    private func snapshot(_ name: String) async throws {
         guard !name.isEmpty, !name.contains("/"), !name.hasPrefix(".") else {
             throw Failure(description: "a snapshot's name is a plain file name")
         }
@@ -1183,7 +1222,19 @@ final class OffscreenDriver {
             view.cacheDisplay(in: view.bounds, to: bitmap)
             guard let png = bitmap.representation(using: .png, properties: [:]) else { continue }
             try png.write(to: output.appendingPathComponent(index == 0 ? "\(name).png" : "\(name)-\(index).png"))
+            // A web page draws in another process and is blank above: a picture of its own.
+            for (page, web) in webViews(in: view).enumerated() {
+                let configuration = WKSnapshotConfiguration()
+                configuration.afterScreenUpdates = false
+                guard let image = try? await web.takeSnapshot(configuration: configuration), let tiff = image.tiffRepresentation,
+                      let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { continue }
+                try png.write(to: output.appendingPathComponent("\(name)-page\(page == 0 ? "" : "-\(page)").png"))
+            }
         }
+    }
+
+    private func webViews(in view: NSView) -> [WKWebView] {
+        (view as? WKWebView).map { [$0] } ?? view.subviews.flatMap(webViews)
     }
 
     private func until(_ what: String, timeout: Double, _ condition: @MainActor () -> Bool) async throws {

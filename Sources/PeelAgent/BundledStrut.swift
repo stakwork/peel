@@ -53,8 +53,10 @@ public final class BundledStrut {
     private var errorTail: StderrTail?
     private var starting: Task<MemoryServer, any Error>?
 
-    /// How long strut may take to say it is ready.
-    static let readyTimeout: Duration = .seconds(30)
+    /// How long strut may take to say it is ready. Long: macOS runs all of a
+    /// hidden Peel at its lowest priority, where the 15 s of a busy Mac are
+    /// over 70. One that exits is seen at once.
+    static let readyTimeout: Duration = .seconds(120)
 
     /// The strut in `bundle`, if it has one, its secrets encrypted with the key kept in `secretKey`.
     public convenience init?(in bundle: Bundle = .main, data: URL = BundledStrut.dataFolder, secretKey: any SecretItem) {

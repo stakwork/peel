@@ -20,7 +20,7 @@
 # Frameworks in Contents/Frameworks (LiveKit's WebRTC), the strut in
 # Contents/Strut (Node, its native addons and their libraries, in native/
 # and its folders) and the
-# bridge in Contents/Bridge are signed first with the same identity,
+# bridge in Contents/Bridge and the tunnel in Contents/Tunnel are signed first with the same identity,
 # so hardened runtime's library validation accepts them. Node alone gets an
 # entitlement: allow-jit, which V8 needs.
 set -eu
@@ -126,6 +126,7 @@ if [ -d "$APP/Contents/Strut/native" ]; then
   sign --entitlements "$ROOT/scripts/strut-node.entitlements" "$APP/Contents/Strut/native/node"
 fi
 [ ! -f "$APP/Contents/Bridge/sphinx-runner" ] || sign "$APP/Contents/Bridge/sphinx-runner"
+[ ! -f "$APP/Contents/Tunnel/peel-tunnel" ] || sign "$APP/Contents/Tunnel/peel-tunnel"
 # The stub's entitlements are what the profile grants; the stub sets
 # CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO, so there is no get-task-allow.
 sign --entitlements "$WORK/entitlements.plist" "$APP"

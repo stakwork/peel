@@ -20,6 +20,13 @@ struct ServerTests {
             .replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
     }
 
+    /// What a code for strut says; its fields come in any order.
+    private static func wire(_ code: String) throws -> [String: String]? {
+        var text = String(code.dropFirst(ServerCode.prefix.count)).replacing("-", with: "+").replacing("_", with: "/")
+        text += String(repeating: "=", count: (4 - text.count % 4) % 4)
+        return try JSONSerialization.jsonObject(with: #require(Data(base64Encoded: text))) as? [String: String]
+    }
+
     @Test func aCodeIsReadAndStrutGetsItAtThisMacsPort() throws {
         let text = try Self.code()
         let code = try #require(ServerCode(text))
@@ -27,11 +34,7 @@ struct ServerTests {
         // As a terminal breaks it.
         #expect(ServerCode(" " + text.prefix(40) + "\n  " + text.dropFirst(40) + "\n") == code)
 
-        var given = String(try code.forStrut(port: 4321).dropFirst(ServerCode.prefix.count)).replacing("-", with: "+").replacing("_", with: "/")
-        given += String(repeating: "=", count: (4 - given.count % 4) % 4)
-        let data = try #require(Data(base64Encoded: given))
-        let wire = try JSONSerialization.jsonObject(with: data) as? [String: String]
-        #expect(wire == ["url": "http://127.0.0.1:4321", "token": "tok-en_1", "server": "node-1", "key": String(repeating: "ab", count: 32)])
+        #expect(try Self.wire(code.forStrut(port: 4321)) == ["url": "http://127.0.0.1:4321", "token": "tok-en_1", "server": "node-1", "key": String(repeating: "ab", count: 32)])
     }
 
     /// What it says of approving is Peel's alone: strut never gets it.
@@ -41,7 +44,7 @@ struct ServerTests {
         let text = #"{"permission":""# + String(repeating: "a", count: 6000) + #"","trust":{}}"#
         let code = try #require(ServerCode(try Self.code { $0["approval"] = text }))
         #expect(code.approval == text)
-        #expect(try code.forStrut(port: 4321) == #require(ServerCode(Self.code())).forStrut(port: 4321))
+        #expect(try Self.wire(code.forStrut(port: 4321)) == Self.wire(#require(ServerCode(Self.code())).forStrut(port: 4321)))
     }
 
     @Test func nothingElseIsACode() throws {

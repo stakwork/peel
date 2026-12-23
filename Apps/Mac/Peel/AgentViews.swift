@@ -156,8 +156,10 @@ private struct AgentChatColumn: View {
             }
         }
         // Poll local strut runs while waiting on an agent DM reply so a failed
-        // run clears "writing…" and shows a clear error banner.
-        .task(id: model.agentAnswering?.uuid) {
+        // run clears "writing…" and shows a clear error banner. Keyed on strut
+        // being up too: just after launch the chat opens before strut is ready,
+        // and the watch, which needs it, starts again once it is.
+        .task(id: AgentRunWatch(message: model.agentAnswering?.uuid, strutReady: model.memoryServer != nil)) {
             if let answering = model.agentAnswering {
                 await model.watchAgentRun(for: answering)
             }
@@ -846,4 +848,11 @@ struct AgentConnectButton: View {
                 }
             }
     }
+}
+
+/// What the agent chat's run watch starts again on: the message waiting
+/// for a reply, and whether this Mac's strut is up to be asked about it.
+private struct AgentRunWatch: Hashable {
+    let message: String?
+    let strutReady: Bool
 }

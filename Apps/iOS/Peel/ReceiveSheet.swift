@@ -84,7 +84,8 @@ struct ReceiveSheet: View {
     private func waiting(_ invoice: InvoiceRecord) -> some View {
         SheetPage(title: String(localized: "Receive")) {
             VStack(spacing: Theme.Space.md) {
-                QRCodeTile(text: invoice.bolt11.uppercased(), label: String(localized: "QR code of the invoice for \(Sats.format(msat: invoice.amountMsat))"),
+                // as it is: Binance refuses an invoice in capitals
+                QRCodeTile(text: invoice.bolt11, label: String(localized: "QR code of the invoice for \(Sats.format(msat: invoice.amountMsat))"),
                            size: 260, inset: 14)
                 BigAmount(amount: Sats.number(msat: invoice.amountMsat), size: 28)
                 if !invoice.memo.isEmpty {

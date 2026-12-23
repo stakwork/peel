@@ -79,7 +79,8 @@ struct ReceivePane: View {
 
     @ViewBuilder private func waiting(_ invoice: InvoiceRecord) -> some View {
         VStack(spacing: Theme.Space.md) {
-            QRCodeTile(text: invoice.bolt11.uppercased(), label: String(localized: "QR code of the invoice"), size: 220, inset: 12)
+            // as it is: Binance refuses an invoice in capitals
+            QRCodeTile(text: invoice.bolt11, label: String(localized: "QR code of the invoice"), size: 220, inset: 12)
             Text("\(invoice.bolt11.prefix(16))…\(invoice.bolt11.suffix(12))")
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(Theme.secondaryText)
@@ -87,7 +88,7 @@ struct ReceivePane: View {
             HStack(spacing: Theme.Space.sm) {
                 CopyButton(String(localized: "Copy invoice"), text: invoice.bolt11)
                     .buttonStyle(.peel(.primary))
-                CopyButton("Copy QR image", systemImage: "qrcode") { QRCode.copyImage(invoice.bolt11.uppercased()) }
+                CopyButton("Copy QR image", systemImage: "qrcode") { QRCode.copyImage(invoice.bolt11) }
                     .buttonStyle(.peel(.outline))
             }
         }

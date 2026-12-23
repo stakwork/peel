@@ -1,4 +1,6 @@
+import CoreLocation
 import MapKit
+import Observation
 import PeelCore
 import PeelUI
 import SwiftUI
@@ -262,15 +264,60 @@ struct LocationCardView: View {
     }
 }
 
-/// Full-screen interactive MapKit viewer for a shared or live location, with a button to
-/// open the pin directly in Apple Maps. For live locations, updates the pin and status
-/// badge in real time as `live_update` / `live_stop` messages arrive.
+/// Lightweight `WhenInUse` location authorizer for `LocationMapViewer` on iOS and macOS,
+/// enabling the user's own blue-dot location on the map when permitted and staying quiet if denied.
+@MainActor @Observable
+private final class ViewerLocationAuthorizer: NSObject, CLLocationManagerDelegate {
+    private(set) var isAuthorized = false
+    @ObservationIgnored private var manager: CLLocationManager?
+
+    func requestIfNeeded() {
+        let manager: CLLocationManager
+        if let existing = self.manager {
+            manager = existing
+        } else {
+            let created = CLLocationManager()
+            created.delegate = self
+            self.manager = created
+            manager = created
+        }
+        let status = manager.authorizationStatus
+        isAuthorized = Self.isLocationAuthorized(status)
+        if status == .notDetermined {
+            manager.requestWhenInUseAuthorization()
+        }
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        Task { @MainActor [weak self] in
+            self?.isAuthorized = Self.isLocationAuthorized(status)
+        }
+    }
+
+    private nonisolated static func isLocationAuthorized(_ status: CLAuthorizationStatus) -> Bool {
+        #if os(iOS)
+        status == .authorizedWhenInUse || status == .authorizedAlways
+        #else
+        status == .authorizedAlways
+        #endif
+    }
+}
+
+/// Full-screen interactive MapKit viewer for a shared or live location, showing the
+/// user's own location when permitted and offering an external maps button (Apple Maps
+/// or Google Maps on iOS; Apple Maps on macOS). For live locations, updates the pin
+/// and status badge in real time as `live_update` / `live_stop` messages arrive.
 struct LocationMapViewer: View {
     @Environment(AppModel.self) private var model
     let state: LocationViewerState
     let onClose: () -> Void
 
     @State private var cameraPosition: MapCameraPosition
+    @State private var locationAuthorizer = ViewerLocationAuthorizer()
+    #if os(iOS)
+    @State private var showMapAppPicker = false
+    #endif
 
     init(state: LocationViewerState, onClose: @escaping () -> Void) {
         self.state = state
@@ -320,14 +367,23 @@ struct LocationMapViewer: View {
         ZStack(alignment: .top) {
             Map(position: $cameraPosition) {
                 Marker(pinTitle, coordinate: coordinate)
+                if locationAuthorizer.isAuthorized {
+                    UserAnnotation()
+                }
             }
             .mapControls {
+                if locationAuthorizer.isAuthorized {
+                    MapUserLocationButton()
+                }
                 MapCompass()
                 MapScaleView()
             }
             .ignoresSafeArea()
 
             header
+        }
+        .onAppear {
+            locationAuthorizer.requestIfNeeded()
         }
         .onChange(of: currentLiveState?.latestSeq) { _, _ in
             guard let live = currentLiveState else { return }
@@ -339,7 +395,13 @@ struct LocationMapViewer: View {
                 ))
             }
         }
-        #if os(macOS)
+        #if os(iOS)
+        .confirmationDialog("Open in Maps", isPresented: $showMapAppPicker, titleVisibility: .visible) {
+            Button("Apple Maps") { openInAppleMaps() }
+            Button("Google Maps") { openInGoogleMaps() }
+            Button("Cancel", role: .cancel) {}
+        }
+        #else
         .onExitCommand(perform: onClose)
         #endif
     }
@@ -389,6 +451,20 @@ struct LocationMapViewer: View {
 
             Spacer(minLength: 8)
 
+            #if os(iOS)
+            Button {
+                showMapAppPicker = true
+            } label: {
+                Image(systemName: "map")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.text)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Open in Maps")
+            .accessibilityLabel("Open in Maps")
+            #else
             Button(action: openInAppleMaps) {
                 Image(systemName: "map")
                     .font(.system(size: 15, weight: .medium))
@@ -399,6 +475,7 @@ struct LocationMapViewer: View {
             .buttonStyle(.plain)
             .help("Open in Apple Maps")
             .accessibilityLabel("Open in Apple Maps")
+            #endif
 
             Button(action: onClose) {
                 Image(systemName: "xmark")
@@ -428,4 +505,21 @@ struct LocationMapViewer: View {
         item.name = pinTitle
         item.openInMaps()
     }
+
+    #if os(iOS)
+    private func openInGoogleMaps() {
+        let coords = String(
+            format: "%.6f,%.6f",
+            locale: Locale(identifier: "en_US_POSIX"),
+            coordinate.latitude,
+            coordinate.longitude
+        )
+        if let appURL = URL(string: "comgooglemaps://?q=\(coords)&center=\(coords)&zoom=15"),
+           UIApplication.shared.canOpenURL(appURL) {
+            UIApplication.shared.open(appURL)
+        } else if let webURL = URL(string: "https://www.google.com/maps/search/?api=1&query=\(coords)") {
+            UIApplication.shared.open(webURL)
+        }
+    }
+    #endif
 }

@@ -80,8 +80,8 @@ stops working, so everyone let in needs a new one too.
 `ServerPage` is the Concept page "Your Own Server", a strut package of one page
 inside Peel. `installServerPage` compares its digest each time the agent's
 bridge starts, and replaces an older one. A page the person changed, or whose change
-strut can't rule out, stays. The person's own words go on a page under it, and stay there
-through an update (docs/add-app.md, "Replacing"). The orchestrator's prompt says to read it first. Its buttons are held to
+strut can't rule out, stays. A page of the person's own under it
+keeps the older one too (docs/add-app.md, "Replacing"), so it tells Jamie to put notes elsewhere. The orchestrator's prompt says to read it first. Its buttons are held to
 the app's own by `ServerPageTests`: change both together.
 
 ## What it can't do

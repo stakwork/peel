@@ -115,7 +115,9 @@ enum ServerPage {
         The line and the code are not secret by themselves: without this Mac they open
         nothing. Still, don't repeat them back. Never ask for a password, a key or a
         recovery phrase, and never offer to approve, paste or press anything in Peel for
-        them. Nothing you write runs on the server before they have approved it.
+        them. What the person wants noted about their server goes on a page under
+        Orchestrator, never under this one or an app's: those are replaced by newer ones.
+        Nothing you write runs on the server before they have approved it.
 
         """
 }

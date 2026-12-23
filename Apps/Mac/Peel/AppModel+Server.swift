@@ -76,7 +76,8 @@ extension AppModel {
     /// where it is: each time strut starts, and once a server is added.
     func connectServer() {
         guard let profile else { return }
-        (runApprovals.own, runApprovals.door) = (nil, nil)
+        // `own` stays: a request approved there may still have to go out.
+        runApprovals.door = nil
         server.owner?.disconnected()
         server.given = false
         readServerOwner()

@@ -35849,6 +35849,41 @@
           }
         }
       }
+    },
+    "You have pages of your own under this app's. Ask your assistant to move them, then try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have pages of your own under this app's. Ask your assistant to move them, then try again."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter den Seiten dieser App liegen eigene Seiten von dir. Bitte deinen Assistenten, sie zu verschieben, und versuche es dann erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tienes páginas tuyas debajo de las de esta app. Pide a tu asistente que las mueva e inténtalo de nuevo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此应用的页面下有你自己的页面。请让助手移动它们，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 App 的頁面下有你自己的頁面。請讓助理移動它們，然後再試一次。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

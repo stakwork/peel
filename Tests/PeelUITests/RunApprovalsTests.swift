@@ -287,6 +287,10 @@ struct RunApprovalsTests {
         first.down.withLock { $0 = true }
         approvals.approve()
         guard case .unsent = try await settled(approvals) else { Issue.record("sent"); return }
+        // Between two tunnels it waits, and is not lost.
+        approvals.door = nil
+        approvals.sendAgain()
+        guard case .unsent = try await settled(approvals) else { Issue.record("lost: \(String(describing: approvals.stage))"); return }
         approvals.door = second.door
         approvals.sendAgain()
         #expect(try await settled(approvals) == .sent(review))

@@ -63,16 +63,21 @@ struct ServerPageTests {
             #expect(try await page().contains("Old words"))
             // strut has no way to change the text of a page an app brought
             // (`graph/edit-node` skips it): a person's words go on a page
-            // under it, which stays, and keeps no newer one out.
+            // under it. Nothing is removed while there is one.
             let edit = try await server.run(step: "graph/edit-node", ["ref_id": .string(try await id()), "edits": [["old": "Old words", "new": "My words"]]])
             #expect("\(edit)".contains("skipped"), "\(edit)")
             _ = try await server.run(step: "graph/create-triplet", [
                 "source_ref_id": .string(try await id()), "edge_type": "PARENT_OF", "target_type": "Concept",
                 "target_data": ["name": "My Server Notes", "docs": "My notes"]])
-            try await client.installServerPage()
-            #expect(try await !page().contains("Old words"))
+            await #expect(throws: PeelError.self) { try await client.installServerPage() }
+            #expect(try await page().contains("Old words"))
             let under = try await server.run(step: "graph/graph-neighbors", ["ref_id": .string(try await id()), "edge_type": ["PARENT_OF"], "direction": "forward"])
             #expect(under.array?.map { $0["name"]?.string } == ["My Server Notes"])
+            // Moved, as the words say, the newer one goes in.
+            _ = try await server.run(step: "graph/delete-edge", ["source_ref_id": .string(try await id()), "edge_type": "PARENT_OF",
+                                                                 "target_ref_id": .string(try #require(under.array?.first?["ref_id"]?.string))])
+            try await client.installServerPage()
+            #expect(try await !page().contains("Old words"))
         }
     }
 }

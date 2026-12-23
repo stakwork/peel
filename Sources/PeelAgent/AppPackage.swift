@@ -112,13 +112,9 @@ extension AutomationsClient {
                 throw Self.keepsItsOwn
             }
         }
-        let own = try await takeOffPages(under: app.installed?.pages ?? [])
-        do { try await put(file, app, patience) } catch { await hang(own); throw error }
-        await hang(own)
-    }
-
-    /// The old out, the new in; the old back when the new one fails.
-    func put(_ file: Data, _ app: AppPackage, _ patience: Duration) async throws {
+        guard try await !holdsOthers(under: app.installed?.pages ?? []) else {
+            throw PeelError(String(localized: "You have pages of your own under this app's. Ask your assistant to move them, then try again.", table: "Shared"))
+        }
         var held = false
         do {
             if app.installed != nil {
@@ -177,7 +173,8 @@ extension AutomationsClient {
                 if !mine.contains(where: { ["queued", "running"].contains($0["status"]?.string) }) { return id == nil ? nil : mine.first }
             }
             guard clock.now - heard < patience, clock.now - start < .seconds(900) else { throw Unsure() }
-            try await Task.sleep(for: .milliseconds(500))
+            // Stopped while it installs: that is no answer either.
+            do { try await Task.sleep(for: .milliseconds(500)) } catch { throw Unsure() }
         }
     }
 

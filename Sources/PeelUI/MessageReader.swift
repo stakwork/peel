@@ -30,7 +30,7 @@ extension AppModel {
     /// it closes, and opening either closes it.
     public func openReader(_ row: ChatRow) {
         reader = ReaderMessage(
-            id: row.id, chat: row.message.chat, sender: row.sender.label, date: row.date, text: row.message.shownText
+            id: row.id, chat: row.message.chat, sender: row.sender.label, date: row.date, text: row.displayText
         )
     }
 

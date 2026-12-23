@@ -20,6 +20,8 @@ struct AgentConnectPanel: View {
     /// The headers as typed, one `Name: value` a line.
     @State private var headerText: String
     @State private var problem: String?
+    @State private var connecting = false
+    @State private var canSaveAnyway = false
     @State private var fetching = false
     @State private var fetchProblem: String?
 
@@ -44,6 +46,7 @@ struct AgentConnectPanel: View {
             set: { value in
                 guard let at = providers.firstIndex(where: { $0.id == selectedID }) else { return }
                 providers[at][keyPath: path] = value
+                canSaveAnyway = false
             })
     }
 
@@ -51,6 +54,7 @@ struct AgentConnectPanel: View {
         Binding(get: { selected?.baseURL ?? "" }, set: { value in
             guard let at = providers.firstIndex(where: { $0.id == selectedID }) else { return }
             providers[at].baseURL = value.isEmpty ? nil : value
+            canSaveAnyway = false
         })
     }
 
@@ -134,10 +138,15 @@ struct AgentConnectPanel: View {
             FormFooter(problem: nil) {
                 Button("Cancel", action: done)
                     .buttonStyle(.peel(.outline))
-                Button("Connect") { connect() }
+                if canSaveAnyway, let selected, !selected.isBuiltIn {
+                    Button("Save anyway") { saveCurrent() }
+                        .buttonStyle(.peel(.outline))
+                        .disabled(!canConnect || connecting)
+                }
+                Button(connecting ? "Connecting…" : "Connect") { connect() }
                     .buttonStyle(.peel(.primary))
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!canConnect)
+                    .disabled(!canConnect || connecting)
             }
         }
     }
@@ -154,6 +163,7 @@ struct AgentConnectPanel: View {
         modelID = next.recommendedModel
         headerText = Self.text(of: next.headers)
         problem = nil
+        canSaveAnyway = false
         fetchProblem = nil
     }
 
@@ -190,8 +200,46 @@ struct AgentConnectPanel: View {
     }
 
     private func connect() {
-        guard var provider = selected, canConnect else { return }
+        guard var provider = selected, canConnect, !connecting else { return }
         provider.apiKey = provider.apiKey.trimmed
+        if let at = providers.firstIndex(where: { $0.id == provider.id }) {
+            providers[at].apiKey = provider.apiKey
+        }
+        connecting = true
+        problem = nil
+        canSaveAnyway = false
+        Task {
+            defer { connecting = false }
+            do {
+                _ = try await ProviderModels.fetch(for: provider)
+                guard selectedID == provider.id else { return }
+                save(provider)
+            } catch ProviderModels.Failure.refused(let status) where status == 401 || status == 403 {
+                guard selectedID == provider.id else { return }
+                problem = String(localized: "\(provider.name) rejected this API key (HTTP \(status)). Check your key and try again.")
+            } catch {
+                guard selectedID == provider.id else { return }
+                let reason = PeelError.problem(error, couldNot: String(localized: "verify the API key"))
+                if !provider.isBuiltIn {
+                    problem = reason + " " + String(localized: "If this custom provider does not support /models, you can save anyway.")
+                    canSaveAnyway = true
+                } else {
+                    problem = reason
+                }
+            }
+        }
+    }
+
+    private func saveCurrent() {
+        guard var provider = selected, canConnect, !connecting, !provider.isBuiltIn else { return }
+        provider.apiKey = provider.apiKey.trimmed
+        if let at = providers.firstIndex(where: { $0.id == provider.id }) {
+            providers[at].apiKey = provider.apiKey
+        }
+        save(provider)
+    }
+
+    private func save(_ provider: AgentProvider) {
         do {
             // A name the person changed keeps its id: strut and the model's name use it.
             try agent.connect(AgentCredential(provider: provider, model: modelID.trimmed, providers: providers))

@@ -1,3 +1,4 @@
+import AgentKit
 import Foundation
 import PeelCore
 
@@ -74,7 +75,8 @@ public enum VoiceModeReply {
 
     /// The replies as one text, a blank line between them.
     public static func text(of replies: [Message]) -> String? {
-        let texts = replies.map(\.shownText).filter { !$0.isEmpty }
+        let texts = replies.map { AgentErrorClassifier.friendlyBridgeReply($0.shownText) ?? $0.shownText }
+            .filter { !$0.isEmpty }
         return texts.isEmpty ? nil : texts.joined(separator: "\n\n")
     }
 }

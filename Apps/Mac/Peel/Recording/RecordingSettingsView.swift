@@ -170,12 +170,15 @@ private struct RecordPage: View {
 
 /// A recording picked in the column, beside it: played in place, what it
 /// is, and the ways to send it: Share to a chat picked from a list, or Download a copy.
+/// Delete moves it to the Trash once confirmed in place.
 private struct SegmentPage: View {
     let recording: RecordingController.Recording
     @State private var player: AVPlayer
     @State private var duration: TimeInterval?
     @State private var sharing = false
-    @State private var saveProblem: String?
+    /// Delete asked once: its question stands in for the other buttons.
+    @State private var deleting = false
+    @State private var problem: String?
     @Environment(AppModel.self) private var model
     private var controller: RecordingController { .shared }
     private var sendable: Bool { RecordingRow.canSend(recording) }
@@ -189,22 +192,28 @@ private struct SegmentPage: View {
         VStack(spacing: 0) {
             DetailHeader(title: Formatting.dateAndTime(recording.created), subtitle: recording.name, leading: { EmptyView() }) {
                 HStack(spacing: Theme.Space.sm) {
-                    Button("Share") { sharing = true }
-                        .buttonStyle(.peel(.outline, size: .sm))
-                        .disabled(!sendable)
-                        .help(sendable ? String(localized: "Send it in a chat")
-                              : String(localized: "Too large to send in Peel: drag it to Drive or Dropbox, or share it from Finder"))
-                        .popover(isPresented: $sharing, arrowEdge: .bottom) {
-                            ChatPicker { chat in
-                                sharing = false
-                                model.destination = .chat(chat)
-                                model.addFiles([recording.url], to: .chat(chat))
+                    if !deleting {
+                        Button("Share") { sharing = true }
+                            .buttonStyle(.peel(.outline, size: .sm))
+                            .disabled(!sendable)
+                            .help(sendable ? String(localized: "Send it in a chat")
+                                  : String(localized: "Too large to send in Peel: drag it to Drive or Dropbox, or share it from Finder"))
+                            .popover(isPresented: $sharing, arrowEdge: .bottom) {
+                                ChatPicker { chat in
+                                    sharing = false
+                                    model.destination = .chat(chat)
+                                    model.addFiles([recording.url], to: .chat(chat))
+                                }
                             }
-                        }
-                    Button("Download") { download() }
-                        .buttonStyle(.peel(.outline, size: .sm))
-                    Button("Show in Finder") { controller.showInFinder(recording) }
-                        .buttonStyle(.peel(.outline, size: .sm))
+                        Button("Download") { download() }
+                            .buttonStyle(.peel(.outline, size: .sm))
+                        Button("Show in Finder") { controller.showInFinder(recording) }
+                            .buttonStyle(.peel(.outline, size: .sm))
+                    }
+                    InlineConfirm(
+                        trigger: "Delete", prompt: String(localized: "Delete this segment? It goes to the Trash."),
+                        confirm: "Delete", confirming: $deleting, triggerKind: .destructiveOutline, size: .sm
+                    ) { delete() }
                 }
             }
             ScrollView {
@@ -215,7 +224,7 @@ private struct SegmentPage: View {
                         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                         .frame(maxWidth: 860)
                     Text(RecordingRow.detail(recording, duration: duration, captions: controller.captions[recording.url])).muted()
-                    if let saveProblem { Text(saveProblem).muted() }
+                    if let problem { Text(problem).muted() }
                     if !sendable {
                         Text("Too large to send in Peel: drag it to Drive or Dropbox, or share it from Finder").muted()
                     }
@@ -236,7 +245,7 @@ extension SegmentPage {
     /// file there (and replacing it) keeps it as it is, rather than
     /// removing it before the copy.
     fileprivate func download() {
-        saveProblem = nil
+        problem = nil
         guard let target = FilePanels().saveLocation(named: recording.url.lastPathComponent) else { return }
         do {
             if FileManager.default.fileExists(atPath: target.path) {
@@ -245,7 +254,19 @@ extension SegmentPage {
             }
             try FileManager.default.copyItem(at: recording.url, to: target)
         } catch {
-            saveProblem = PeelError.problem(error, couldNot: String(localized: "save the segment"))
+            problem = PeelError.problem(error, couldNot: String(localized: "save the segment"))
+        }
+    }
+
+    /// Stops it playing, then moves it to the Trash: the column drops it and
+    /// the page goes back to Record.
+    fileprivate func delete() {
+        problem = nil
+        player.pause()
+        do {
+            try controller.moveToTrash(recording)
+        } catch {
+            problem = PeelError.problem(error, couldNot: String(localized: "delete the segment"))
         }
     }
 

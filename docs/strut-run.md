@@ -169,8 +169,9 @@ Offscreen (`scripts/check-app.sh`), the drive's `approval` steps do the same;
 Touch ID is answered no there until `{"approval": "present"}`, and no system
 prompt is ever shown.
 
-## Not checked yet
+## Checked by hand
 
-- A real Touch ID prompt. Trying it as above asks for one.
-- The Keychain item: `strutrun` keeps its key in a file, so this needs the
-  signed app on an app profile, with a person there. Try a test account first.
+2026-12-23: in the signed app, with the key in the Keychain, a real Touch ID
+prompt approved an invoice through the private server's tunnel, and a real
+runner on a real node made it. Not tried: a Mac without Touch ID, a cancelled
+prompt in the signed app, and a payment.

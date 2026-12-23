@@ -22,6 +22,9 @@ struct PeelButton: ButtonStyle {
         case ghost
         /// Filled `destructive`: the second click of an in-place confirm.
         case destructive
+        /// `outline` with its text and border in `destructive`: the first
+        /// click of a delete that then confirms in place (`InlineConfirm`).
+        case destructiveOutline
         /// Text in `link` at regular weight, underlined under the pointer; no
         /// box, so it sits in a line of text.
         case link
@@ -104,11 +107,12 @@ struct PeelButton: ButtonStyle {
                     .opacity(configuration.isPressed ? 0.7 : 1)
             } else {
                 configuration.label
-                    .foregroundStyle(filled ? Theme.buttonText : Theme.text)
+                    .foregroundStyle(filled ? Theme.buttonText : variant == .destructiveOutline ? Theme.destructive : Theme.text)
                     .modifier(Sizing(size: style.size))
                     .background(background, in: shape)
                     .overlay {
                         if variant == .outline { shape.strokeBorder(Theme.inputBorder) }
+                        if variant == .destructiveOutline { shape.strokeBorder(Theme.destructive) }
                     }
             }
         }
@@ -141,7 +145,7 @@ struct PeelButton: ButtonStyle {
 
         /// A filled button a touch brighter under the pointer, darker pressed.
         private var brightness: Double {
-            guard variant != .outline, variant != .ghost, variant != .link, isEnabled else { return 0 }
+            guard variant != .outline, variant != .destructiveOutline, variant != .ghost, variant != .link, isEnabled else { return 0 }
             return configuration.isPressed ? -0.07 : hovering ? 0.05 : 0
         }
 
@@ -150,7 +154,7 @@ struct PeelButton: ButtonStyle {
             case .primary: style.fill ?? Theme.button
             case .destructive: Theme.destructive
             case .secondary: Theme.hover
-            case .outline: active ? Theme.hover : Theme.fieldFill
+            case .outline, .destructiveOutline: active ? Theme.hover : Theme.fieldFill
             case .ghost: active ? Theme.hover : .clear
             case .link: .clear
             }

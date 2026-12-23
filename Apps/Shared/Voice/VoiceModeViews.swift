@@ -135,6 +135,13 @@ struct VoicePanel: View {
                     }
                     .buttonStyle(.bordered)
                     .accessibilityLabel(Text("Stop speaking", tableName: "Shared"))
+                } else if phase == .waiting {
+                    Button { voice.cancelWaiting() } label: {
+                        Label { Text("Cancel", tableName: "Shared") } icon: { Image(systemName: "xmark") }
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(Text("Stop waiting for reply", tableName: "Shared"))
                 }
                 Button { voice.toggleMute() } label: {
                     Label(muted ? String(localized: "Unmute", table: "Shared") : String(localized: "Mute", table: "Shared"), systemImage: muted ? "mic.fill" : "mic.slash.fill")

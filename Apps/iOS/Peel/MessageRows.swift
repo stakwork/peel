@@ -237,6 +237,7 @@ struct DeliveredBolt: View {
 struct MessageBodyView: View {
     @Environment(AppModel.self) private var model
     let row: ChatRow
+    @State private var viewingLocation: LocationViewerState?
 
     var body: some View {
         let message = row.message
@@ -245,7 +246,7 @@ struct MessageBodyView: View {
         } else {
             nil
         }
-        let text = tribeCard?.text ?? message.shownText
+        let text = tribeCard?.text ?? row.displayText
         if message.deleted {
             Label("This message has been deleted", systemImage: "trash")
                 .phoneFont(.secondary)
@@ -258,6 +259,13 @@ struct MessageBodyView: View {
                 if message.attachmentKind != nil { AttachmentBlock(row: row) }
                 if let call = row.call {
                     CallBlock(link: call, message: message)
+                } else if let location = row.location, location.coordinates != nil {
+                    LocationCardView(location: location) {
+                        viewingLocation = LocationViewerState(location: location, sender: row.sender.label, date: message.date)
+                    }
+                    .fullScreenCover(item: $viewingLocation) { state in
+                        LocationMapViewer(state: state) { viewingLocation = nil }
+                    }
                 } else if let preview = row.longPreview {
                     // Too long for a list row: its start, and the rest in the reader.
                     MessageText(text: preview.text, chat: message.chat, size: PhoneFont.message.size)

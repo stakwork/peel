@@ -323,6 +323,11 @@ struct InlineConfirm<Trigger: View>: View {
     var style = Style.buttons
     var alignment = HorizontalAlignment.leading
     var confirming: Binding<Bool>?
+    /// The `.buttons` trigger's variant: `destructiveOutline` for a delete
+    /// whose first click should already read as one.
+    var triggerKind = PeelButton.Variant.outline
+    /// The `.buttons` style's size: `.sm` beside a header's small buttons.
+    var size = PeelButton.Size.md
     let action: () async -> Void
     @ViewBuilder let trigger: Trigger
 
@@ -349,7 +354,7 @@ struct InlineConfirm<Trigger: View>: View {
     @ViewBuilder private var triggerButton: some View {
         let open = { isAsking.wrappedValue = true }
         switch style {
-        case .buttons: Button(action: open) { trigger }.buttonStyle(.peel(.outline))
+        case .buttons: Button(action: open) { trigger }.buttonStyle(.peel(triggerKind, size: size))
         case .text: Button(action: open) { trigger }.buttonStyle(.plain)
         case .section: SectionTrigger(action: open) { trigger }
         }
@@ -446,7 +451,7 @@ struct InlineConfirm<Trigger: View>: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(kind == .destructive ? Theme.destructive : kind == .primary ? Theme.accent : Theme.secondaryText)
         } else {
-            button.buttonStyle(.peel(kind))
+            button.buttonStyle(.peel(kind, size: size))
         }
     }
 }
@@ -456,11 +461,12 @@ extension InlineConfirm where Trigger == Text {
         trigger: String, prompt: String? = nil, explanation: String? = nil, confirm: String,
         confirmKind: PeelButton.Variant = .destructive, style: Style = .buttons,
         alignment: HorizontalAlignment = .leading, confirming: Binding<Bool>? = nil,
+        triggerKind: PeelButton.Variant = .outline, size: PeelButton.Size = .md,
         action: @escaping () async -> Void
     ) {
         self.init(
             prompt: prompt, explanation: explanation, confirm: confirm, confirmKind: confirmKind, style: style,
-            alignment: alignment, confirming: confirming, action: action
+            alignment: alignment, confirming: confirming, triggerKind: triggerKind, size: size, action: action
         ) { Text(LocalizedStringKey(trigger)) }
     }
 }

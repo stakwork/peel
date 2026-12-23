@@ -134,6 +134,13 @@ struct MainView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: model.viewer == nil)
+        .overlay {
+            if let locationViewer = model.locationViewer {
+                LocationMapViewer(state: locationViewer) { model.locationViewer = nil }
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: model.locationViewer == nil)
         // A box's link waiting for a yes (`BoxLinkConfirm`), centered over the
         // main window.
         .overlay {

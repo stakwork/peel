@@ -4,7 +4,7 @@ Puts an app someone gave the person, as a file, on Peel's own strut. The file is
 a strut package's `.zip`.
 
 **Status (2026-12-22).** Built: from a file, on the Mac, in All apps and in
-Your server (`docs/server-tunnel.md`). Later: from a link or a repository,
+Private server (`docs/server-tunnel.md`). Later: from a link or a repository,
 removing an app, sharing one from Peel.
 
 ## What the person does
@@ -32,7 +32,8 @@ A file is not signed. Only strut's catalogs are, with their publisher's key. So:
 strut installs no other version over one that is there, so Peel removes the old
 one and then installs the new. Removing an app deletes what it saved, and the
 panel says so first. If the new one fails, the old one is put back, without
-what it saved. One that was changed here, or that a subscription or a
+what it saved. What counts is what strut has in the end, so a slow install or a
+lost answer is no failure, and while strut does not say, nothing is put back. One that was changed here, or that a subscription or a
 repository keeps, is not replaced, nor one with a page strut can't tell was
 edited. If Peel quits in between, neither is there: add the file again.
 

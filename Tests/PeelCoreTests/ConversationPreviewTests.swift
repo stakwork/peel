@@ -4,9 +4,10 @@ import Testing
 
 struct ConversationPreviewTests {
     private func line(_ type: Int, _ content: String? = nil, media: String? = nil, me: Bool = false,
-                      deleted: Bool = false, tribe: Bool = false, from: String? = nil) -> String? {
+                      deleted: Bool = false, tribe: Bool = false, from: String? = nil, body: String? = nil) -> String? {
         Conversation(chat: "c", alias: "c", isTribe: tribe, lastContent: content, lastTimestamp: 1,
-                     lastFromMe: me, lastType: type, lastMediaType: media, lastDeleted: deleted, lastSenderAlias: from).previewLine
+                     lastFromMe: me, lastType: type, lastMediaType: media, lastDeleted: deleted,
+                     lastSenderAlias: from, lastBody: body).previewLine
     }
 
     @Test func textAndOwnPrefix() {
@@ -69,6 +70,15 @@ struct ConversationPreviewTests {
 
     @Test func noMessageNoLine() {
         #expect(Conversation(chat: "c", alias: nil, isTribe: true).previewLine == nil)
+    }
+
+    @Test func locationMessagesShowSharedLocation() throws {
+        let pin = LocationPayload.staticPin(id: "loc-preview-1", lat: 37.7749, lng: -122.4194, ts: 1)
+        let body = try Engine.json(["content": pin.fallbackText, "metadata": try pin.metadataJSON()])
+        #expect(line(MessageType.text, pin.fallbackText, body: body) == "Shared location")
+        #expect(line(MessageType.text, pin.fallbackText, me: true, body: body) == "You: Shared location")
+        #expect(line(MessageType.text, pin.fallbackText, tribe: true, from: "Paul", body: body) == "Paul: Shared location")
+        #expect(line(MessageType.text, pin.fallbackText, deleted: true, body: body) == "Message deleted")
     }
 
     private func label(_ ms: Int64?, type: Int? = MessageType.text, now: Date) -> String? {

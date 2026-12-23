@@ -3,7 +3,7 @@ import PeelAgent
 import PeelCore
 import PeelUI
 
-/// Account › Connections › Your server: one server of the person's own, whose
+/// Account › Connections › Private server: one server of the person's own, whose
 /// app runs on Peel's strut and reaches it through a tunnel Peel keeps open
 /// while its account is (docs/server-tunnel.md).
 @MainActor @Observable
@@ -55,9 +55,17 @@ extension AppModel {
     /// Opens the tunnel to the kept server, if there is one, and tells strut
     /// where it is: each time strut starts, and once a server is added.
     func connectServer() {
-        guard takesServer, let profile, let tunnel = server.tunnel,
-              let kept = KeptServer.existing(in: profile.server), let code = kept.code.flatMap(ServerCode.init) else { return }
+        guard let profile else { return }
+        let found = Result { try KeptServer.existing(in: profile.server) }
+        // None given: strut has none either.
+        if case .success(let none) = found, none?.code == nil { return }
         server.opening?.cancel()
+        guard takesServer, let tunnel = server.tunnel, let kept = try? found.get(), let code = kept.code.flatMap(ServerCode.init) else {
+            // No tunnel now. strut may have the code from the last time, at a
+            // port any program could have since.
+            if let strut = memoryServer { server.opening = Task { try? await AutomationsClient(server: strut).removeServer() } }
+            return
+        }
         server.code = code
         server.status = .connecting
         server.problem = nil

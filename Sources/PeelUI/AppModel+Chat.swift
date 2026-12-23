@@ -65,6 +65,20 @@ public struct ImageViewerState: Equatable, Sendable {
     public var current: Message { messages[min(index, messages.count - 1)] }
 }
 
+/// The full-screen location viewer: a shared location pin, who sent it, and when.
+public struct LocationViewerState: Identifiable, Equatable, Sendable {
+    public var id: String { location.id }
+    public var location: LocationPayload
+    public var sender: String
+    public var date: Date
+
+    public init(location: LocationPayload, sender: String, date: Date) {
+        self.location = location
+        self.sender = sender
+        self.date = date
+    }
+}
+
 /// One attachment's download, upload progress and local copy. Observed on
 /// its own so a progress tick redraws only the tile that shows it.
 @MainActor @Observable
@@ -357,6 +371,34 @@ extension AppModel {
         guard let engine else { throw PeelError(String(localized: "the account is closed.", table: "Shared")) }
         try await engine.sendText(text, to: chat, replyTo: replyTo, inThread: inThread)
         sent(in: chat)
+    }
+
+    /// Sends a shared location from `composer` (preserving any reply or thread
+    /// target set on the composer). Returns whether it went; why not is the
+    /// chat's notice.
+    @discardableResult
+    public func sendLocation(_ location: LocationPayload, from composer: ComposerID) async -> Bool {
+        guard let engine, let chat = composer.chat else { return false }
+        guard myAlias?.nilIfEmpty != nil else {
+            conversationNotices[chat] = String(localized: "Set your name before sending messages", table: "Shared")
+            return false
+        }
+        Diagnostics.setAction(.send)
+        defer { Diagnostics.setAction(.other) }
+        let reply = replyTargets[composer]
+        let replyTo = reply?.uuid
+        let inThread = composer.thread
+        replyTargets[composer] = nil
+        conversationNotices[chat] = nil
+        do {
+            try await engine.sendLocation(location, to: chat, replyTo: replyTo, inThread: inThread)
+            sent(in: chat)
+            return true
+        } catch {
+            showConversationError(error, couldNot: String(localized: "send", table: "Shared"), in: chat)
+            replyTargets[composer] = reply
+            return false
+        }
     }
 
     /// A text on its own to `chat`, as voice mode sends what was said: none

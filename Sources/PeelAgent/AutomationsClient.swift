@@ -129,13 +129,9 @@ public struct AutomationRunRecord: Sendable, Equatable, Identifiable {
 
 
 
-    /// `text` with anything shaped like a key replaced by "[key]": `sk-…`,
-    /// `sk-ant-…`, `sk-or-…` (and `rk-`, `pk-`), masked forms like
-    /// `sk-ab***yz` or `sk-…****abcd` too, glued to a word by `_` or `=`
-    /// as well, up to a space, quote or bracket; a full stop after one stays.
+    /// `text` with anything shaped like a key replaced by "[key]".
     static func maskingKeys(_ text: String) -> String {
-        text.replacingOccurrences(of: #"(?<![A-Za-z0-9])(sk|rk|pk)-[^\s"'(),:;\[\]{}<>]*[^\s"'(),:;\[\]{}<>.]"#,
-                                  with: "[key]", options: .regularExpression)
+        AgentErrorClassifier.maskingKeys(text)
     }
 
     /// strut's words for a failed run, as a person reads them. Peel's own
@@ -157,27 +153,35 @@ public struct AutomationRunRecord: Sendable, Equatable, Identifiable {
         }
         // The agent step's model call only, whose status strut puts last: other
         // steps (git/push) print an HTTP 401 of their own.
-        if message.contains(#/^agent failed after \d+ step\(s\): .*\(HTTP 401\b/#.dotMatchesNewlines()) {
+        if AgentErrorClassifier.isKeyRejected(message) {
             return AutomationFailure.keyRejected(by: provider(in: message))
         }
-        if message.contains("(STRUT_DEFAULT_MODEL is not set)") { return AutomationFailure.noModel }
-        var text = message
-        for tail in [" (HTTP ", " (STRUT_"] {
-            if let cut = text.range(of: tail) { text = String(text[..<cut.lowerBound]) }
-        }
-        if let prefix = text.firstMatch(of: #/^agent(?: failed after \d+ step\(s\))?: /#) { text.removeSubrange(prefix.range) }
-        return text.isEmpty ? message : text
+        if AgentErrorClassifier.isNoModel(message) { return AutomationFailure.noModel }
+        return AgentErrorClassifier.shortened(message)
     }
 
     /// The provider a refusal names: Anthropic's header, OpenAI's,
     /// OpenRouter's or Google's address; nil when it names none.
     static func provider(in message: String) -> AgentProvider? {
-        let words = message.lowercased()
-        if words.contains("x-api-key") { return .anthropic }
-        if words.contains("openrouter") { return .openRouter }
-        if words.contains("openai.com") { return .openAI }
-        if words.contains("x-goog-api-key") || words.contains("googleapis.com") { return .google }
-        return nil
+        AgentErrorClassifier.provider(in: message)
+    }
+}
+
+/// Summary of one workflow run returned by `GET /workflows/<name>/runs`.
+public struct WorkflowRunSummary: Sendable, Equatable, Identifiable {
+    public let id: String
+    /// strut's run status: `success`, `error`, `running`, `cancelled`, …
+    public let status: String
+    public let startedAt: Date?
+    /// Raw error message recorded on the run, if any.
+    public let errorMessage: String?
+
+    public init?(json: AgentKit.JSONValue) {
+        guard let id = json["runId"]?.string else { return nil }
+        self.id = id
+        status = json["status"]?.string ?? "running"
+        startedAt = json["startedAt"]?.string.flatMap(Date.init(iso8601:))
+        errorMessage = json["error"]?["message"]?.string
     }
 }
 
@@ -294,6 +298,14 @@ public struct AutomationsClient: Sendable {
         )
         return (reply.array ?? []).filter { $0["automation"]?["id"]?.string == automation.id }.prefix(limit)
             .compactMap { AutomationRunRecord($0, workflow: automation.workflow) }
+    }
+
+    /// The newest runs of `workflow` (such as `"orchestrator"`), newest first.
+    public func workflowRuns(of workflow: String, limit: Int = 5) async throws -> [WorkflowRunSummary] {
+        let reply = try await call(
+            "GET", "workflows/\(Self.escaped(path: workflow))/runs?limit=\(limit)", what: "the runs"
+        )
+        return (reply.array ?? []).compactMap(WorkflowRunSummary.init(json:))
     }
 
     /// Turns on, once, each system automation Peel has not turned on before

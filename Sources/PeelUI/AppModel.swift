@@ -254,6 +254,8 @@ public final class AppModel {
     public var sidebarHasKeys = false
     /// The image viewer, when open.
     public var viewer: ImageViewerState?
+    /// The full-screen location viewer, when open.
+    public var locationViewer: LocationViewerState?
     /// What each composer holds unsent, kept while a thread covers its
     /// chat or another chat is open.
     public var drafts: [ComposerID: String] = [:]

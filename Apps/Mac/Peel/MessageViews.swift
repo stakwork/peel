@@ -499,7 +499,7 @@ enum MessageMenu {
         var copy: [MenuEntry] = []
         if let call = row.call {
             copy = CallCard.menuEntries(call)
-        } else if let text = message.shownText.nilIfEmpty {
+        } else if let text = row.displayText.nilIfEmpty {
             if row.longPreview != nil {
                 copy.append(.button(String(localized: "Show full message", table: "Shared"), systemImage: "text.alignleft") {
                     model.openReader(row)
@@ -597,7 +597,7 @@ struct MessageContent: View {
 
     var body: some View {
         let message = row.message
-        let text = row.card?.text ?? message.shownText
+        let text = row.card?.text ?? row.displayText
         if message.deleted {
             Label("This message has been deleted", systemImage: "trash")
                 .font(Theme.font(13))
@@ -622,6 +622,11 @@ struct MessageContent: View {
                 if let call = row.call {
                     CallCard(row: row, link: call)
                         .rowMenu(row.id, menu)
+                } else if let location = row.location, location.coordinates != nil {
+                    LocationCardView(location: location) {
+                        model.locationViewer = LocationViewerState(location: location, sender: row.sender.label, date: message.date)
+                    }
+                    .rowMenu(row.id, menu)
                 } else if let preview = row.longPreview {
                     // Too long for a list row: its start, and the rest in the reader.
                     MessageText(text: preview.text, chat: message.chat, agentLinks: inAgentDM && !message.fromMe)

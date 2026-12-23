@@ -100,6 +100,15 @@ private struct AgentChatColumn: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
             }
+            if let failure = model.agentBridge.runFailure {
+                Callout(.attention, detail: failure.message, dismiss: { model.agentBridge.runFailure = nil }) {
+                    if failure.needsKeyFix {
+                        AgentConnectButton(source: .dm, title: String(localized: "Connect a model"), variant: .outline, size: .sm)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+            }
             // The DM's list is made once, with its rows, as a chat's is (`ConversationView`).
             if let dm, model.loadedChat != dm {
                 Spacer()
@@ -141,7 +150,19 @@ private struct AgentChatColumn: View {
         }
         // Connected: the cursor goes to the field, ready for the first question.
         .onChange(of: agent.connection) { _, connection in
-            if connection != nil { model.composerFocus[composer, default: 0] += 1 }
+            if connection != nil {
+                model.agentBridge.runFailure = nil
+                model.composerFocus[composer, default: 0] += 1
+            }
+        }
+        // Poll local strut runs while waiting on an agent DM reply so a failed
+        // run clears "writing…" and shows a clear error banner. Keyed on strut
+        // being up too: just after launch the chat opens before strut is ready,
+        // and the watch, which needs it, starts again once it is.
+        .task(id: AgentRunWatch(message: model.agentAnswering?.uuid, strutReady: model.memoryServer != nil)) {
+            if let answering = model.agentAnswering {
+                await model.watchAgentRun(for: answering)
+            }
         }
         // A card took the keys while it waited; answered, they go back to the field.
         .onChange(of: model.agentWaiting) { _, waiting in
@@ -827,4 +848,11 @@ struct AgentConnectButton: View {
                 }
             }
     }
+}
+
+/// What the agent chat's run watch starts again on: the message waiting
+/// for a reply, and whether this Mac's strut is up to be asked about it.
+private struct AgentRunWatch: Hashable {
+    let message: String?
+    let strutReady: Bool
 }

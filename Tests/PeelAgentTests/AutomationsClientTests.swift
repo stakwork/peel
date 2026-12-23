@@ -116,12 +116,17 @@ struct AutomationsClientTests {
         // strut's own runs.
         (#"agent failed after 0 step(s): invalid x-api-key (HTTP 401: {"type":"error","error":{"type":"authentication_error"}})"#,
          "Didn't run: Anthropic rejected the key. Replace it in Account."),
+        (#"agent failed after 0 step(s) on anthropic/claude-sonnet-4-5: invalid x-api-key (HTTP 401: {"type":"error","error":{"type":"authentication_error"}})"#,
+         "Didn't run: Anthropic rejected the key. Replace it in Account."),
         (#"agent failed after 0 step(s): Incorrect API key provided: sk-ab***yz. See https://platform.openai.com/account/api-keys. (HTTP 401: {})"#,
+         "Didn't run: OpenAI rejected the key. Replace it in Account."),
+        (#"agent failed after 0 step(s) on openai/gpt-4o: Incorrect API key provided: sk-ab***yz. (HTTP 401: {})"#,
          "Didn't run: OpenAI rejected the key. Replace it in Account."),
         (#"agent failed after 0 step(s): User not found. (HTTP 401: {"error":{"code":401}})"#,
          "Didn't run: the model's provider rejected the key. Replace it in Account."),
         ("agent: no model connected (STRUT_DEFAULT_MODEL is not set)", AutomationFailure.noModel),
         (#"agent failed after 2 step(s): Overloaded (HTTP 529: {"type":"error"})"#, "Didn't finish: Overloaded"),
+        (#"agent failed after 2 step(s) on anthropic/claude-sonnet-4-5: Overloaded (HTTP 529: {"type":"error"})"#, "Didn't finish: Overloaded"),
         // A refusal that is not about the key keeps the provider's reason.
         (#"agent failed after 0 step(s): Your organization does not have access (HTTP 403: {})"#,
          "Didn't finish: Your organization does not have access"),

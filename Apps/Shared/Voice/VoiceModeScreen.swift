@@ -22,6 +22,10 @@ struct VoiceModeScreen: View {
     /// After a typed message in a speech-out mode, the replies already there
     /// when it went: any other that comes is read aloud. nil: nothing to read.
     @State private var readSince: Set<String>?
+    /// An unanswered message UUID the user explicitly cancelled waiting on.
+    @State private var dismissedWaitingUUID: String?
+    /// An unanswered message UUID whose wait timed out with no reply.
+    @State private var timedOutWaitingUUID: String?
     @FocusState private var focused: Bool
 
     @AppStorage(VoiceModeInteraction.key)
@@ -37,7 +41,18 @@ struct VoiceModeScreen: View {
         return VoiceModeReply.latest(in: model.timeline.messages, chat: chat)
     }
     private var replyText: String? { VoiceModeReply.text(of: replies) }
-    private var waiting: Bool { model.agentUnanswered != nil }
+    private var unansweredUUID: String? { model.agentUnanswered?.uuid }
+    private var waiting: Bool {
+        guard let uuid = unansweredUUID else { return false }
+        return uuid != dismissedWaitingUUID && uuid != timedOutWaitingUUID
+    }
+    private var waitingTimedOut: Bool {
+        guard let uuid = unansweredUUID else { return false }
+        return uuid == timedOutWaitingUUID
+    }
+    private var canCancelWaiting: Bool {
+        voice.phase == .waiting || (!interaction.usesMic && waiting)
+    }
     /// A reply is being read, by voice mode or `readAloud`.
     private var speaking: Bool { voice.phase == .speaking || voice.isReadingAloud }
 
@@ -48,6 +63,16 @@ struct VoiceModeScreen: View {
                 modePicker
                 if interaction.usesMic { mic }
                 status
+                if canCancelWaiting {
+                    Button {
+                        cancelWaiting()
+                    } label: {
+                        Text("Cancel", tableName: "Shared")
+                            .font(.callout)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(Text("Stop waiting for reply", tableName: "Shared"))
+                }
                 if !interaction.speaksReply { replyArea }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -101,6 +126,18 @@ struct VoiceModeScreen: View {
         .onChange(of: focused) { _, isFocused in
             if !isFocused && text.isEmpty { withAnimation(.spring(duration: 0.4, bounce: 0.25)) { typing = false } }
         }
+        .task(id: unansweredUUID) {
+            guard let uuid = unansweredUUID,
+                  uuid != dismissedWaitingUUID,
+                  uuid != timedOutWaitingUUID else { return }
+            try? await Task.sleep(for: .seconds(VoiceModeController.replyTimeout))
+            guard !Task.isCancelled, model.agentUnanswered?.uuid == uuid else { return }
+            let waitingApproval = model.agentChat.map { model.waitingCards[$0] != nil } == true
+            guard !waitingApproval else { return }
+            timedOutWaitingUUID = uuid
+            readSince = nil
+            if voice.phase == .waiting { voice.cancelWaiting() }
+        }
     }
 
     // The mic is on-device: VoiceModeController → VoiceListener, which sets
@@ -109,11 +146,17 @@ struct VoiceModeScreen: View {
     private func attach() {
         voice.speaksReplies = interaction.speaksReply
         voice.attach(model, hooks: .init(
-            isAnswering: { model.agentUnanswered != nil },
+            isAnswering: { waiting },
             isWaitingApproval: { model.agentChat.map { model.waitingCards[$0] != nil } == true },
             stopAgentTurn: nil,
             blocked: { nil }
         ))
+    }
+
+    private func cancelWaiting() {
+        dismissedWaitingUUID = unansweredUUID
+        readSince = nil
+        voice.cancelWaiting()
     }
 
     /// The agent's DM is the open chat, so its timeline holds the replies
@@ -158,6 +201,7 @@ struct VoiceModeScreen: View {
         Button {
             guard chat != nil else { return }
             focused = false
+            timedOutWaitingUUID = nil
             voice.toggle()
         } label: {
             ZStack {
@@ -198,6 +242,9 @@ struct VoiceModeScreen: View {
             return interaction.usesMic ? notice + " " + String(localized: "You can type a message instead.", table: "Shared") : notice
         }
         if sendFailed { return String(localized: "Could not send that. Try again.", table: "Shared") }
+        if waitingTimedOut, !speaking, voice.phase != .hearing {
+            return String(localized: "No reply arrived. Try again or check your assistant settings.", table: "Shared")
+        }
         // Text-out modes say it in the reply area.
         guard interaction.usesMic else {
             return interaction.speaksReply && waiting ? String(localized: "Waiting for reply…", table: "Shared") : ""
@@ -283,6 +330,8 @@ struct VoiceModeScreen: View {
             if await model.sendDictated(sent, to: chat) {
                 // A speech-out mode reads the answer, unless voice mode is on
                 // and reads it itself (as a new message).
+                dismissedWaitingUUID = nil
+                timedOutWaitingUUID = nil
                 readSince = interaction.speaksReply && !voice.phase.isActive ? before : nil
                 text = ""
                 sendFailed = false

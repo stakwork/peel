@@ -1,3 +1,4 @@
+import AgentKit
 import Foundation
 import PeelAgent
 import PeelCore
@@ -33,9 +34,20 @@ final class AgentBridge {
     /// from the person's Set up, where the cost was shown. A start on its
     /// own, never; any stop forgets it.
     var pairing = false
+    /// A failed local strut run detected while waiting for an agent DM reply.
+    struct RunFailure: Equatable {
+        /// Plain-language explanation (classified and key-masked).
+        var message: String
+        /// True on 401/403 or missing model: offers a quick link to Connect a model.
+        var needsKeyFix: Bool
+    }
+
     /// Your messages in the agent's DM whose turn Stop ended here: no
     /// "writing…" for them, whether or not the bridge's "Stopped." comes.
     var stopped: Set<String> = []
+    /// Local strut error surfaced in the agent DM banner when a run fails
+    /// before a bridge reply arrives.
+    var runFailure: RunFailure?
     /// The person's automations moving between workflows (`AppModel.moveAutomations`), one move at a time.
     @ObservationIgnored var moving: Task<String?, Never>?
 
@@ -51,6 +63,7 @@ final class AgentBridge {
         starting = nil
         strut = nil
         pairing = false
+        runFailure = nil
         bridge?.stop(quietly: true)
         status = .off
     }
@@ -130,6 +143,39 @@ extension AppModel {
     /// A card waiting on you in the agent's DM.
     var agentWaiting: Bool {
         agentChat.map { waitingCards[$0] != nil } == true
+    }
+
+    /// Polls local `BundledStrut` while `message` is waiting for an agent DM
+    /// reply. If the newest `orchestrator` run since `message.date` ended with
+    /// `status == "error"`, clears `"writing…"` and surfaces a clear banner.
+    /// Without strut yet it returns; the chat starts it again once
+    /// `memoryServer` is set (`AgentRunWatch`). Stop is kept in memory only,
+    /// so after a relaunch a turn that failed reads as waiting until this
+    /// finds its run again.
+    func watchAgentRun(for message: Message) async {
+        agentBridge.runFailure = nil
+        guard brain == .thisMac,
+              let server = strut?.server ?? memoryServer,
+              let uuid = message.uuid else { return }
+        let client = AutomationsClient(server: server)
+        // Small clock-skew buffer between the Sphinx message timestamp and strut's `startedAt`.
+        let cutoff = message.date.addingTimeInterval(-5)
+        try? await Task.sleep(for: .seconds(2))
+        while !Task.isCancelled, agentAnswering?.uuid == uuid {
+            if let runs = try? await client.workflowRuns(of: "orchestrator", limit: 5),
+               let newest = runs.first(where: { ($0.startedAt ?? .distantPast) >= cutoff }) {
+                if newest.status == "error" {
+                    let raw = newest.errorMessage ?? ""
+                    agentBridge.stopped.insert(uuid)
+                    agentBridge.runFailure = AgentBridge.RunFailure(
+                        message: AgentErrorClassifier.agentDMMessage(for: raw),
+                        needsKeyFix: AgentErrorClassifier.isAuthError(raw) || AgentErrorClassifier.isNoModel(raw)
+                    )
+                    return
+                }
+            }
+            try? await Task.sleep(for: .seconds(3))
+        }
     }
 
     /// Stop in the agent's DM: a `cancel` for the turn in flight, which the

@@ -43,8 +43,8 @@ struct ConnectionsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
             }
-            if model.takesServer || model.server.code != nil { ServerSection() }
             BoxesSection()
+            if model.takesServer || model.server.code != nil { ServerSection() }
         }
         // Read again whenever strut is (again) reachable.
         .task(id: model.memoryServer?.base) { await model.loadConnections() }

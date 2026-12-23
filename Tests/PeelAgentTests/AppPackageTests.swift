@@ -1,7 +1,10 @@
 import AgentKit
 import Foundation
+import os
 import Testing
 @testable import PeelAgent
+import PeelCore
+@testable import PeelTestSupport
 
 /// Add app: what a file's preview says, and what may be replaced.
 struct AppPackageTests {
@@ -49,5 +52,59 @@ struct AppPackageTests {
         }
         #expect(try !Self.read().needsOthers && !needs("[]"))
         #expect(try needs(#"[{"package":"acme/more","digest":"sha256:00"}]"#) && needs(#"{"a":1}"#))
+    }
+
+    /// A strut with version 0.1.0 in it. `import` and `installs`
+    /// are its answers, nil for a failed one, and `after` what the file left there.
+    private func replace(import imported: String?, installs: @escaping @Sendable (Int) -> String?, here after: String?) async throws -> (error: String?, asked: [String]) {
+        let old = #"{"package":"acme/shop","version":"0.1.0","digest":"sha256:00","door":"install","source":{"ref":"file:/x"},"items":[]}"#
+        let seen = OSAllocatedUnfairLock(initialState: (here: old as String?, polls: 0))
+        let stub = try await HTTPStub { _, request in
+            let line = (request.components(separatedBy: "\r\n").first ?? "").dropLast(" HTTP/1.1".count)
+            let answer: String? = seen.withLock { now in
+                switch line {
+                case "DELETE /packages/acme/shop": now.here = nil; return #"{"kept":[]}"#
+                case "POST /packages/import?install=true": now.here = after; return imported
+                case "POST /packages/install": now.here = old; return #"{"install":{"id":"back"}}"#
+                case "GET /packages/installs": now.polls += 1; return installs(now.polls).map { "{\"installs\":[\($0)]}" }
+                case "GET /packages?light=1": return "{\"packages\":[\(now.here ?? "")]}"
+                default: return nil
+                }
+            }
+            return (answer == nil ? 500 : 200, answer ?? "{}")
+        }
+        defer { stub.stop() }
+        let base = try #require(URL(string: "http://127.0.0.1:\(stub.port)"))
+        let server = try #require(MemoryServer(base: base, key: "k"))
+        var problem: String?
+        do {
+            try await AutomationsClient(server: server).addApp(Data("zip".utf8), Self.read("[\(old)]"), patience: .seconds(1))
+        } catch { problem = "\(error)" }
+        return (problem, stub.requests.compactMap { $0.components(separatedBy: " HTTP/1.1").first })
+    }
+
+    private static let new = #"{"package":"acme/shop","digest":"sha256:\#(String(repeating: "0123abcd", count: 8))"}"#
+
+    @Test func aLostAnswerIsNoFailure() async throws {
+        let slow: @Sendable (Int) -> String? = { poll in
+            switch poll {
+            case 1, 3: nil
+            case 2: #"{"id":"i","status":"running"}"#
+            default: #"{"id":"i","status":"done"}"#
+            }
+        }
+        let polled = try await replace(import: #"{"install":{"id":"i"}}"#, installs: slow, here: Self.new)
+        #expect(polled.error == nil && !polled.asked.contains("POST /packages/install"))
+        // Not even that it began.
+        let begun = try await replace(import: nil, installs: slow, here: Self.new)
+        #expect(begun.error == nil && !begun.asked.contains("POST /packages/install"))
+    }
+
+    @Test func theOldOneComesBackOnlyWhenTheNewOneFailed() async throws {
+        let failed = try await replace(import: #"{"install":{"id":"i"}}"#, installs: { _ in #"{"id":"i","status":"failed","error":"no such step"}"# }, here: nil)
+        #expect(failed.error == "no such step" && failed.asked.contains("POST /packages/install"))
+        // strut says nothing more: it may still be at it.
+        let unsure = try await replace(import: #"{"install":{"id":"i"}}"#, installs: { _ in nil }, here: nil)
+        #expect(unsure.error?.contains("still installing") == true && !unsure.asked.contains("POST /packages/install"))
     }
 }

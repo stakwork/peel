@@ -54,7 +54,7 @@ public struct AppPackage: Equatable, Sendable {
         let requires = json["requires"]
         needsOthers = requires?["packages"].map { $0.object?.isEmpty != true && $0.array?.isEmpty != true && $0 != .null } ?? false
         secrets = ["secrets", "optional"].flatMap { requires?[$0]?.array ?? [] }.compactMap(\.string).map { TextLine.clean($0, max: 80) }
-        asks = (requires?.object ?? [:]).filter { !["secrets", "optional"].contains($0.key) && $0.value != .bool(false) }
+        asks = (requires?.object ?? [:]).filter { !["secrets", "optional"].contains($0.key) && $0.value != .bool(false) && $0.value.array?.isEmpty != true }
             .keys.map { TextLine.clean($0, max: 40) }.sorted()
         self.installed = installed.first { $0["package"]?.string == package }.map { here in
             Installed(version: here["version"]?.string, digest: here["digest"]?.string,
@@ -91,8 +91,9 @@ extension AutomationsClient {
 
     /// Installs `file`, which `readApp` read as `app`. strut takes no other
     /// version over one that is there: the old one is removed first, with what
-    /// it saved, and put back when the new one fails.
-    public func addApp(_ file: Data, _ app: AppPackage) async throws {
+    /// it saved, and put back when the new one is not there in the end.
+    /// `patience`: how long strut may say nothing.
+    public func addApp(_ file: Data, _ app: AppPackage, patience: Duration = .seconds(30)) async throws {
         guard !app.isHere else { return }
         if let old = app.installed {
             guard old.replaceable else {
@@ -108,34 +109,59 @@ extension AutomationsClient {
                     throw PeelError(String(localized: "Pages of the one here are still in use, so it can't be replaced.", table: "Shared"))
                 }
             }
-            try await follow(try await upload(file, "packages/import?install=true"))
-        } catch {
-            if let old = app.installed, let ref = old.ref {
-                var body: [String: AgentKit.JSONValue] = ["ref": .string(ref), "wait": .bool(false)]
-                if let digest = old.digest { body["digest"] = .string(digest) }
-                if let url = old.url { body["url"] = .string(url) }
-                do {
-                    try await follow(try await call("POST", "packages/install", .object(body), what: "the app"))
-                } catch let second {
-                    throw PeelError(String(localized: "The new version failed, and the old one could not be put back: \(PeelError.readable(second)). Add the old file again.", table: "Shared"))
-                }
+            try await install(app.package, app.digest, patience) { try await upload(file, "packages/import?install=true") }
+        } catch let error where !(error is Unsure) {
+            // Still there: strut did not remove it.
+            guard let old = app.installed, let ref = old.ref, try await digest(of: app.package) == nil else { throw error }
+            var body: [String: AgentKit.JSONValue] = ["ref": .string(ref), "wait": .bool(false)]
+            if let digest = old.digest { body["digest"] = .string(digest) }
+            if let url = old.url { body["url"] = .string(url) }
+            do {
+                try await install(app.package, old.digest, patience) { try await call("POST", "packages/install", .object(body), what: "the app") }
+            } catch let second where !(second is Unsure) {
+                throw PeelError(String(localized: "The new version failed, and the old one could not be put back: \(PeelError.readable(second)). Add the old file again.", table: "Shared"))
             }
             throw error
         }
     }
 
-    /// Waits for an install: its app is built as it goes in, seconds, more on a slow Mac.
-    private func follow(_ started: AgentKit.JSONValue) async throws {
-        guard let id = started["install"]?["id"]?.string else { throw PeelError("strut's reply was unreadable.") }
-        for _ in 0..<480 {
-            let install = try await call("GET", "packages/installs/\(id)", what: "the app")
-            switch install["status"]?.string {
-            case "done": return
-            case "failed": throw PeelError(TextLine.clean(install["error"]?.string ?? "it failed", max: 300))
-            default: try await Task.sleep(for: .milliseconds(500))
+    /// strut stopped answering, or is still at it: nobody knows yet how an
+    /// install ended, so nothing may be put in its place.
+    struct Unsure: Error, CustomStringConvertible {
+        var description: String { String(localized: "The app is still installing. Look in Apps in a minute.", table: "Shared") }
+    }
+
+    /// Starts an install and waits for its end: its app is built as it goes in,
+    /// seconds, more on a slow Mac. What strut then has is what counts, not
+    /// whether each of its answers came.
+    private func install(_ package: String, _ digest: String?, _ patience: Duration, start: () async throws -> AgentKit.JSONValue) async throws {
+        var failure: any Error = PeelError("strut's reply was unreadable.")
+        var id: String?
+        do { id = try await start()["install"]?["id"]?.string } catch { failure = error }
+        if let error = try await ended(id, patience)?["error"]?.string { failure = PeelError(TextLine.clean(error, max: 300)) }
+        guard let here = try await self.digest(of: package), digest == nil || here == digest else { throw failure }
+    }
+
+    /// The install `id` once it ended, nil if strut no longer knows it. With
+    /// no `id`, once none is under way: ours may be, though its answer was lost.
+    private func ended(_ id: String?, _ patience: Duration) async throws -> AgentKit.JSONValue? {
+        let clock = ContinuousClock(), start = clock.now
+        var heard = start
+        while true {
+            if let installs = (try? await call("GET", "packages/installs", what: "the app"))?["installs"]?.array {
+                heard = clock.now
+                let mine = id.map { id in installs.filter { $0["id"]?.string == id } } ?? installs
+                if !mine.contains(where: { ["queued", "running"].contains($0["status"]?.string) }) { return id == nil ? nil : mine.first }
             }
+            guard clock.now - heard < patience, clock.now - start < .seconds(900) else { throw Unsure() }
+            try await Task.sleep(for: .milliseconds(500))
         }
-        throw PeelError(String(localized: "The app is still installing. Look in Apps in a minute.", table: "Shared"))
+    }
+
+    /// The digest of `package` as strut has it now, nil when it has none.
+    private func digest(of package: String) async throws -> String? {
+        guard let all = try? await call("GET", "packages?light=1", what: "the apps")["packages"]?.array else { throw Unsure() }
+        return all.first { $0["package"]?.string == package }.map { $0["digest"]?.string ?? "" }
     }
 
     private func upload(_ file: Data, _ path: String) async throws -> AgentKit.JSONValue {

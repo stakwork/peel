@@ -60,6 +60,19 @@ extension Engine {
         return try await deliver(body: try Self.json(fields), to: pubkey, priceAtMost: priceAtMost, replacing: nil, for: request)
     }
 
+    /// Sends a location message to a contact or a tribe as a standard text
+    /// message with `metadata.peel.location` and a human-readable fallback.
+    @discardableResult
+    public func sendLocation(
+        _ location: LocationPayload, to pubkey: String, replyTo: String? = nil, inThread: String? = nil, priceAtMost: UInt64? = nil
+    ) async throws -> String? {
+        let metadata = try location.metadataJSON()
+        return try await sendText(
+            location.fallbackText, to: pubkey, replyTo: replyTo, inThread: inThread,
+            priceAtMost: priceAtMost, metadata: metadata
+        )
+    }
+
     /// A control message to the contact `pubkey` (docs/agent-on-strut.md,
     /// "The device channel"): `text`, the line the official apps show, with
     /// `envelope` in its metadata. Never to a tribe: the channel is a DM.

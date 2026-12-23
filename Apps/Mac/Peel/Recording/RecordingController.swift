@@ -432,6 +432,14 @@ final class RecordingController {
         FilePanels().reveal(recording.url)
     }
 
+    /// Moves a recording to the Trash, where it can still be put back, and
+    /// reads the folder again so it leaves the column.
+    func moveToTrash(_ recording: Recording) throws {
+        try FileManager.default.trashItem(at: recording.url, resultingItemURL: nil)
+        captions[recording.url] = nil
+        refresh()
+    }
+
     // MARK: Helpers
 
     private func fail(_ why: String) {

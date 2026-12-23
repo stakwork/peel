@@ -121,6 +121,8 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     public var card: MessageLink.Card?
     /// A GIF from Giphy: drawn above its caption, the row's text.
     public var giphy: Giphy?
+    /// A shared location (`metadata.peel.location`): drawn as an inline map card.
+    public var location: LocationPayload?
     /// A message too long to lay out in a list (`MessageMarkup.isLong`): the
     /// row draws this bounded preview and "Show more", which opens the whole
     /// text in the reader (`AppModel.openReader`), outside any list.
@@ -138,6 +140,17 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
         if let latest { return [latest] }
         if !agentReads.isEmpty { return agentReads.map(\.message) }
         return images.isEmpty ? [message] : images
+    }
+
+    /// The message text as shown in the chat: for an agent's reply, a raw
+    /// bridge error such as a rejected API key is replaced with a friendly
+    /// sentence (hiding raw JSON and any key fragments).
+    public var displayText: String {
+        let raw = message.shownText
+        if byAgent, let friendly = AgentErrorClassifier.friendlyBridgeReply(raw) {
+            return friendly
+        }
+        return raw
     }
 
     /// Where the row sits in time: a collapsed thread at its newest message.
@@ -293,7 +306,7 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
         for index in rows.indices where rows[index].kind == .message {
             rows[index].call = callServer.flatMap { CallLink(in: rows[index].message, server: $0) }
             if rows[index].call == nil, !rows[index].message.deleted {
-                let text = rows[index].message.shownText
+                let text = rows[index].displayText
                 // A long message gets no card: finding one reads every word of
                 // hundreds of kilobytes on each rebuild, and its links are all in
                 // the reader. It gets its bounded preview instead (`longPreview`).
@@ -303,6 +316,7 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
                     rows[index].card = MessageLink.card(in: text)
                 }
                 rows[index].giphy = rows[index].message.giphy
+                rows[index].location = rows[index].message.location
             }
             rows[index].boosts = boostsOn(rows[index].message)
             rows[index].purchase = rows[index].message.id.flatMap { purchases[$0] }

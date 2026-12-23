@@ -3,9 +3,10 @@ import PeelCore
 import PeelUI
 import SwiftUI
 
-/// Account › Connections › Your server (`AppModel+Server`): added with this
+/// Account › Connections › Private server (`AppModel+Server`): added with this
 /// Mac's key and the code the server gives for it; then whether it answers,
-/// its app (added from a file, opened from here) and Remove.
+/// its app (added from a file, opened from here), New code while it does not
+/// answer, and Remove.
 struct ServerSection: View {
     @Environment(AppModel.self) private var model
     @State private var removing = false
@@ -13,16 +14,16 @@ struct ServerSection: View {
     var body: some View {
         let server = model.server
         VStack(alignment: .leading, spacing: 6) {
-            SettingsSection(String(localized: "Your server")) {
-                if let code = server.code {
-                    row(code)
-                } else if server.adding {
+            SettingsSection(String(localized: "Private server")) {
+                if server.adding {
                     AddServerForm()
+                } else if let code = server.code {
+                    row(code)
                 } else {
-                    Fact(String(localized: "Your server")) {
-                        Text("Use an app that runs on a server of yours.").muted()
+                    Fact(String(localized: "Private server")) {
+                        Text("For apps that need a server you run yourself.").muted()
                     } trailing: {
-                        Button("Add server") { server.adding = true }
+                        Button("Connect private server") { server.adding = true }
                             .buttonStyle(.peel(.outline))
                             .disabled(model.memoryServer == nil)
                     }
@@ -54,6 +55,10 @@ struct ServerSection: View {
                         Button("Open") { model.destination = .app(peer: nil, name: page.name) }
                             .buttonStyle(.peel(.outline))
                     }
+                    if [.refused, .silent].contains(model.server.status) {
+                        Button("New code") { model.server.adding = true }
+                            .buttonStyle(.peel(.outline))
+                    }
                     AddAppButton(place: .server, title: model.server.app == nil ? String(localized: "Add app…") : String(localized: "Update app…"))
                 }
                 InlineConfirm(trigger: String(localized: "Remove"), prompt: String(localized: "Remove \(code.server)?"),
@@ -75,7 +80,8 @@ struct ServerSection: View {
     }
 }
 
-/// This Mac's key, for the server, and the code it gives back.
+/// This Mac's key, for the server, and the code it gives back: the first one,
+/// or a new one for the same key.
 private struct AddServerForm: View {
     @Environment(AppModel.self) private var model
     @State private var code = ""
@@ -83,15 +89,15 @@ private struct AddServerForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            FormLabel("Add a server", detail: "Give your server this Mac's key. It gives you a code.")
-            FormItem(label: "This Mac's key") {
+            FormLabel(model.server.code == nil ? "Connect a private server" : "New code", detail: "Give your server this Mac's public key. It gives you a code.")
+            FormItem(label: "This Mac's public key") {
                 HStack(spacing: Theme.Space.sm) {
                     Text(verbatim: model.server.publicKey ?? "")
                         .font(.system(size: 12, design: .monospaced))
                         .textSelection(.enabled)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    if let key = model.server.publicKey { CopyButton(String(localized: "Copy key"), text: key) }
+                    if let key = model.server.publicKey { CopyButton(String(localized: "Copy public key"), text: key) }
                 }
             }
             FormItem(label: "Code") {

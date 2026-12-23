@@ -211,7 +211,7 @@ extension Storage {
         FROM (\(chatsSQL)) c
         LEFT JOIN message m ON m.id = (
             SELECT id FROM message INDEXED BY message_preview
-            WHERE chat = c.chat AND noWords = 0 AND isControl = 0 AND (type IN (\(MessageType.contentSQL))
+            WHERE chat = c.chat AND isControl = 0 AND noWords = 0 AND (type IN (\(MessageType.contentSQL))
                 OR (type IN (\(MessageType.directPayment), \(MessageType.memberRequest), \(MessageType.boost), \(MessageType.call)) AND deleted = 0))
             ORDER BY timestamp DESC, id DESC LIMIT 1
         )

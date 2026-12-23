@@ -823,7 +823,7 @@ extension Storage {
             try db.execute(sql: """
                 DROP INDEX IF EXISTS message_preview;
                 CREATE INDEX message_preview ON message (chat, timestamp)
-                WHERE noWords = 0 AND isControl = 0 AND (type IN (0, 6) OR (type IN (5, 19, 29, 32) AND deleted = 0));
+                WHERE isControl = 0 AND noWords = 0 AND (type IN (0, 6) OR (type IN (5, 19, 29, 32) AND deleted = 0));
                 """)
         }
         return migrator

@@ -142,7 +142,7 @@ struct LocationPayloadTests {
         status: Message.Delivery? = nil
     ) throws -> Message {
         let rawBody = try body(content: payload.fallbackText, metadata: try payload.metadataJSON())
-        let sender = senderAlias.map { #"{"alias":"\#($0)"}"# }
+        let sender = senderAlias.map { #"{"pubkey":"\#(chat)","alias":"\#($0)"}"# }
         return Message.fixture(
             uuid: uuid,
             serverIndex: serverIndex,

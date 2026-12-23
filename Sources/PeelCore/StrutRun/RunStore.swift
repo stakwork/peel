@@ -34,9 +34,9 @@ public struct RunStore: Codable, Sendable, Equatable, Identifiable, CustomString
     public let url: URL
     let token: String
     public let organization: String
-    /// The organization's policy and the permission, as JSON.
-    let policyJSON: Data
-    var chainJSON: Data?
+    /// The organization's trust record and the permission, as JSON.
+    let trustJSON: Data
+    var grantJSON: Data?
     /// The last requests approved from here, `<server>/<id>`: not asked again.
     var approved: [String] = []
 
@@ -48,25 +48,22 @@ public struct RunStore: Codable, Sendable, Equatable, Identifiable, CustomString
     public var customMirror: Mirror { Mirror(self, children: ["url": url]) }
 
     /// Reads what whoever runs the server hands out,
-    /// `{ "store", "token", "org_id", "policy" }`. Nil for anything else, an
-    /// address Peel sends no token to, or a policy it cannot check.
+    /// `{ "store", "token", "trust" }`. Nil for anything else, an address
+    /// Peel sends no token to, or an organization with a key it cannot check.
     public init?(setup text: String, allowsLoopback: Bool) {
         guard var fields = try? SignedFields(SignedJSON(Data(text.utf8))),
               let url = (try? fields.string("store")).flatMap(Seller.base), BoxLink.reachable(url, allowsLoopback: allowsLoopback),
               let token = try? fields.string("token"), token.utf8.allSatisfy({ (0x21...0x7E).contains($0) }),
-              let organization = try? fields.string("org_id"), !TextLine.hides(organization),
-              let policyJSON = try? fields.value("policy"), let policy = try? RunPolicy(policyJSON),
-              // Enough keys Peel can check, or nothing could ever pass.
-              policy.keys.filter({ $0.alg == RunKey.ed25519 }).count >= policy.threshold,
+              let trustJSON = try? fields.value("trust"), let trust = try? BaklavaTrust(trustJSON),
               (try? fields.done()) != nil else { return nil }
         self.url = url
         self.token = token
-        self.organization = organization
-        self.policyJSON = policyJSON.canonical
+        organization = trust.organization
+        self.trustJSON = trustJSON.canonical
     }
 
-    var policy: RunPolicy? { try? RunPolicy(SignedJSON(policyJSON)) }
-    var chain: RunChain? { chainJSON.flatMap { try? RunChain(SignedJSON($0)) } }
+    var trust: BaklavaTrust? { try? BaklavaTrust(SignedJSON(trustJSON)) }
+    var runPermission: RunPermission? { grantJSON.flatMap { try? RunPermission(SignedJSON($0)) } }
 
     /// The permission added here, for its row.
     public struct Permission: Sendable, Equatable {
@@ -77,25 +74,26 @@ public struct RunStore: Codable, Sendable, Equatable, Identifiable, CustomString
     }
 
     public var permission: Permission? {
-        chain.map { Permission(servers: $0.servers, expires: $0.expires, approves: $0.allows(.fix)) }
+        runPermission.map { Permission(servers: $0.servers, expires: $0.expires, approves: $0.allows(.fix)) }
     }
 
     /// Keeps the permission in `text`, once it is this organization's, has
     /// not run out and is for `key` (this Peel's approval key).
     public mutating func add(permission text: String, key: Data, now: Date = Date()) throws(RunProblem) {
-        guard let json = try? SignedJSON(Data(text.utf8)), let chain = try? RunChain(json) else { throw .permissionNotTrusted }
-        try check(chain, key: key, now: now)
-        chainJSON = json.canonical
+        guard let json = try? SignedJSON(Data(text.utf8)), json.isMessage,
+              let permission = try? RunPermission(json) else { throw .permissionNotTrusted }
+        try check(permission, key: key, now: now)
+        grantJSON = json.canonical
     }
 
-    func check(_ chain: RunChain, key: Data, now: Date) throws(RunProblem) {
-        guard let policy else { throw .permissionNotTrusted }
+    func check(_ permission: RunPermission, key: Data, now: Date) throws(RunProblem) {
+        guard let trust else { throw .permissionNotTrusted }
         do {
-            try chain.verify(organization: organization, policy: policy, now: now)
+            try permission.check(trust, now: now)
         } catch {
             throw error == .expired ? .permissionExpired : .permissionNotTrusted
         }
-        guard chain.holder.alg == RunKey.ed25519, chain.holder.key == key else { throw .permissionForOtherKey }
+        guard permission.isHeld(by: key) else { throw .permissionForOtherKey }
     }
 
     func hasApproved(_ server: String, _ proposal: String) -> Bool { approved.contains("\(server)/\(proposal)") }

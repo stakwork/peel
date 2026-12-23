@@ -44,31 +44,15 @@ struct RunApprovalTests {
         #expect(throws: (any Error).self) { try SignedJSON(Data(text.utf8)) }
     }
 
-    /// gatekey's own fixture (Mothership's auth/fixtures/05): Peel signs over
-    /// the same bytes, the block before hashed among them, and takes the
-    /// signature gatekey made.
-    @Test func blocksAreGatekeysByteForByte() throws {
-        let first = F.json(##"""
-        {"caveats":{"agents":["coder","repair-agent"],"exp":"2026-06-14T09:00:00Z","iat":"2026-05-14T09:00:00Z","nonce":"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a","run_id":"ua_01h8multisiggrant000000000","user_id":"u_alice"},"next_key":{"alg":"ed25519","key":"d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"},"sig":{"alg":"multisig-v1","sigs":[{"alg":"ecdsa-secp256k1-sha256","key_index":0,"sig":"6cb44d418911acad0a97d189975f5e2ba815bc2919e38518211fae27aac45aa6231cf7ca53e921d84786be3b3811aede6e1dd0322bc62c4d926465bf93af7b92"},{"alg":"ecdsa-secp256k1-sha256","key_index":2,"sig":"b144828db1bdbdfc8298651b99544e50d3ebb9ac3b30d23b475b1c3fc55c842c7fc374e0ed911ee3048fcef941b39b08f97621617f0e9bf82d65b92663e13991"}]}}
-        """##), second = F.json(##"""
-        {"caveats":{"agent":"coder","exp":"2026-05-14T10:10:00Z","iat":"2026-05-14T10:00:00Z","max_cost_usd":5,"max_steps":100,"nonce":"6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b","run_id":"r_01h8multisigrun00000000000"},"next_key":{"alg":"ed25519","key":"884b8857f4eaa1613c61504db34d4beaf346517a0e31de3cddd4d9b4201d9d0b"},"sig":{"alg":"ed25519","sig":"b897a79c385392911cc9ce640e653849460bb548740af577f179dc546883c2de99413c4407466957f6876e06fb59f378944c6ff97085976369bf0d006cb8900c"}}
-        """##)
-        let caveats = try #require(second.object?["caveats"]), next = try #require(second.object?["next_key"])
-        let bytes = RunChain.signingBytes(organization: "org_acme", previous: first, caveats: caveats, nextKey: next)
-        #expect(String(decoding: bytes, as: UTF8.self) == ##"""
-        {"caveats":{"agent":"coder","exp":"2026-05-14T10:10:00Z","iat":"2026-05-14T10:00:00Z","max_cost_usd":5,"max_steps":100,"nonce":"6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b","run_id":"r_01h8multisigrun00000000000"},"next_key":{"alg":"ed25519","key":"884b8857f4eaa1613c61504db34d4beaf346517a0e31de3cddd4d9b4201d9d0b"},"org_id":"org_acme","prev":"33bea1818ae652860cc1315f3d823c03db7c6f4cd7acb9c2def05b714cca4b8b"}
-        """##)
-        let key = try RunKey(#require(first.object?["next_key"]))
-        let signature = try #require(second.object?["sig"]?.object?["sig"]?.string)
-        #expect(key.signed(bytes, Data(hex: signature)))
-        #expect(!key.signed(bytes + [0], Data(hex: signature)))
-    }
-
-    /// The system's reader takes these for other days; the runner refuses them.
-    @Test(arguments: ["2026-02-30T09:30:00Z", "2026-01-31T24:00:00Z", "2026-01-31T09:30:60Z", "2026-01-31T09:30:00+01:00"])
-    func refusesATimeThatIsNone(text: String) throws {
-        var fields = try SignedFields(.object(["at": .string(text)]))
-        #expect(throws: (any Error).self) { try fields.date("at") }
+    /// What is signed has one spelling, plain keys, and is no larger or deeper
+    /// than any server reads.
+    @Test func whatIsSignedHasOneForm() throws {
+        let nested = { (deep: Int) in String(repeating: "[", count: deep) + String(repeating: "]", count: deep) }
+        for good in [#"{"a":1,"b":"é"}"#, nested(16)] { _ = try SignedJSON(message: Data(good.utf8)) }
+        for bad in [#"{"b":1,"a":1}"#, #"{"a": 1}"#, #"{"a":"\u0061"}"#, #"{"é":1}"#, #"{"":1}"#, nested(17), "\u{FEFF}{}",
+                    "\"" + String(repeating: "a", count: 65_535) + "\""] {
+            #expect(throws: (any Error).self, "\(bad.prefix(40))") { try SignedJSON(message: Data(bad.utf8)) }
+        }
     }
 
     // MARK: What is shown and signed
@@ -89,19 +73,23 @@ struct RunApprovalTests {
         #expect(presence.reasons.count == 1 && presence.reasons[0].contains("lsp"))
 
         // Read back as the server does, from the bytes alone.
-        let envelope = try #require(try SignedJSON(sent.data).object)
-        #expect(Set(envelope.keys) == ["v", "kind", "server", "payload", "chain", "sig"])
-        #expect(envelope["v"] == .int(1) && envelope["kind"] == .string("request") && envelope["server"] == .string("lsp"))
-        let payload = try #require(envelope["payload"]?.object)
-        #expect(payload["workflow"] == .string("open-channel") && payload["input"] == F.json(F.openInput))
-        #expect(payload["workflow_hash"] == .string(SHA256.hash(data: F.openChannel.canonical).hex))
-        #expect(payload["iat"] == .string("2026-11-18T11:08:25Z") && payload["exp"] == .string("2026-11-18T11:18:20Z"))
-        // The proposal's own id, where its request and result are looked for.
-        #expect(payload["id"] == .string(F.proposal) && sent.key == "servers/lsp/requests/\(F.proposal).json")
-        let chain = SHA256.hash(data: try #require(store.chainJSON)).hex
-        let body = "{\"chain\":\"\(chain)\",\"payload\":" + String(decoding: SignedJSON.object(payload).canonical, as: UTF8.self) + ",\"server\":\"lsp\"}"
-        let signature = try #require(Data(hex: envelope["sig"]?.string ?? ""))
-        #expect(F.mine.publicKey.isValidSignature(signature, for: Data("strut-run/v1/request\n".utf8) + Data(body.utf8)))
+        let read = try #require(try SignedJSON(sent.data).object)
+        #expect(Set(read.keys) == ["action", "grant"] && read["grant"]?.canonical == store.grantJSON)
+        var action = try #require(read["action"]?.object)
+        let sigs = try #require(action.removeValue(forKey: "sigs")?.array)
+        #expect(Set(action.keys) == ["v", "grant", "at", "type", "id", "from", "until", "body"])
+        #expect(action["v"] == .int(1) && action["at"] == .string("lsp") && action["type"] == .string("request"))
+        #expect(action["body"] == .object([
+            "workflow": .string("open-channel"), "workflow_hash": .string(SHA256.hash(data: F.openChannel.canonical).hex),
+            "input": F.json(F.openInput),
+        ]))
+        // The proposal's own id and times, never ones of this Peel's.
+        #expect(action["id"] == .string(F.proposal) && sent.key == "servers/lsp/requests/\(F.proposal).json")
+        #expect(action["from"] == .int(1_795_000_100) && action["until"] == .int(1_795_000_700))
+        let signature = try #require(Data(hex: sigs.first?.object?["sig"]?.string ?? ""))
+        #expect(sigs.count == 1 && sigs[0].object?["by"] == .string(mine.hex))
+        #expect(F.mine.publicKey.isValidSignature(signature, for: Data("baklava/v1/action\n".utf8) + SignedJSON.object(action).canonical))
+        try RunSigned(sent.data).check(.request, server: "lsp", trust: #require(store.trust), now: F.now)
     }
 
     /// A payment's amount and payee are the invoice's own, whatever the action says.
@@ -166,6 +154,8 @@ struct RunApprovalTests {
         #expect(await refusal(objects) == .actionNotTrusted)
         objects[path] = F().signed(F.openChannel, workflows: ["pay-invoice"])
         #expect(await refusal(objects) == .actionNotTrusted)
+        objects[path] = F().signed(F.openChannel, type: "request")
+        #expect(await refusal(objects) == .actionNotTrusted)
         objects[path] = F().signed(F.openChannel, lasts: -1)
         #expect(await refusal(objects) == .actionExpired)
     }
@@ -228,9 +218,15 @@ struct RunApprovalTests {
             return store.permission == nil ? .noPermission : nil
         }
         #expect(add { _ in } == nil)
-        #expect(add { $0.holder = F.stranger } == .permissionForOtherKey)
-        #expect(add { $0.chainSigner = F.stranger } == .permissionNotTrusted)
-        #expect(add { $0.chainLasts = -1 } == .permissionExpired)
+        #expect(add { $0.holder = F.pub(F.stranger) } == .permissionForOtherKey)
+        // A key of this Peel's that is shown and not signed with, or that is
+        // not enough by itself. One of several devices is.
+        #expect(add { $0.proof = "carry" } == .permissionForOtherKey)
+        let group = { (need: Int64) in SignedJSON.object(["need": .int(need), "of": .array([F.pub(F.mine), F.pub(F.stranger)])]) }
+        #expect(add { $0.holder = group(2) } == .permissionForOtherKey)
+        #expect(add { $0.holder = group(1) } == nil)
+        #expect(add { $0.grantSigner = F.stranger } == .permissionNotTrusted)
+        #expect(add { $0.grantLasts = -1 } == .permissionExpired)
         #expect(add { $0.levels = ["look", "root"] } == .permissionNotTrusted)
     }
 
@@ -241,6 +237,11 @@ struct RunApprovalTests {
         // What is signed never outlives what was asked.
         let late = try? await load(objects, store: store(), at: F.now.addingTimeInterval(500))
         #expect(late?.expires == F.now.addingTimeInterval(600))
+        // Longer than a request may last, or not begun: no server would run it.
+        objects[path] = F().draft(F.openChannel, F.openInput, lasts: 601)
+        #expect(await refusal(objects) == .unreadable)
+        objects = F().objects()
+        #expect(await refusal(objects, at: F.now.addingTimeInterval(-61)) == .unreadable)
         objects[path] = F().draft(F.openChannel, F.openInput, id: String(repeating: "0", count: 32))
         #expect(await refusal(objects) == .unreadable)
         objects[path] = nil

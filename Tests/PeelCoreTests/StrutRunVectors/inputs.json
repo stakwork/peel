@@ -840,6 +840,156 @@
           "cln/open": "Opens a channel"
         },
         "input": {
+          "f0": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f1": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f10": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f11": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f12": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f13": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f14": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f15": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f16": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f17": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f18": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f19": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f2": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f20": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f21": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f22": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f23": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f24": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f25": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f26": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f27": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f28": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f29": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f3": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f30": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f31": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f32": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f4": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f5": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f6": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f7": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f8": {
+            "label": "X",
+            "type": "bool"
+          },
+          "f9": {
+            "label": "X",
+            "type": "bool"
+          }
+        },
+        "level": "fix",
+        "secrets": [
+          "channels"
+        ],
+        "steps": [
+          "cln/open"
+        ],
+        "title": "Open a {sats} sat channel to {id}"
+      },
+      "name": "33 fields"
+    },
+    {
+      "manifest": {
+        "does": {
+          "cln/open": "Opens a channel"
+        },
+        "input": {
           "Bad-Name": {
             "label": "X",
             "type": "bool"

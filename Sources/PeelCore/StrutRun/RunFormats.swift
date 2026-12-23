@@ -1,55 +1,6 @@
 import CryptoKit
 import Foundation
 
-/// A signed envelope (docs/FORMATS.md, "Envelopes"): what it says, the
-/// permission it is signed under, and the signature by that permission's
-/// last key.
-struct RunEnvelope: Sendable, Equatable {
-    let kind: String
-    let server: String
-    let payload: SignedJSON
-    let chain: RunChain
-    let signature: Data
-
-    init(kind: String, server: String, payload: SignedJSON, chain: RunChain, signature: Data) {
-        self.kind = kind
-        self.server = server
-        self.payload = payload
-        self.chain = chain
-        self.signature = signature
-    }
-
-    init(_ data: Data) throws {
-        var fields = try SignedFields(SignedJSON(data))
-        guard try fields.int("v") == 1 else { throw SignedJSON.Unreadable() }
-        kind = try fields.string("kind")
-        server = try fields.string("server")
-        payload = try fields.value("payload")
-        chain = try RunChain(fields.value("chain"))
-        signature = Data(hex: try fields.hex("sig", bytes: 64)) ?? Data()
-        try fields.done()
-    }
-
-    var data: Data {
-        SignedJSON.object([
-            "v": .int(1), "kind": .string(kind), "server": .string(server), "payload": payload,
-            "chain": chain.json, "sig": .string(signature.hex),
-        ]).canonical
-    }
-
-    /// What `signature` is over.
-    static func signingBytes(kind: String, server: String, payload: SignedJSON, chain: SignedJSON) -> Data {
-        Data("strut-run/v1/\(kind)\n".utf8) + SignedJSON.object([
-            "server": .string(server), "payload": payload,
-            "chain": .string(SHA256.hash(data: chain.canonical).hex),
-        ]).canonical
-    }
-
-    var isSigned: Bool {
-        chain.holder.signed(Self.signingBytes(kind: kind, server: server, payload: payload, chain: chain.json), signature)
-    }
-}
-
 /// Names as docs/FORMATS.md allows them.
 enum RunNames {
     /// A server, an action or a secret.
@@ -67,8 +18,8 @@ enum RunNames {
     static func isID(_ id: String) -> Bool { id.wholeMatch(of: /[0-9a-f]{32}/) != nil }
 }
 
-/// A signed action (a `workflow` payload): what it is called, what it asks
-/// for and within which limits.
+/// An action the server can do (the body of a signed `workflow`): what it is
+/// called, what it asks for and within which limits.
 struct RunAction: Sendable, Equatable {
     struct Field: Sendable, Equatable {
         enum Kind: Sendable, Equatable {
@@ -84,7 +35,7 @@ struct RunAction: Sendable, Equatable {
     }
 
     let name: String
-    /// `hex(sha256(JCS(payload)))`: what a request names it by.
+    /// `hex(sha256(JCS(body)))`: what a request names it by.
     let hash: String
     let level: RunLevel
     let steps: [String]
@@ -98,9 +49,9 @@ struct RunAction: Sendable, Equatable {
     /// The runner's own steps: they reach nothing but its notes and reports.
     private static let plainSteps: Set = ["if", "foreach", "wait", "log", "state/get", "state/set", "report", "alert"]
 
-    init(_ payload: SignedJSON) throws {
-        hash = SHA256.hash(data: payload.canonical).hex
-        var top = try SignedFields(payload)
+    init(_ body: SignedJSON) throws {
+        hash = SHA256.hash(data: body.canonical).hex
+        var top = try SignedFields(body)
         name = try top.string("name")
         guard RunNames.isName(name), try top.int("version") >= 1 else { throw SignedJSON.Unreadable() }
         _ = try top.string("yaml")

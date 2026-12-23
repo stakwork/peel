@@ -17,8 +17,6 @@ public struct RunReview: Sendable, Equatable, Identifiable {
         public let payee: String
     }
 
-    /// How long a review, and so what is signed from it, may last.
-    static let lifetime: TimeInterval = 600
     /// Too little left for the server to pick it up.
     public static let margin: TimeInterval = 30
 
@@ -34,10 +32,9 @@ public struct RunReview: Sendable, Equatable, Identifiable {
     /// When it stops being good for anything, approved or not.
     public let expires: Date
 
-    let workflow: String
-    let workflowHash: String
-    let input: SignedJSON
-    let chain: RunChain
+    /// The request before it is signed, and the permission it is signed under.
+    let content: SignedJSON
+    let permission: RunPermission
     let key: Data
 
     public var id: String { "\(link.server)/\(link.proposal)" }
@@ -52,45 +49,57 @@ public struct RunReview: Sendable, Equatable, Identifiable {
     ) async throws(RunProblem) -> RunReview {
         guard link.store == store.url else { throw .unknownStore(Seller.host(of: link.store) ?? "") }
         guard let key else { throw .noKey }
-        guard let chain = store.chain, let policy = store.policy else { throw .noPermission }
+        guard let permission = store.runPermission, let trust = store.trust else { throw .noPermission }
         guard !store.hasApproved(link.server, link.proposal) else { throw .alreadyApproved }
         // This Peel's own permission first: without one nothing is fetched.
-        try store.check(chain, key: key, now: now())
-        guard chain.covers(server: link.server) else { throw .permissionForOtherServer }
+        try store.check(permission, key: key, now: now())
+        guard permission.covers(server: link.server) else { throw .permissionForOtherServer }
 
         guard let draft = try await fetch("servers/\(link.server)/proposals/\(link.proposal).json") else { throw .noRequest }
         guard let proposal = try? Proposal(draft), proposal.id == link.proposal else { throw .unreadable }
-        guard proposal.expires > now() else { throw .ranOut }
+        do { try proposal.times.check(at: now()) } catch { throw error == .expired ? .ranOut : .unreadable }
 
         guard let signed = try await fetch("servers/\(link.server)/workflows/\(proposal.workflow).json") else { throw .noRequest }
         let start = now()
-        guard let envelope = try? RunEnvelope(signed), envelope.kind == "workflow" else { throw .unreadable }
-        guard envelope.server == link.server else { throw .actionForOtherServer }
+        guard let author = try? RunSigned(signed) else { throw .unreadable }
         do {
-            try envelope.chain.verify(organization: store.organization, policy: policy, now: start)
+            try author.check(.workflow, server: link.server, trust: trust, now: start)
         } catch {
-            throw error == .expired ? .actionExpired : .actionNotTrusted
+            switch error {
+            case .expired: throw .actionExpired
+            case .wrongPlace: throw .actionForOtherServer
+            default: throw .actionNotTrusted
+            }
         }
-        guard envelope.isSigned, envelope.chain.allows(.author), envelope.chain.covers(server: link.server),
-              envelope.chain.covers(workflow: proposal.workflow) else { throw .actionNotTrusted }
-        guard let action = try? RunAction(envelope.payload), action.name == proposal.workflow else { throw .unreadable }
+        guard author.permission.allows(.author), author.permission.covers(server: link.server),
+              author.permission.covers(workflow: proposal.workflow) else { throw .actionNotTrusted }
+        guard let action = try? RunAction(author.action.body), action.name == proposal.workflow else { throw .unreadable }
         guard action.hash == proposal.workflowHash else { throw .actionChanged }
 
-        guard chain.allows(action.level) else { throw .onlyLook }
-        guard chain.covers(workflow: action.name) else { throw .actionNotAllowed }
+        guard permission.allows(action.level) else { throw .onlyLook }
+        guard permission.covers(workflow: action.name) else { throw .actionNotAllowed }
         let values = try action.values(proposal.input)
         let payment = try payment(in: values, action: action, now: start)
         // An invoice is the one amount Peel can read for itself. The runner
         // holds every step to every limit, whatever Peel made of it.
-        if let payment, let most = chain.limit("sats") {
+        if let payment, let most = permission.limit("sats") {
             let (cap, past) = UInt64(most).multipliedReportingOverflow(by: 1000)
             guard past || payment.amountMsat <= cap else { throw .tooMuch }
         }
+        // Exactly the proposal's id and times: two people who approve the same
+        // one still cause one run.
+        let content = BaklavaAction.content(
+            under: permission.grant, place: link.server, type: RunSigned.Kind.request.rawValue, id: proposal.id,
+            from: proposal.times.from, until: proposal.times.until, body: proposal.body
+        )
+        // With room for the signature: nobody is asked to sign what no server would read.
+        let sent = BaklavaAction.sent(content, signed: BaklavaSignatures(by: key, Data(count: 64)), under: permission.grant)
+        guard sent.isMessage, sent.canonical.count <= SignedJSON.maxMessage else { throw .unreadable }
         return RunReview(
             link: link, title: action.title(with: values), values: values,
-            effects: action.effects, signer: envelope.chain.blocks.last?.who ?? "", payment: payment,
-            expires: min(start.addingTimeInterval(lifetime), proposal.expires, chain.expires, envelope.chain.expires),
-            workflow: action.name, workflowHash: action.hash, input: proposal.input, chain: chain, key: key
+            effects: action.effects, signer: author.permission.who, payment: payment,
+            expires: min(proposal.times.end, permission.expires, author.expires),
+            content: content, permission: permission, key: key
         )
     }
 
@@ -111,25 +120,16 @@ public struct RunReview: Sendable, Equatable, Identifiable {
     /// is signed when they cancel, or took too long. `reason` finishes the
     /// system's "Peel is trying to …".
     public func sign(with keeper: any ApprovalKeeper, now: @escaping @Sendable () -> Date = { Date() }) async throws -> SignedRequest {
-        let issued = now()
-        guard canApprove(at: issued) else { throw RunProblem.ranOut }
-        // The proposal's own id: its request and result are found under it, and
-        // two people who approve the same one still cause one run.
-        let id = link.proposal
-        let payload = SignedJSON.object([
-            "id": .string(id), "workflow": .string(workflow), "workflow_hash": .string(workflowHash), "input": input,
-            "iat": .string(Self.text(issued)), "exp": .string(Self.text(expires)),
-        ])
-        let message = RunEnvelope.signingBytes(kind: "request", server: server, payload: payload, chain: chain.json)
+        guard canApprove(at: now()) else { throw RunProblem.ranOut }
         let signature = try await keeper.sign(
-            message, reason: String(localized: "approve “\(title)” on \(server)", table: "Shared")
+            Baklava.message("action", content), reason: String(localized: "approve “\(title)” on \(server)", table: "Shared")
         ) { [self] key in
             // The key its permission names, and still in time, after the prompt.
             guard key == self.key else { throw RunProblem.permissionForOtherKey }
             guard canApprove(at: now()) else { throw RunProblem.ranOut }
         }
-        let envelope = RunEnvelope(kind: "request", server: server, payload: payload, chain: chain, signature: signature)
-        return SignedRequest(key: "servers/\(server)/requests/\(id).json", data: envelope.data)
+        let sent = BaklavaAction.sent(content, signed: BaklavaSignatures(by: key, signature), under: permission.grant)
+        return SignedRequest(key: "servers/\(server)/requests/\(link.proposal).json", data: sent.canonical)
     }
 
     /// RFC 3339 in UTC, whole seconds, rounded down: never past what it was made from.
@@ -152,7 +152,7 @@ private struct Proposal {
     let workflow: String
     let workflowHash: String
     let input: SignedJSON
-    let expires: Date
+    let times: BaklavaTimes
 
     init(_ data: Data) throws {
         var fields = try SignedFields(SignedJSON(data))
@@ -161,9 +161,12 @@ private struct Proposal {
         guard RunNames.isName(workflow) else { throw SignedJSON.Unreadable() }
         workflowHash = try fields.hex("workflow_hash", bytes: 32)
         input = try fields.value("input")
-        let issued = try fields.date("iat")
-        expires = try fields.date("exp")
+        times = try BaklavaTimes(&fields)
         try fields.done()
-        guard expires > issued else { throw SignedJSON.Unreadable() }
+        guard times.until - times.from <= RunSigned.Kind.request.most else { throw SignedJSON.Unreadable() }
+    }
+
+    var body: SignedJSON {
+        .object(["workflow": .string(workflow), "workflow_hash": .string(workflowHash), "input": input])
     }
 }

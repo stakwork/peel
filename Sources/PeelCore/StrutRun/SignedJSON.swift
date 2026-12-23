@@ -27,6 +27,31 @@ enum SignedJSON: Sendable, Equatable {
         self = try reader.document()
     }
 
+    /// Something a person signed (Baklava's own rules): in the canonical form
+    /// already, at most 64 KiB, 16 deep, with plain keys. Whatever is signed
+    /// has one spelling, so its bytes are what was shown.
+    init(message data: Data) throws {
+        guard data.count <= Self.maxMessage else { throw Unreadable() }
+        self = try SignedJSON(data)
+        guard isMessage, canonical == data else { throw Unreadable() }
+    }
+
+    static let maxMessage = 64 * 1024
+
+    /// Whether it may be part of something signed.
+    var isMessage: Bool { isMessage(open: 0) }
+
+    private func isMessage(open: Int) -> Bool {
+        switch self {
+        case .string, .int, .bool: true
+        case .array(let values): open < 16 && values.allSatisfy { $0.isMessage(open: open + 1) }
+        case .object(let fields):
+            open < 16 && fields.allSatisfy { key, value in
+                key.wholeMatch(of: /[A-Za-z0-9_.:\/\-]{1,128}/) != nil && value.isMessage(open: open + 1)
+            }
+        }
+    }
+
     var string: String? { if case .string(let value) = self { value } else { nil } }
     var int: Int64? { if case .int(let value) = self { value } else { nil } }
     var array: [SignedJSON]? { if case .array(let value) = self { value } else { nil } }
@@ -262,15 +287,10 @@ struct SignedFields {
         return text
     }
 
-    /// RFC 3339 in UTC (`…Z`).
-    mutating func date(_ name: String) throws -> Date {
-        let text = try string(name)
-        guard text.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z/) != nil,
-              let date = Date(iso8601: text),
-              // The reader takes 30 February for 2 March; the runner refuses it.
-              Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down)).formatted(.iso8601).prefix(19) == text.prefix(19)
-        else { throw SignedJSON.Unreadable() }
-        return date
+    /// Lowercase hex of any whole number of bytes, at least one.
+    mutating func hex(_ name: String) throws -> String {
+        guard let count = fields[name]?.string?.utf8.count, count.isMultiple(of: 2) else { throw SignedJSON.Unreadable() }
+        return try hex(name, bytes: count / 2)
     }
 
     /// A list of at least one name, each one `isName` takes and none twice.

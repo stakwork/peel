@@ -28,9 +28,10 @@ struct RunFixture {
     var levels = ["look", "fix"]
     var workflows: [String]?
     var limits: [String: Int64] = [:]
-    var chainLasts: TimeInterval = 86_400
-    var chainSigner = Self.bob
-    var holder = Self.mine
+    var grantLasts: TimeInterval = 86_400
+    var grantSigner = Self.bob
+    var holder = Self.pub(Self.mine)
+    var proof = "sign"
 
     static func json(_ text: String) -> SignedJSON { try! SignedJSON(Data(text.utf8)) }
 
@@ -39,38 +40,48 @@ struct RunFixture {
     }
 
     static func setup(_ url: String = storeURL) -> String {
-        let policy = SignedJSON.object(["type": .string("multisig"), "threshold": .int(1), "keys": .array([pub(alice), pub(bob)])])
+        let people = SignedJSON.object(["need": .int(1), "of": .array([pub(alice), pub(bob)])])
+        let trust = SignedJSON.object(["v": .int(1), "org": .string("stakwork"), "seq": .int(1), "prev": .string(""),
+                                       "grants": people, "changes": people])
         return String(decoding: SignedJSON.object([
-            "store": .string(url), "token": .string("store-secret"), "org_id": .string("stakwork"), "policy": policy,
+            "store": .string(url), "token": .string("store-secret"), "trust": trust,
         ]).canonical, as: UTF8.self)
     }
 
-    /// A chain of one block, signed by `signer` alone for the organization.
-    func chain(levels: [String], servers: [String], signer: Curve25519.Signing.PrivateKey,
-               holder: Curve25519.Signing.PrivateKey, lasts: TimeInterval, limits: [String: Int64] = [:],
-               workflows: [String]? = nil) -> SignedJSON {
-        var caveats: [String: SignedJSON] = [
-            "nonce": .string(String(repeating: "ab", count: 16)), "who": .string("Alice"),
-            "iat": .string(RunReview.text(date.addingTimeInterval(-86_400))),
-            "exp": .string(RunReview.text(date.addingTimeInterval(lasts))),
-            "servers": .array(servers.map(SignedJSON.string)), "levels": .array(levels.map(SignedJSON.string)),
+    static func seconds(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970) }
+
+    /// `content` signed by each of `signers`, as `sigs`.
+    static func sigs(_ kind: String, _ content: SignedJSON, _ signers: [Curve25519.Signing.PrivateKey]) -> SignedJSON {
+        let message = Baklava.message(kind, content)
+        return .array(signers.map { ($0.publicKey.rawRepresentation.hex, try! $0.signature(for: message).hex) }.sorted { $0.0 < $1.0 }
+            .map { .object(["by": .string($0.0), "sig": .string($0.1)]) })
+    }
+
+    /// A grant of one layer, signed by `signer` alone for the organization.
+    /// `holder` is a key, or whatever a test puts there.
+    func grant(levels: [String], servers: [String], signer: Curve25519.Signing.PrivateKey,
+               holder: SignedJSON, lasts: TimeInterval, limits: [String: Int64] = [:],
+               workflows: [String]? = nil, proof: String = "sign") -> SignedJSON {
+        var terms: [String: SignedJSON] = [
+            "who": .string("Alice"), "servers": .array(servers.map(SignedJSON.string)), "levels": .array(levels.map(SignedJSON.string)),
         ]
-        if !limits.isEmpty { caveats["limits"] = .object(limits.mapValues(SignedJSON.int)) }
-        if let workflows { caveats["workflows"] = .array(workflows.map(SignedJSON.string)) }
-        let message = RunChain.signingBytes(organization: "stakwork", previous: nil, caveats: .object(caveats), nextKey: Self.pub(holder))
-        let index: Int64 = signer.rawRepresentation == Self.bob.rawRepresentation ? 1 : 0
-        let part = SignedJSON.object(["key_index": .int(index), "alg": .string("ed25519"),
-                                      "sig": .string(try! signer.signature(for: message).hex)])
-        return .object(["org_id": .string("stakwork"), "blocks": .array([.object([
-            "caveats": .object(caveats), "next_key": Self.pub(holder),
-            "sig": .object(["alg": .string("multisig-v1"), "sigs": .array([part])]),
-        ])])])
+        if !limits.isEmpty { terms["limits"] = .object(limits.mapValues(SignedJSON.int)) }
+        if let workflows { terms["workflows"] = .array(workflows.map(SignedJSON.string)) }
+        var layer: [String: SignedJSON] = [
+            "nonce": .string(String(repeating: "ab", count: 16)), "from": .int(Self.seconds(date.addingTimeInterval(-86_400))),
+            "until": .int(Self.seconds(date.addingTimeInterval(lasts))), "holder": holder,
+            "proof": .string(proof), "pass": .int(0), "terms": .object(terms),
+        ]
+        layer["sigs"] = Self.sigs("layer", .object([
+            "v": .int(1), "org": .string("stakwork"), "app": .string("strut-run"), "prev": .string(""), "layer": .object(layer),
+        ]), [signer])
+        return .object(["v": .int(1), "org": .string("stakwork"), "app": .string("strut-run"), "layers": .array([.object(layer)])])
     }
 
     /// The permission given to this Peel.
     var permission: String {
-        String(decoding: chain(levels: levels, servers: ["lsp"], signer: chainSigner, holder: holder, lasts: chainLasts,
-                               limits: limits, workflows: workflows).canonical, as: UTF8.self)
+        String(decoding: grant(levels: levels, servers: ["lsp"], signer: grantSigner, holder: holder, lasts: grantLasts,
+                               limits: limits, workflows: workflows, proof: proof).canonical, as: UTF8.self)
     }
 
     static func action(_ name: String, title: String, steps: String, input: String, level: String = "fix", does: String = "{}") -> SignedJSON {
@@ -89,21 +100,22 @@ struct RunFixture {
     static func payInput(_ invoice: String) -> String { #"{"invoice":"\#(invoice)","max_fee_sats":10}"# }
 
     /// `action` signed for `server` by an author the organization trusts.
-    func signed(_ action: SignedJSON, server: String = "lsp", lasts: TimeInterval = 86_400,
+    func signed(_ action: SignedJSON, server: String = "lsp", type: String = "workflow", lasts: TimeInterval = 86_400,
                 signer: Curve25519.Signing.PrivateKey = alice, levels: [String] = ["author"],
                 servers: [String] = ["lsp", "other"], workflows: [String]? = nil) -> Data {
         let author = Self.key(5)
-        let chain = chain(levels: levels, servers: servers, signer: signer, holder: author, lasts: lasts, workflows: workflows)
-        let message = RunEnvelope.signingBytes(kind: "workflow", server: server, payload: action, chain: chain)
-        return RunEnvelope(kind: "workflow", server: server, payload: action, chain: try! RunChain(chain),
-                           signature: try! author.signature(for: message)).data
+        let grant = try! BaklavaGrant(grant(levels: levels, servers: servers, signer: signer, holder: Self.pub(author), lasts: lasts, workflows: workflows))
+        let content = BaklavaAction.content(
+            under: grant, place: server, type: type, id: String(repeating: "cd", count: 16),
+            from: Self.seconds(date.addingTimeInterval(-60)), until: Self.seconds(date.addingTimeInterval(86_400)), body: action)
+        return BaklavaAction.sent(content, signed: try! BaklavaSignatures(Self.sigs("action", content, [author])), under: grant).canonical
     }
 
     func draft(_ action: SignedJSON, _ input: String, id: String = proposal, lasts: TimeInterval = 600) -> Data {
         let action = try! RunAction(action)
         return SignedJSON.object([
             "id": .string(id), "workflow": .string(action.name), "workflow_hash": .string(action.hash), "input": Self.json(input),
-            "iat": .string(RunReview.text(date)), "exp": .string(RunReview.text(date.addingTimeInterval(lasts))),
+            "from": .int(Self.seconds(date)), "until": .int(Self.seconds(date.addingTimeInterval(lasts))),
         ]).canonical
     }
 

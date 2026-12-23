@@ -240,10 +240,12 @@ is a short plan. Update the status and the journal when you finish something.
     engine signs with `signBoxLink`, the visitor `.root` path (Engine+Wallet.swift)
   - `StrutRun/` — approving a strut-run server's requests
     (docs/strut-run.md; strut-run's docs/FORMATS.md): `SignedJSON` (strict
-    JSON and its RFC 8785 form, `SignedFields`), `RunChain` (a permission's
-    gatekey blocks and the organization's `RunPolicy`; Ed25519 only),
-    `RunFormats` (`RunEnvelope`, `RunAction`, a signed workflow with its
-    manifest and what input it allows), `RunReview` (a request read and
+    JSON and its RFC 8785 form, `SignedFields`), `Baklava` (signed
+    permission, knowing no app: keys and groups, a grant's layers, an
+    action, the organization's record; Ed25519 and P-256), `RunPermission`
+    (a grant with strut-run's terms, and `RunSigned`, an action with its
+    grant), `RunFormats` (`RunAction`, a workflow with its manifest and what
+    input it allows), `RunReview` (a request read and
     checked, what the screen shows and `sign`s), `RunStore` (a store as the
     person set it up, `Profile.runStores`, and `RunApprovalLink`, which only
     picks one), `ApprovalKey` (`Profile.approvalKey`: the Keychain's behind
@@ -1427,6 +1429,7 @@ is a short plan. Update the status and the journal when you finish something.
   `NotificationPolicyTests`, `PersonHueTests`, `TimeZoneTests`, `PreferencesTests`, `PreferencesFileTests` (with a port of the official reader),
   `RunApprovalTests` (a server's requests: what is shown is what is signed, and each refusal),
   `RunFixtureTests` (strut-run's own fixtures, `StrutRunVectors`),
+  `BaklavaSampleTests` (Baklava's samples, only with `BAKLAVA_SAMPLES`),
   `ServerAddressTests`, `BiometricUnlockTests`, `PeelErrorTests`, `WebTests`, `WebPageTests`, `GiphyTests`,
   `BoxLinkTests` (a box's link as strut writes it, what Peel won't take or
   sign, the signature as strut's `ln-message` checks it, the list kept

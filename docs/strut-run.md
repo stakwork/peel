@@ -3,8 +3,9 @@
 strut-run runs signed workflows on a server. A person approves each action by
 signing that exact request; an agent may only look. Peel is where the person
 signs: a page can ask for an approval, but it can neither show one nor give
-one. The formats are strut-run's own, `docs/FORMATS.md` in its repo; this is
-what Peel does with them.
+one. What is signed is Baklava (`stakwork/baklava`), a format for signed
+permission that knows no app; strut-run adds its own terms and actions
+(`docs/FORMATS.md` in its repo). This is what Peel does with them.
 
 Built for the Mac, on a branch. The iPhone has the engine and the model, no
 screens yet; before it gets any, a PIN lock must close `RunApprovals` as
@@ -21,8 +22,8 @@ makes its own and is given its own permission.
   `.userPresence`, `WhenPasscodeSetThisDeviceOnly`: the Keychain itself gives
   it out only after Touch ID, Face ID or the passcode. Every approval asks
   again (a new `LAContext`, no reuse).
-- The Secure Enclave would be better, but it holds P-256 keys only and the
-  formats take Ed25519. So the key is in Peel's memory while it signs.
+- The Secure Enclave would be better, and Baklava takes the P-256 keys it holds.
+  Not built yet: so the key is in Peel's memory while it signs.
 - A development profile keeps it in an owner-only file and asks for the person
   itself. That is for testing; the file is not protected by Touch ID.
 
@@ -31,17 +32,18 @@ makes its own and is given its own permission.
 Everything Peel trusts is pasted in by the person, in Account > Approvals:
 
 1. Create the approval key and give its public half to whoever runs the server.
-2. **Add a server**: `{ "store", "token", "org_id", "policy" }`, the store's
-   address and token, and who may sign for the organization there (the policy
+2. **Add a server**: `{ "store", "token", "trust" }`, the store's address
+   and token, and who may sign for the organization there (the trust record
    the runner has in its own config). The store must be https; a development
    profile also takes this machine over http.
-3. **Add permission**: the chain made for the approval key. Peel keeps it only
-   if the policy signed it, it has not run out and it ends in this key.
+3. **Add permission**: the grant made for the approval key. Peel keeps it only
+   if the organization signed it, it has not run out and this key can sign
+   under it with nobody else's help.
 
 `peel://strut-run/approve?store=<url>&server=<name>&proposal=<32 hex>` then
 only *picks* one of those stores. A link to any other is refused before Peel
 contacts anything, and there is no link that adds or changes one, not even
-with a question: a yes to a stranger's policy would make every later check
+with a question: a yes to a stranger's organization would make every later check
 pass. The link has exactly those three fields; it carries no words to show.
 
 An app on Peel's own strut can have a button that opens such a link (the kit's
@@ -54,7 +56,7 @@ within the last second. It only opens the screen: approving is still theirs.
 `RunStore.review` reads `proposals/<id>.json` and the workflow it names, then
 refuses unless all of this holds (`RunProblem`, a sentence for each):
 
-- the workflow's signature, its chain back to the policy, level `author`, this
+- the workflow's signature, its permission back to the organization, level `author`, this
   server, not run out, and the hash the proposal names;
 - every value against the manifest, the whole of it, with none missing and
   none extra. A value with hidden or text-direction characters is refused:
@@ -67,14 +69,15 @@ refuses unless all of this holds (`RunProblem`, a sentence for each):
 
 The screen shows the title filled in, then the facts (the server, what the
 steps do, a payment's amount and payee, whose signature the action carries,
-when it runs out), and apart from them every value under the author's labels. It runs out after ten minutes, sooner if the proposal or a chain does.
+when it runs out), and apart from them every value under the author's labels. It
+runs out with the proposal, ten minutes at most, or sooner if a permission does.
 Nothing is cut short: a long request scrolls, and Approve waits until its end
 has been on screen. Approve has no key of its own; Escape declines. Another link never replaces a request on
 screen, and one opened while Peel is locked waits.
 
 Approve asks for the person, checks the time and the key again, signs and
-puts `requests/<id>.json`. The request keeps the proposal's id, as the format
-says, so its result is found under it and two people approving one proposal
+puts `requests/<id>.json`. The request keeps the proposal's id and times, as the
+format says, so its result is found under it and two people approving one proposal
 cause one run. If the store does not answer, **Send again** sends the same
 bytes; after Close the link can be approved again, which is harmless, since an
 id runs at most once. One the store took is not asked about again. Decline signs nothing and leaves `declined/<id>.json`, a hint.
@@ -96,8 +99,11 @@ for itself is a Lightning invoice.
   words.
 
 - **secp256k1 keys**: the format allows them, the core exposes no verifier for
-  them, so a chain through one is refused. A policy needs enough Ed25519 keys
-  to reach its threshold.
+  them, so whatever names one is refused: a permission, or an organization.
+- **A group's request** (2 of 3 people, say): Peel does not add its signature to
+  someone else's, so it takes no permission that needs more than its own key.
+- **An Ed25519 key that is no point on the curve** is taken as a key. It can
+  sign nothing, and the runner refuses whatever names it.
 - **Revocations** are not read: a revoked permission still opens the screen,
   and the runner refuses what it signs.
 - **Results** are not shown. "Sent" means the store took it, not that it ran.
@@ -116,9 +122,10 @@ for itself is a Lightning invoice.
 ## The fixtures
 
 `Tests/PeelCoreTests/StrutRunVectors` is strut-run's `docs/fixtures` at its
-commit `59093e7` (`secret.json` and `runner.json` left out: Peel reads neither).
-`RunFixtureTests` holds Peel to the same bytes, hashes and refusals. Copy them
-again when the format moves.
+commit `9ce1063` (`secret.json` and `runner.json` left out: Peel reads neither).
+`RunFixtureTests` holds Peel to the same bytes, ids and refusals. Copy them
+again when the format moves. `BaklavaSampleTests` holds it to Baklava's own
+samples, which are not copied: it says how to run them.
 
 ## Trying it
 

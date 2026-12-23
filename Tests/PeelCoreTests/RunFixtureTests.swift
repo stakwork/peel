@@ -9,7 +9,7 @@ import Testing
 /// refuses. Peel must agree on both, or it signs what nobody runs or shows
 /// what the runner reads differently.
 struct RunFixtureTests {
-    private struct Trust: Decodable { let now, org_id, server: String }
+    private struct Setting: Decodable { let now: Int64, server: String }
     private struct Texts: Decodable {
         struct Good: Decodable { let name, json, canonical, sha256: String }
         struct Bad: Decodable { let name, json: String }
@@ -28,19 +28,22 @@ struct RunFixtureTests {
     }
     private static func decoded<T: Decodable>(_ name: String) throws -> T { try JSONDecoder().decode(T.self, from: data(name)) }
 
-    private let trust: Trust
-    private let policy: RunPolicy
+    private let server: String
+    private let trust: BaklavaTrust
     private let now: Date
 
     init() throws {
-        trust = try Self.decoded("trust")
-        policy = try RunPolicy(#require(SignedJSON(Self.data("trust")).object?["policy"]))
-        now = try #require(Date(iso8601: trust.now))
+        let setting: Setting = try Self.decoded("trust")
+        server = setting.server
+        now = Date(timeIntervalSince1970: TimeInterval(setting.now))
+        trust = try BaklavaTrust(#require(SignedJSON(Self.data("trust")).object?["trust"]))
     }
 
-    private func envelope(_ name: String) throws -> RunEnvelope {
-        let found = try #require(Self.list("envelopes").first { $0["name"] == .string(name) })
-        return try RunEnvelope(#require(found["envelope"]).canonical)
+    private static func signed() throws -> [[String: SignedJSON]] {
+        try #require(SignedJSON(data("signed")).object?["signed"]?.array).map { try #require($0.object) }
+    }
+    private func message(_ name: String) throws -> SignedJSON {
+        try #require(Self.signed().first { $0["name"] == .string(name) }?["message"])
     }
 
     @Test func readsAndWritesTheSameJSON() throws {
@@ -55,67 +58,75 @@ struct RunFixtureTests {
         #expect(!texts.canonical.isEmpty && !texts.refused.isEmpty)
     }
 
-    /// Every chain's bytes are the same; those through a secp256k1 key are
-    /// refused here, since Peel cannot check one.
-    @Test func readsTheSameChains() throws {
+    /// Every grant's layers have the same bytes and ids; those that name a
+    /// secp256k1 key are refused whole, since Peel cannot check one.
+    @Test func readsTheSameGrants() throws {
         var held = 0
-        for each in try Self.list("chains") {
-            let name = try #require(each["name"]?.string)
-            let chain = try RunChain(#require(each["chain"]))
-            #expect(each["hash"] == .string(SHA256.hash(data: chain.json.canonical).hex), "\(name)")
-            var previous: SignedJSON?
-            for (block, expected) in zip(chain.blocks, try #require(each["blocks"]?.array)) {
-                let bytes = RunChain.signingBytes(
-                    organization: chain.organization, previous: previous, caveats: try #require(block.json.object?["caveats"]),
-                    nextKey: try #require(block.json.object?["next_key"]))
-                #expect(expected.object?["signing_text"] == .string(String(decoding: bytes, as: UTF8.self)), "\(name)")
-                previous = block.json
+        for each in try Self.list("grants") {
+            let name = try #require(each["name"]?.string), json = try #require(each["grant"])
+            if String(decoding: json.canonical, as: UTF8.self).contains("secp256k1") {
+                #expect(throws: (any Error).self, "\(name)") { try RunPermission(json) }
+                continue
             }
-            let checkable = chain.blocks.dropLast().allSatisfy { $0.nextKey.alg == RunKey.ed25519 }
-            let verified = (try? chain.verify(organization: trust.org_id, policy: policy, now: now)) != nil
-            #expect(verified == checkable, "\(name)")
-            held += verified ? 1 : 0
+            let permission = try RunPermission(json)
+            #expect(permission.grant.layers.map(\.id) == each["layers"]?.array?.compactMap { $0.object?["id"]?.string }, "\(name)")
+            try permission.check(trust, now: now)
+            held += 1
         }
-        #expect(held >= 4)
+        #expect(held == 5)
     }
 
-    @Test func readsTheSameEnvelopes() throws {
-        for each in try Self.list("envelopes") {
-            let name = try #require(each["name"]?.string)
-            let read = try RunEnvelope(#require(each["envelope"]).canonical)
-            let bytes = RunEnvelope.signingBytes(kind: read.kind, server: read.server, payload: read.payload, chain: read.chain.json)
-            #expect(each["signing_text"] == .string(String(decoding: bytes, as: UTF8.self)), "\(name)")
-            #expect(each["payload_hash"] == .string(SHA256.hash(data: read.payload.canonical).hex), "\(name)")
-            #expect(read.isSigned, "\(name)")
-            if read.kind == "workflow" { #expect(try each["payload_hash"] == .string(RunAction(read.payload).hash), "\(name)") }
+    @Test func readsWhatPeopleSigned() throws {
+        var held = 0
+        for each in try Self.signed() {
+            guard let kind = RunSigned.Kind(rawValue: each["kind"]?.string ?? "") else { continue }
+            let name = try #require(each["name"]?.string), json = try #require(each["message"])
+            // By a group with a secp256k1 key in it.
+            if String(decoding: json.canonical, as: UTF8.self).contains("secp256k1") { continue }
+            let read = try RunSigned(json.canonical)
+            var content = try #require(json.object?["action"]?.object)
+            content["sigs"] = nil
+            let message = Baklava.message("action", .object(content))
+            #expect(each["signing_text"] == .string(String(decoding: message, as: UTF8.self)), "\(name)")
+            #expect(each["id"] == .string(Baklava.id(message)), "\(name)")
+            try read.check(kind, server: server, trust: trust, now: now)
+            held += 1
         }
+        #expect(held >= 6)
     }
 
-    /// From the stored proposal and workflow to the request the runner
-    /// takes: the same payload under the same signature text.
+    /// From the stored proposal and workflow to the request the runner takes:
+    /// the same content under the same permission.
     @Test func approvesAFixAsTheTestSignerDoes() async throws {
-        let theirs = try envelope("a person asks for a fix")
-        let payload = try #require(theirs.payload.object), id = try #require(payload["id"]?.string)
-        let issued = try #require(Date(iso8601: payload["iat"]?.string ?? ""))
+        let theirs = try message("a person asks for a fix"), id = String(repeating: "a1", count: 16)
+        let proposal = try #require(SignedJSON(Self.data("signed")).object?["proposals"]?.array?.first { $0.object?["id"] == .string(id) })
         let alice = try #require(SignedJSON(Self.data("keys")).object?["alice"]?.object)
         let secret = try #require(Data(hex: alice["private"]?.string ?? "")), key = try #require(Data(hex: alice["public"]?.string ?? ""))
         let setup = SignedJSON.object([
-            "store": .string(RunFixture.storeURL), "token": .string("t"), "org_id": .string(trust.org_id),
-            "policy": try #require(SignedJSON(Self.data("trust")).object?["policy"]),
+            "store": .string(RunFixture.storeURL), "token": .string("t"),
+            "trust": try #require(SignedJSON(Self.data("trust")).object?["trust"]),
         ])
         var store = try #require(RunStore(setup: String(decoding: setup.canonical, as: UTF8.self), allowsLoopback: false))
-        try store.add(permission: String(decoding: theirs.chain.json.canonical, as: UTF8.self), key: key, now: now)
+        let grant = try #require(theirs.object?["grant"])
+        try store.add(permission: String(decoding: grant.canonical, as: UTF8.self), key: key, now: now)
         let objects = [
-            "servers/lsp/proposals/\(id).json": theirs.payload.canonical,
-            "servers/lsp/workflows/open-channel.json": try envelope("a fix workflow").data,
+            "servers/lsp/proposals/\(id).json": proposal.canonical,
+            "servers/lsp/workflows/open-channel.json": try message("a fix workflow").canonical,
         ]
         let link = try #require(RunApprovalLink(peelLink: RunFixture.link(proposal: id)))
-        let review = try await RunReview.load(link, store: store, key: key, now: { issued }) { objects[$0] }
-        let sent = try await review.sign(with: FileApprovalKey(file: RunFixture.Item(secret), checker: RunFixture.Presence()), now: { issued })
+        let review = try await RunReview.load(link, store: store, key: key, now: { [now] in now }) { objects[$0] }
+        let sent = try await review.sign(with: FileApprovalKey(file: RunFixture.Item(secret), checker: RunFixture.Presence()), now: { [now] in now })
 
-        let mine = try RunEnvelope(sent.data)
-        #expect(sent.key == "servers/lsp/requests/\(id).json" && mine.isSigned && mine.chain == theirs.chain)
-        #expect(mine.payload == theirs.payload)
+        #expect(sent.key == "servers/lsp/requests/\(id).json")
+        try RunSigned(sent.data).check(.request, server: server, trust: trust, now: now)
+        // All the same but the signature: Apple's Ed25519 makes a new one each time.
+        func unsigned(_ json: SignedJSON) throws -> SignedJSON {
+            var fields = try #require(json.object), action = try #require(fields["action"]?.object)
+            action["sigs"] = nil
+            fields["action"] = .object(action)
+            return .object(fields)
+        }
+        #expect(try unsigned(SignedJSON(sent.data)) == unsigned(theirs))
     }
 
     @Test func refusesTheSameManifests() throws {
@@ -150,32 +161,26 @@ struct RunFixtureTests {
         }
     }
 
-    /// Everything the runner refuses in a chain, an envelope or a value, Peel
-    /// refuses too. The rest is the runner's alone: Peel never reads someone
-    /// else's request, a secret or a list of what was revoked.
+    /// Everything the runner refuses in what it is sent, Peel refuses too. The
+    /// rest is the runner's alone: what was revoked, and what it holds itself.
     @Test func refusesWhatTheRunnerRefuses() throws {
-        let runnersOwn: Set = ["revoked", "expired", "not_yet_valid", "lives_too_long", "wrong_name", "workflow_changed", "unknown_workflow"]
-        let action = try RunAction(envelope("a fix workflow").payload)
+        let runnersOwn: Set = ["revoked", "wrong_name", "workflow_changed", "unknown_workflow"]
+        let action = try RunAction(#require(message("a fix workflow").object?["action"]?.object?["body"]))
         let refused: Refused = try Self.decoded("refused")
-        let cases = refused.cases.filter {
-            !runnersOwn.contains($0.code) && ["request", "workflow"].contains($0.kind)
-                // Of a request's own times, which Peel writes and never reads.
-                && !["ends before it starts", "a time in another zone"].contains($0.name)
-        }
-        #expect(cases.count > 40)
+        let cases = refused.cases.filter { !runnersOwn.contains($0.code) && ["request", "workflow"].contains($0.kind) }
+        #expect(cases.count > 60)
         for each in cases {
+            let kind = try #require(RunSigned.Kind(rawValue: each.kind))
             #expect(throws: (any Error).self, "\(each.name)") {
-                let read = try RunEnvelope(Data(each.json.utf8))
-                try read.chain.verify(organization: trust.org_id, policy: policy, now: now)
-                let level: RunLevel = read.kind == "workflow" ? .author : action.level
-                let named = read.payload.object?[read.kind == "workflow" ? "name" : "workflow"]?.string ?? ""
-                guard read.kind == each.kind, read.server == trust.server, read.isSigned, read.chain.covers(server: trust.server),
-                      read.chain.allows(level), read.chain.covers(workflow: named) else { throw SignedJSON.Unreadable() }
-                if read.kind == "request" {
-                    guard Set(try #require(read.payload.object).keys) == ["id", "workflow", "workflow_hash", "input", "iat", "exp"] else {
-                        throw SignedJSON.Unreadable()
-                    }
-                    _ = try action.values(#require(read.payload.object?["input"]))
+                let read = try RunSigned(Data(each.json.utf8))
+                try read.check(kind, server: server, trust: trust, now: now)
+                let body = try #require(read.action.body.object)
+                let named = body[kind == .workflow ? "name" : "workflow"]?.string ?? ""
+                guard read.permission.covers(server: server), read.permission.allows(kind == .workflow ? .author : action.level),
+                      read.permission.covers(workflow: named) else { throw SignedJSON.Unreadable() }
+                if kind == .request {
+                    guard Set(body.keys) == ["workflow", "workflow_hash", "input"] else { throw SignedJSON.Unreadable() }
+                    _ = try action.values(#require(body["input"]))
                 }
             }
         }

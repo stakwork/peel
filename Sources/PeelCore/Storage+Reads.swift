@@ -206,7 +206,8 @@ extension Storage {
                m.type AS lastType, m.mediaType AS lastMediaType, m.deleted AS lastDeleted, COALESCE(m.msat, m.amountMsat) AS lastMsat,
                CASE WHEN json_valid(m.sender) THEN json_extract(m.sender, '$.alias') END AS lastSenderAlias,
                CASE WHEN m.type = \(MessageType.boost) THEN EXISTS (
-                   SELECT 1 FROM message b WHERE b.uuid = m.replyUUID AND b.chat = m.chat AND b.fromMe = 1) END AS lastBoostOnMine
+                   SELECT 1 FROM message b WHERE b.uuid = m.replyUUID AND b.chat = m.chat AND b.fromMe = 1) END AS lastBoostOnMine,
+               m.body AS lastBody
         FROM (\(chatsSQL)) c
         LEFT JOIN message m ON m.id = (
             SELECT id FROM message INDEXED BY message_preview

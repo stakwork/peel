@@ -218,7 +218,7 @@ private struct AttachButton: View {
     @State private var photos: [PhotosPickerItem] = []
 
     private enum Picker: Identifiable {
-        case photos, camera, files
+        case photos, camera, files, location
         var id: Self { self }
     }
 
@@ -229,6 +229,7 @@ private struct AttachButton: View {
                 Button("Camera", systemImage: "camera") { picking = .camera }
             }
             Button("Files", systemImage: "folder") { picking = .files }
+            Button("Location", systemImage: "location") { picking = .location }
         } label: {
             GlassSymbol(systemImage: "plus", label: "Attach", tint: nil)
                 .frame(width: Theme.touchTarget, height: Theme.touchTarget)
@@ -256,6 +257,9 @@ private struct AttachButton: View {
                 }
             }
             .ignoresSafeArea()
+        }
+        .sheet(isPresented: binding(.location)) {
+            LocationConfirmSheet(composer: composer)
         }
     }
 

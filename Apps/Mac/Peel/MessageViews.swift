@@ -622,6 +622,11 @@ struct MessageContent: View {
                 if let call = row.call {
                     CallCard(row: row, link: call)
                         .rowMenu(row.id, menu)
+                } else if let location = row.location, location.coordinates != nil {
+                    LocationCardView(location: location) {
+                        model.locationViewer = LocationViewerState(location: location, sender: row.sender.label, date: message.date)
+                    }
+                    .rowMenu(row.id, menu)
                 } else if let preview = row.longPreview {
                     // Too long for a list row: its start, and the rest in the reader.
                     MessageText(text: preview.text, chat: message.chat, agentLinks: inAgentDM && !message.fromMe)

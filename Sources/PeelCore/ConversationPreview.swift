@@ -18,7 +18,7 @@ extension Conversation {
             return Self.memberRequestLine(fromMe: lastFromMe == true, by: lastSenderAlias)
         }
         let line = Self.previewLine(
-            type: lastType, content: lastContent, mediaType: lastMediaType, deleted: lastDeleted ?? false)
+            type: lastType, content: lastContent, mediaType: lastMediaType, deleted: lastDeleted ?? false, body: lastBody)
         guard !line.isEmpty else { return nil }
         if lastFromMe == true { return String(localized: "You: \(line)", table: "Shared") }
         // In a tribe, who said it; a contact's row is theirs alone.
@@ -54,8 +54,11 @@ extension Conversation {
         return String(localized: "\(who) wants to join", table: "Shared")
     }
 
-    static func previewLine(type: Int, content: String?, mediaType: String?, deleted: Bool) -> String {
+    static func previewLine(type: Int, content: String?, mediaType: String?, deleted: Bool, body: String? = nil) -> String {
         if deleted { return String(localized: "Message deleted", table: "Shared") }
+        if type == MessageType.text, let location = LocationPayload.read(body: body) {
+            return location.previewText
+        }
         if type == MessageType.text, let giphy = Giphy(content: content) {
             let caption = MessageMarkup.plainText(giphy.text, maxCharacters: 500)
             return caption.isEmpty ? "GIF" : String(localized: "GIF: \(caption)", table: "Shared")

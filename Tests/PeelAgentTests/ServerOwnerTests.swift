@@ -181,6 +181,8 @@ struct ServerOwnerTests {
         #expect(owner.setup?.stage == .approve && owner.allows(code))
         #expect(try !owner.cancel())
         #expect(await owner.connected())
+        // Those let in before are let in again, and are on the screen.
+        #expect(owner.review?.people == ["ana"])
         #expect(await owner.approve())
         #expect(server.objects.withLock { $0.keys.sorted() } == ["servers/garden/macs.json", "servers/garden/offers/read.json", "servers/garden/secrets/read.json", "servers/garden/workflows/watch.json"])
 
@@ -225,6 +227,66 @@ struct ServerOwnerTests {
         let list = try RunSigned(try #require(server.objects.withLock { $0["servers/garden/macs.json"] })).action.body
         #expect(list == RunFixture.json(#"{"version":2,"macs":[]}"#))
         try owner.forget()
+    }
+
+    /// Picked while the first one was still going in: the end of that one is not the end of this.
+    @Test func anUpdatePickedMeanwhileStillWaits() async throws {
+        let server = try await RunStoreStub()
+        let (owner, _) = try await offered(server)
+        defer { try? owner.forget() }
+        #expect(await owner.approve())
+        let first = try owner.waitingApp()
+        let next = PackageZip.make(["strut.yaml": Data("b".utf8), "server.json": Data(F.file(workflows: "[\(F.watch),\(F.water)]").utf8)])
+        let app = try app(next)
+        try owner.update(app, next, sets: try #require(try ServerOwner.serverFile(in: next, app)))
+        try owner.addedApp(first)
+        #expect(await owner.connected())
+        #expect(await owner.approve())
+        #expect(owner.setup?.stage == .app)
+        #expect(try owner.waitingApp() == next)
+        try owner.addedApp(next)
+        #expect(owner.setup?.stage == .done)
+    }
+
+    /// Another server's code pasted while the first one's offer was being read: that offer is not shown.
+    @Test func anOfferOfTheServerBeforeIsNotShown() async throws {
+        let owner = owner()
+        try start(owner)
+        defer { try? owner.forget() }
+        try owner.take(code: Self.code())
+        let offer = try F.offer(for: try #require(owner.setup))
+        let (asked, answer) = (AsyncStream<Void>.makeStream(), DispatchSemaphore(value: 0))
+        let slow = try await HTTPStub { _, request in
+            guard request.contains("/offers/") else { return (404, "") }
+            asked.continuation.yield()
+            answer.wait()
+            return (200, String(decoding: offer, as: UTF8.self))
+        }
+        defer { slow.stop() }
+        owner.opened(try #require(try ServerCode(Self.code())), port: Int(slow.port))
+        async let read = owner.connected()
+        for await _ in asked.stream { break }
+        let other = try Self.code(key: String(repeating: "ab", count: 32))
+        try owner.showLine()
+        try owner.take(code: other)
+        owner.opened(try #require(ServerCode(other)), port: Int(slow.port))
+        answer.signal()
+        _ = await read
+        #expect(owner.review == nil && owner.setup?.stage == .approve)
+    }
+
+    /// Peel ended between forgetting the code and the rest: what is left goes, or no server could be set up again.
+    @Test func aRemovalCutShortIsFinished() async throws {
+        let server = try await RunStoreStub()
+        let (owner, _) = try await offered(server)
+        #expect(await owner.approve())
+        #expect(self.owner().setup != nil)
+        try kept.delete()
+        #expect(self.owner().setup == nil && item.data == nil && key.data == nil)
+        // One whose code is yet to come stays.
+        try start(self.owner())
+        #expect(self.owner().setup?.stage == .line)
+        try self.owner().forget()
     }
 
     @Test func anUpdateCanBeLeft() async throws {

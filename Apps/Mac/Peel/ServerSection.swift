@@ -79,12 +79,19 @@ struct ServerSection: View {
                     AddAppButton(place: .server, title: model.server.app == nil ? String(localized: "Add app…") : String(localized: "Update app…"))
                 }
                 InlineConfirm(trigger: String(localized: "Remove"), prompt: String(localized: "Remove \(code.server)?"),
-                              explanation: String(localized: "This Mac can't reach it any more. Its app stays in Apps."),
+                              explanation: othersStay
+                                  ? String(localized: "People you let in can still use it. Remove them first.")
+                                  : String(localized: "This Mac can't reach it any more. Its app stays in Apps."),
                               confirm: String(localized: "Remove"), alignment: .trailing, confirming: $removing) {
                     await model.removeServer()
                 }
             }
         }
+    }
+
+    /// Someone else may still get in, and only this Mac's key takes them out.
+    private var othersStay: Bool {
+        model.server.owner?.setup.map { !$0.people.isEmpty || !$0.notOutYet.isEmpty } ?? false
     }
 
     @ViewBuilder private var permission: some View {

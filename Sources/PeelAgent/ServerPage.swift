@@ -30,7 +30,7 @@ enum ServerPage {
         ---
         A person can connect a server they run themselves. An app they add to Peel
         then shows what is on it. Peel on their Mac keeps a private connection to the
-        server. The server does only what the person approved with Touch ID.
+        server, and can ask it only for what the person approved with Touch ID.
 
         Each kind of server comes with its own app, and most apps bring a page of their
         own: search for "<kind> Server" and read it too. Before that app is added there is
@@ -43,8 +43,12 @@ enum ServerPage {
         server. An app you write that shows more is only for a server already connected.
 
         When they ask how to connect one, answer with the place in Peel, what they will do,
-        in a few steps, and what it can see: only what the approve screen says, which they
-        read before anything runs. It asks for no password and no key.
+        in a few steps, and what Peel can then see and do there: only what the approve screen
+        says. It asks for no password and no key.
+
+        If they ask whether it is safe: the line installs its maker's program on their server,
+        before the approve screen. What that program could do there, the approve screen doesn't
+        limit. They should go on only if they trust who gave them the app's file.
 
         ## Set one up
 
@@ -53,7 +57,8 @@ enum ServerPage {
         Setting up can't be done on the iPhone.
 
         They need the app's file (a .zip from whoever makes it) and a Linux server with
-        an address of its own. One at home needs its UDP port forwarded by the router.
+        Docker and an address of its own. One at home needs its UDP port forwarded by the
+        router.
 
         1. **Set up a server**, and choose the app's file. Peel shows who the file says
            made it, its fingerprint and where the server's program is downloaded from.
@@ -67,7 +72,8 @@ enum ServerPage {
            `srun1_`. If it stops on the way, they can paste the same line again, as often
            as they like.
         5. Paste the code in Peel, then **Continue**.
-        6. Peel shows what the server can do, what it will do, and until when.
+        6. Peel shows what the server can do, what it will do by itself, what it asks them
+           about first each time, and until when.
            **Approve** asks for Touch ID. Then the app is added, and **Open** shows it.
 
         Quitting Peel midway is fine: the same screen goes on where they were.
@@ -102,7 +108,8 @@ enum ServerPage {
           new, they approve it first. If its program changed, Peel shows a new line to paste.
         - **Requests.** When something on the server waits for a yes, its link opens in
           Peel, which shows it and asks for Touch ID.
-        - **Remove** beside the server forgets it on this Mac. It doesn't stop the server.
+        - **Remove** beside the server forgets it on this Mac. It doesn't stop the server, and
+          people they let in can still use it: they should take those out first.
 
         ## What you may do, and what stays theirs
 

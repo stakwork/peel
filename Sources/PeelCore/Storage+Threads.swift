@@ -23,6 +23,10 @@ extension Storage {
             SELECT * FROM message m
             WHERE chat = ? AND type IN (\(MessageType.sqlList(MessageType.shownInChats)))
                 AND NOT (fromMe = 1 AND type = \(MessageType.groupKick))
+                AND NOT (m.isControl = 1 AND m.type = \(MessageType.text)
+                    AND instr(IFNULL(m.body, ''), '\\"location\\"') > 0
+                    AND (instr(IFNULL(m.body, ''), '\\"live_update\\"') > 0
+                         OR instr(IFNULL(m.body, ''), '\\"live_stop\\"') > 0))
             \(condition)
             """
         if from { return shown + "\nAND (timestamp, id) >= (?, ?) ORDER BY timestamp, id LIMIT ?" }
@@ -139,11 +143,13 @@ extension Storage {
                     )
                     for summary in summaries { threads[summary.uuid] = summary }
                 }
+                let liveTargets = messages + threads.values.map(\.original)
                 return Timeline(
                     messages: messages, parents: try Self.parents(of: messages, in: chat, db), threads: threads,
-                    boosts: try Self.boosts(on: messages + threads.values.map(\.original), in: chat, db),
+                    boosts: try Self.boosts(on: liveTargets, in: chat, db),
                     requests: try Self.requests(in: messages, requesterNodes: requesterNodes, db),
-                    purchases: try Self.purchases(in: messages + threads.values.map(\.original), db)
+                    purchases: try Self.purchases(in: liveTargets, db),
+                    liveLocations: try Self.liveLocations(for: liveTargets, in: chat, isTribe: isTribe, db)
                 )
             }
             .removeDuplicates()
@@ -154,21 +160,47 @@ extension Storage {
     /// whenever they change.
     public func thread(_ uuid: String, in chat: String) -> some AsyncSequence<ChatThread, any Error> {
         ValueObservation
-            .trackingConstantRegion { db in
+            .tracking { db in
+                let isTribe = try Bool.fetchOne(
+                    db, sql: "SELECT EXISTS (SELECT 1 FROM tribe WHERE pubkey = ?)", arguments: [chat]
+                ) ?? false
                 let messages = try Message.fetchAll(
                     db, sql: Self.threadMessagesSQL, arguments: [chat, uuid, Self.pageSize]
                 )
                 let original = try Self.message(uuid: uuid, in: chat, db)
+                let liveTargets = messages + [original].compactMap { $0 }
                 return ChatThread(
                     original: original,
                     messages: messages,
                     parents: try Self.parents(of: messages, in: chat, db),
-                    boosts: try Self.boosts(on: messages + [original].compactMap { $0 }, in: chat, db),
-                    purchases: try Self.purchases(in: messages + [original].compactMap { $0 }, db)
+                    boosts: try Self.boosts(on: liveTargets, in: chat, db),
+                    purchases: try Self.purchases(in: liveTargets, db),
+                    liveLocations: try Self.liveLocations(for: liveTargets, in: chat, isTribe: isTribe, db)
                 )
             }
             .removeDuplicates()
             .values(in: pool)
+    }
+
+    /// Folds hidden `live_update` and `live_stop` messages in `chat` into the
+    /// live-location sessions started by `messages`.
+    private static func liveLocations(
+        for messages: [Message], in chat: String, isTribe: Bool, _ db: Database
+    ) throws -> [String: LiveLocationState] {
+        let starts = messages.filter { $0.location?.kind == .live }
+        guard !starts.isEmpty else { return [:] }
+        let updates = try Message.fetchAll(
+            db,
+            sql: """
+                SELECT * FROM message
+                WHERE chat = ? AND isControl = 1 AND type = \(MessageType.text) AND deleted = 0
+                    AND ((instr(IFNULL(body, ''), '\\"peel\\"') > 0 AND instr(IFNULL(body, ''), '\\"location\\"') > 0)
+                         OR instr(IFNULL(body, ''), '\\u') > 0)
+                ORDER BY timestamp ASC, id ASC
+                """,
+            arguments: [chat]
+        )
+        return LiveLocationState.fold(from: starts + updates, inTribe: isTribe)
     }
 
     /// Threads in joined tribes (two or more messages) and with contacts (a

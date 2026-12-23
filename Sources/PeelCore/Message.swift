@@ -175,6 +175,7 @@ public struct Message: Codable, Sendable, Identifiable, Equatable, FetchableReco
     /// those may have paid, and wait for Retry.
     public func isAutoResendable(now: Date = .now) -> Bool {
         guard isRetryable(now: now), autoResentAt == nil, MessageType.resendable.contains(type), (msat ?? 0) == 0,
+              location?.kind != .liveUpdate,
               now.timeIntervalSince(firstSent) <= Self.autoResendWindow else { return false }
         guard type == MessageType.attachment else { return true }
         return uploadState == .done && attachmentPriceMsat == nil && BodyFields.decode(body)?.price == nil
@@ -291,7 +292,7 @@ public struct Message: Codable, Sendable, Identifiable, Equatable, FetchableReco
     /// attachment or payment, if it has words and is not a control message.
     public func countsAsUnread(after marker: Int64) -> Bool {
         !fromMe && MessageType.unreadTypes.contains(type) && (serverIndex ?? -1) > marker && !hasNoWords
-            && isControl != true
+            && isControl != true && !isHiddenLocationUpdate
     }
 
     /// Whether a reply or a thread message can name this one: text or an

@@ -260,11 +260,24 @@ struct MessageBodyView: View {
                 if let call = row.call {
                     CallBlock(link: call, message: message)
                 } else if let location = row.location, location.coordinates != nil {
-                    LocationCardView(location: location) {
-                        viewingLocation = LocationViewerState(location: location, sender: row.sender.label, date: message.date)
+                    let isOwnLive = location.kind == .live
+                        && message.fromMe
+                        && LiveLocationManager.shared.session(in: message.chat)?.id == location.id
+                    LocationCardView(
+                        location: location,
+                        liveState: row.liveLocation,
+                        onStop: isOwnLive ? { LiveLocationManager.shared.stop(chat: message.chat) } : nil
+                    ) {
+                        viewingLocation = LocationViewerState(
+                            location: location,
+                            liveLocation: row.liveLocation,
+                            sender: row.sender.label,
+                            date: message.date
+                        )
                     }
                     .fullScreenCover(item: $viewingLocation) { state in
                         LocationMapViewer(state: state) { viewingLocation = nil }
+                            .environment(model)
                     }
                 } else if let preview = row.longPreview {
                     // Too long for a list row: its start, and the rest in the reader.

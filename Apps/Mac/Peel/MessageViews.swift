@@ -623,8 +623,13 @@ struct MessageContent: View {
                     CallCard(row: row, link: call)
                         .rowMenu(row.id, menu)
                 } else if let location = row.location, location.coordinates != nil {
-                    LocationCardView(location: location) {
-                        model.locationViewer = LocationViewerState(location: location, sender: row.sender.label, date: message.date)
+                    LocationCardView(location: location, liveState: row.liveLocation) {
+                        model.locationViewer = LocationViewerState(
+                            location: location,
+                            liveLocation: row.liveLocation,
+                            sender: row.sender.label,
+                            date: message.date
+                        )
                     }
                     .rowMenu(row.id, menu)
                 } else if let preview = row.longPreview {

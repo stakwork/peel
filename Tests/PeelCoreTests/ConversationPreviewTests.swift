@@ -79,6 +79,15 @@ struct ConversationPreviewTests {
         #expect(line(MessageType.text, pin.fallbackText, me: true, body: body) == "You: Shared location")
         #expect(line(MessageType.text, pin.fallbackText, tribe: true, from: "Paul", body: body) == "Paul: Shared location")
         #expect(line(MessageType.text, pin.fallbackText, deleted: true, body: body) == "Message deleted")
+
+        let live = LocationPayload.liveStart(
+            id: "loc-live-1", lat: 37.7749, lng: -122.4194, ts: 1, expiresAt: 3_600_001
+        )
+        let liveBody = try Engine.json(["content": live.fallbackText, "metadata": try live.metadataJSON()])
+        #expect(line(MessageType.text, live.fallbackText, body: liveBody) == "Live location")
+        #expect(line(MessageType.text, live.fallbackText, me: true, body: liveBody) == "You: Live location")
+        #expect(line(MessageType.text, live.fallbackText, tribe: true, from: "Paul", body: liveBody) == "Paul: Live location")
+        #expect(line(MessageType.text, live.fallbackText, deleted: true, body: liveBody) == "Message deleted")
     }
 
     private func label(_ ms: Int64?, type: Int? = MessageType.text, now: Date) -> String? {

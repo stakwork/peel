@@ -33,7 +33,8 @@ public struct NotificationPolicy: Sendable {
     /// while it is fresh and its link passes the checks against `callServer`.
     /// Payments notify as money, once per arrival, not here.
     public static func kind(of message: Message, callServer: String?, now: Date = .now) -> Kind? {
-        guard !message.fromMe, !message.deleted, !message.hasNoWords, message.isControl != true else { return nil }
+        guard !message.fromMe, !message.deleted, !message.hasNoWords,
+              message.isControl != true, !message.isHiddenLocationUpdate else { return nil }
         if message.isContent { return .message }
         switch message.type {
         case MessageType.invoice: return .paymentRequest

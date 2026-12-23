@@ -353,8 +353,9 @@ extension Storage {
                      mentionsMe, replyUUID, threadUUID, mediaType, fileName, fileSize, upload, amountMsat, noWords,
                      isControl)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                    -- Only in a direct message: in a tribe it is a message (`isControlLine`).
-                    ? AND NOT EXISTS (SELECT 1 FROM tribe WHERE pubkey = ?4))
+                    -- Hidden live-location events (`live_update`, `live_stop`) in every chat;
+                    -- device control envelopes only in a direct message (`isControlLine`).
+                    ? OR (? AND NOT EXISTS (SELECT 1 FROM tribe WHERE pubkey = ?4)))
                 ON CONFLICT(uuid) DO UPDATE SET
                     mentionsMe = CASE WHEN message.deleted THEN 0 ELSE MAX(message.mentionsMe, excluded.mentionsMe) END,
                     serverIndex = COALESCE(excluded.serverIndex, message.serverIndex),
@@ -394,7 +395,7 @@ extension Storage {
                 message.body, message.content, message.msat, message.timestamp, message.tag, message.paymentHash,
                 message.status, message.mentionsMe, message.replyUUID, message.threadUUID,
                 message.mediaType, message.fileName, message.fileSize, message.upload, message.amountMsat,
-                message.hasNoWords, message.control != nil,
+                message.hasNoWords, message.isHiddenLocationUpdate, message.control != nil,
             ]
         )
     }

@@ -185,6 +185,23 @@ async fn idle_connections_hold_nobody_up() {
     assert_eq!(one.unwrap(), b"hello");
 }
 
+/// Longer than a silent server is waited for: a slow answer, a quiet stream.
+#[tokio::test]
+async fn an_idle_connection_stays() {
+    let port = free_port();
+    let _server = server(public(MAC), port, 4).await;
+    let at = mac(format!("127.0.0.1:{port}")).await;
+    let mut one = TcpStream::connect(at).await.unwrap();
+    let mut back = [0; 5];
+    for _ in 0..2 {
+        one.write_all(b"hello").await.unwrap();
+        one.read_exact(&mut back).await.unwrap();
+        assert_eq!(&back, b"hello");
+        let quiet = timeout(Duration::from_secs(24), one.read(&mut back)).await;
+        assert!(quiet.is_err(), "it was cut");
+    }
+}
+
 #[tokio::test]
 async fn a_server_that_does_not_know_us_says_nothing() {
     let port = free_port();

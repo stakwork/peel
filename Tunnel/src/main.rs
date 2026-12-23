@@ -19,7 +19,12 @@ async fn main() -> anyhow::Result<()> {
     println!("{{\"event\":\"ready\",\"port\":{}}}", tunnel.port);
     let mut rest = [0; 64];
     tokio::select! {
-        done = tunnel.run() => done,
+        // It runs for good, so this is an error, and Peel starts it anew.
+        // Returning would wait for stdin, which is still open.
+        done = tunnel.run() => {
+            eprintln!("peel-tunnel: {done:?}");
+            std::process::exit(1)
+        }
         () = async { while stdin.read(&mut rest).await.is_ok_and(|n| n > 0) {} } => Ok(()),
     }
 }

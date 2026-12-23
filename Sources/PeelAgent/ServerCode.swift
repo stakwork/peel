@@ -39,10 +39,10 @@ public struct ServerCode: Equatable, Sendable {
         guard let data = Data(base64Encoded: base64), let wire = try? JSONDecoder().decode(Wire.self, from: data),
               let tunnel = wire.tunnel,
               let door = wire.url.wholeMatch(of: /http:\/\/([0-9.]+):([0-9]{1,5})/),
-              Self.isIPv4(String(door.1)), UInt16(door.2) != nil,
-              Self.isIPv4(tunnel.address),
+              Self.isHost(String(door.1)), Self.isPort(door.2),
+              Self.isHost(tunnel.address), tunnel.address != door.1,
               Data(base64Encoded: tunnel.peer)?.count == 32,
-              let endpoint = tunnel.endpoint.wholeMatch(of: /[A-Za-z0-9.\-]{1,253}:([0-9]{1,5})/), UInt16(endpoint.1) != nil,
+              let endpoint = tunnel.endpoint.wholeMatch(of: /[A-Za-z0-9.\-]{1,253}:([0-9]{1,5})/), Self.isPort(endpoint.1),
               wire.server.wholeMatch(of: /[a-z0-9\-]{1,40}/) != nil,
               wire.token.wholeMatch(of: /[!-~]{1,512}/) != nil,
               wire.key.wholeMatch(of: /[0-9a-f]{64}/) != nil else { return nil }
@@ -55,10 +55,15 @@ public struct ServerCode: Equatable, Sendable {
         key = wire.key
     }
 
-    private static func isIPv4(_ text: String) -> Bool {
+    /// One machine's IPv4 address: not this Mac's own, everybody's or nobody's.
+    private static func isHost(_ text: String) -> Bool {
         var address = in_addr()
-        return inet_pton(AF_INET, text, &address) == 1
+        guard inet_pton(AF_INET, text, &address) == 1 else { return false }
+        let first = UInt32(bigEndian: address.s_addr) >> 24
+        return first > 0 && first < 224 && first != 127
     }
+
+    private static func isPort(_ text: Substring) -> Bool { UInt16(text).map { $0 > 0 } ?? false }
 
     /// The code strut gets: the same server, at the tunnel's port on this Mac.
     func forStrut(port: Int) throws -> String {

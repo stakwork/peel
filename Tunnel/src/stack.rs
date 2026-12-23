@@ -25,6 +25,9 @@ const BUFFER: usize = 64 * 1024;
 const PIECE: usize = 16 * 1024;
 /// With no answer for this long, a connection is given up.
 const SILENCE: smoltcp::time::Duration = smoltcp::time::Duration::from_secs(20);
+/// An idle one is asked this often whether the server is still there. Without
+/// it, `SILENCE` ends those too.
+const ASK: smoltcp::time::Duration = smoltcp::time::Duration::from_secs(6);
 
 struct Connection {
     socket: SocketHandle,
@@ -93,6 +96,7 @@ impl Stack {
                     let buffer = || tcp::SocketBuffer::new(vec![0; BUFFER]);
                     let mut socket = tcp::Socket::new(buffer(), buffer());
                     socket.set_timeout(Some(SILENCE));
+                    socket.set_keep_alive(Some(ASK));
                     socket.set_nagle_enabled(false);
                     let to = (IpAddress::Ipv4(*self.door.ip()), self.door.port());
                     socket.connect(self.interface.context(), to, port)?;

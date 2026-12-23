@@ -37,3 +37,16 @@ jobs:
       - run: >
           xcodebuild -project Apps/Peel.xcodeproj -scheme "Peel macOS" -destination 'platform=macOS'
           -derivedDataPath .build/xcode -quiet CODE_SIGNING_ALLOWED=NO build
+
+  # The tunnel to a person's own server (Tunnel/), a program of its own.
+  tunnel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: 1.99.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: cargo test --release --locked --manifest-path Tunnel/Cargo.toml

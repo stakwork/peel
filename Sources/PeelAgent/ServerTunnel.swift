@@ -16,7 +16,9 @@ public final class ServerTunnel {
     private var process: Process?
     private var stdin: Pipe?
 
-    static let readyTimeout: Duration = .seconds(10)
+    /// It looks its server's name up first, and everything is slow in a Peel
+    /// whose windows are all hidden.
+    static let readyTimeout: Duration = .seconds(60)
 
     public convenience init?(in bundle: Bundle = .main) {
         self.init(executable: bundle.bundleURL.appending(path: "Contents/Tunnel/peel-tunnel"))

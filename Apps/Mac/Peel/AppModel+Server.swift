@@ -63,21 +63,27 @@ extension AppModel {
         server.problem = nil
         // Still starting: again once it runs (`lookForMemory`).
         guard let strut = memoryServer else { return }
+        let client = AutomationsClient(server: strut)
+        // It should not: a moment, then once more. Its port is free for any
+        // program now, so nothing is asked there, and strut forgets it.
         tunnel.onEnd = { [weak self] in
-            // It should not: a moment, then once more.
-            Task {
-                try? await Task.sleep(for: .seconds(5))
-                self?.connectServer()
+            self?.server.opening?.cancel()
+            self?.server.status = .silent
+            self?.server.opening = Task {
+                try? await client.removeServer()
+                self?.connectServer(in: .seconds(5))
             }
         }
         server.opening = Task {
             do {
+                // The port of the last time, likewise.
+                try await client.removeServer()
                 let port = try await tunnel.start(kept, code)
                 guard !Task.isCancelled else { return }
-                let client = AutomationsClient(server: strut)
                 try await client.setServer(code, port: port)
                 server.app = try await client.serverApp()
                 // Now and then, for as long as it is the server: a Mac that slept, a server that was away.
+                var silent = 0
                 while !Task.isCancelled {
                     let answer = await ServerTunnel.ask(code, port: port)
                     guard !Task.isCancelled else { return }
@@ -86,13 +92,26 @@ extension AppModel {
                     case .refused: .refused
                     case .silent: .silent
                     }
+                    // Away this long, two minutes or more: the tunnel itself may be stuck. A new one.
+                    silent = answer == .silent ? silent + 1 : 0
+                    if silent == 12 { return connectServer() }
                     try await Task.sleep(for: .seconds(answer == .connected ? 60 : 10))
                 }
             } catch {
                 guard !Task.isCancelled else { return }
                 server.status = .silent
                 server.problem = PeelError.noted(error, couldNot: String(localized: "connect to your server"))
+                connectServer(in: .seconds(10))
             }
+        }
+    }
+
+    /// Tries again after `wait`, unless something else does before.
+    private func connectServer(in wait: Duration) {
+        server.opening = Task {
+            try? await Task.sleep(for: wait)
+            guard !Task.isCancelled else { return }
+            connectServer()
         }
     }
 
@@ -113,10 +132,15 @@ extension AppModel {
     /// Closes the tunnel and forgets the server, this Mac's key for it included.
     func removeServer() async {
         guard let profile else { return }
+        // strut has the code too, and only a running one can forget it.
+        guard let strut = memoryServer else {
+            server.problem = String(localized: "Peel is still starting. Try again in a moment.")
+            return
+        }
         // Or it may give strut the code again.
         server.opening?.cancel()
         do {
-            if let strut = memoryServer { try await AutomationsClient(server: strut).removeServer() }
+            try await AutomationsClient(server: strut).removeServer()
             try profile.server.delete()
             server.close()
         } catch {

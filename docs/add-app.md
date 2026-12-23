@@ -22,7 +22,9 @@ A file is not signed. Only strut's catalogs are, with their publisher's key. So:
   maker gave some other way. `packages/lightning/strut/pack` in strut-run
   prints it in the same form.
 - **Can use** is what strut holds the package's steps to: the secrets it
-  declares, and what else it requires.
+  declares, and what else it requires. A file that needs other packages is
+  refused: strut would install those too, and the panel would not have shown
+  what they can use.
 - What is added is the bytes that were read, not the file read again.
 
 ## Replacing
@@ -31,7 +33,8 @@ strut installs no other version over one that is there, so Peel removes the old
 one and then installs the new. Removing an app deletes what it saved, and the
 panel says so first. If the new one fails, the old one is put back, without
 what it saved. One that was changed here, or that a subscription or a
-repository keeps, is not replaced.
+repository keeps, is not replaced, nor one with a page strut can't tell was
+edited. If Peel quits in between, neither is there: add the file again.
 
 ## Where it is
 

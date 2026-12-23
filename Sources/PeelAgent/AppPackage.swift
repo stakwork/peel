@@ -29,6 +29,8 @@ public struct AppPackage: Equatable, Sendable {
     public let secrets: [String]
     /// The rest it asks strut for (`git`, `pay`), by strut's names.
     public let asks: [String]
+    /// It brings other packages, which the person would not see here.
+    let needsOthers: Bool
     public let installed: Installed?
 
     /// Who the file says made it: the first part of its name.
@@ -50,6 +52,7 @@ public struct AppPackage: Equatable, Sendable {
         about = json["description"]?.string.map { TextLine.clean($0, max: 300) }
         holds = Dictionary((json["items"]?.array ?? []).compactMap { $0["kind"]?.string }.map { ($0, 1) }, uniquingKeysWith: +)
         let requires = json["requires"]
+        needsOthers = requires?["packages"].map { $0.object?.isEmpty != true && $0.array?.isEmpty != true && $0 != .null } ?? false
         secrets = ["secrets", "optional"].flatMap { requires?[$0]?.array ?? [] }.compactMap(\.string).map { TextLine.clean($0, max: 80) }
         asks = (requires?.object ?? [:]).filter { !["secrets", "optional"].contains($0.key) && $0.value != .bool(false) }
             .keys.map { TextLine.clean($0, max: 40) }.sorted()
@@ -57,8 +60,14 @@ public struct AppPackage: Equatable, Sendable {
             Installed(version: here["version"]?.string, digest: here["digest"]?.string,
                       ref: here["source"]?["ref"]?.string, url: here["source"]?["url"]?.string,
                       replaceable: here["door"]?.string == "install" && here["source"]?["ref"]?.string != nil
-                          && !(here["items"]?.array ?? []).contains { $0["modified"] == .bool(true) })
+                          && (here["items"]?.array ?? []).allSatisfy(Self.isUntouched))
         }
+    }
+
+    /// strut can't always tell whether a page was edited, and then says nothing,
+    /// and leaves the page when the app goes.
+    private static func isUntouched(_ item: AgentKit.JSONValue) -> Bool {
+        item["kind"] == .string("concept") ? item["modified"] == .bool(false) : item["modified"] != .bool(true)
     }
 }
 
@@ -76,6 +85,7 @@ extension AutomationsClient {
         }
         let here = try await call("GET", "packages", what: "the apps")["packages"]?.array ?? []
         guard let app = AppPackage(info, installed: here) else { throw PeelError("strut's reply was unreadable.") }
+        guard !app.needsOthers else { throw PeelError(String(localized: "This app needs other apps to be added with it. Peel can't add those from a file yet.", table: "Shared")) }
         return app
     }
 
@@ -88,16 +98,27 @@ extension AutomationsClient {
             guard old.replaceable else {
                 throw PeelError(String(localized: "The one here was changed or is kept up to date some other way, so it can't be replaced.", table: "Shared"))
             }
-            _ = try await call("DELETE", "packages/\(app.package)", what: "the app")
         }
         do {
+            if app.installed != nil {
+                let gone = try await call("DELETE", "packages/\(app.package)", what: "the app")
+                // strut leaves a page that others hang under, and then takes no
+                // other version. A data type always stays, and is no trouble.
+                guard (gone["kept"]?.array ?? []).allSatisfy({ $0["kind"] == .string("type") }) else {
+                    throw PeelError(String(localized: "Pages of the one here are still in use, so it can't be replaced.", table: "Shared"))
+                }
+            }
             try await follow(try await upload(file, "packages/import?install=true"))
         } catch {
             if let old = app.installed, let ref = old.ref {
                 var body: [String: AgentKit.JSONValue] = ["ref": .string(ref), "wait": .bool(false)]
                 if let digest = old.digest { body["digest"] = .string(digest) }
                 if let url = old.url { body["url"] = .string(url) }
-                try? await follow(try await call("POST", "packages/install", .object(body), what: "the app"))
+                do {
+                    try await follow(try await call("POST", "packages/install", .object(body), what: "the app"))
+                } catch let second {
+                    throw PeelError(String(localized: "The new version failed, and the old one could not be put back: \(PeelError.readable(second)). Add the old file again.", table: "Shared"))
+                }
             }
             throw error
         }

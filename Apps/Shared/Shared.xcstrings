@@ -33609,6 +33609,111 @@
           }
         }
       }
+    },
+    "This app needs other apps to be added with it. Peel can't add those from a file yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese App braucht weitere Apps. Peel kann diese noch nicht aus einer Datei hinzufügen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app needs other apps to be added with it. Peel can't add those from a file yet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta app necesita que se agreguen otras apps con ella. Peel todavía no puede agregarlas desde un archivo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此应用需要同时添加其他应用。Peel 目前还无法从文件添加它们。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 App 需要同時新增其他 App。Peel 目前還無法從檔案新增它們。"
+          }
+        }
+      }
+    },
+    "Pages of the one here are still in use, so it can't be replaced." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seiten der vorhandenen werden noch benutzt, daher kann sie nicht ersetzt werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pages of the one here are still in use, so it can't be replaced."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía se usan páginas de la que está aquí, así que no se puede reemplazar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此处应用的页面仍在使用中，因此无法替换。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此處 App 的頁面仍在使用中，因此無法取代。"
+          }
+        }
+      }
+    },
+    "The new version failed, and the old one could not be put back: %@. Add the old file again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die neue Version ist fehlgeschlagen, und die alte ließ sich nicht wiederherstellen: %@. Füge die alte Datei erneut hinzu."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The new version failed, and the old one could not be put back: %@. Add the old file again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La versión nueva falló y no se pudo restaurar la anterior: %@. Agrega de nuevo el archivo anterior."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新版本添加失败，且旧版本无法恢复：%@。请重新添加旧文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新版本新增失敗，且舊版本無法還原：%@。請重新新增舊檔案。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

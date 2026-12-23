@@ -36,5 +36,18 @@ struct AppPackageTests {
         #expect(try Self.read(here(door: "repo")).installed?.replaceable == false)
         #expect(try Self.read(here(modified: true)).installed?.replaceable == false)
         #expect(try Self.read(here(digest: old.digest)).isHere)
+        // A page strut can't vouch for stays when the app goes, and a data type always does.
+        func holding(_ item: String) -> String { here().replacing(#"{"modified":false}"#, with: item) }
+        #expect(try Self.read(holding(#"{"kind":"concept"}"#)).installed?.replaceable == false)
+        #expect(try Self.read(holding(#"{"kind":"concept","modified":false},{"kind":"type"}"#)).installed?.replaceable == true)
+    }
+
+    @Test func aFileThatBringsOtherAppsIsKnown() throws {
+        func needs(_ packages: String) throws -> Bool {
+            let text = Self.preview.replacing(#""git":true"#, with: #""packages":\#(packages)"#)
+            return try #require(AppPackage(try AgentKit.JSONValue(parsing: text), installed: [])).needsOthers
+        }
+        #expect(try !Self.read().needsOthers && !needs("[]"))
+        #expect(try needs(#"[{"package":"acme/more","digest":"sha256:00"}]"#) && needs(#"{"a":1}"#))
     }
 }

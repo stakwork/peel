@@ -28,12 +28,14 @@ app page > strut > 127.0.0.1:port > peel-tunnel == WireGuard ==> the server's do
   (untested beside one). It reaches the one address the code names.
 - `ServerTunnel` starts it when strut starts and stops it with the account. Its
   settings, the key among them, go over stdin; it exits when that pipe closes.
-  If it dies it is started again after 5 seconds.
+  If it dies it is started again after 5 seconds, if it does not start after 10,
+  and once more when the server has been silent for two minutes or longer.
 - `KeptServer` (`Profile.server`, the Keychain) holds this Mac's key and the code.
 - `ServerCode` is the code: `srun1_` and base64url JSON, `{ url, token, server,
   key, tunnel: { address, peer, endpoint } }`. strut gets it as the secret
   `RUNNER_CONNECTION`, with `url` at the tunnel's port and no `tunnel`. The port
-  is new each time, so the secret is written on each start.
+  is new each time, so the secret is written on each start, and taken out while
+  there is no tunnel: another program could have the old port by then.
 
 ## What it trusts
 

@@ -801,6 +801,31 @@ extension Storage {
             // Keeping the name taken stops a later migration from reusing it
             // and being skipped there; the server alerts PR drops the tables.
         }
+        migrator.registerMigration("v50") { db in
+            // Hidden live-location events (`live_update`, `live_stop`) carry
+            // `isControl = 1` in both DMs and tribes, and `message_preview`
+            // excludes `isControl = 1` so hidden updates never overwrite a
+            // conversation's sidebar preview.
+            let rows = try Row.fetchCursor(db, sql: """
+                SELECT id, body FROM message
+                WHERE type = \(MessageType.text) AND deleted = 0 AND isControl = 0
+                    AND ((instr(body, '\\"peel\\"') AND instr(body, '\\"location\\"')) OR instr(body, '\\u'))
+                """)
+            var hidden: [Int64] = []
+            while let row = try rows.next() {
+                if LocationPayload.read(body: row["body"])?.isHiddenLiveEvent == true {
+                    hidden.append(row["id"])
+                }
+            }
+            for id in hidden {
+                try db.cachedStatement(sql: "UPDATE message SET isControl = 1 WHERE id = ?").execute(arguments: [id])
+            }
+            try db.execute(sql: """
+                DROP INDEX IF EXISTS message_preview;
+                CREATE INDEX message_preview ON message (chat, timestamp)
+                WHERE noWords = 0 AND isControl = 0 AND (type IN (0, 6) OR (type IN (5, 19, 29, 32) AND deleted = 0));
+                """)
+        }
         return migrator
     }
 }

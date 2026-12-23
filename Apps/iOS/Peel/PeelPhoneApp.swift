@@ -24,6 +24,7 @@ struct PeelPhoneApp: App {
         // A push can launch the app in the background with no window, so
         // `.task { model.start() }` never runs; the fetch reaches the model here.
         PushCoordinator.shared.use(model)
+        LiveLocationManager.shared.use(model)
         _router = State(initialValue: PhoneRouter(model: model))
         // The tab badge is Sphinx blue, as on the Mac's rows, not the system's
         // red. iOS 26's tab bar ignores `UITabBarItem.badgeColor`; it reads
@@ -104,6 +105,7 @@ struct PeelPhoneApp: App {
                         // An account exists but is locked, or failed to open:
                         // the launch-time question is not held back. With
                         // none, it waits for the account to open.
+                        if phase == .onboarding { LiveLocationManager.shared.stopAll() }
                         if phase == .locked || model.profile?.hasAccount == true { PushCoordinator.shared.requestLaunchPermission() }
                         PushCoordinator.shared.accountClosed()
                         model.boxes.close()

@@ -997,7 +997,8 @@ public final class AppModel {
         #endif
         let rows = withSenderZones(ChatRow.rows(
             messages, threads: timeline.threads, parents: timeline.parents, boosts: timeline.boosts,
-            requests: timeline.requests, purchases: timeline.purchases, inTribe: isTribe(chat), people: people(in: chat),
+            requests: timeline.requests, purchases: timeline.purchases, liveLocations: timeline.liveLocations,
+            inTribe: isTribe(chat), people: people(in: chat),
             callServer: calls.server, newAfter: newMessagesAfter(in: chat), approvals: waitingCards[chat] ?? [:],
             agentDM: chat == agentChat
         ), in: chat)
@@ -1013,11 +1014,17 @@ public final class AppModel {
         guard let open = openThread, let thread else { return threadRows = [] }
         let rows = withSenderZones(ChatRow.rows(
             thread.messages, parents: thread.parents, boosts: thread.boosts, purchases: thread.purchases,
+            liveLocations: thread.liveLocations,
             inTribe: isTribe(open.chat), people: people(in: open.chat), callServer: calls.server,
             threadRoot: open.uuid, original: thread.original,
             newAfter: newMessagesAfter(in: open.chat)
         ), in: open.chat)
         if rows != threadRows { threadRows = rows }
+    }
+
+    /// Latest folded live-location state for session `id` across the currently open chat or thread.
+    public func liveLocationState(id: String) -> LiveLocationState? {
+        timeline.liveLocations[id] ?? thread?.liveLocations[id]
     }
 
     private func newMessagesAfter(in chat: String) -> Int64? {

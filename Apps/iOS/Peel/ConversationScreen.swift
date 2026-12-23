@@ -67,6 +67,11 @@ struct ConversationScreen: View {
                 if let search = model.search, search.chat == chat {
                     PhoneChatSearchBar(search: search, placeholder: String(localized: "Search in \(conversation?.title ?? String(localized: "chat"))"))
                 }
+                if let liveSession = LiveLocationManager.shared.session(in: chat) {
+                    LiveLocationActiveBanner(session: liveSession) {
+                        LiveLocationManager.shared.stop(chat: chat)
+                    }
+                }
                 if let tribe, !showsUnavailable, let pinned = model.pinnedMessage, pinned.chat == chat {
                     PhonePinnedMessageBar(message: pinned, tribe: tribe)
                 }

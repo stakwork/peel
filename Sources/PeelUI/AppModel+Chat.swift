@@ -65,15 +65,17 @@ public struct ImageViewerState: Equatable, Sendable {
     public var current: Message { messages[min(index, messages.count - 1)] }
 }
 
-/// The full-screen location viewer: a shared location pin, who sent it, and when.
+/// The full-screen location viewer: a shared location pin, optional folded live state, who sent it, and when.
 public struct LocationViewerState: Identifiable, Equatable, Sendable {
     public var id: String { location.id }
     public var location: LocationPayload
+    public var liveLocation: LiveLocationState?
     public var sender: String
     public var date: Date
 
-    public init(location: LocationPayload, sender: String, date: Date) {
+    public init(location: LocationPayload, liveLocation: LiveLocationState? = nil, sender: String, date: Date) {
         self.location = location
+        self.liveLocation = liveLocation
         self.sender = sender
         self.date = date
     }
@@ -397,6 +399,29 @@ extension AppModel {
         } catch {
             showConversationError(error, couldNot: String(localized: "send", table: "Shared"), in: chat)
             replyTargets[composer] = reply
+            return false
+        }
+    }
+
+    /// Sends a live-location update or stop payload directly to `chat`
+    /// without altering composer reply state, reconnecting first if offline.
+    /// Safe to call while backgrounded or PIN-locked (`Engine` stays active).
+    @discardableResult
+    public func sendLiveLocationEvent(
+        _ location: LocationPayload, to chat: String, inThread: String? = nil
+    ) async -> Bool {
+        guard let engine else { return false }
+        if connection != .connected {
+            await engine.reconnectNow()
+            for _ in 0..<32 where connection != .connected && !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            guard connection == .connected else { return false }
+        }
+        do {
+            try await engine.sendLocation(location, to: chat, inThread: inThread)
+            return true
+        } catch {
             return false
         }
     }

@@ -305,6 +305,8 @@ struct BaklavaTrust: Sendable, Equatable {
     let grants: BaklavaSigner
     /// Signs only the next record, which Peel does not take: paste it instead.
     let changes: BaklavaSigner
+    /// What a runner says it obeys, by this name of it.
+    let id: String
 
     init(_ json: SignedJSON) throws {
         var fields = try SignedFields(json)
@@ -315,6 +317,7 @@ struct BaklavaTrust: Sendable, Equatable {
         if first { _ = try fields.value("prev") } else { _ = try fields.hex("prev", bytes: 32) }
         grants = try BaklavaSigner(fields.value("grants"))
         changes = try BaklavaSigner(fields.value("changes"))
+        id = Baklava.id(Baklava.message("root", json))
         try fields.done()
         guard version == 1, Baklava.isName(organization), seq >= 1, (seq == 1) == first else { throw SignedJSON.Unreadable() }
     }

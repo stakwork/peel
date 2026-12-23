@@ -62,6 +62,17 @@ public struct RunStore: Codable, Sendable, Equatable, Identifiable, CustomString
         self.trustJSON = trustJSON.canonical
     }
 
+    /// The person's own server, through the tunnel Peel itself opened
+    /// (`ServerSetup.store`): never kept, and gone with the tunnel.
+    init(tunnel url: URL, token: String, trust: BaklavaTrust, trustJSON: Data, grantJSON: Data?, approved: [String]) {
+        self.url = url
+        self.token = token
+        organization = trust.organization
+        self.trustJSON = trustJSON
+        self.grantJSON = grantJSON
+        self.approved = approved
+    }
+
     var trust: BaklavaTrust? { try? BaklavaTrust(SignedJSON(trustJSON)) }
     var runPermission: RunPermission? { grantJSON.flatMap { try? RunPermission(SignedJSON($0)) } }
 

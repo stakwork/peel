@@ -1,0 +1,225 @@
+import CryptoKit
+import Foundation
+
+/// A server set up from this Mac (docs/server-setup.md): what the line was
+/// made from, what was approved, and what the server has yet to get. It is
+/// kept at every step (`Profile.serverSetup`), so a setup goes on where Peel
+/// was quit. No secret in it: the owner's key is `Profile.serverOwner`, the
+/// tunnel's key and the server's code are PeelAgent's `KeptServer`.
+public struct ServerSetup: Codable, Sendable, Equatable {
+    /// What one Touch ID approves lasts this long.
+    static let lasts: Int64 = 90 * 86_400
+    /// How long before its end Renew shows.
+    static let renews: TimeInterval = 14 * 86_400
+
+    /// What was approved, and for which server.
+    struct Approved: Codable, Equatable {
+        /// By the name and key in its code: a server that was here before keeps its name.
+        let server: String
+        let signKey: String
+        let file: Data
+        let grant: Data
+        /// The body last signed at each place (`workflows/watch`, `macs`).
+        var bodies: [String: Data]
+    }
+
+    /// The app it is for, as strut names it, and the file it came in.
+    public private(set) var package: String
+    public private(set) var digest: String
+    /// Its `server.json`.
+    private(set) var file: Data
+    /// Where the person said the server is, `example.com:51820`.
+    public let place: String
+    let name: String
+    /// The owner's public key.
+    let owner: Data
+    /// This Mac's public key for the tunnel.
+    let mac: String
+    let trust: Data
+    /// The line is yet to be pasted on the server, or its code here.
+    public private(set) var needsCode = true
+    private(set) var approved: Approved?
+    /// Signed, and not on the server yet, by its key there.
+    private(set) var unsent: [String: Data] = [:]
+    /// The SHA-256 of the app's file while the app is yet to be added.
+    public var waitingApp: String?
+    /// The requests approved here (`RunStore.approved`).
+    public var requests: [String] = []
+
+    public enum Stage: Equatable, Sendable { case line, approve, send, app, done }
+
+    public var stage: Stage {
+        if needsCode { return .line }
+        if approved?.file != file { return .approve }
+        if !unsent.isEmpty { return .send }
+        return waitingApp == nil ? .done : .app
+    }
+
+    public init(package: String, digest: String, file: ServerFile, place: ServerPlace, owner: Data, mac: String) {
+        self.package = package
+        self.digest = digest
+        self.file = file.json.canonical
+        self.place = place.text
+        name = RunNames.slug(String(package.split(separator: "/").last ?? "")) ?? "server"
+        self.owner = owner
+        self.mac = mac
+        let key = Self.signer(owner)
+        trust = SignedJSON.object(["v": .int(1), "org": .string("peel-\(owner.hex.prefix(8))"), "seq": .int(1), "prev": .string(""),
+                                   "grants": key, "changes": key]).canonical
+    }
+
+    static func signer(_ key: Data) -> SignedJSON { .object(["alg": .string("ed25519"), "key": .string(key.hex)]) }
+
+    /// The app's next version. The line has to be pasted again only if what
+    /// it installs, or what the server may do, is another.
+    public mutating func update(digest: String, file new: ServerFile) {
+        if serverFile?.runsOn(new) != true { needsCode = true }
+        self.digest = digest
+        file = new.json.canonical
+    }
+
+    public var serverFile: ServerFile? { try? ServerFile(SignedJSON(file)) }
+
+    /// The one line to paste on the server, as strut-rs's docs/FORMATS.md has
+    /// it. Every value in it was held to a form with nothing a shell would
+    /// read, when it was typed or read (`ServerFile`, `ServerPlace`).
+    public var line: String? {
+        guard let file = serverFile, let trust = try? SignedJSON(trust) else { return nil }
+        let text = AuthenticatorCrypto.base64URLEncodeNoPad(SignedJSON.object([
+            "v": .int(1), "server": .string(name), "endpoint": .string(place), "trust": trust,
+            "mac": .object(["name": .string("my-mac"), "key": .string(mac)]),
+        ]).canonical)
+        return "mkdir -p ~/strut-run && cd ~/strut-run && curl -fsSLo server.tar.gz '\(file.url)' && echo '\(file.sha256)  server.tar.gz' | sha256sum -c - && tar -xzf server.tar.gz && ./setup \(text)"
+    }
+
+    /// The code came back, for the address that was typed.
+    public mutating func take(codeFor place: String) throws(ServerProblem) {
+        guard place == self.place else { throw .otherAddress(place) }
+        needsCode = false
+    }
+
+    /// The code did not work out: back to the line.
+    public mutating func askForCode() { needsCode = true }
+
+    // MARK: What was approved
+
+    /// When it runs out; nil before anything was approved.
+    public var ends: Date? { approved.flatMap { try? RunPermission(SignedJSON($0.grant)).expires } }
+
+    /// Whether it is time to renew, or past it.
+    public func needsRenewal(at now: Date = Date()) -> Bool { ends.map { $0.timeIntervalSince(now) <= Self.renews } ?? false }
+
+    /// Keeps what was just signed, before any of it is sent: sent again as it
+    /// is, and its versions are never used for anything else.
+    mutating func keep(_ approved: Approved, unsent: [String: Data]) {
+        self.approved = approved
+        self.unsent.merge(unsent) { $1 }
+    }
+
+    public mutating func keep(_ signed: ServerSigning.Signed) { keep(signed.approved, unsent: signed.objects) }
+
+    /// Sends what the server has yet to get. Throws at the first it does not take.
+    public func send(to store: RunStore, sent: (String) throws -> Void) async throws {
+        for (key, data) in unsent.sorted(by: { $0.key < $1.key }) {
+            do { try await store.put(key, data) } catch { throw problem(error) }
+            try sent(key)
+        }
+    }
+
+    public mutating func noteSent(_ key: String) { unsent[key] = nil }
+
+    /// The server's objects, through Peel's own tunnel to it at `port`.
+    public func store(port: Int, token: String) -> RunStore? {
+        guard let url = URL(string: "http://127.0.0.1:\(port)"), let trust = try? BaklavaTrust(SignedJSON(trust)) else { return nil }
+        return RunStore(tunnel: url, token: token, trust: trust, trustJSON: self.trust, grantJSON: approved?.grant, approved: requests)
+    }
+
+    /// A store's failure in this screen's words.
+    func problem(_ error: RunProblem) -> any Error {
+        switch error {
+        case .storeFailed(nil): ServerPlace(place).map(ServerProblem.noAnswer) ?? .failed
+        case .storeFailed(401), .storeFailed(403): ServerProblem.refused
+        case .storeFailed: ServerProblem.failed
+        default: error
+        }
+    }
+
+    // MARK: Keeping it
+
+    /// The one kept; nil for none. Throws for one that can't be read now.
+    public static func read(_ item: any SecretItem) throws -> ServerSetup? {
+        try item.read().map { try JSONDecoder().decode(ServerSetup.self, from: $0) }
+    }
+
+    public func write(to item: any SecretItem) throws { try item.write(JSONEncoder().encode(self)) }
+}
+
+/// One Mac let in by the owner, beside the one that set the server up.
+public struct ServerPerson: Sendable, Equatable, Identifiable {
+    /// The last number of its address there.
+    static let hosts: ClosedRange<Int64> = 100...254
+
+    public let name: String
+    /// Its public key for the tunnel.
+    public let key: String
+    let host: Int64
+    public var id: String { key }
+    /// Its address in the tunnel.
+    public var address: String { "10.77.0.\(host)" }
+
+    var json: SignedJSON { .object(["name": .string(name), "key": .string(key), "host": .int(host)]) }
+
+    init(name: String, key: String, host: Int64) { (self.name, self.key, self.host) = (name, key, host) }
+
+    init(_ json: SignedJSON) throws {
+        var fields = try SignedFields(json)
+        self.init(name: try fields.string("name"), key: try fields.string("key"), host: try fields.int("host"))
+        try fields.done()
+        guard RunNames.isName(name), Self.isKey(key), Self.hosts.contains(host) else { throw SignedJSON.Unreadable() }
+    }
+
+    /// A WireGuard public key, in its one spelling.
+    static func isKey(_ text: String) -> Bool {
+        guard let key = Data(base64Encoded: text) else { return false }
+        return key.count == 32 && key.base64EncodedString() == text && key.contains { $0 != 0 }
+    }
+
+    /// What another Mac shows to be let in, `<name> <key>`, or its key alone.
+    public static func read(_ text: String) -> (name: String?, key: String)? {
+        let parts = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard (1...2).contains(parts.count), let key = parts.last, isKey(key) else { return nil }
+        return (parts.count == 2 ? RunNames.slug(parts[0]) : nil, key)
+    }
+
+    /// What this Mac shows to be let in.
+    public static func ask(name: String, key: String) -> String { "\(RunNames.slug(name) ?? "mac") \(key)" }
+}
+
+extension ServerSetup {
+    /// Who may use the server, but for this Mac: the list last approved.
+    public var people: [ServerPerson] {
+        guard let body = approved?.bodies["macs"], let list = try? SignedJSON(body).object?["macs"]?.array else { return [] }
+        return list.compactMap { try? ServerPerson($0) }
+    }
+
+    /// The list with one more on it.
+    public func adding(_ text: String, name typed: String) throws(ServerProblem) -> [ServerPerson] {
+        guard let key = ServerPerson.read(text)?.key else { throw .badKey }
+        guard key != mac, !people.contains(where: { $0.key == key }) else { throw .keyTaken }
+        guard let name = RunNames.slug(typed) else { throw .badName }
+        guard !people.contains(where: { $0.name == name }) else { throw .nameTaken }
+        guard let host = ServerPerson.hosts.first(where: { host in !people.contains { $0.host == host } }) else { throw .full }
+        return people + [ServerPerson(name: name, key: key, host: host)]
+    }
+}
+
+extension RunNames {
+    /// `typed` as a name the server takes, `ana-maria` for "Ana María"; nil when nothing is left of it.
+    static func slug(_ typed: String) -> String? {
+        let plain = (typed.applyingTransform(.toLatin, reverse: false) ?? typed).folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil)
+            .lowercased().replacing(/['’ʹʼ]/, with: "")
+        let name = String(plain.replacing(/[^a-z0-9]+/, with: "-").trimmingPrefix("-").prefix(40))
+        let trimmed = name.hasSuffix("-") ? String(name.dropLast()) : name
+        return isName(trimmed) ? trimmed : nil
+    }
+}

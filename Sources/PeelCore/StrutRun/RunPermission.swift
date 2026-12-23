@@ -72,7 +72,7 @@ struct RunPermission: Sendable, Equatable {
 struct RunSigned: Sendable, Equatable {
     /// What strut-run takes, and how long each may last.
     enum Kind: String {
-        case request, workflow
+        case request, workflow, secret, macs
         var most: Int64 { self == .request ? 600 : 365 * 86_400 }
     }
 

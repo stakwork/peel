@@ -13,11 +13,18 @@ public protocol ApprovalKeeper: Sendable {
     func publicKey() throws -> Data?
     /// Makes the key and answers its public half; the one kept, if there is one.
     func make() throws -> Data
-    /// Signs `message` once the person is there. `check` is given the public
-    /// key after they are, and its throw stops the signature.
+    /// Signs each of `messages` once the person is there, asked for once: a
+    /// permission and what is signed under it. `check` is given the public
+    /// key after they are, and its throw stops every signature.
     /// `RunProblem.notConfirmed` when they cancel or do not match.
-    func sign(_ message: Data, reason: String, check: @escaping @Sendable (Data) throws -> Void) async throws -> Data
+    func sign(_ messages: [Data], reason: String, check: @escaping @Sendable (Data) throws -> Void) async throws -> [Data]
     func delete() throws
+}
+
+extension ApprovalKeeper {
+    func sign(_ message: Data, reason: String, check: @escaping @Sendable (Data) throws -> Void) async throws -> Data {
+        try await sign([message], reason: reason, check: check)[0]
+    }
 }
 
 /// The app's: the private key in the data-protection Keychain behind
@@ -26,15 +33,15 @@ public protocol ApprovalKeeper: Sendable {
 /// with no reuse). `WhenPasscodeSet…ThisDeviceOnly`: gone if the passcode is
 /// taken off. The public key is an item of its own, read freely.
 struct KeychainApprovalKey: ApprovalKeeper {
-    static let service = "dev.peel.approval"
-    static let publicService = "dev.peel.approval-public"
-
+    /// This Peel's approval key, `approval`, or the key of the person's own
+    /// server, `server-owner`. Its public half is beside it, at `<service>-public`.
+    let service: String
     let account: String
-    private var shown: KeychainItem { KeychainItem(service: Self.publicService, account: account) }
+    private var shown: KeychainItem { KeychainItem(service: service + "-public", account: account) }
     private var query: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
+            kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecUseDataProtectionKeychain as String: true,
         ]
@@ -67,14 +74,14 @@ struct KeychainApprovalKey: ApprovalKeeper {
         return key.publicKey.rawRepresentation
     }
 
-    func sign(_ message: Data, reason: String, check: @escaping @Sendable (Data) throws -> Void) async throws -> Data {
+    func sign(_ messages: [Data], reason: String, check: @escaping @Sendable (Data) throws -> Void) async throws -> [Data] {
         // The Keychain asks on the calling thread and holds it until answered.
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(with: Result {
                     let key = try privateKey(reason: reason)
                     try check(key.publicKey.rawRepresentation)
-                    return try key.signature(for: message)
+                    return try messages.map { try key.signature(for: $0) }
                 })
             }
         }
@@ -131,11 +138,11 @@ struct FileApprovalKey: ApprovalKeeper {
         return key.publicKey.rawRepresentation
     }
 
-    func sign(_ message: Data, reason: String, check: @escaping @Sendable (Data) throws -> Void) async throws -> Data {
+    func sign(_ messages: [Data], reason: String, check: @escaping @Sendable (Data) throws -> Void) async throws -> [Data] {
         guard await checker.check(reason: reason) else { throw RunProblem.notConfirmed }
         guard let key = try key() else { throw RunProblem.noKey }
         try check(key.publicKey.rawRepresentation)
-        return try key.signature(for: message)
+        return try messages.map { try key.signature(for: $0) }
     }
 
     func delete() throws { try file.delete() }

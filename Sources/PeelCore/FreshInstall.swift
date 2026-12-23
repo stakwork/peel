@@ -50,7 +50,8 @@ public enum FreshInstall {
         "dev.peel", "dev.peel.pin", "dev.peel.biometric", "dev.peel.biometric-check",
         "dev.peel.agent", "dev.peel.strut", "dev.peel.brain", "dev.peel.home-peer",
         "dev.peel.boxes", "dev.peel.authenticator", "dev.peel.run-stores",
-        KeychainApprovalKey.service, KeychainApprovalKey.publicService, "dev.peel.hive", "dev.peel.memory", "dev.peel.automations",
+        "dev.peel.approval", "dev.peel.approval-public", "dev.peel.server", "dev.peel.server-setup",
+        "dev.peel.server-owner", "dev.peel.server-owner-public", "dev.peel.hive", "dev.peel.memory", "dev.peel.automations",
         "dev.peel.outside-sandbox", pushKeyService,
     ]
 

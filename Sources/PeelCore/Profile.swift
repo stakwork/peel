@@ -158,6 +158,26 @@ public struct Profile: Sendable {
         }
     }
 
+    /// The key of a server set up from this Mac (docs/server-setup.md): whose
+    /// approval counts there, for that one server, used only after Touch ID
+    /// or the passcode.
+    public var serverOwner: any ApprovalKeeper {
+        switch kind {
+        case .app: KeychainApprovalKey(service: "dev.peel.server-owner", account: name)
+        case .development: FileApprovalKey(file: FileItem(file: directory.appendingPathComponent("server-owner")),
+                                           checker: SystemBiometricChecker())
+        }
+    }
+
+    /// What Peel keeps of setting it up (`ServerSetup`): no secret, but it
+    /// says whose key the server obeys, so it is kept where the keys are.
+    public var serverSetup: any SecretItem {
+        switch kind {
+        case .app: KeychainItem(service: "dev.peel.server-setup", account: name)
+        case .development: FileItem(file: directory.appendingPathComponent("server-setup"))
+        }
+    }
+
     /// The strut boxes this account's key is linked to (`BoxLink`, strut's
     /// plans/people-and-hosts.md §2.1): each box's address, the member and
     /// their token. In the Keychain for an app profile, in an item of their
@@ -188,7 +208,7 @@ public struct Profile: Sendable {
     /// with the twelve words, and used only after Touch ID, Face ID or the passcode.
     public var approvalKey: any ApprovalKeeper {
         switch kind {
-        case .app: KeychainApprovalKey(account: name)
+        case .app: KeychainApprovalKey(service: "dev.peel.approval", account: name)
         case .development: FileApprovalKey(file: FileItem(file: directory.appendingPathComponent("approval-key")),
                                            checker: SystemBiometricChecker())
         }
@@ -254,6 +274,8 @@ public struct Profile: Sendable {
         try brain.delete()
         try homePeer.delete()
         try server.delete()
+        try serverOwner.delete()
+        try serverSetup.delete()
         // The boxes' links are this account key's: a restore links again from the box.
         try boxes.delete()
         // Authenticator secrets live only in the hardware-backed item and go with the account.

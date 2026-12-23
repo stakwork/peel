@@ -105,8 +105,15 @@ struct ServerApproveForm: View {
                     ServerTextFact(String(localized: "Until"), review.until.formatted(date: .abbreviated, time: .omitted))
                     // Whatever its maker's words above say, this is all it can use.
                     Fact(String(localized: "In detail")) {
-                        Text(verbatim: review.bounds.joined(separator: "\n\n")).muted().fixedSize(horizontal: false, vertical: true)
-                    } trailing: { EmptyView() }
+                        if model.server.showingDetails {
+                            Text(verbatim: review.bounds.joined(separator: "\n\n")).muted().fixedSize(horizontal: false, vertical: true)
+                        }
+                    } trailing: {
+                        Button(model.server.showingDetails ? String(localized: "Hide details") : String(localized: "Show details")) {
+                            model.server.showingDetails.toggle()
+                        }
+                        .buttonStyle(.peel(.outline))
+                    }
                 }
             } else if owner.problem == nil {
                 HStack(spacing: Theme.Space.sm) {
@@ -189,9 +196,8 @@ struct ServerOwnerRows: View {
         }
         ForEach(setup.people) { ServerPersonRow(owner: owner, person: $0) }
         ForEach(setup.notOutYet, id: \.self) { name in
-            Fact(name) {
-                Text("Not removed yet. Waiting for your server.").foregroundStyle(Theme.attention)
-            } trailing: { EmptyView() }
+            // Looked at once more, when the wait is over.
+            TimelineView(.explicit([setup.outBy])) { _ in ServerLeavingRow(name: name, late: setup.outBy <= .now) }
         }
         if adding {
             AddServerPersonForm(owner: owner) {
@@ -238,6 +244,33 @@ private struct ServerPersonRow: View {
     }
 }
 
+/// Someone taken off the list who may still get in, until the server says
+/// it has the new one; after a while, how to do it there.
+private struct ServerLeavingRow: View {
+    let name: String
+    let late: Bool
+
+    var body: some View {
+        let command = ServerSetup.removal(of: name)
+        Fact(name) {
+            VStack(alignment: .leading, spacing: 4) {
+                if late {
+                    Text("Not removed. Your server hasn't confirmed it. Run this there:").foregroundStyle(Theme.attention)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: command)
+                        .font(.system(size: 12, design: .monospaced))
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Not removed yet. Waiting for your server.").foregroundStyle(Theme.attention)
+                }
+            }
+        } trailing: {
+            if late { CopyButton(String(localized: "Copy"), text: command).buttonStyle(.peel(.outline)) }
+        }
+    }
+}
+
 private struct AddServerPersonForm: View {
     @Environment(AppModel.self) private var model
     let owner: ServerOwner
@@ -247,7 +280,7 @@ private struct AddServerPersonForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            FormLabel(String(localized: "Add a person"), detail: String(localized: "In their Peel: Account, Connections, Connect private server, Copy key. They send it to you."))
+            FormLabel(String(localized: "Add a person"), detail: String(localized: "In their Peel: Account, Connections, Connect private server, Copy public key. They send it to you."))
             FormItem(label: "Their key") {
                 FormTextField(label: String(localized: "Their key"), prompt: String(localized: "Paste it here"), text: $key, monospaced: true, focusOnAppear: true)
             }
@@ -263,7 +296,6 @@ private struct AddServerPersonForm: View {
             }
         }
         .padding(settingsRowPadding)
-        .onChange(of: key) { if name.isEmpty, let theirs = ServerPerson.read(key)?.name { name = theirs } }
     }
 
     private func add() {

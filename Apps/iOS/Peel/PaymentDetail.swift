@@ -111,6 +111,12 @@ struct PaymentDetailScreen: View {
         if let ping = item.pingMsat {
             FactRow(String(localized: "Ping"), Sats.format(msat: ping))
         }
+        if let details = item.errorDetails {
+            FactRow(String(localized: "Details")) {
+                CopyButton(String(localized: "Copy"), text: details)
+                    .buttonStyle(.peel(.outline, size: .touch))
+            }
+        }
         if let hash = item.paymentHash {
             FactRow(String(localized: "Payment hash")) {
                 HStack {

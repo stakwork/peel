@@ -1,4 +1,5 @@
 import Foundation
+@testable import PeelCore
 import os
 
 /// strut-run's store: objects behind a token.
@@ -23,5 +24,7 @@ final class RunStoreStub: Sendable {
     }
 
     var url: String { "http://127.0.0.1:\(stub.port)" }
+    /// Peel's tunnel to it.
+    var door: RunStore.Door? { RunStore.Door(port: Int(stub.port), token: "store-secret") }
     var requests: [String] { objects.withLock { $0.keys.filter { $0.contains("/requests/") } } }
 }

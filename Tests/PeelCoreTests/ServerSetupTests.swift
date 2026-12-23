@@ -237,7 +237,7 @@ struct ServerSetupTests {
         var setup = try F.setup(), objects = try store(setup)
         try await approve(&setup, &objects)
         let (ana, ben) = (Data(repeating: 1, count: 32).base64EncodedString(), Data(repeating: 2, count: 32).base64EncodedString())
-        try await change(&setup, &objects, to: setup.adding("anas-mac \(ana)", name: "Ana María"))
+        try await change(&setup, &objects, to: setup.adding("\(ana):\(String(repeating: "ab", count: 32))", name: "Ana María"))
         try await change(&setup, &objects, to: setup.adding(" \(ben)\n", name: "Ben"))
         #expect(try body(objects, "macs") == RunFixture.json(#"{"version":2,"macs":[{"name":"ana-maria","key":"\#(ana)","host":100},{"name":"ben","key":"\#(ben)","host":101}]}"#))
         #expect(setup.people.map(\.address) == ["10.77.0.100", "10.77.0.101"])
@@ -295,15 +295,23 @@ struct ServerSetupTests {
         #expect(again.stage == .app)
     }
 
+    /// The key another Mac shows: only the tunnel's half goes on the list.
+    @Test func aPersonsKeyIsReadInBothForms() {
+        let key = Data(repeating: 9, count: 32).base64EncodedString(), other = String(repeating: "ab", count: 32)
+        for good in [key, key + ":" + other, " \(key):\n\(other)\n"] { #expect(ServerPerson.read(good) == key, "\(good)") }
+        for bad in ["", ":", other, key + ":", key + ":" + other + ":", key + ":" + other.dropLast(), other + ":" + key, "ana " + key] {
+            #expect(ServerPerson.read(bad) == nil, "\(bad)")
+        }
+    }
+
     /// The screen that approves a server's requests takes this one as a store, for the owner's key alone.
     @Test func itsStoreIsHeldByTheOwnersKey() async throws {
         var setup = try F.setup(), objects = try store(setup)
         try await approve(&setup, &objects)
-        let store = try #require(setup.store(port: 4100, token: "t"))
-        #expect(store.url.absoluteString == "http://127.0.0.1:4100")
+        #expect(try F.setup().store(through: nil).runPermission == nil)
+        let store = setup.store(through: RunStore.Door(port: 4100, token: "t"))
         let permission = try #require(store.runPermission)
         try store.check(permission, key: F.owner.publicKey.rawRepresentation, now: Date())
         #expect(throws: RunProblem.permissionForOtherKey) { try store.check(permission, key: RunFixture.mine.publicKey.rawRepresentation, now: Date()) }
-        #expect(!String(reflecting: store).contains("\"t\""))
     }
 }

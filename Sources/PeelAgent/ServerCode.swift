@@ -15,6 +15,9 @@ public struct ServerCode: Equatable, Sendable {
     let door: String
     let token: String
     private let key: String
+    /// What this Mac may approve there, `{ "trust", "permission" }`
+    /// (docs/strut-run.md); nil to look only.
+    public let approval: String?
 
     private struct Tunnel: Codable {
         let address, peer, endpoint: String
@@ -23,6 +26,7 @@ public struct ServerCode: Equatable, Sendable {
     private struct Wire: Codable {
         let url, token, server, key: String
         var tunnel: Tunnel?
+        var approval: String?
     }
 
     static let prefix = "srun1_"
@@ -33,10 +37,12 @@ public struct ServerCode: Equatable, Sendable {
     public init?(_ text: String) {
         // A terminal may have broken the line where it was copied.
         let text = text.filter { !$0.isWhitespace }
-        guard text.hasPrefix(Self.prefix), text.count <= 4096 else { return nil }
+        guard text.hasPrefix(Self.prefix), text.count <= 32768 else { return nil }
         var base64 = String(text.dropFirst(Self.prefix.count)).replacing("-", with: "+").replacing("_", with: "/")
         base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
         guard let data = Data(base64Encoded: base64), let wire = try? JSONDecoder().decode(Wire.self, from: data),
+              // A name twice in it would be read one way here and another there.
+              StrictJSON.isRead(data),
               let tunnel = wire.tunnel,
               let door = wire.url.wholeMatch(of: /http:\/\/([0-9.]+):([0-9]{1,5})/),
               Self.isHost(String(door.1)), Self.isPort(door.2),
@@ -53,6 +59,7 @@ public struct ServerCode: Equatable, Sendable {
         self.door = "\(door.1):\(door.2)"
         token = wire.token
         key = wire.key
+        approval = wire.approval
     }
 
     /// One machine's IPv4 address: not this Mac's own, everybody's or nobody's.
@@ -72,7 +79,7 @@ public struct ServerCode: Equatable, Sendable {
     public var signKey: String { key }
 
     /// The server's objects, as `setup` approves them, through the tunnel at `port`.
-    func store(for setup: ServerSetup, port: Int) -> RunStore? { setup.store(port: port, token: token) }
+    func store(for setup: ServerSetup, port: Int) -> RunStore { setup.store(through: door(port: port)) }
 
     /// The code for another Mac the owner let in: the same server, at an
     /// address of its own. Of no use without that Mac's key.
@@ -80,6 +87,9 @@ public struct ServerCode: Equatable, Sendable {
         try Self.text(Wire(url: "http://\(door)", token: token, server: server, key: key,
                            tunnel: Tunnel(address: person.address, peer: peer, endpoint: endpoint)))
     }
+
+    /// The server through the tunnel's port on this Mac, for its approvals.
+    public func door(port: Int) -> RunStore.Door? { RunStore.Door(port: port, token: token) }
 
     /// The code strut gets: the same server, at the tunnel's port on this Mac.
     func forStrut(port: Int) throws -> String {

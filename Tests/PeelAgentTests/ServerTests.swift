@@ -20,6 +20,13 @@ struct ServerTests {
             .replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
     }
 
+    /// What a code for strut says; its fields come in any order.
+    private static func wire(_ code: String) throws -> [String: String]? {
+        var text = String(code.dropFirst(ServerCode.prefix.count)).replacing("-", with: "+").replacing("_", with: "/")
+        text += String(repeating: "=", count: (4 - text.count % 4) % 4)
+        return try JSONSerialization.jsonObject(with: #require(Data(base64Encoded: text))) as? [String: String]
+    }
+
     @Test func aCodeIsReadAndStrutGetsItAtThisMacsPort() throws {
         let text = try Self.code()
         let code = try #require(ServerCode(text))
@@ -27,11 +34,30 @@ struct ServerTests {
         // As a terminal breaks it.
         #expect(ServerCode(" " + text.prefix(40) + "\n  " + text.dropFirst(40) + "\n") == code)
 
-        var given = String(try code.forStrut(port: 4321).dropFirst(ServerCode.prefix.count)).replacing("-", with: "+").replacing("_", with: "/")
-        given += String(repeating: "=", count: (4 - given.count % 4) % 4)
-        let data = try #require(Data(base64Encoded: given))
-        let wire = try JSONSerialization.jsonObject(with: data) as? [String: String]
-        #expect(wire == ["url": "http://127.0.0.1:4321", "token": "tok-en_1", "server": "node-1", "key": String(repeating: "ab", count: 32)])
+        #expect(try Self.wire(code.forStrut(port: 4321)) == ["url": "http://127.0.0.1:4321", "token": "tok-en_1", "server": "node-1", "key": String(repeating: "ab", count: 32)])
+    }
+
+    /// What it says of approving is Peel's alone: strut never gets it.
+    @Test func aCodeCanSayWhatThisMacMayApprove() throws {
+        #expect(try #require(ServerCode(Self.code())).approval == nil)
+        // As long as a real one: a permission is a few thousand characters.
+        let text = #"{"permission":""# + String(repeating: "a", count: 6000) + #"","trust":{}}"#
+        let code = try #require(ServerCode(try Self.code { $0["approval"] = text }))
+        #expect(code.approval == text)
+        #expect(try Self.wire(code.forStrut(port: 4321)) == Self.wire(#require(ServerCode(Self.code())).forStrut(port: 4321)))
+    }
+
+    /// A second `key` in it could be read here one way and by strut another.
+    @Test func aCodeThatSaysAThingTwiceIsNone() throws {
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: ["address": "10.77.0.2", "peer": Self.peer, "endpoint": "a.example.com:1"]), as: UTF8.self)
+        func code(_ more: String) -> ServerCode? {
+            let text = #"{"key":"\#(String(repeating: "ab", count: 32))","server":"node-1","token":"t","url":"http://10.77.0.1:8080","tunnel":\#(json)\#(more)}"#
+            return ServerCode("srun1_" + Data(text.utf8).base64EncodedString().replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: ""))
+        }
+        #expect(code("") != nil)
+        for more in [#","key":"\#(String(repeating: "cd", count: 32))""#, #","k\u0065y":"\#(String(repeating: "cd", count: 32))""#, #","token":"t""#] {
+            #expect(code(more) == nil, "\(more)")
+        }
     }
 
     @Test func nothingElseIsACode() throws {

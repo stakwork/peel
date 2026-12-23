@@ -246,9 +246,9 @@ is a short plan. Update the status and the journal when you finish something.
     (a grant with strut-run's terms, and `RunSigned`, an action with its
     grant), `RunFormats` (`RunAction`, a workflow with its manifest and what
     input it allows), `RunReview` (a request read and
-    checked, what the screen shows and `sign`s), `RunStore` (a store as the
-    person set it up, `Profile.runStores`, and `RunApprovalLink`, which only
-    picks one), `ApprovalKey` (`Profile.approvalKey`: the Keychain's behind
+    checked, what the screen shows and `sign`s), `RunStore` (what the private
+    server's code lets this Peel approve, `Profile.runStores`, and
+    `RunApprovalLink`, which only says which request), `ApprovalKey` (`Profile.approvalKey`: the Keychain's behind
     Touch ID or the passcode, or a development profile's file) and
     `RunProblem` (every refusal, in words)
   - `ServerSetup/` — setting up a person's own server
@@ -309,6 +309,9 @@ is a short plan. Update the status and the journal when you finish something.
     public view's only app)
   - `PaymentHistory.swift` — `PaymentItem`, `PaymentRequest`,
     `PurchaseState` and the Storage reads that join the money tables
+  - `PaymentFailure.swift` — why a payment failed, read from the server's raw
+    error, and the few words the apps show for it. The raw error is kept with
+    the payment and copied from its detail page, never shown
   - `Sats.swift` — amounts as people see and type them (display and input
     only; money is kept in msat): `format` drops the rest of a sat as the
     official apps do, `exact` keeps it for a tribe's prices
@@ -666,7 +669,7 @@ is a short plan. Update the status and the journal when you finish something.
   its stance); the Mac's card and the iPhone's share them;
   `RunApprovals` (`AppModel.runApprovals`, docs/strut-run.md: the one server
   request on screen, `take` a link, `approve`, `decline`, `sendAgain`; the
-  approval key and the stores set up, for the Mac and later the iPhone);
+  approval key and what it may approve, for the Mac and later the iPhone);
   `Boxes` (`AppModel.boxes`, the strut boxes this account is linked to,
   docs/box-link.md: a link held for the person's yes (`take`, `accept`,
   `decline`), renewed when due while the account is open, let go on `403
@@ -976,8 +979,7 @@ is a short plan. Update the status and the journal when you finish something.
   `endsEditingOnClick` and `InlineConfirm`, the one in-place confirm, over
   the form tokens in `Theme`, its buttons `PeelButton`; used by every form, see `docs/design/README.md`, "Forms");
   `RunApprovalViews` (docs/strut-run.md: `RunApprovalCard`, a server's
-  request over the main window, and `RunApprovalsSection`, Account ›
-  Approvals: the key, the servers and their permissions);
+  request over the main window; set up in `ServerSection`);
   `PictureField` (a picture picked or dropped, uploaded, never typed: the
   Account's photo, a tribe's image, your photo in a tribe);
   `TimeZoneViews` (the run header's "14:05 local", the DM header's local
@@ -1499,7 +1501,7 @@ is a short plan. Update the status and the journal when you finish something.
   busiest watched call, the call you are on, locking stops the watches),
   `ChatListControllerTests` (the list controller's 25 cases on a fake
   engine and store), `RunApprovalsTests` (a server's request on screen, against a real store stub:
-  a stranger's store never contacted, one approval one request, a cancelled Touch ID,
+  an address in a link never contacted, one approval one request, a cancelled Touch ID,
   decline, send again, locked), `BoxesTests` (a box linked only on the yes, renewed,
   let go when unlinked, a refused token renewed once before it opens, its
   places read and changed as the member, its Jamie in calls, recording
@@ -1666,9 +1668,6 @@ is a short plan. Update the status and the journal when you finish something.
   names, from that commit's tree alone, with `Vendor/runner.Cargo.lock`
   (`--update-lock` after moving the commit). `embed-strut.sh` copies it
   into every build, and `run-app.sh` refuses without it
-- `scripts/try-approvals.sh` and `scripts/strut-run-demo.py` — a Peel of its
-  own and a stand-in store, to try approving a server's requests by hand
-  (docs/strut-run.md, "Trying it")
 - `scripts/stage-tunnel.sh` — stages `Tunnel/` (`peel-tunnel`, the connection
   to a person's own server, `docs/server-tunnel.md`) once per Mac, in
   `~/Library/Caches/dev.peel.build/tunnel` (or `$PEEL_TUNNEL_STAGE`), and again

@@ -3,8 +3,9 @@ import Observation
 import PeelCore
 
 /// Approving what a server is asked to do (docs/strut-run.md), one model
-/// for the Mac and the iPhone (`AppModel.runApprovals`): the stores this
-/// Peel was set up with, its approval key, and the one request on screen.
+/// for the Mac and the iPhone (`AppModel.runApprovals`): what this Peel may
+/// approve on the person's private server, its approval key, and the one
+/// request on screen.
 ///
 /// A link only says where to look (`take`). The request is read and checked
 /// by `RunStore.review`, shown from that alone, and signed only by `approve`,
@@ -24,34 +25,32 @@ public final class RunApprovals {
 
     /// What the screen shows; nil for no screen.
     public private(set) var stage: Stage?
-    public private(set) var stores: [RunStore] = []
-    /// This Peel's approval key, as whoever runs a server needs it; nil until made.
-    public private(set) var publicKey: Data?
-    /// The last thing that went wrong in the settings, in words.
-    public private(set) var problem: String?
+    /// What it may approve; nil for nothing.
+    public private(set) var store: RunStore?
+    /// This Peel's approval key, as whoever runs the server needs it; nil until made.
+    private(set) var publicKey: Data?
+
+    /// The person's private server through its tunnel, while there is one.
+    @ObservationIgnored public var door: RunStore.Door?
 
     /// A link opened before the account was.
     @ObservationIgnored private var waiting: URL?
     @ObservationIgnored private var kept: (any SecretItem)?
     @ObservationIgnored private var keeper: (any ApprovalKeeper)?
-    @ObservationIgnored private var allowsLoopback = false
-    /// The kept stores could not be read: never written over by a new list.
+    /// What is kept could not be read: only Remove writes over it.
     @ObservationIgnored private var unreadable = false
     @ObservationIgnored private var work: Task<Void, Never>?
     /// Counts what is on screen: an answer for one that is gone is dropped.
     @ObservationIgnored private var turn = 0
 
-    /// The server set up from this Mac, while Peel's own tunnel to it runs.
-    private var own: Own?
-    /// The request on screen is that server's: found again by this, since the
-    /// tunnel's port is another one each time.
-    @ObservationIgnored private var isOwn = false
+    /// The server set up from this Mac; nil for one connected with a code, or none.
+    @ObservationIgnored public var own: Own?
 
     public init() {}
 
-    /// The person's own server (docs/server-setup.md): its objects through the
-    /// tunnel, the key it obeys, and who keeps what was approved. Only Peel
-    /// itself puts one here; a link that names its port picks it, as it does any other.
+    /// A server set up from this Mac (docs/server-setup.md): what is approved
+    /// there, the key it obeys, and who keeps what was. In place of `store`,
+    /// which came with a code. Only Peel itself puts one here.
     public struct Own {
         var store: RunStore
         let keeper: any ApprovalKeeper
@@ -62,31 +61,19 @@ public final class RunApprovals {
         }
     }
 
-    /// The tunnel to it opened, with what is approved there; nil once it closed.
-    public func use(own: Own?) { self.own = own }
+    /// The one server's objects, through its tunnel.
+    private var reached: RunStore? { (own?.store ?? store)?.through(door) }
 
-    /// What may be approved on it, for Account › Approvals.
-    public var ownPermission: RunStore.Permission? { own?.store.permission }
+    func open(_ profile: Profile) { open(kept: profile.runStores, keeper: profile.approvalKey) }
 
-    /// The store the request on screen came from, as it is reached now.
-    private func store(of review: RunReview) -> RunStore? {
-        isOwn ? own?.store : stores.first { $0.url == review.link.store }
-    }
-
-    func open(_ profile: Profile) {
-        open(kept: profile.runStores, keeper: profile.approvalKey, allowsLoopback: profile.kind == .development)
-    }
-
-    func open(kept: any SecretItem, keeper: any ApprovalKeeper, allowsLoopback: Bool) {
+    func open(kept: any SecretItem, keeper: any ApprovalKeeper) {
         self.kept = kept
         self.keeper = keeper
-        self.allowsLoopback = allowsLoopback
-        let couldNot = String(localized: "read your approvals", table: "Shared")
         unreadable = false
-        do { publicKey = try keeper.publicKey() } catch { problem = PeelError.noted(error, couldNot: couldNot) }
-        do { stores = try RunStore.read(kept) } catch {
+        do { publicKey = try keeper.publicKey() } catch { _ = PeelError.noted(error) }
+        do { store = try RunStore.read(kept) } catch {
             unreadable = true
-            problem = PeelError.noted(error, couldNot: couldNot)
+            _ = PeelError.noted(error)
         }
         if let link = waiting {
             waiting = nil
@@ -98,8 +85,9 @@ public final class RunApprovals {
     func close() {
         leave(nil)
         own = nil
-        (stores, publicKey, problem) = ([], nil, nil)
+        (store, publicKey) = (nil, nil)
         (kept, keeper) = (nil, nil)
+        door = nil
     }
 
     // MARK: The request
@@ -115,15 +103,9 @@ public final class RunApprovals {
         guard let link = RunApprovalLink(peelLink: url) else {
             return leave(.refused(String(localized: "That approval link doesn't work.", table: "Shared")))
         }
-        // A store that was not set up here is never asked anything.
-        let mine = own.flatMap { $0.store.url == link.store ? $0 : nil }
-        guard let store = mine?.store ?? stores.first(where: { $0.url == link.store }) else {
-            let host = TextLine.clean(Seller.host(of: link.store) ?? "", max: 80)
-            return leave(.refused(RunProblem.unknownStore(host).description))
-        }
+        guard let store = reached else { return leave(.refused(RunProblem.noPermission.description)) }
         leave(.reading(link))
-        isOwn = mine != nil
-        let (turn, key) = (turn, mine == nil ? publicKey : try? mine?.keeper.publicKey())
+        let (turn, key) = (turn, own == nil ? publicKey : try? own?.keeper.publicKey())
         work = Task {
             do {
                 let review = try await store.review(link, key: key)
@@ -137,11 +119,7 @@ public final class RunApprovals {
     /// Approve: Touch ID or the passcode, the signature, then the store.
     public func approve() {
         guard case .asking(let review, _) = stage else { return }
-        guard let keeper = isOwn ? own?.keeper : keeper else {
-            // The tunnel to the server is away for now.
-            if isOwn { stage = .asking(review, problem: ServerProblem.failed.description) }
-            return
-        }
+        guard let keeper = own?.keeper ?? keeper else { return }
         stage = .approving(review)
         let turn = turn
         work = Task {
@@ -168,25 +146,19 @@ public final class RunApprovals {
 
     private func send(_ request: SignedRequest, for review: RunReview) async {
         let turn = turn
-        guard let store = store(of: review) else {
-            // Its tunnel is away for a moment.
-            if isOwn {
-                stage = .unsent(review, request, problem: ServerProblem.failed.description)
-                return
-            }
+        guard let store = reached else {
             return leave(.refused(RunProblem.noPermission.description))
         }
         do {
             try await store.send(request)
             // Only once the store has it: one that never got there can be
             // approved again, and the runner runs an id at most once.
-            if isOwn {
+            if own != nil {
                 own?.store.noteApproved(review)
                 if let own { own.noteApproved(own.store) }
-            } else {
-                try? change { stores in
-                    if let index = stores.firstIndex(where: { $0.url == store.url }) { stores[index].noteApproved(review) }
-                }
+            } else if var noted = self.store {
+                noted.noteApproved(review)
+                try? keep(noted)
             }
             if turn == self.turn { stage = .sent(review) }
         } catch {
@@ -196,7 +168,7 @@ public final class RunApprovals {
 
     /// Decline: nothing is signed, and the store is told so.
     public func decline() {
-        guard case .asking(let review, _) = stage, let store = store(of: review) else { return leave(nil) }
+        guard case .asking(let review, _) = stage, let store = reached else { return }
         leave(nil)
         Task { await store.decline(review) }
     }
@@ -214,67 +186,39 @@ public final class RunApprovals {
         stage = next
     }
 
-    // MARK: Setting up
+    // MARK: Setting up, with the private server's code
 
-    /// A form was left: what went wrong in it goes with it.
-    public func clearProblem() { problem = nil }
-
-    public func makeKey() {
-        guard let keeper else { return }
-        attempt(String(localized: "create your approval key", table: "Shared")) { publicKey = try keeper.make() }
+    /// This Peel's approval key, made the first time.
+    public func makeKey() throws -> Data {
+        guard let keeper else { throw RunProblem.noKey }
+        let key = try keeper.make()
+        publicKey = key
+        return key
     }
 
-    /// Adds the server whoever runs it described in `text`. False, with
-    /// `problem`, when it does not read as one.
-    public func add(setup text: String) -> Bool {
-        guard let store = RunStore(setup: text, allowsLoopback: allowsLoopback) else {
-            problem = String(localized: "Peel can't use that setup. Copy all of it, as it was given to you.", table: "Shared")
-            return false
+    /// Keeps what `server`'s code says may be approved there. A code that says
+    /// nothing leaves what that server gave before, and only that.
+    public func set(_ permission: String?, server: String) throws {
+        guard let permission else {
+            if let store, !store.covers(server: server) { try keep(nil) }
+            return
         }
-        guard !stores.contains(where: { $0.url == store.url }) else {
-            problem = String(localized: "\(store.host) is already here. Remove it first to set it up again.", table: "Shared")
-            return false
-        }
-        return attempt(String(localized: "add the server", table: "Shared")) { try change { $0.append(store) } }
+        guard let publicKey else { throw RunProblem.noKey }
+        try keep(RunStore(permission, server: server, key: publicKey).replacing(store))
     }
 
-    /// Adds the permission in `text` to `store`. False, with `problem`, when it does not hold.
-    public func add(permission text: String, to store: RunStore) -> Bool {
-        do {
-            guard let publicKey else { throw RunProblem.noKey }
-            try change { stores in
-                guard let index = stores.firstIndex(where: { $0.url == store.url }) else { return }
-                try stores[index].add(permission: text, key: publicKey)
-            }
-            problem = nil
-            return true
-        } catch {
-            problem = PeelError.noted(error)
-            return false
-        }
-    }
-
-    public func remove(_ store: RunStore) {
-        attempt(String(localized: "remove the server", table: "Shared")) { try change { $0.removeAll { $0.url == store.url } } }
-    }
-
-    @discardableResult private func attempt(_ what: String, _ body: () throws -> Void) -> Bool {
-        do {
-            try body()
-            problem = nil
-            return true
-        } catch {
-            problem = PeelError.noted(error, couldNot: what)
-            return false
-        }
+    /// Forgets the permission and the key it was for.
+    public func remove() throws {
+        guard let kept, let keeper else { return }
+        try kept.delete()
+        try keeper.delete()
+        (store, publicKey, unreadable) = (nil, nil, false)
     }
 
     /// Kept first, shown after: what is on screen is what the next launch reads.
-    private func change(_ body: (inout [RunStore]) throws -> Void) throws {
-        guard let kept, !unreadable else { throw PeelError(String(localized: "Peel can't read the servers it keeps.", table: "Shared")) }
-        var changed = stores
-        try body(&changed)
-        try RunStore.write(changed, to: kept)
-        stores = changed
+    private func keep(_ new: RunStore?) throws {
+        guard let kept, !unreadable else { throw PeelError(String(localized: "Peel can't read what it keeps for this server. Remove it first.", table: "Shared")) }
+        try RunStore.write(new, to: kept)
+        store = new
     }
 }

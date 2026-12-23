@@ -47,6 +47,8 @@ public struct ServerSetup: Codable, Sendable, Equatable {
     public var waitingApp: String?
     /// Who was taken off the list, name by key, while the server has not said it has that list.
     private var leaving: [String: String] = [:]
+    /// When the last of them was taken off.
+    private var leavingSince: Date?
     /// The requests approved here (`RunStore.approved`).
     private(set) var requests: [String] = []
 
@@ -149,8 +151,10 @@ public struct ServerSetup: Codable, Sendable, Equatable {
         let same = self.approved != nil
         self.approved = approved
         needsApproval = false
+        let waiting = Set(leaving.keys)
         for person in before where same { leaving[person.key] = person.name }
         for person in people { leaving[person.key] = nil }
+        if !Set(leaving.keys).isSubset(of: waiting) { leavingSince = Date() }
         self.unsent.merge(unsent) { $1 }
     }
 
@@ -168,10 +172,10 @@ public struct ServerSetup: Codable, Sendable, Equatable {
 
     public mutating func noteSent(_ key: String) { unsent[key] = nil }
 
-    /// The server's objects, through Peel's own tunnel to it at `port`.
-    public func store(port: Int, token: String) -> RunStore? {
-        guard let url = URL(string: "http://127.0.0.1:\(port)"), let trust = try? BaklavaTrust(SignedJSON(trust)) else { return nil }
-        return RunStore(tunnel: url, token: token, trust: trust, trustJSON: self.trust, grantJSON: approved?.grant, approved: requests)
+    /// The server's objects, through Peel's own tunnel to it. With no
+    /// permission in it until one was approved: then it signs for nothing.
+    public func store(through door: RunStore.Door?) -> RunStore {
+        RunStore(trustJSON: trust, grantJSON: approved?.grant ?? Data(), approved: requests).through(door)
     }
 
     /// A store's failure in this screen's words.
@@ -224,15 +228,14 @@ public struct ServerPerson: Sendable, Equatable, Identifiable {
         return key.count == 32 && key.base64EncodedString() == text && key.contains { $0 != 0 }
     }
 
-    /// What another Mac shows to be let in, `<name> <key>`, or its key alone.
-    public static func read(_ text: String) -> (name: String?, key: String)? {
-        let parts = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard (1...2).contains(parts.count), let key = parts.last, isKey(key) else { return nil }
-        return (parts.count == 2 ? RunNames.slug(parts[0]) : nil, key)
+    /// The tunnel's half of the key another Mac shows, `<key>:<the one it
+    /// approves with>`, or that half alone. The other is of no use here:
+    /// someone let in this way only looks.
+    static func read(_ text: String) -> String? {
+        let parts = text.filter { !$0.isWhitespace }.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        guard let key = parts.first, isKey(key) else { return nil }
+        return parts.count == 1 || parts.count == 2 && parts[1].wholeMatch(of: /[0-9a-f]{64}/) != nil ? key : nil
     }
-
-    /// What this Mac shows to be let in.
-    public static func ask(name: String, key: String) -> String { "\(RunNames.slug(name) ?? "mac") \(key)" }
 }
 
 extension ServerSetup {
@@ -252,7 +255,15 @@ extension ServerSetup {
     }
 
     /// The names of those taken off it who may still get in.
-    public var notOutYet: [String] { leaving.values.sorted() }
+    public var notOutYet: [String] { Set(leaving.values).sorted() }
+
+    /// When to stop waiting for the server to say so: the program that hands
+    /// it the list may be holding it back.
+    public var outBy: Date { (leavingSince ?? .distantPast).addingTimeInterval(120) }
+
+    /// What takes `name` off on the server itself, as strut-rs's docs have it.
+    /// A name is held to letters, digits and dashes (`RunNames`).
+    public static func removal(of name: String) -> String { "cd ~/strut-run && docker compose exec door mac remove \(name)" }
 
     /// The server said, in its own signed words, that it has the list of this `version`.
     mutating func noteList(_ version: Int64) {
@@ -271,7 +282,7 @@ extension ServerSetup {
 
     /// The list with one more on it.
     public func adding(_ text: String, name typed: String) throws(ServerProblem) -> [ServerPerson] {
-        guard let key = ServerPerson.read(text)?.key else { throw .badKey }
+        guard let key = ServerPerson.read(text) else { throw .badKey }
         guard key != mac, !people.contains(where: { $0.key == key }) else { throw .keyTaken }
         guard let name = RunNames.slug(typed) else { throw .badName }
         guard !people.contains(where: { $0.name == name }) else { throw .nameTaken }

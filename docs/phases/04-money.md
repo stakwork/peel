@@ -2421,3 +2421,31 @@ tribe's price), which then left the grid with its chip under it, the
 older image staying a row of its own. The CLI's `boost` took the
 captioned image, the file and the paid image (locked), and each row shows
 its "⚡ 100 sats" chip. Idle CPU over a minute on the chat: 0.0-0.2%.
+
+### A failed payment in plain words (2026-12-23)
+
+A person paying an invoice saw the Lightning node's whole error on
+the pay screen (`status: Unknown, message: "Error calling method Pay: RpcError
+{ code: Some(209), message: "Timed out after after 12 attempts. …`). It filled
+the screen and pushed "Nothing was sent" and the button off it. The same text
+was in the history row, the chat's payment row, the detail page, and the
+notice, because the core copies the server's `message` into both the send's
+status and the run's error.
+
+`PaymentFailure` (PeelCore) reads that text into one of six cases: by Core
+Lightning's code when the text has one (204, 205, 209 and 210 are all "no way
+there"; 207 expired), else by the server's own words. The apps show the case's
+words: "Couldn't reach them. Nothing was sent." Two cases never say that
+nothing was sent: an invoice already paid, and one whose earlier payment is
+still open.
+
+The raw text is still stored (`invoice.error`, `payment.error`) and read when
+shown, so an old failure reads right too. The detail page copies it
+("Details"), and the diagnostics log it (`recordCoreFailure`). `Engine.commit`
+swaps the words in its notice only when the failed send was a payment
+(`Storage.isPayment(tag:)`); any other refusal keeps the server's words.
+
+Left raw on purpose: the `peel` CLI, a developer's tool, and the wallet
+answer's `failure_reason`, which an app page reads as data.
+
+Tests: `PaymentFailureTests`, `PaymentFailureWordsTests`.

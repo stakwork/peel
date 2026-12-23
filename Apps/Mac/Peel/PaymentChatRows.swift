@@ -421,7 +421,7 @@ struct PaymentRequestRow: View {
                 } else {
                     VStack(alignment: .leading, spacing: Theme.Space.xs) {
                         if case .failed(let reason) = request?.state {
-                            Text(reason.map { String(localized: "Not paid: \($0). Nothing was sent.") } ?? String(localized: "Not paid. Nothing was sent."))
+                            Text(PaymentFailure(reason).words)
                                 .muted()
                         }
                         PayButton(verb: String(localized: "Pay"), totalMsat: invoice.amountMsat, attempt: attempt, send: { confirmed in

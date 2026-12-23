@@ -7,6 +7,8 @@ public enum ServerProblem: Error, Equatable, Sendable, LocalizedError, CustomStr
     case badAddress
     /// The code is for this address, not the one that was typed.
     case otherAddress(String)
+    /// It says what may be approved, which a server's own never does.
+    case notItsCode
     /// No answer through the tunnel: the port, or the address. Which one can't be told.
     case noAnswer(ServerPlace)
     /// It takes this Mac's code no more.
@@ -36,6 +38,7 @@ public enum ServerProblem: Error, Equatable, Sendable, LocalizedError, CustomStr
         case .badAddress: String(localized: "Type an address like example.com or 203.0.113.5.", table: "Shared")
         case .otherAddress(let place):
             String(localized: "This code is for \(place), not for the address you typed.", table: "Shared")
+        case .notItsCode: String(localized: "This isn't the code your line ended with. Copy that one.", table: "Shared")
         case .noAnswer(let place):
             String(localized: "No answer. Check two things: UDP port \(String(place.port)) is open to everyone, and \(place.host) is your server.", table: "Shared")
         case .refused: String(localized: "Your server no longer takes this Mac's code. Paste your line on it again.", table: "Shared")

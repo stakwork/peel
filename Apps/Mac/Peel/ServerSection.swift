@@ -6,9 +6,9 @@ import UniformTypeIdentifiers
 
 /// Account › Connections › Private server (`AppModel+Server`): added with this
 /// Mac's key and the code the server gives for it; then whether it answers,
-/// its app (added from a file, opened from here), New code while it does not
-/// answer, and Remove. Or set up from here, with its people and Renew
-/// (`ServerSetupViews`).
+/// what this Mac may approve there (docs/strut-run.md), its app (added from a
+/// file, opened from here), New code and Remove. Or set up from here, with its
+/// people and Renew (`ServerSetupViews`).
 struct ServerSection: View {
     @Environment(AppModel.self) private var model
     @State private var removing = false
@@ -58,6 +58,7 @@ struct ServerSection: View {
         Fact(code.server) {
             VStack(alignment: .leading, spacing: 2) {
                 status
+                if model.server.owner?.setup == nil { permission }
                 if let app = model.server.app {
                     Text(verbatim: [app.package, app.version].compactMap { $0 }.joined(separator: " ")).muted()
                 }
@@ -69,12 +70,11 @@ struct ServerSection: View {
                         Button("Open") { model.destination = .app(peer: nil, name: page.name) }
                             .buttonStyle(.peel(.outline))
                     }
-                    if [.refused, .silent].contains(model.server.status) {
-                        if model.server.owner?.setup == nil {
-                            Button("New code") { model.server.adding = true }.buttonStyle(.peel(.outline))
-                        } else {
-                            Button("Show the line") { model.showServerLine() }.buttonStyle(.peel(.outline))
-                        }
+                    if model.server.owner?.setup == nil {
+                        Button("New code") { model.server.adding = true }
+                            .buttonStyle(.peel(.outline))
+                    } else if [.refused, .silent].contains(model.server.status) {
+                        Button("Show the line") { model.showServerLine() }.buttonStyle(.peel(.outline))
                     }
                     AddAppButton(place: .server, title: model.server.app == nil ? String(localized: "Add app…") : String(localized: "Update app…"))
                 }
@@ -85,6 +85,27 @@ struct ServerSection: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private var permission: some View {
+        if let permission = model.runApprovals.store?.permission, permission.approves {
+            let day = permission.expires.formatted(date: .abbreviated, time: .omitted)
+            if permission.expires <= .now {
+                Text("Your permission ran out \(day). Get a new code.").foregroundStyle(Theme.attention)
+            } else if let names = permission.workflows {
+                Text("Can approve until \(day): \(names.map(Self.title).formatted(.list(type: .and)))").muted()
+            } else {
+                Text("Can approve everything until \(day)").muted()
+            }
+        } else {
+            Text("View only").muted()
+        }
+    }
+
+    /// `create-invoice` as "Create invoice".
+    private static func title(_ name: String) -> String {
+        let words = name.replacing("-", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
     }
 
     @ViewBuilder private var status: some View {
@@ -107,14 +128,14 @@ private struct AddServerForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             FormLabel(model.server.code == nil ? "Connect a private server" : "New code", detail: "Send this key to whoever set the server up. They send you a code.")
-            FormItem(label: "This Mac's key") {
+            FormItem(label: "This Mac's public key") {
                 HStack(spacing: Theme.Space.sm) {
-                    Text(verbatim: ask ?? "")
+                    Text(verbatim: model.server.publicKey ?? "")
                         .font(.system(size: 12, design: .monospaced))
                         .textSelection(.enabled)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    if let ask { CopyButton(String(localized: "Copy key"), text: ask) }
+                    if let key = model.server.publicKey { CopyButton(String(localized: "Copy public key"), text: key) }
                 }
             }
             FormItem(label: "Code") {
@@ -133,11 +154,6 @@ private struct AddServerForm: View {
         .padding(settingsRowPadding)
         .onAppear { model.prepareServer() }
         .onChange(of: code) { problem = nil }
-    }
-
-    /// This Mac's name and public key, as its owner's Peel takes them.
-    private var ask: String? {
-        model.server.publicKey.map { ServerPerson.ask(name: Host.current().localizedName ?? "Mac", key: $0) }
     }
 
     private func add() { problem = model.addServer(code) }

@@ -240,7 +240,7 @@ final class OffscreenDriver {
         } else if let what = step.proposal {
             try await proposal(what)
         } else if let what = step.approval {
-            try approval(what, step)
+            try approval(what)
         } else if let points = step.wheel {
             try wheel(by: points, in: step.list ?? "agent")
         } else if let row = step.scrollTo {
@@ -351,28 +351,17 @@ final class OffscreenDriver {
     }
 
     /// A server's requests (`RunApprovals`), as their controls do:
-    /// `{"approval": "key"}` creates the approval key; `"setup"` and
-    /// `"permission"` add the text in `file`, as pasted in Account ›
-    /// Approvals; `"approve"` and `"decline"` are the request's buttons;
+    /// `{"approval": "approve"}` and `"decline"` are the request's buttons;
     /// `"present"` has Touch ID say yes from here on (no until then).
-    private func approval(_ what: String, _ step: Step) throws {
+    private func approval(_ what: String) throws {
         guard let approvals = model()?.runApprovals else { throw Failure(description: "no account open") }
-        func pasted() throws -> String {
-            guard let file = step.file else { throw Failure(description: "approval \(what) needs a file") }
-            return try String(contentsOfFile: file, encoding: .utf8)
-        }
         switch what {
-        case "key": approvals.makeKey()
-        case "setup": _ = approvals.add(setup: try pasted())
-        case "permission":
-            guard let store = approvals.stores.last else { throw Failure(description: "no server set up") }
-            _ = approvals.add(permission: try pasted(), to: store)
         case "present": Offscreen.isPresent = true
         case "approve": approvals.approve()
         case "decline": approvals.decline()
         default: throw Failure(description: "no approval step \(what)")
         }
-        Offscreen.log("drive: approval \(what)\(approvals.problem.map { " · \($0)" } ?? "")")
+        Offscreen.log("drive: approval \(what)")
     }
 
     /// Account › Connections (`ConnectionsSection`), as its controls do:
@@ -407,7 +396,7 @@ final class OffscreenDriver {
     /// One set up from here (`ServerSetupViews`): `"set-up"` picks the app's file `url`,
     /// `"start"` types the address `name` and writes the line to the file `file`, `"code"` pastes
     /// the code in the file `url`, `"review"` waits up to two minutes for what there is to approve,
-    /// `"approve"`, `"renew"`, `"line"` (Show the line), `"cancel"`, `"person-add"` and `"person-close"` its form, `"person"` lets in the Mac whose key is in the file
+    /// `"approve"`, `"renew"`, `"line"` (Show the line), `"cancel"`, `"details"` opens what an approval covers, `"person-add"` and `"person-close"` its form, `"person"` lets in the Mac whose key is in the file
     /// `url` as `name`, `"person-code"` writes their code to `file`, `"person-remove"` takes `name` out, `"done"` waits for the app.
     private func server(_ what: String, _ step: Step) async throws {
         guard let model = model() else { throw Failure(description: "no account open") }
@@ -457,6 +446,7 @@ final class OffscreenDriver {
         case "cancel": model.leaveServerUpdate()
         case "person-add": model.server.addingPerson = true
         case "person-close": model.server.addingPerson = false
+        case "details": model.server.showingDetails.toggle()
         case "person":
             guard let file, let name = step.name else { throw Failure(description: "server person needs a url and a name") }
             let key = try String(contentsOf: file, encoding: .utf8)

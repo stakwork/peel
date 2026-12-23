@@ -55,7 +55,8 @@ enum ServerPage {
            This is done where they rent the server, often under "firewall" or "security
            group", and in the server's own firewall if it has one.
         4. **Copy line**, and paste it on the server. It ends with a code that starts with
-           `srun1_`.
+           `srun1_`. If it stops on the way, they can paste the same line again, as often
+           as they like.
         5. Paste the code in Peel, then **Continue**.
         6. Peel shows what the server can do, what it will do, and until when.
            **Approve** asks for Touch ID. Then the app is added, and **Open** shows it.
@@ -79,11 +80,15 @@ enum ServerPage {
         - **Renew.** What they approved lasts 90 days. From 14 days before, Peel says "Ends
           in 12 days" and shows **Renew**: Touch ID once. It works after the end too.
         - **Let someone in.** The other person opens Account, Connections, **Connect private
-          server** on their Mac, then **Copy key**, and sends it. The owner chooses **Add a
+          server** on their Mac, then **Copy public key**, and sends it. The owner chooses **Add a
           person**, pastes it, types a name, and approves with Touch ID. Then **Copy their
           code**, and send it. The other person pastes it and adds the same app. Only the
           Mac that set the server up can do this.
-        - **Take someone out.** **Remove** beside their name, with Touch ID.
+        - **Take someone out.** **Remove** beside their name, with Touch ID. Until the server
+          confirms it, Peel says "Not removed yet". After two minutes it shows a command to run
+          on the server instead: until then that person may still get in.
+        - **After the line was pasted again** every old code stops working. The person pastes
+          the new one, and sends a new one (**Copy their code**) to everyone they let in.
         - **A new version of the app.** **Update app…**. If the server will do something
           new, they approve it first. If its program changed, Peel shows a new line to paste.
         - **Requests.** When something on the server waits for a yes, its link opens in

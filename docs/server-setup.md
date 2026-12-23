@@ -18,13 +18,14 @@ Peel knows no kind of server: what one can do comes from its app.
 2. Peel shows **one line**. They paste it on the server and open its UDP port.
 3. The line ends with a code. They paste it in Peel.
 4. Peel shows what the server can do, what it will do and until when. **Approve**
-   asks for Touch ID once. The app is added. **In detail** is the bound itself, as the
+   asks for Touch ID once. The app is added. **Show details** has the bound itself, as the
    server holds it, whatever the app's file says of itself above it.
 
-**Add a person**: the other Mac's Connect private server shows its name and key;
+**Add a person**: the other Mac's Connect private server shows its public key;
 the owner pastes that, names them, Touch ID, then sends them the code from Copy their code.
 **Renew** shows from 14 days before the end of the 90, and works after it.
-Someone removed shows as **Not removed yet** until the server says it has the new list.
+Someone removed shows as **Not removed yet** until the server says it has the new list,
+and after two minutes with a command to run there.
 **Update app…** asks for approval again when what the server does is new, and shows
 a new line when its program is.
 
@@ -55,9 +56,21 @@ this Mac's own record (`trust`), with the name, steps and limits in the app's fi
 approved (`ServerOwner.allows`). A server connected by hand has no
 owner here, and works as before.
 
-**Approvals.** `RunApprovals.use(own:)` holds this server's store while Peel's
-own tunnel runs, at the port Peel opened, with this server's key. A link can
-pick it, as any store; it can't add one.
+**Approvals.** `RunApprovals.own` is this server while there is one, with its own key;
+`RunApprovals.door` is the way to it, only while Peel's own tunnel runs. A link says
+which request, never where.
+
+**The code** of a server set up here never says what may be approved: one with an
+`approval` in it is refused (`ServerProblem.notItsCode`). Any code with a name in it twice is no code.
+
+**People.** The key another Mac shows is two, `<tunnel>:<approval>`: only the first goes
+on the list, or it is given alone. Someone let in only looks, and can ask; their code has no `approval`.
+Someone taken off is out once the server's own signed word (`info.macs`) has reached the
+version signed here. After two minutes without it, the program that hands over the list may
+be holding it back: Peel shows the command that takes them off on the server.
+
+**The line pasted again**, as often as one likes, gives a new token: every older code
+stops working, so everyone let in needs a new one too.
 
 **`peel://server`** opens the screen and carries nothing (`ServerScreenLink`).
 

@@ -25,9 +25,10 @@ struct ServerOwnerTests {
         try #require(AppPackage(.object(["package": .string("acme/garden"), "version": .string("1"), "digest": .string(PackageZip(zip).digest)]), installed: []))
     }
 
-    private static func code(place: String = "garden.example.com:51820", key: String = F.signKey) throws -> String {
-        let wire: [String: Any] = ["url": "http://10.77.0.1:8080", "token": "store-secret", "server": "garden", "key": key,
+    private static func code(place: String = "garden.example.com:51820", key: String = F.signKey, approval: String? = nil) throws -> String {
+        var wire: [String: Any] = ["url": "http://10.77.0.1:8080", "token": "store-secret", "server": "garden", "key": key,
                                    "tunnel": ["address": "10.77.0.2", "peer": F.mac, "endpoint": place]]
+        wire["approval"] = approval
         return "srun1_" + (try JSONSerialization.data(withJSONObject: wire)).base64EncodedString()
             .replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
     }
@@ -61,6 +62,8 @@ struct ServerOwnerTests {
         let second = owner()
         #expect(second.setup?.stage == .line && second.setup?.line == line)
         #expect(throws: ServerProblem.otherAddress("evil.example.com:51820")) { try second.take(code: Self.code(place: "evil.example.com:51820")) }
+        // What may be approved is this Mac's to say, never the server's.
+        #expect(throws: ServerProblem.notItsCode) { try second.take(code: Self.code(approval: "{}")) }
         #expect(try KeptServer.existing(in: kept)?.code == nil)
         try second.take(code: Self.code())
 
@@ -123,7 +126,7 @@ struct ServerOwnerTests {
         let (owner, code) = try await offered(server)
         #expect(await owner.approve())
         let theirs = Data(repeating: 9, count: 32).base64EncodedString()
-        #expect(await owner.add(person: ServerPerson.ask(name: "Ana's Mac", key: theirs), name: "Ana"))
+        #expect(await owner.add(person: theirs + ":" + String(repeating: "ab", count: 32), name: "Ana"))
         let ana = try #require(owner.setup?.people.first)
         let given = try #require(owner.code(for: ana).flatMap(ServerCode.init))
         #expect(given.address == "10.77.0.100" && given.door == code.door && given.token == code.token && given.peer == code.peer)
@@ -142,6 +145,10 @@ struct ServerOwnerTests {
         #expect(await !says(try F.info(macs: 1)))
         #expect(await !says(try F.info(macs: 2, signer: RunFixture.key(22))))
         #expect(self.owner().setup?.notOutYet == ["ana"])
+        // Not waited for longer than that: then the person does it there.
+        let wait = try #require(self.owner().setup?.outBy.timeIntervalSinceNow)
+        #expect(wait > 60 && wait <= 120)
+        #expect(ServerSetup.removal(of: "ana") == "cd ~/strut-run && docker compose exec door mac remove ana")
         #expect(try await says( F.info(macs: 2)))
         #expect(self.owner().setup?.notOutYet == [])
         // It has gone past ours: the next is above it.

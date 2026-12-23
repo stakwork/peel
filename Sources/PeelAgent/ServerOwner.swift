@@ -128,6 +128,8 @@ public final class ServerOwner {
         guard let code = ServerCode(text) else {
             throw PeelError(String(localized: "That is not a whole code. Copy it again.", table: "Shared"))
         }
+        // The server never says what may be approved: this Mac does, with keys it made itself.
+        guard code.approval == nil else { throw ServerProblem.notItsCode }
         try change { setup in
             try setup.take(codeFor: code.place)
             try KeptServer.read(in: kept).with(code: text).keep(in: kept)

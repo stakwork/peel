@@ -13,7 +13,7 @@ struct ServerPageTests {
         let catalog = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appending(path: "Apps/Mac/Peel/Localizable.xcstrings"))) as? [String: Any]
         let shown = try #require(catalog?["strings"] as? [String: Any])
         for name in ["Private server", "Set up a server", "Connect private server", "Continue", "Copy line", "Approve", "Open", "Show the line",
-                     "Renew", "Copy key", "Add a person", "Copy their code", "Remove", "Update app…", "Cancel"] {
+                     "Renew", "Copy public key", "Add a person", "Copy their code", "Remove", "Update app…", "Cancel"] {
             #expect(shown[name] != nil, "\(name) is no button")
             let words = ServerPage.page.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             #expect(words.contains("**\(name)**") || words.contains("[\(name)]") || words.contains("**\(name).**"), "\(name)")

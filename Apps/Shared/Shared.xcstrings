@@ -9302,41 +9302,6 @@
         }
       }
     },
-    "Failed: %@, nothing was sent" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fehlgeschlagen: %@, nichts wurde gesendet"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Failed: %@, nothing was sent"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Falló: %@, no se envió nada"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "失败：%@，未发送任何内容"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "失敗：%@，未傳送任何內容"
-          }
-        }
-      }
-    },
     "file" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33715,41 +33680,6 @@
         }
       }
     },
-    "Peel can't use that setup. Copy all of it, as it was given to you." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel kann diese Einrichtung nicht verwenden. Kopiere sie vollständig, so wie du sie bekommen hast."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel can't use that setup. Copy all of it, as it was given to you."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel no puede usar esa configuración. Cópiala entera, tal como te la dieron."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel 无法使用该设置。请按收到的内容完整复制。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel 無法使用該設定。請依收到的內容完整複製。"
-          }
-        }
-      }
-    },
     "This action is for another server." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33995,41 +33925,6 @@
         }
       }
     },
-    "Add your permission for this server first." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Füge zuerst deine Berechtigung für diesen Server hinzu."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add your permission for this server first."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Primero agrega tu permiso para este servidor."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请先添加你对此服务器的权限。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "請先新增你對此伺服器的權限。"
-          }
-        }
-      }
-    },
     "the Keychain can't protect a key here" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34135,76 +34030,6 @@
         }
       }
     },
-    "create your approval key" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "deinen Genehmigungsschlüssel erstellen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "create your approval key"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "crear tu clave de aprobación"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "创建你的批准密钥"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "建立你的核准金鑰"
-          }
-        }
-      }
-    },
-    "add the server" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "den Server hinzufügen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "add the server"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "agregar el servidor"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加服务器"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新增伺服器"
-          }
-        }
-      }
-    },
     "Your permission ran out." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34236,41 +34061,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的權限已過期。"
-          }
-        }
-      }
-    },
-    "Create your approval key first." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erstelle zuerst deinen Genehmigungsschlüssel."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create your approval key first."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Primero crea tu clave de aprobación."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请先创建你的批准密钥。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "請先建立你的核准金鑰。"
           }
         }
       }
@@ -34345,41 +34135,6 @@
         }
       }
     },
-    "Peel isn't set up to approve anything from %@." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel ist nicht dafür eingerichtet, etwas von %@ zu genehmigen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel isn't set up to approve anything from %@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel no está configurado para aprobar nada de %@."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel 尚未设置为可批准来自 %@ 的请求。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel 尚未設定為可核准來自 %@ 的請求。"
-          }
-        }
-      }
-    },
     "The server's store didn't answer. Try again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34411,41 +34166,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "伺服器的儲存空間沒有回應。請再試一次。"
-          }
-        }
-      }
-    },
-    "read your approvals" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "deine Genehmigungen lesen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "read your approvals"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "leer tus aprobaciones"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "读取你的批准设置"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "讀取你的核准設定"
           }
         }
       }
@@ -34516,41 +34236,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法支付此發票：已過期、沒有金額或無法讀取。"
-          }
-        }
-      }
-    },
-    "The server's store no longer takes Peel's token. Set the server up again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Speicher des Servers nimmt Peels Token nicht mehr an. Richte den Server neu ein."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The server's store no longer takes Peel's token. Set the server up again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El almacén del servidor ya no acepta el token de Peel. Vuelve a configurar el servidor."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "服务器的存储不再接受 Peel 的令牌。请重新设置该服务器。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "伺服器的儲存空間不再接受 Peel 的權杖。請重新設定該伺服器。"
           }
         }
       }
@@ -34660,41 +34345,6 @@
         }
       }
     },
-    "remove the server" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "den Server entfernen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "remove the server"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "quitar el servidor"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移除服务器"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移除伺服器"
-          }
-        }
-      }
-    },
     "Not approved." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34761,41 +34411,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "這超出了你的權限允許單次請求轉移的金額。"
-          }
-        }
-      }
-    },
-    "%@ is already here. Remove it first to set it up again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ist bereits hier. Entferne ihn zuerst, um ihn neu einzurichten."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is already here. Remove it first to set it up again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ya está aquí. Quítalo primero para configurarlo de nuevo."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 已在此处。请先移除，再重新设置。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 已在此處。請先移除，再重新設定。"
           }
         }
       }
@@ -34940,37 +34555,387 @@
         }
       }
     },
-    "Peel can't read the servers it keeps." : {
+    "Private server" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Peel kann die gespeicherten Server nicht lesen."
+            "value" : "Privater Server"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Peel can't read the servers it keeps."
+            "value" : "Private server"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Peel no puede leer los servidores que guarda."
+            "value" : "Servidor privado"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Peel 无法读取已保存的服务器。"
+            "value" : "私有服务器"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Peel 無法讀取已儲存的伺服器。"
+            "value" : "私人伺服器"
+          }
+        }
+      }
+    },
+    "You can't approve anything here yet. Ask for a new code." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kannst hier noch nichts genehmigen. Bitte um einen neuen Code."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can't approve anything here yet. Ask for a new code."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no puedes aprobar nada aquí. Pide un código nuevo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你还不能在此批准任何操作。请索取新代码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你還不能在此核准任何操作。請索取新代碼。"
+          }
+        }
+      }
+    },
+    "This Mac's approval key is gone. Get a new code." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Genehmigungsschlüssel dieses Macs ist weg. Hol dir einen neuen Code."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac's approval key is gone. Get a new code."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clave de aprobación de este Mac ya no está. Pide un código nuevo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 的批准密钥已丢失。请获取新代码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這部 Mac 的核准金鑰已遺失。請取得新代碼。"
+          }
+        }
+      }
+    },
+    "The server's store no longer takes Peel's token. Get a new code." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Speicher des Servers akzeptiert Peels Token nicht mehr. Hol dir einen neuen Code."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server's store no longer takes Peel's token. Get a new code."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El almacén del servidor ya no acepta el token de Peel. Pide un código nuevo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器的存储不再接受 Peel 的令牌。请获取新代码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "伺服器的儲存空間不再接受 Peel 的權杖。請取得新代碼。"
+          }
+        }
+      }
+    },
+    "Peel can't read what it keeps for this server. Remove it first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel kann nicht lesen, was es für diesen Server gespeichert hat. Entferne ihn zuerst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel can't read what it keeps for this server. Remove it first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel no puede leer lo que guarda de este servidor. Quítalo primero."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel 无法读取为此服务器保存的内容。请先将其移除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel 無法讀取為此伺服器保存的內容。請先將其移除。"
+          }
+        }
+      }
+    },
+    "Couldn't reach them. Nothing was sent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empfänger nicht erreichbar. Es wurde nichts gesendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't reach them. Nothing was sent."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo llegar al destinatario. No se envió nada."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法联系到对方。未发送任何款项。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法聯絡到對方。未傳送任何款項。"
+          }
+        }
+      }
+    },
+    "This invoice has expired. Nothing was sent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Rechnung ist abgelaufen. Es wurde nichts gesendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invoice has expired. Nothing was sent."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta factura venció. No se envió nada."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此发票已过期。未发送任何款项。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此發票已過期。未傳送任何款項。"
+          }
+        }
+      }
+    },
+    "Your balance is too low. Nothing was sent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Guthaben reicht nicht aus. Es wurde nichts gesendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your balance is too low. Nothing was sent."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu saldo no alcanza. No se envió nada."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "余额不足。未发送任何款项。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "餘額不足。未傳送任何款項。"
+          }
+        }
+      }
+    },
+    "This invoice was already paid." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Rechnung wurde bereits bezahlt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invoice was already paid."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta factura ya se pagó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此发票已支付过。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此發票已支付過。"
+          }
+        }
+      }
+    },
+    "A payment of this invoice is still on its way." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Zahlung für diese Rechnung ist noch unterwegs."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A payment of this invoice is still on its way."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un pago de esta factura todavía está en camino."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该发票的付款仍在处理中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "該發票的付款仍在處理中。"
+          }
+        }
+      }
+    },
+    "The payment failed. Nothing was sent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Zahlung ist fehlgeschlagen. Es wurde nichts gesendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The payment failed. Nothing was sent."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El pago falló. No se envió nada."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "付款失败。未发送任何款项。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "付款失敗。未傳送任何款項。"
           }
         }
       }
@@ -35846,6 +35811,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "變更誰可以使用你的伺服器"
+          }
+        }
+      }
+    },
+    "This isn't the code your line ended with. Copy that one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn't the code your line ended with. Copy that one."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist nicht der Code, mit dem deine Zeile endete. Kopiere diesen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este no es el código con el que terminó tu línea. Copia ese."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这不是你那行命令最后给出的代码。请复制那个。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這不是你那行指令最後給出的代碼。請複製那個。"
           }
         }
       }

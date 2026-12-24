@@ -400,19 +400,21 @@ struct ServerLooksTests {
         #expect(await next == .denied && store.requests.count == asked)
     }
 
-    /// However many questions come first, the step has given up by then: two
-    /// whole waits would be 10 s, and a slow machine has 4 to spare.
+    /// However many questions come first, the step has given up by then: the time
+    /// a question has is counted from the asking, not from when it is shown.
     @Test func noQuestionOutlivesWhoAsked() async throws {
         let (looks, _, store) = try await open()
-        looks.patience = .seconds(5)
-        let start = ContinuousClock.now
         async let first = ask(looks, Self.explain)
-        _ = try await question(looks)
+        let shown = try await question(looks)
         async let other = ask(looks, Self.explain, more: Self.codex)
-        try await Task.sleep(for: .seconds(4))
+        while looks.askers < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        let latest = ContinuousClock.now + looks.patience
+        try await Task.sleep(for: .milliseconds(20))
         looks.allow()
-        #expect(await other == .unanswered)
-        #expect(ContinuousClock.now - start < .seconds(9))
+        while looks.question == nil || looks.question?.id == shown.id { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(try await question(looks).last <= latest)
+        looks.decline()
+        #expect(await other == .denied)
         L.run(store)
         _ = await first
     }

@@ -16,6 +16,8 @@ public final class ServerLooks {
         public let reader: String?
         /// The key of the server it is about: one set up again has another, whatever its name.
         let signKey: String?
+        /// When who asked has given up.
+        let last: ContinuousClock.Instant
         public var problem: String?
         /// Waiting for Touch ID.
         public var approving = false
@@ -63,6 +65,9 @@ public final class ServerLooks {
     @ObservationIgnored private var isLeaving = false
     /// Hours the server is still to be told are over, by id.
     @ObservationIgnored private var telling: [String: Task<Void, Never>] = [:]
+
+    /// How many wait for an answer.
+    var askers: Int { waiting.count }
 
     init(_ approvals: RunApprovals) { self.approvals = approvals }
 
@@ -123,7 +128,7 @@ public final class ServerLooks {
     /// Waits for the question on screen, or puts up this one.
     private func decide(_ plan: LookPlan, _ reader: String?, _ signKey: String?, _ turn: String, until last: ContinuousClock.Instant) async -> Decision {
         if question == nil {
-            let question = Question(plan: plan, reader: reader, signKey: signKey)
+            let question = Question(plan: plan, reader: reader, signKey: signKey, last: last)
             self.question = question
             Task {
                 try? await Task.sleep(until: last)

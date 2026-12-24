@@ -384,6 +384,22 @@ struct ServerLooksTests {
         #expect(looks.question == nil && looks.hour == nil && store.requests.isEmpty)
     }
 
+    /// Built anew within the hour, under the same name and with the same permission: it signs with another key, and is asked about anew.
+    @Test func anHourIsNotForAServerBuiltAnew() async throws {
+        let (looks, approvals, store) = try await open()
+        let begun = try await running(store) { try await begin(looks) }
+        #expect(begun == Self.done && looks.hour != nil)
+        let asked = store.requests.count, old = try #require(store.door), new = RunFixture.key(21)
+        approvals.door = RunStore.Door(port: Int(try #require(old.url.port)), token: "store-secret", server: "lsp", signKey: new.publicKey.rawRepresentation.hex)
+        let info = L.signed("info", try #require(try SignedJSON(L.info()).object?["body"]), by: new)
+        store.objects.withLock { $0["servers/lsp/info.json"] = info }
+        async let next = ask(looks, Self.explain)
+        _ = try await question(looks)
+        #expect(store.requests.count == asked)
+        looks.decline()
+        #expect(await next == .denied && store.requests.count == asked)
+    }
+
     /// However many questions come first, the step has given up by then: two
     /// whole waits would be 10 s, and a slow machine has 4 to spare.
     @Test func noQuestionOutlivesWhoAsked() async throws {

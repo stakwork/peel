@@ -7,10 +7,25 @@ public struct ServerSigning: Sendable, Equatable {
     /// Something the server will do by itself or when asked.
     public struct Action: Sendable, Equatable, Identifiable {
         public let id: String
-        /// What it does, in its maker's words: what it changes, or its title.
+        /// What it does: its title, or for one that changes something its maker's
+        /// words for each step, with the step's own name beside them.
         public let does: [String]
-        /// It changes something: only ever once the person approved that one time.
+        /// It never runs by itself: only once the person approved that one time.
         public let asksFirst: Bool
+
+        init(_ action: RunAction) {
+            id = action.name
+            let effects = action.level == .look ? [] : action.effects
+            // A title that shows nothing, approved before those were refused: its name.
+            does = effects.isEmpty ? [TextLine.isBlank(action.openTitle) ? action.name : action.openTitle] : effects
+            asksFirst = action.every == nil
+        }
+    }
+
+    /// What an update leaves out, which was approved before and goes on until then.
+    public struct Left: Sendable, Equatable {
+        public let does: [String]
+        public let until: Date
     }
 
     /// What it will hold once signed.
@@ -33,6 +48,8 @@ public struct ServerSigning: Sendable, Equatable {
     /// Who else may use the server, by name, when their list is signed too.
     public let people: [String]
     public let actions: [Action]
+    /// What the server may go on doing though the app no longer has it.
+    public let left: [Left]
     /// When all of it runs out.
     public let until: Date
 
@@ -64,7 +81,7 @@ public struct ServerSigning: Sendable, Equatable {
             objects["servers/\(next.server)/\(part.place).json"] = data
         }
         let approved = ServerSetup.Approved(server: next.server, signKey: next.signKey, file: next.file,
-                                            grant: grant.json.canonical, bodies: next.bodies)
+                                            grant: grant.json.canonical, bodies: next.bodies, dropped: next.dropped)
         return Signed(approved: approved, objects: objects)
     }
 
@@ -104,9 +121,11 @@ extension ServerSetup {
     }
 
     func approval(server: String, signKey: String, now: Date, fetch: Fetch) async throws -> ServerSigning {
-        guard let file = serverFile, RunNames.isName(server) else { throw ServerProblem.badFile }
+        guard let file = try? ServerFile(SignedJSON(file), kept: approved?.file == file), RunNames.isName(server) else { throw ServerProblem.badFile }
         // Another server's is no list of this one's.
-        let kept = approved.flatMap { $0.server == server && $0.signKey == signKey ? $0.bodies : nil } ?? [:]
+        let before = approved.flatMap { $0.server == server && $0.signKey == signKey ? $0 : nil }
+        // One that comes back goes on from its last version: the server takes none below it.
+        let kept = (before?.dropped ?? [:]).mapValues(\.body).merging(before?.bodies ?? [:]) { $1 }
         let trust = try BaklavaTrust(SignedJSON(trust))
         var items: [Item] = []
         for pass in file.passes {
@@ -120,14 +139,14 @@ extension ServerSetup {
             items.append(try await next(.workflow, "workflows/\(action.name)", body, server: server, kept: kept, trust: trust, fetch))
         }
         if let macs = kept["macs"], let list = try SignedJSON(macs).object?["macs"] {
-            let there = try await listVersion(server: server, signKey: signKey, fetch)
+            let there = try await self.list(server: server, signKey: signKey, fetch).version
             items.append(try await next(.macs, "macs", ["macs": list], server: server, kept: kept, above: there, trust: trust, fetch))
         }
         return try signing(items, server: server, signKey: signKey, file: file, under: nil, now: now)
     }
 
     func renewal(now: Date, fetch: Fetch) async throws -> ServerSigning {
-        guard let approved, let file = try? ServerFile(SignedJSON(approved.file)) else { throw ServerProblem.notASetup }
+        guard let approved, let file = try? ServerFile(SignedJSON(approved.file), kept: true) else { throw ServerProblem.notASetup }
         let trust = try BaklavaTrust(SignedJSON(trust))
         var items: [Item] = []
         for (place, body) in approved.bodies.sorted(by: { $0.key < $1.key }) {
@@ -140,23 +159,23 @@ extension ServerSetup {
     }
 
     func approval(of people: [ServerPerson], now: Date, fetch: Fetch) async throws -> ServerSigning {
-        guard let approved, let file = try? ServerFile(SignedJSON(approved.file)) else { throw ServerProblem.notASetup }
+        guard let approved, let file = try? ServerFile(SignedJSON(approved.file), kept: true) else { throw ServerProblem.notASetup }
         let permission = try RunPermission(SignedJSON(approved.grant)), trust = try BaklavaTrust(SignedJSON(trust))
         guard permission.expires > now else { throw ServerProblem.ended }
         guard Set(people.map(\.key)).count == people.count, Set(people.map(\.name)).count == people.count,
               Set(people.map(\.host)).count == people.count else { throw ServerProblem.keyTaken }
-        let there = try await listVersion(server: approved.server, signKey: approved.signKey, fetch)
+        let there = try await self.list(server: approved.server, signKey: approved.signKey, fetch).version
         let item = try await next(.macs, "macs", ["macs": .array(people.map(\.json))], server: approved.server,
                                   kept: approved.bodies, above: there, trust: trust, fetch)
         return try signing([item], server: approved.server, signKey: approved.signKey, file: file, under: permission.grant, now: now)
     }
 
-    /// The version of the list of people the server says it has; 0 for none,
-    /// or when it says nothing its key signed.
-    func listVersion(server: String, signKey: String, _ fetch: Fetch) async throws -> Int64 {
+    /// The version of the list of people the server says it has, and when it
+    /// said so; 0 for none, or when it says nothing its key signed.
+    func list(server: String, signKey: String, _ fetch: Fetch) async throws -> (version: Int64, at: Date?) {
         guard let data = try await get("servers/\(server)/info.json", fetch),
-              let info = try? RunnerSigned.open(data, kind: "info", server: server, signKey: signKey) else { return 0 }
-        return info.object?["macs"]?.int ?? 0
+              let info = try? RunnerSigned.open(data, kind: "info", server: server, signKey: signKey) else { return (0, nil) }
+        return (info.object?["macs"]?.int ?? 0, info.object?["at"]?.string.flatMap { Date(iso8601: $0) })
     }
 
     private func get(_ key: String, _ fetch: Fetch) async throws -> Data? {
@@ -266,14 +285,26 @@ extension ServerSetup {
         // The list alone, or all there is.
         var bodies = under == nil ? [:] : approved?.bodies ?? [:]
         for item in items { bodies[item.place] = item.body.canonical }
-        let actions = file.actions.map {
-            ServerSigning.Action(id: $0.name, does: $0.changes.isEmpty ? [$0.openTitle] : $0.changes, asksFirst: $0.level != .look)
+        let dropped = approved.map { $0.server == server && $0.signKey == signKey ? Self.dropped($0, by: file, at: now) : [:] } ?? [:]
+        let left = dropped.sorted { $0.key < $1.key }.map { place, one in
+            ServerSigning.Left(does: (try? RunAction(SignedJSON(one.body), kept: true)).map { ServerSigning.Action($0).does }
+                ?? [String(place.trimmingPrefix("workflows/"))], until: one.until)
         }
         let people = items.first { $0.kind == .macs }?.body.object?["macs"]?.array?.compactMap { try? ServerPerson($0).name } ?? []
-        return ServerSigning(can: file.can, bounds: file.passes.map(\.bounds) + file.actions.map(\.bounds), people: people, actions: actions, until: grant.expires, layer: layer, grant: grant, parts: parts,
+        return ServerSigning(can: file.can, bounds: file.passes.map(\.bounds) + file.actions.map(\.bounds), people: people,
+                             actions: file.actions.map(ServerSigning.Action.init), left: left, until: grant.expires, layer: layer, grant: grant, parts: parts,
                              trust: try BaklavaTrust(SignedJSON(trust)), owner: owner,
                              next: Approved(server: server, signKey: signKey, file: file.json.canonical,
-                                            grant: grant.json.canonical, bodies: bodies))
+                                            grant: grant.json.canonical, bodies: bodies, dropped: dropped))
+    }
+
+    /// The workflows approved before that `file` has no more, and that have not ended.
+    private static func dropped(_ before: Approved, by file: ServerFile, at now: Date) -> [String: Approved.Dropped] {
+        var all = before.dropped ?? [:]
+        if let ends = try? RunPermission(SignedJSON(before.grant)).expires {
+            for (place, body) in before.bodies where place.hasPrefix("workflows/") { all[place] = .init(body: body, until: ends) }
+        }
+        return all.filter { place, one in one.until > now && !file.actions.contains { place == "workflows/\($0.name)" } }
     }
 
     /// 16 random bytes.

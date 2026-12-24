@@ -102,6 +102,12 @@ struct ServerApproveForm: View {
                     let will = review.actions.filter { !$0.asksFirst }.flatMap(\.does), asks = review.actions.filter(\.asksFirst).flatMap(\.does)
                     if !will.isEmpty { ServerTextFact(String(localized: "It will"), will.joined(separator: "\n")) }
                     if !asks.isEmpty { ServerTextFact(String(localized: "Asks you first"), asks.joined(separator: "\n")) }
+                    if !review.left.isEmpty {
+                        // Its own day each: more than one update may have left something out.
+                        ServerTextFact(String(localized: "Still allowed"), review.left.flatMap { left in
+                            left.does.map { String(localized: "\($0), until \(left.until.formatted(date: .abbreviated, time: .omitted))") }
+                        }.joined(separator: "\n"))
+                    }
                     if !review.people.isEmpty { ServerTextFact(String(localized: "People"), review.people.joined(separator: "\n")) }
                     ServerTextFact(String(localized: "Until"), review.until.formatted(date: .abbreviated, time: .omitted))
                     // Whatever its maker's words above say, this is all it can use.
@@ -152,6 +158,7 @@ private struct ServerCancelButton: View {
             if setup.ends != nil, !setup.canCancel {
                 // A new code after an approval: there is no going back to the old one.
                 InlineConfirm(trigger: String(localized: "Remove"), prompt: String(localized: "Remove \(setup.place)?"),
+                              explanation: ServerWords.removing(setup, listed: false),
                               confirm: String(localized: "Remove"), alignment: .trailing, confirming: $removing) { await model.removeServer() }
             } else {
                 Button("Cancel") {
@@ -196,9 +203,7 @@ struct ServerOwnerRows: View {
             }
         }
         ForEach(setup.people) { ServerPersonRow(owner: owner, person: $0) }
-        ForEach(setup.notOutYet, id: \.self) { name in
-            ServerLeavingRow(name: name, outBy: setup.outBy)
-        }
+        ForEach(setup.notOutYet) { ServerLeavingRow(leaving: $0, outBy: setup.outBy()) }
         if adding {
             AddServerPersonForm(owner: owner) {
                 model.server.addingPerson = false
@@ -247,18 +252,17 @@ private struct ServerPersonRow: View {
 /// Someone taken off the list who may still get in, until the server says
 /// it has the new one; after a while, how to do it there.
 private struct ServerLeavingRow: View {
-    let name: String
+    let leaving: ServerSetup.Leaving
     let outBy: Date
     @State private var late = false
 
     var body: some View {
-        let command = ServerSetup.removal(of: name)
-        Fact(name) {
+        Fact(leaving.name) {
             VStack(alignment: .leading, spacing: 4) {
                 if late {
-                    Text("Not removed. Your server hasn't confirmed it. Run this there:").foregroundStyle(Theme.attention)
+                    Text("Not removed yet. Run this on your server:").foregroundStyle(Theme.attention)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: command)
+                    Text(verbatim: leaving.command)
                         .font(.system(size: 12, design: .monospaced))
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -267,7 +271,7 @@ private struct ServerLeavingRow: View {
                 }
             }
         } trailing: {
-            if late { CopyButton(String(localized: "Copy"), text: command).buttonStyle(.peel(.outline)) }
+            if late { CopyButton(String(localized: "Copy"), text: leaving.command).buttonStyle(.peel(.outline)) }
         }
         .task(id: outBy) {
             late = outBy <= .now

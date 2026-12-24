@@ -34240,6 +34240,41 @@
         }
       }
     },
+    "This request ran out. It may have been done: check before you ask again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Anfrage ist abgelaufen. Vielleicht wurde sie ausgeführt: Prüfe das, bevor du erneut fragst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This request ran out. It may have been done: check before you ask again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta solicitud venció. Puede que se haya realizado: compruébalo antes de pedirla de nuevo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此请求已过期。它可能已经执行：请先确认，再重新发起。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此請求已過期。它可能已經執行：請先確認，再重新提出。"
+          }
+        }
+      }
+    },
     "This invoice can't be paid: it ran out, has no amount or can't be read." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -35601,6 +35636,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "該名稱已在列表中。"
+          }
+        }
+      }
+    },
+    "This Mac has that name. Type another." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac heißt so. Gib einen anderen Namen ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac has that name. Type another."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta Mac tiene ese nombre. Escribe otro."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 已使用该名称。请输入其他名称。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這部 Mac 已使用該名稱。請輸入其他名稱。"
           }
         }
       }

@@ -37,6 +37,10 @@ struct ServerSetupTests {
         F.file(sha256: String(repeating: "ab", count: 31) + "'x"), F.file(more: #","run":"id""#),
         F.file(workflows: "[\(F.watch),\(F.watch)]"), F.file(workflows: "[\(F.watch.replacing(#""level":"look""#, with: #""level":"author""#))]"),
         F.file(workflows: "[\(F.watch.replacing(#""name":"watch","#, with: #""name":"watch","version":9,"#))]"),
+        // Words that show nothing, a no-break space's too, and one that only looks yet names what it changes.
+        F.file(can: #"\u00a0"#), F.file(workflows: "[\(F.water.replacing("Opens the tap", with: " "))]"),
+        F.file(workflows: "[\(F.water.replacing("Opens the tap", with: #"\u00a0\u3000"#))]"), F.file(workflows: "[\(F.water.replacing("Water the garden", with: #"\u2003"#))]"),
+        F.file(workflows: "[\(F.water.replacing("fix", with: "look"))]"),
         F.file(name: "../read"), F.file(can: #"Can look.\u202e"#), F.file(can: ""),
         F.file().replacing(#""passes":[{"#, with: #""passes":[],"x":[{"#),
     ]) func refusesAFileItCannotTrust(_ text: String) {
@@ -124,8 +128,8 @@ struct ServerSetupTests {
         let now = Date(), presence = RunFixture.Presence()
         let signing = try await setup.approval(server: "garden", signKey: F.signKey, now: now) { [store = try store(setup)] in store[$0] }
         #expect(signing.can == ["Can see the beds. Can't water."])
-        // What looks goes by its title; what changes something by what its maker says it does, asked each time.
-        #expect(signing.actions.map(\.does) == [["Watch the garden"], ["Opens the tap"]])
+        // What looks goes by its title; what changes something by what its maker says each step does, beside the step itself.
+        #expect(signing.actions.map(\.does) == [["Watch the garden"], ["Opens the tap (garden/water)"]])
         #expect(signing.actions.map(\.asksFirst) == [false, true])
         // Each step by its own name below, whatever the words above say.
         #expect(signing.bounds.suffix(2) == ["Watch the garden\ngarden/look\nreport\nEvery 60 seconds", "Water the garden\ngarden/water"])
@@ -159,6 +163,56 @@ struct ServerSetupTests {
         }
         #expect(try await does(#""log""#) == ["Water … beds (…)"])
         #expect(try await does(#""garden/water","log""#) == ["garden/water"])
+    }
+
+    /// Only what runs by itself does without asking: a look that has no hours of its own waits for a yes too.
+    @Test func aLookThatDoesNotRunByItselfAsksFirst() async throws {
+        let setup = try F.setup(F.file(workflows: "[\(F.watch.replacing(#""every":60,"#, with: ""))]"))
+        let signing = try await setup.approval(server: "garden", signKey: F.signKey, now: Date()) { [store = try store(setup)] in store[$0] }
+        #expect(signing.actions.map(\.asksFirst) == [true] && signing.actions.first?.does == ["Watch the garden"])
+    }
+
+    /// What an update left out goes on under what was approved before: said each time, until that ends.
+    @Test func whatAnUpdateLeavesOutIsStillSaid() async throws {
+        var setup = try F.setup(F.file(workflows: "[\(F.watch),\(F.water)]")), objects = try store(setup)
+        let start = Date()
+        func left(_ setup: ServerSetup, at now: Date = start) async throws -> [ServerSigning.Left] {
+            try await setup.approval(server: "garden", signKey: F.signKey, now: now) { [objects] in objects[$0] }.left
+        }
+        #expect(try await left(setup) == [])
+        try await approve(&setup, &objects, now: start)
+        let ends = try #require(setup.ends)
+        setup.update(to: try F.serverFile(F.file(workflows: "[\(F.water)]")))
+        let watch = [ServerSigning.Left(does: ["Watch the garden"], until: ends)]
+        #expect(try await left(setup) == watch)
+
+        // Approved, kept, and people changed since: the next update still says it, and one more.
+        try await approve(&setup, &objects, now: start.addingTimeInterval(1))
+        try await change(&setup, &objects, to: setup.adding(Data(repeating: 1, count: 32).base64EncodedString(), name: "Ana"))
+        setup = try JSONDecoder().decode(ServerSetup.self, from: JSONEncoder().encode(setup))
+        setup.update(to: try F.serverFile(F.file(workflows: "[]")))
+        #expect(try await left(setup).map(\.does) == [["Watch the garden"], ["Opens the tap (garden/water)"]])
+        #expect(try await left(setup, at: ends).map(\.does) == [["Opens the tap (garden/water)"]])
+        // Back in the app, it is approved like the rest.
+        setup.update(to: try F.serverFile(F.file(workflows: "[\(F.watch),\(F.water)]")))
+        #expect(try await left(setup) == [])
+        // Another server never had it.
+        setup.update(to: try F.serverFile(F.file(workflows: "[]")))
+        let other = try F.offer(for: setup, signer: RunFixture.key(22))
+        let signing = try await setup.approval(server: "garden", signKey: RunFixture.key(22).publicKey.rawRepresentation.hex, now: start) { $0.contains("/offers/") ? other : nil }
+        #expect(signing.left == [])
+    }
+
+    /// A record kept by a Peel from before that reads as it did.
+    @Test func anOlderRecordStillReads() async throws {
+        var setup = try F.setup(), objects = try store(setup)
+        try await approve(&setup, &objects)
+        var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(setup)) as? [String: Any])
+        var approved = try #require(json["approved"] as? [String: Any])
+        #expect(approved.removeValue(forKey: "dropped") != nil)
+        json["approved"] = approved
+        let old = try JSONDecoder().decode(ServerSetup.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old.stage == .done && old.people == setup.people && old.ends == setup.ends)
     }
 
     @Test func aCancelledTouchIDSignsNothing() async throws {
@@ -263,6 +317,11 @@ struct ServerSetupTests {
         #expect(throws: ServerProblem.keyTaken) { try setup.adding(F.mac, name: "Me") }
         #expect(throws: ServerProblem.nameTaken) { try setup.adding(Data(repeating: 3, count: 32).base64EncodedString(), name: "BEN") }
         #expect(throws: ServerProblem.badName) { try setup.adding(Data(repeating: 3, count: 32).base64EncodedString(), name: " - ") }
+        // This Mac's own name there, however it is typed: taking them off by it would put this Mac out.
+        for own in ["My Mac", "my-mac", " MY_MAC! ", "My Mac 2", "my-mac-14"] {
+            #expect(throws: ServerProblem.ownName, "\(own)") { try setup.adding(Data(repeating: 3, count: 32).base64EncodedString(), name: own) }
+        }
+        #expect(try setup.adding(Data(repeating: 3, count: 32).base64EncodedString(), name: "My MacBook").last?.name == "my-macbook")
         for bad in ["", "ana", String(ana.dropLast()), "a b \(ana)", Data(count: 32).base64EncodedString(), ana + "="] {
             #expect(throws: ServerProblem.badKey, "\(bad)") { try setup.adding(bad, name: "New") }
         }
@@ -295,6 +354,126 @@ struct ServerSetupTests {
         #expect(!setup.needsRenewal(at: Date().addingTimeInterval(75 * 86_400)))
         #expect(try body(objects, "workflows/watch").object?["version"] == .int(1))
         #expect(try body(objects, "secrets/read") == RunFixture.json(F.secret))
+    }
+
+    /// Past the end no new list can be signed, but the server may still let them in:
+    /// said with what to do there, until the server has the list Renew signs.
+    @Test func whoIsTakenOffAfterTheEndIsNotOutYet() async throws {
+        let start = Date().addingTimeInterval(-100 * 86_400)
+        var setup = try F.setup(), objects = try store(setup)
+        setup.keep(try await setup.approval(server: "garden", signKey: F.signKey, now: start) { [objects] in objects[$0] }.next, unsent: [:])
+        let people = try setup.adding(Data(repeating: 1, count: 32).base64EncodedString(), name: "Ana")
+        setup.keep(try await setup.approval(of: people, now: start) { [objects] in objects[$0] }.next, unsent: [:])
+        try setup.drop(try #require(setup.people.first))
+        #expect(setup.people == [] && setup.notOutYet.map(\.name) == ["ana"])
+        #expect(setup.outBy() <= Date() && setup.notOutYet.first?.command.contains(Data(repeating: 1, count: 32).base64EncodedString()) == true)
+        // A clock that was ahead, and is right again: still nothing to wait for.
+        #expect(setup.outBy(at: start) <= start)
+
+        let signing = try await setup.renewal(now: Date()) { [objects] in objects[$0] }
+        setup.keep(try await signing.sign(with: F.keeper(), reason: ""))
+        #expect(setup.notOutYet.map(\.name) == ["ana"])
+        setup.noteList(1, at: Date())
+        #expect(setup.notOutYet.map(\.name) == ["ana"])
+        setup.noteList(2, at: Date())
+        #expect(setup.notOutYet == [])
+    }
+
+    /// Two with one name, one after the other, and one let in as "my-mac" by a Peel that still allowed it: each goes by their own key.
+    @Test func theRemovalCommandNamesNobody() async throws {
+        var setup = try F.setup(), objects = try store(setup)
+        try await approve(&setup, &objects)
+        let keys = [1, 2, 3].map { Data(repeating: $0, count: 32).base64EncodedString() }
+        for (name, key) in zip(["ana", "ana", "my-mac"], keys) {
+            try await change(&setup, &objects, to: [ServerPerson(name: name, key: key, host: 100)])
+        }
+        try await change(&setup, &objects, to: [])
+        #expect(setup.notOutYet.map(\.name) == ["ana", "ana", "my-mac"])
+        for (leaving, key) in zip(setup.notOutYet, keys) {
+            #expect(leaving.command.contains(key) && !leaving.command.contains(leaving.name) && !keys.contains { $0 != key && leaving.command.contains($0) })
+        }
+    }
+
+    /// Read back damaged: what is no key, or is this Mac's own, never gets into a command.
+    @Test func aDamagedKeyNeverGetsIntoTheCommand() async throws {
+        var setup = try F.setup(), objects = try store(setup)
+        try await approve(&setup, &objects)
+        let key = Data(repeating: 1, count: 32).base64EncodedString()
+        try await change(&setup, &objects, to: setup.adding(key, name: "Ana"))
+        try await change(&setup, &objects, to: [])
+        var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(setup)) as? [String: Any])
+        var leaving = try #require(json["leaving"] as? [String: String])
+        #expect(leaving == [key: "ana"])
+        for bad in ["", "'; touch /tmp/x; '", key + " ", String(key.dropLast()), F.mac] { leaving[bad] = "bad" }
+        json["leaving"] = leaving
+        let read = try JSONDecoder().decode(ServerSetup.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(read.notOutYet == setup.notOutYet && read.notOutYet.map(\.id) == [key])
+    }
+
+    /// The server takes no version below the highest it saw, whatever its store still shows.
+    @Test func aWorkflowThatComesBackGoesOnFromItsVersion() async throws {
+        let both = F.file(workflows: "[\(F.watch),\(F.water)]"), changed = F.file(workflows: "[\(F.watch.replacing("60", with: "90")),\(F.water)]")
+        var setup = try F.setup(both), objects = try store(setup)
+        try await approve(&setup, &objects)
+        setup.update(to: try F.serverFile(changed))
+        try await approve(&setup, &objects)
+        setup.update(to: try F.serverFile(F.file(workflows: "[\(F.water)]")))
+        try await approve(&setup, &objects)
+        objects = try store(setup)
+        setup.update(to: try F.serverFile(both))
+        try await approve(&setup, &objects)
+        #expect(try body(objects, "workflows/watch").object?["version"] == .int(3))
+    }
+
+    /// Approved by a Peel that still took words that show nothing, and a look that says what it changes.
+    @Test func whatWasApprovedBeforeTheStricterRulesCanStillBeLookedAfter() async throws {
+        let title = F.watch.replacing("Watch the garden", with: " "), look = F.water.replacing("fix", with: "look")
+        let old = F.file(workflows: "[\(title),\(look)]", can: " ")
+        #expect(throws: (any Error).self) { try F.serverFile(old) }
+        var setup = try F.setup(), objects = try store(setup)
+        try await approve(&setup, &objects)
+        func asOld(_ setup: ServerSetup) throws -> ServerSetup {
+            let file = SignedJSON.object(try #require(try SignedJSON(Data(old.utf8)).object)).canonical
+            var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(setup)) as? [String: Any])
+            var approved = try #require(json["approved"] as? [String: Any]), bodies = try #require(approved["bodies"] as? [String: String])
+            for (name, text) in [("watch", title), ("water", look)] {
+                bodies["workflows/\(name)"] = SignedJSON.object(try #require(try SignedJSON(Data(text.utf8)).object).merging(["version": .int(1)]) { $1 }).canonical.base64EncodedString()
+            }
+            (approved["bodies"], approved["file"], json["file"]) = (bodies, file.base64EncodedString(), file.base64EncodedString())
+            json["approved"] = approved
+            return try JSONDecoder().decode(ServerSetup.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+        setup = try asOld(setup)
+        try await change(&setup, &objects, to: setup.adding(Data(repeating: 1, count: 32).base64EncodedString(), name: "Ana"))
+        try await change(&setup, &objects, to: [])
+        let renewal = try await setup.renewal(now: Date()) { [objects] in objects[$0] }
+        setup.keep(try await renewal.sign(with: F.keeper(), reason: ""))
+        setup.update(to: try F.serverFile(F.file(workflows: "[]")))
+        let left = try await setup.approval(server: "garden", signKey: F.signKey, now: Date()) { [objects] in objects[$0] }.left
+        #expect(left.map(\.does) == [["watch"], ["Water the garden"]])
+    }
+
+    /// Words the server signed before someone was taken off, shown again by the
+    /// program between: no proof. A clock a little behind, or one that was wrong
+    /// and is not any more, holds nothing up for good.
+    @Test func onlyWordsFromAfterTheRemovalCount() async throws {
+        var setup = try F.setup(), objects = try store(setup)
+        try await approve(&setup, &objects)
+        try await change(&setup, &objects, to: setup.adding(Data(repeating: 1, count: 32).base64EncodedString(), name: "Ana"))
+        try await change(&setup, &objects, to: [])
+        let now = Date()
+        func out(_ at: Date?, now: Date = now) -> Bool {
+            var next = setup
+            next.noteList(9, at: at, now: now)
+            return next.notOutYet.isEmpty
+        }
+        #expect(!out(now.addingTimeInterval(-3600)) && !out(nil))
+        #expect(out(now) && out(now.addingTimeInterval(-240)) && out(now.addingTimeInterval(7200)))
+        // The server is half an hour behind: its next words, an hour later, count.
+        #expect(!out(now.addingTimeInterval(-1800)) && out(now.addingTimeInterval(1800), now: now.addingTimeInterval(3600)))
+        // This Mac was a day ahead then.
+        let before = now.addingTimeInterval(-86_400)
+        #expect(out(before, now: before))
     }
 
     /// Quit in the middle: what was approved is sent later as it is.

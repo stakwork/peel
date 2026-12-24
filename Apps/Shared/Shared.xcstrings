@@ -33610,41 +33610,6 @@
         }
       }
     },
-    "This app needs other apps to be added with it. Peel can't add those from a file yet." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese App braucht weitere Apps. Peel kann diese noch nicht aus einer Datei hinzufügen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This app needs other apps to be added with it. Peel can't add those from a file yet."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta app necesita que se agreguen otras apps con ella. Peel todavía no puede agregarlas desde un archivo."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此应用需要同时添加其他应用。Peel 目前还无法从文件添加它们。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 App 需要同時新增其他 App。Peel 目前還無法從檔案新增它們。"
-          }
-        }
-      }
-    },
     "Pages of the one here are still in use, so it can't be replaced." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36056,6 +36021,216 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "您的伺服器現在未連線。請稍後再試。"
+          }
+        }
+      }
+    },
+    "This app needs other apps to be added with it. Peel can't add those yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese App braucht weitere Apps. Peel kann diese noch nicht hinzufügen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app needs other apps to be added with it. Peel can't add those yet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta app necesita que se agreguen otras apps con ella. Peel todavía no puede agregarlas."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此应用需要同时添加其他应用。Peel 目前还无法添加它们。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 App 需要同時新增其他 App。Peel 目前還無法新增它們。"
+          }
+        }
+      }
+    },
+    "%@ could not send the app: %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ konnte die App nicht senden: %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ could not send the app: %2$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ no pudo enviar la app: %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 无法发送此应用：%2$@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 無法傳送此 App：%2$@。"
+          }
+        }
+      }
+    },
+    "This app wasn't added from a Stadeum." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese App wurde nicht von einem Stadeum hinzugefügt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app wasn't added from a Stadeum."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta app no se agregó desde un Stadeum."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此应用不是从 Stadeum 添加的。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 App 不是從 Stadeum 新增的。"
+          }
+        }
+      }
+    },
+    "You changed this app on this Mac. Ask your assistant to send the changes to the Stadeum or undo them, then remove it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du hast diese App auf diesem Mac geändert. Bitte deinen Assistenten, die Änderungen an das Stadeum zu senden oder rückgängig zu machen, und entferne sie dann."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You changed this app on this Mac. Ask your assistant to send the changes to the Stadeum or undo them, then remove it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiaste esta app en este Mac. Pide a tu asistente que envíe los cambios al Stadeum o los deshaga y luego quítala."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你在此 Mac 上更改了此应用。请让助手将更改发送到 Stadeum 或撤销更改，然后再移除它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你在此 Mac 上更改了此 App。請讓助理將更改傳送到 Stadeum 或復原更改，然後再移除它。"
+          }
+        }
+      }
+    },
+    "%@ needs %@ on this Mac first. Ask your assistant to add it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ braucht zuerst %2$@ auf diesem Mac. Bitte deinen Assistenten, es hinzuzufügen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ needs %2$@ on this Mac first. Ask your assistant to add it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ necesita primero %2$@ en este Mac. Pide a tu asistente que lo agregue."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 需要先在此 Mac 上有 %2$@。请让助手添加它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 需要先在此 Mac 上有 %2$@。請讓助理新增它。"
+          }
+        }
+      }
+    },
+    "You already have %@ from somewhere else." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du hast %@ schon aus einer anderen Quelle."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You already have %@ from somewhere else."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya tienes %@ de otro lugar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你已从其他地方获得 %@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你已從其他地方取得 %@。"
           }
         }
       }

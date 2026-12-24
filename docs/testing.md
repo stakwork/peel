@@ -100,6 +100,13 @@ CARGO_TARGET_DIR=~/sphinx-target cargo build --bin sphinx-mixer --bin sphinx-tri
 PEEL_INTEGRATION=1 SPHINX_BIN_DIR=~/sphinx-target/debug swift test --filter PeelIntegrationTests
 ```
 
+The agent's journeys also need strut and its runner staged at the commits
+`Vendor/strut.lock` and `Vendor/runner.lock` name (`scripts/stage-strut.sh`,
+`scripts/stage-bridge.sh`). The default stages in
+`~/Library/Caches/dev.peel.build` are shared by every checkout and may be
+older; name others with `PEEL_STRUT_STAGE` and `PEEL_BRIDGE_STAGE`.
+`theStagesAreThePinnedCommits` fails when either is another commit's.
+
 The suite starts its own stack with `scripts/test-stack.sh start --owner-pid
 <its pid>`; the script's watcher stops it, and checks the ports are free,
 once the test process exits. To reuse a stack across runs, start one by

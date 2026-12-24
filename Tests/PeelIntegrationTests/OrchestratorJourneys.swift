@@ -19,6 +19,20 @@ extension Journeys {
                 && FileManager.default.fileExists(atPath: BundledStrut.staged.appending(path: "build/steps/lib/automation/create.js").path)
         }
 
+        /// The staged runner and strut are the ones Peel ships: a stage left
+        /// from an older pin fails here by name, not as a refusal in a
+        /// journey below (an old runner answered `PUT /peers` with a 422).
+        @Test(.enabled(if: staged))
+        func theStagesAreThePinnedCommits() throws {
+            for (stage, name) in [(BundledBridge.staged.deletingLastPathComponent(), "runner"), (BundledStrut.staged, "strut")] {
+                let lock = try String(contentsOf: Stack.repository.appending(path: "Vendor/\(name).lock"), encoding: .utf8)
+                let pinned = try #require(lock.split(separator: "\n").first { !$0.hasPrefix("#") })
+                let from = try String(contentsOf: stage.appending(path: "STAGED_FROM"), encoding: .utf8)
+                let built = from.split(separator: "\n").first?.split(separator: " ").last
+                #expect(built == pinned, "\(stage.path) is not Vendor/\(name).lock's: stage it again, or name its folder (docs/testing.md)")
+            }
+        }
+
         /// Alice asks her agent "What did I miss?" in its DM. The bridge runs
         /// strut's orchestrator, whose model calls `sphinx/unseen`; the bridge
         /// asks her Mac, which reads her chats (Bob's two messages, his thread
@@ -200,19 +214,22 @@ extension Journeys {
         }
 
         /// Authoring (docs/connectors-and-authoring.md, P1). Alice asks her
-        /// agent for a workflow; the orchestrator starts strut's `builder` job,
-        /// whose model test-runs a step through `meta/run-step` (here a shell)
-        /// and calls `meta/publish-workflow`. Peel gives the builder no
-        /// `approve:` and no `builder.reach`: both run at once, no card.
+        /// agent for a workflow; the orchestrator starts a job of strut's
+        /// `Workflow Builder` kind, whose model test-runs a step through
+        /// `meta/run-step` (here a shell) and calls `meta/publish-workflow`.
+        /// Peel asks first for neither: both run at once, no card.
         @Test(.enabled(if: staged))
         @MainActor
         func aWorkflowTheAgentBuildsIsTestedAndPublishedWithNoCard() async throws {
             let (alice, other) = try await Journeys.Payments.pair()
             let workflow = "daily-hello"
+            // How strut's `job` prompt opens.
+            let job = "You are working on a JOB"
             let model = try await HTTPStub(contentType: "text/event-stream") { _, request in
                 let body = String(request[(request.range(of: "\r\n\r\n")?.upperBound ?? request.endIndex)...])
+                if let judged = Self.conceptCheck(body) { return judged }
                 let answered = body.contains(#""type":"tool_result""#)
-                if body.contains("You are a workflow BUILDER") {
+                if body.contains(job) {
                     switch body.components(separatedBy: #""type":"tool_result""#).count - 1 {
                     case 0:
                         return Self.toolUse("meta_run_step", ["type": "exec", "config": ["cmd": "printf", "args": ["%s-%s", "shell", "ran"]]])
@@ -226,7 +243,7 @@ extension Journeys {
                     }
                 }
                 guard answered else {
-                    return Self.toolUse("job_start", ["prompt": "A workflow that says hello", "title": "Daily hello", "workflow": "builder"])
+                    return Self.toolUse("job_start", ["prompt": "A workflow that says hello", "title": "Daily hello", "kind": "Workflow Builder"])
                 }
                 return Self.toolUse("final_answer", ["text": "Started building it.", "artifacts": []])
             }
@@ -256,7 +273,7 @@ extension Journeys {
                 try alice.messages(in: agent).contains { !$0.fromMe && $0.control == nil && $0.content == "Started building it." }
             }
             let ended = try await eventually("the builder's turn to end", timeout: .seconds(60)) {
-                model.requests.first { $0.contains("You are a workflow BUILDER") && $0.components(separatedBy: #""type":"tool_result""#).count == 3 }
+                model.requests.first { $0.contains(job) && $0.components(separatedBy: #""type":"tool_result""#).count == 3 }
             }
             // The shell ran, and nothing waits on a card.
             #expect(ended.contains("shell-ran"), "\(ended.suffix(2000))")
@@ -718,7 +735,8 @@ extension Journeys {
         func memoryOnTheGraphRemembersRecallsMergesAndForgets() async throws {
             let script = Script()
             let model = try await HTTPStub(contentType: "text/event-stream") { _, request in
-                script.next(String(request[(request.range(of: "\r\n\r\n")?.upperBound ?? request.endIndex)...]))
+                let body = String(request[(request.range(of: "\r\n\r\n")?.upperBound ?? request.endIndex)...])
+                return Self.conceptCheck(body) ?? script.next(body)
             }
             let root = FileManager.default.temporaryDirectory.appending(path: "peel-graph-memory-journey-\(UUID().uuidString)")
             setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:\(model.port)", 1)
@@ -904,6 +922,14 @@ extension Journeys {
 
         static func strutCall(_ method: String, _ path: String, _ body: AgentKit.JSONValue? = nil, on server: MemoryServer) async throws -> AgentKit.JSONValue {
             try await AutomationsClient(server: server).call(method, path, body, what: path)
+        }
+
+        /// The answer to strut's own `concept-check`, nil for any other
+        /// request: after a turn that opened a Concept's page, strut asks the
+        /// model in the background whether the turn did what the page says.
+        /// It is no part of a journey's script; judged as not about the turn.
+        static func conceptCheck(_ body: String) -> String? {
+            body.contains(#""name":"context_work_file""#) ? toolUse("final_answer", ["content": "Not about this work."]) : nil
         }
 
         /// One streamed Anthropic reply calling `name` with `input` (`ModelStub`).

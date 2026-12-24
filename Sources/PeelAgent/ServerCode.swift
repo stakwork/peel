@@ -89,7 +89,7 @@ public struct ServerCode: Equatable, Sendable {
     }
 
     /// The server through the tunnel's port on this Mac, for its approvals.
-    public func door(port: Int) -> RunStore.Door? { RunStore.Door(port: port, token: token) }
+    public func door(port: Int) -> RunStore.Door? { RunStore.Door(port: port, token: token, server: server, signKey: key) }
 
     /// The code strut gets: the same server, at the tunnel's port on this Mac.
     func forStrut(port: Int) throws -> String {

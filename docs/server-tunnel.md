@@ -54,6 +54,8 @@ app page > strut > 127.0.0.1:port > peel-tunnel == WireGuard ==> the server's do
 - The code never says what software to run here. The person picks the app's
   file. Any app that asks for the server's code can use the server, and Add app
   says so (Can use: Private server).
+- strut's steps ask Peel for a closer look through a second port, `LookDoor`, with
+  a token of its own (docs/strut-run.md, "An hour of looking").
 - Who may do what on the server is the server's to decide, from signatures.
   The connection alone gives no such right.
 

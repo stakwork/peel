@@ -26,6 +26,8 @@ final class ServerState {
     /// Setting it up from here, and what its owner does since (docs/server-setup.md).
     var owner: ServerOwner?
     @ObservationIgnored let tunnel = ServerTunnel()
+    /// Where strut's steps ask for a closer look; new each time strut gets the code.
+    @ObservationIgnored var lookDoor: LookDoor?
     /// strut has the code, at the tunnel's port of now.
     @ObservationIgnored var given = false
     @ObservationIgnored var settling = false
@@ -38,6 +40,7 @@ final class ServerState {
         opening?.cancel()
         opening = nil
         tunnel?.stop()
+        lookDoor = nil
         owner?.close()
         owner = nil
         given = false
@@ -187,8 +190,26 @@ extension AppModel {
             return PeelError.noted(error, couldNot: String(localized: "keep the code"))
         }
         server.adding = false
+        // An hour, and a question, were for the one before.
+        serverLooks.change()
         connectServer()
         return nil
+    }
+
+    /// Which model the answer to `ask` goes to: a coding agent or a model
+    /// picked for the turn, or the connected model.
+    private func reader(of ask: LookAsk) -> String? {
+        if let agent = ask.agent {
+            let known = ["claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "goose": "Goose", "opencode": "OpenCode"]
+            return TextLine.clean([known[agent] ?? agent, ask.model.map { "(\($0))" }].compactMap { $0 }.joined(separator: " "), max: 100)
+        }
+        let connection = self.agent?.connection
+        if var picked = ask.model {
+            // Jamie's app names the provider too: `anthropic/claude-…`.
+            if let own = connection.map({ $0.provider.id + "/" }), picked.hasPrefix(own) { picked.removeFirst(own.count) }
+            if picked != connection?.model { return TextLine.clean(connection?.provider.modelName(picked) ?? picked, max: 100) }
+        }
+        return connection.map { "\($0.provider.modelName($0.model)) (\($0.provider.name))" }
     }
 
     // MARK: One set up from here
@@ -210,6 +231,11 @@ extension AppModel {
         let client = AutomationsClient(server: strut)
         if !server.given {
             try await client.setServer(code, port: port)
+            let looks = serverLooks
+            looks.reader = { [weak self] in self?.reader(of: $0) }
+            let door = try await LookDoor { [weak looks] in await looks?.answer($0) ?? Data() }
+            try await client.useLookDoor(door)
+            server.lookDoor = door
             // Another tunnel meanwhile: it tells strut of its own port.
             guard server.owner === owner, server.tunnel?.port == port else { return }
             server.given = true
@@ -305,6 +331,9 @@ extension AppModel {
         // Or it may give strut the code again.
         server.opening?.cancel()
         do {
+            // While the tunnel is there to tell it through. No look, and no question, until it is gone.
+            await serverLooks.leave()
+            defer { serverLooks.close() }
             try await AutomationsClient(server: strut).removeServer()
             // What may be approved there first: the next one may be anyone's.
             try runApprovals.remove()

@@ -31,6 +31,8 @@ struct RunFixture {
     var grantSigner = Self.bob
     var holder = Self.pub(Self.mine)
     var proof = "sign"
+    /// How many more layers this Peel may put on top.
+    var pass: Int64 = 0
 
     static func json(_ text: String) -> SignedJSON { try! SignedJSON(Data(text.utf8)) }
 
@@ -63,7 +65,7 @@ struct RunFixture {
     /// `holder` is a key, or whatever a test puts there.
     func grant(levels: [String], servers: [String], signer: Curve25519.Signing.PrivateKey,
                holder: SignedJSON, lasts: TimeInterval, limits: [String: Int64] = [:],
-               workflows: [String]? = nil, proof: String = "sign") -> SignedJSON {
+               workflows: [String]? = nil, proof: String = "sign", pass: Int64 = 0) -> SignedJSON {
         var terms: [String: SignedJSON] = [
             "who": .string("Alice"), "servers": .array(servers.map(SignedJSON.string)), "levels": .array(levels.map(SignedJSON.string)),
         ]
@@ -72,7 +74,7 @@ struct RunFixture {
         var layer: [String: SignedJSON] = [
             "nonce": .string(String(repeating: "ab", count: 16)), "from": .int(Self.seconds(date.addingTimeInterval(-86_400))),
             "until": .int(Self.seconds(date.addingTimeInterval(lasts))), "holder": holder,
-            "proof": .string(proof), "pass": .int(0), "terms": .object(terms),
+            "proof": .string(proof), "pass": .int(pass), "terms": .object(terms),
         ]
         layer["sigs"] = Self.sigs("layer", .object([
             "v": .int(1), "org": .string("stakwork"), "app": .string("strut-run"), "prev": .string(""), "layer": .object(layer),
@@ -83,7 +85,7 @@ struct RunFixture {
     /// The permission given to this Peel.
     var permission: String {
         String(decoding: grant(levels: levels, servers: ["lsp"], signer: grantSigner, holder: holder, lasts: grantLasts,
-                               limits: limits, workflows: workflows, proof: proof).canonical, as: UTF8.self)
+                               limits: limits, workflows: workflows, proof: proof, pass: pass).canonical, as: UTF8.self)
     }
 
     static func action(_ name: String, title: String, steps: String, input: String, level: String = "fix", does: String = "{}") -> SignedJSON {

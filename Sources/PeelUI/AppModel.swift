@@ -475,7 +475,9 @@ public final class AppModel {
     public let boxes = Boxes()
     public let stadeumSignIn = StadeumSignInController()
     /// A server's requests waiting for this person's approval (docs/strut-run.md).
-    public let runApprovals = RunApprovals()
+    public let runApprovals: RunApprovals
+    /// The assistant looking closer at that server, for as long as the person allowed.
+    public let serverLooks: ServerLooks
     /// The proposals shown as cards: in the agent chat, Peel's own strut's
     /// and the person's on each linked box; in a tribe, under Jamie's
     /// post; as last read (`ProposalWatch`).
@@ -625,6 +627,8 @@ public final class AppModel {
 
     init(platform: Platform, profile: Profile?, initialNotice: String? = nil) {
         self.platform = platform
+        runApprovals = RunApprovals()
+        serverLooks = ServerLooks(runApprovals)
         notifier = Notifier(presence: platform.presence)
         calls = CallStore(provider: platform.calls)
         talk = TalkStore(provider: platform.calls)
@@ -1940,6 +1944,7 @@ public final class AppModel {
         closeWallet()
         boxes.close()
         boxes.sign = nil
+        serverLooks.close()
         runApprovals.close()
         stadeumSignIn.close()
         stadeumSignIn.sign = nil

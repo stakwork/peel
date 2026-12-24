@@ -104,7 +104,7 @@ id runs at most once. One the store took is not asked about again. Decline signs
 The assistant can look closer at the server (why a payment failed, say) without
 one Touch ID for each look. The person allows it once, for an hour.
 
-1. Its step `server/look` (`ServerStep`, with `server/looks` for the list) asks
+1. Its step `server/ask` (`ServerStep`, with `server/questions` for the list) asks
    Peel through `LookDoor`: one route on 127.0.0.1, at a port and with a token new
    each time, in strut's secrets while there is a server.
 2. Peel reads which looks there are from what the server itself signed, and checks

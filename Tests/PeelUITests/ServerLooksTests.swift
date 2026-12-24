@@ -53,7 +53,7 @@ struct ServerLooksTests {
         return looks.question!
     }
 
-    private static let explain = #"{"look":"explain-bed","input":{"bed":"roses"}}"#
+    private static let explain = #"{"question":"explain-bed","input":{"bed":"roses"}}"#
     private static let done = LookReply.done(Data(#"{"dry":true}"#.utf8))
 
     /// Allows the first look: the hour is on.
@@ -68,9 +68,9 @@ struct ServerLooksTests {
         let (looks, _, _) = try await open()
         guard case .done(let data) = await ask(looks, "{}"), let list = try? SignedJSON(data) else { Issue.record("no list"); return }
         // Never what changes something, nor what runs by itself.
-        let names = list.object?["looks"]?.array?.compactMap { $0.object?["name"]?.string }
+        let names = list.object?["questions"]?.array?.compactMap { $0.object?["name"]?.string }
         #expect(names == ["explain-bed", "list-beds"])
-        let field = list.object?["looks"]?.array?.first?.object?["input"]?.object?["bed"]
+        let field = list.object?["questions"]?.array?.first?.object?["input"]?.object?["bed"]
         #expect(field == F.json(#"{"label":"Bed","type":"string","pattern":"[a-z]{1,8}"}"#))
         #expect(looks.question == nil && presence.reasons.isEmpty)
     }
@@ -79,7 +79,7 @@ struct ServerLooksTests {
         let (looks, _, store) = try await open()
         try await running(store) {
             async let first = ask(looks, Self.explain)
-            async let second = ask(looks, #"{"look":"list-beds"}"#)
+            async let second = ask(looks, #"{"question":"list-beds"}"#)
             let plan = try await question(looks).plan
             #expect(plan.server == "lsp" && plan.minutes == 60 && plan.looks.map(\.title) == ["Look closer at bed …", "List the beds"])
             #expect(store.requests.isEmpty)
@@ -142,8 +142,8 @@ struct ServerLooksTests {
     /// itself, one there is none of, and a value outside its limits.
     @Test func whatIsNoLookIsNeverAskedAbout() async throws {
         let (looks, _, store) = try await open()
-        for asked in [#"{"look":"open-channel","input":\#(F.openInput)}"#, #"{"look":"watch"}"#, #"{"look":"nope"}"#,
-                      #"{"look":"explain-bed"}"#, #"{"look":"explain-bed","input":{"bed":"ROSES 1"}}"#, #"{"look":"list-beds","server":"other"}"#, "no"] {
+        for asked in [#"{"question":"open-channel","input":\#(F.openInput)}"#, #"{"question":"watch"}"#, #"{"question":"nope"}"#,
+                      #"{"question":"explain-bed"}"#, #"{"question":"explain-bed","input":{"bed":"ROSES 1"}}"#, #"{"question":"list-beds","server":"other"}"#, "no"] {
             guard case .failed = await ask(looks, asked) else { Issue.record("taken: \(asked)"); continue }
         }
         #expect(looks.question == nil && store.requests.isEmpty)
@@ -184,7 +184,7 @@ struct ServerLooksTests {
     @Test func itEndsWithThisMacsOwnPermission() async throws {
         let (looks, _, store) = try await open { $0.grantLasts = 120 }
         try await running(store) {
-            async let first = ask(looks, #"{"look":"list-beds","hours":8}"#)
+            async let first = ask(looks, #"{"question":"list-beds","hours":8}"#)
             // And the question says so.
             let minutes = try await question(looks).plan.minutes
             #expect((1...2).contains(minutes))
@@ -244,7 +244,7 @@ struct ServerLooksTests {
         let (looks, _, store) = try await open()
         store.objects.withLock { $0["servers/lsp/workflows/list-beds.json"] = $0["servers/lsp/workflows/explain-bed.json"] }
         guard case .done(let data) = await ask(looks, "{}"), let list = try? SignedJSON(data) else { Issue.record("no list"); return }
-        #expect(list.object?["looks"]?.array?.count == 1)
+        #expect(list.object?["questions"]?.array?.count == 1)
         async let first = ask(looks, Self.explain)
         _ = try await question(looks)
         looks.allow()
@@ -268,7 +268,7 @@ struct ServerLooksTests {
         // One that names its actions hands on only the looks among them.
         let (looks, _, _) = try await open { $0.workflows = ["open-channel", "list-beds"] }
         guard case .done(let data) = await ask(looks, "{}"), let list = try? SignedJSON(data) else { Issue.record("no list"); return }
-        #expect(list.object?["looks"]?.array?.compactMap { $0.object?["name"]?.string } == ["list-beds"])
+        #expect(list.object?["questions"]?.array?.compactMap { $0.object?["name"]?.string } == ["list-beds"])
     }
 
     @Test func removingTheServerEndsAllOfIt() async throws {
@@ -416,7 +416,7 @@ struct ServerLooksTests {
             looks.decline()
             #expect(await next == .denied)
             // One that did not change is still allowed.
-            #expect(await ask(looks, #"{"look":"list-beds"}"#) == Self.done)
+            #expect(await ask(looks, #"{"question":"list-beds"}"#) == Self.done)
         }
     }
 

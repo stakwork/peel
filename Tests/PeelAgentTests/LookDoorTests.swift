@@ -41,7 +41,7 @@ struct LookDoorTests {
     @Test func theStepsAreForTheAssistantAlone() throws {
         let config = try #require(try? JSONSerialization.jsonObject(with: Orchestrator.hostConfig()) as? [String: Any])
         let tools = { (agent: String) in (config[agent] as? [String: Any])?["tools"] as? [String] ?? [] }
-        #expect(Set(["server/looks", "server/look"]).isSubset(of: tools("orchestrator")))
+        #expect(Set(["server/questions", "server/ask"]).isSubset(of: tools("orchestrator")))
         // An automation can start a job.
         #expect(!tools("job").contains { $0.hasPrefix("server/") })
         #expect(!Orchestrator.automationRunTools.contains { $0.hasPrefix("server/") })

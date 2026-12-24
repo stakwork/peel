@@ -21,7 +21,7 @@ extension Journeys {
                 if last.contains("not allow looking") { return ModelStub.toolUse("final_answer", ["text": "Ok.", "artifacts": []]) }
                 if body.contains("JOB_DONE") || body.contains("PICKED") {
                     return last.contains(#""type":"tool_result""#) && last.contains("denied") ? ModelStub.toolUse("final_answer", ["text": "Ok.", "artifacts": []])
-                        : ModelStub.toolUse("server_look", ["look": "list-payments"])
+                        : ModelStub.toolUse("server_ask", ["question": "list-payments"])
                 }
                 return body.contains(#""type":"tool_result""#) ? ModelStub.toolUse("final_answer", ["text": "Started.", "artifacts": []])
                     : ModelStub.toolUse("job_start", ["title": "Work", "prompt": "JOB_MARK do it"])
@@ -48,7 +48,7 @@ extension Journeys {
             try await alice.engine.sendText("Start the work", to: agent.pubkey)
             for _ in 0..<300 where asked.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(200)) }
             let woken = try AgentKit.JSONValue(parsing: #require(asked.withLock { $0.first }))
-            #expect(woken["look"] == "list-payments" && woken["wake"] == true && woken["model"] == nil && woken["agent"] == nil)
+            #expect(woken["question"] == "list-payments" && woken["wake"] == true && woken["model"] == nil && woken["agent"] == nil)
             let had = asked.withLock { $0.count }
             _ = try await client.call("POST", "workflows/orchestrator/run",
                                       ["input": ["prompt": "PICKED look at my node"], "params": ["model": "claude-haiku-4-5"]], what: "the turn")

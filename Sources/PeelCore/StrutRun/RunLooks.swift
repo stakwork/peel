@@ -222,7 +222,7 @@ public struct LookAsk: Sendable {
     /// Nil for anything else.
     public init?(_ data: Data) {
         guard var fields = try? SignedFields(SignedJSON(data)) else { return nil }
-        let (look, input, hours) = (fields.optional("look"), fields.optional("input"), fields.optional("hours"))
+        let (look, input, hours) = (fields.optional("question"), fields.optional("input"), fields.optional("hours"))
         let (turn, wake, agent, model) = (fields.optional("turn"), fields.optional("wake"), fields.optional("agent"), fields.optional("model"))
         guard [turn, agent, model].allSatisfy({ $0 == nil || $0?.string != nil }) else { return nil }
         (self.turn, isWake, self.agent, self.model) = (turn?.string, wake == .bool(true), agent?.string, model?.string)
@@ -237,10 +237,10 @@ public struct LookAsk: Sendable {
     /// before anyone is asked, so nobody says yes to what can't be sent.
     public func find(on store: RunStore) async throws -> Found {
         let looks = try await store.looks()
-        guard let look else { return .list(.done(SignedJSON.object(["looks": .array(looks.map(\.json))]).canonical)) }
+        guard let look else { return .list(.done(SignedJSON.object(["questions": .array(looks.map(\.json))]).canonical)) }
         guard let one = looks.first(where: { $0.id == look }) else {
             throw LookProblem(looks.isEmpty ? "There is nothing more this Mac may look at on the server."
-                : "There is no look \(TextLine.clean(look, max: 60)). There are: \(looks.map(\.id).joined(separator: ", ")).")
+                : "There is no question \(TextLine.clean(look, max: 60)). There are: \(looks.map(\.id).joined(separator: ", ")).")
         }
         _ = try one.action.values(input)
         return .look(Ready(look: one, input: input, looks: looks, hours: hours))

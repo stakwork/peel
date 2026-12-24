@@ -21,7 +21,7 @@ enum ServerPage {
     static let prompt = """
         For anything about the user's own server (setting one up, connecting to it, letting someone else use it, renewing it, \
         a server that does not answer), first read the Concept page "\(title)" and go by it, not by what you remember. When something on that server went wrong or \
-        needs explaining, search for the page on its kind of server, and look yourself with server/looks and server/look before \
+        needs explaining, search for the page on its kind of server, and ask the server itself with server/questions and server/ask before \
         you name a cause. Say what the answers don't show.
         """
 
@@ -108,7 +108,7 @@ enum ServerPage {
           the new one, and sends a new one (**Copy their code**) to everyone they let in.
         - **A new version of the app.** **Update app…**. If the server will do something
           new, they approve it first. If its program changed, Peel shows a new line to paste.
-        - **You looking closer.** When you use server/look, Peel asks them once, with Touch ID,
+        - **You looking closer.** When you use server/ask, Peel asks them once, with Touch ID,
           and you may then look for an hour. It changes nothing on the server. Peel shows the
           time left at the bottom, with **Stop**. Everyone let in to the server can read the
           answers there for 30 days. A job you start can't look.

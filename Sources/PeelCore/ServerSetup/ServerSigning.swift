@@ -7,9 +7,10 @@ public struct ServerSigning: Sendable, Equatable {
     /// Something the server will do by itself or when asked.
     public struct Action: Sendable, Equatable, Identifiable {
         public let id: String
-        public let title: String
-        /// What it changes, in its maker's words; none for one that only looks.
-        public let effects: [String]
+        /// What it does, in its maker's words: what it changes, or its title.
+        public let does: [String]
+        /// It changes something: only ever once the person approved that one time.
+        public let asksFirst: Bool
     }
 
     /// What it will hold once signed.
@@ -27,8 +28,10 @@ public struct ServerSigning: Sendable, Equatable {
 
     public let can: [String]
     /// What bounds it whatever its maker's words say: the steps that may use
-    /// each pass, and the pass's own limits.
+    /// each pass and the pass's own limits, then each action's steps.
     public let bounds: [String]
+    /// Who else may use the server, by name, when their list is signed too.
+    public let people: [String]
     public let actions: [Action]
     /// When all of it runs out.
     public let until: Date
@@ -263,8 +266,11 @@ extension ServerSetup {
         // The list alone, or all there is.
         var bodies = under == nil ? [:] : approved?.bodies ?? [:]
         for item in items { bodies[item.place] = item.body.canonical }
-        let actions = file.actions.map { ServerSigning.Action(id: $0.name, title: $0.title, effects: $0.level == .look ? [] : $0.effects) }
-        return ServerSigning(can: file.can, bounds: file.passes.map(\.bounds), actions: actions, until: grant.expires, layer: layer, grant: grant, parts: parts,
+        let actions = file.actions.map {
+            ServerSigning.Action(id: $0.name, does: $0.changes.isEmpty ? [$0.openTitle] : $0.changes, asksFirst: $0.level != .look)
+        }
+        let people = items.first { $0.kind == .macs }?.body.object?["macs"]?.array?.compactMap { try? ServerPerson($0).name } ?? []
+        return ServerSigning(can: file.can, bounds: file.passes.map(\.bounds) + file.actions.map(\.bounds), people: people, actions: actions, until: grant.expires, layer: layer, grant: grant, parts: parts,
                              trust: try BaklavaTrust(SignedJSON(trust)), owner: owner,
                              next: Approved(server: server, signKey: signKey, file: file.json.canonical,
                                             grant: grant.json.canonical, bodies: bodies))

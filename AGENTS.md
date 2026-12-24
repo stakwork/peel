@@ -1795,6 +1795,7 @@ quitting before any window opens.
   {"notification": "Offscreen Check"}     // a click on the notification for its newest message from someone else
   {"open": "payments"}                    // the Payments screen, as the rail opens it
   {"open": "message-menu"}                // the open chat's newest row from someone else: its ••• menu
+  {"page": "keys"}                        // the keys that follow go to the web page on screen
   {"key": "f", "mods": ["cmd"]}           // also return, escape, tab, space, delete, up, down, left, right
   {"link": "peel://home-setup?host=…&code=…"}  // a link macOS hands Peel, through its app delegate
   {"type": "green"}

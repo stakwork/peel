@@ -106,6 +106,33 @@ struct AppPackageTests {
         #expect(begun.error == nil && !begun.asked.contains("POST /packages/install"))
     }
 
+    /// Stopped while strut still installs: the old one is not put back over it.
+    @Test func stoppedPartwayPutsNothingBack() async throws {
+        let old = #"{"package":"acme/shop","version":"0.1.0","digest":"sha256:00","door":"install","source":{"ref":"file:/x"},"items":[]}"#
+        let polled = AsyncStream<Void>.makeStream()
+        let stub = try await HTTPStub { _, request in
+            switch (request.components(separatedBy: "\r\n").first ?? "").dropLast(" HTTP/1.1".count) {
+            case "DELETE /packages/acme/shop": return (200, #"{"kept":[]}"#)
+            case "POST /packages/import?install=true": return (200, #"{"install":{"id":"i"}}"#)
+            case "GET /packages/installs":
+                polled.continuation.yield()
+                return (200, #"{"installs":[{"id":"i","status":"running"}]}"#)
+            // Not in yet.
+            case "GET /packages?light=1": return (200, #"{"packages":[]}"#)
+            default: return (200, #"{"install":{"id":"back"}}"#)
+            }
+        }
+        defer { stub.stop() }
+        let base = try #require(URL(string: "http://127.0.0.1:\(stub.port)"))
+        let client = AutomationsClient(server: try #require(MemoryServer(base: base, key: "k")))
+        let app = try Self.read("[\(old)]")
+        let adding = Task { try await client.addApp(Data("zip".utf8), app) }
+        for await _ in polled.stream { break }
+        adding.cancel()
+        await #expect(throws: AutomationsClient.Unsure.self) { try await adding.value }
+        #expect(!stub.requests.contains { $0.hasPrefix("POST /packages/install ") })
+    }
+
     @Test func theOldOneComesBackOnlyWhenTheNewOneFailed() async throws {
         let failed = try await replace(import: #"{"install":{"id":"i"}}"#, installs: { _ in #"{"id":"i","status":"failed","error":"no such step"}"# }, here: nil)
         #expect(failed.error == "no such step" && failed.asked.contains("POST /packages/install"))

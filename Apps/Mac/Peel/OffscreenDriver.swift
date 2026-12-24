@@ -15,7 +15,7 @@ import WebKit
 /// The script is JSON lines, one step each (blank and `//` lines skipped):
 /// `{"select": "a chat's name"}` (or its chat id, or an app's id,
 /// `WorkspaceApp.id`; sets the destination a click on its chat list row or rail button sets), `{"open": "send-sats"}` (what a button with no
-/// shortcut opens), `{"key": "f", "mods": ["cmd"]}`, `{"type": "text"}`, `{"wait": 0.5}`,
+/// shortcut opens), `{"page": "keys"}` (what follows is typed in the web page on screen), `{"key": "f", "mods": ["cmd"]}`, `{"type": "text"}`, `{"wait": 0.5}`,
 /// `{"snapshot": "name"}`, `{"notification": "a chat's name"}` (a click on
 /// the notification for its newest message from someone else).
 ///
@@ -68,7 +68,7 @@ final class OffscreenDriver {
     private struct Step: Decodable {
         var select, open, notification, key, type, snapshot, link: String?
         var probe, thread, close, expect, signal, list, note, reveal, appearance, agent, unread, server: String?
-        var mcp, name, url, token, proposal, approval, file: String?
+        var mcp, name, url, token, proposal, approval, file, page: String?
         var mods: [String]?
         var wait, duration, scroll, overscroll, width, over, back, next, wheel: Double?
         var scrollTo, steps, hover, turns: Int?
@@ -77,7 +77,7 @@ final class OffscreenDriver {
 
         enum CodingKeys: String, CodingKey {
             case select, open, notification, key, type, snapshot, link, probe, thread, close, expect, signal, note, reveal
-            case appearance, agent, wheel, turns, unread, mcp, name, url, token, proposal, approval, file, server
+            case appearance, agent, wheel, turns, unread, mcp, name, url, token, proposal, approval, file, server, page
             case mods, wait, scroll, overscroll, width, over, back, scrollTo, jump, steps, next, hover
             case list = "in", duration = "for", submit = "return"
         }
@@ -205,6 +205,10 @@ final class OffscreenDriver {
             try await notification(name)
         } else if let key = step.key {
             try post(key, modifiers: try modifiers(step.mods ?? []))
+        } else if step.page != nil {
+            // `{"page": "keys"}`: what is typed next goes to the web page on screen, as after a click in it.
+            guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }), let view = window.contentView,
+                  let web = webViews(in: view).first, window.makeFirstResponder(web) else { throw Failure(description: "no page to type in") }
         } else if let link = step.link {
             // As macOS hands Peel a `peel://` link it was opened with.
             // Through SwiftUI's own delegate, which hands it to `AppDelegate`.
@@ -396,7 +400,7 @@ final class OffscreenDriver {
     /// One set up from here (`ServerSetupViews`): `"set-up"` picks the app's file `url`,
     /// `"start"` types the address `name` and writes the line to the file `file`, `"code"` pastes
     /// the code in the file `url`, `"review"` waits up to two minutes for what there is to approve,
-    /// `"approve"`, `"renew"`, `"line"` (Show the line), `"cancel"`, `"details"` opens what an approval covers, `"person-add"` and `"person-close"` its form, `"person"` lets in the Mac whose key is in the file
+    /// `"approve"`, `"renew"`, `"line"` (Show the line, written to `file` when given), `"cancel"`, `"details"` opens what an approval covers, `"person-add"` and `"person-close"` its form, `"person"` lets in the Mac whose key is in the file
     /// `url` as `name`, `"person-code"` writes their code to `file`, `"person-remove"` takes `name` out, `"done"` waits for the app.
     private func server(_ what: String, _ step: Step) async throws {
         guard let model = model() else { throw Failure(description: "no account open") }
@@ -442,7 +446,9 @@ final class OffscreenDriver {
             for _ in 0..<480 where model.server.owner?.setup?.stage != .done || model.server.status != .connected { try await Task.sleep(for: .milliseconds(250)) }
         case "approve": Offscreen.log("drive: approved \(await model.asServerOwner { await $0.approve() })")
         case "renew": Offscreen.log("drive: renewed \(await model.asServerOwner { await $0.renew() })")
-        case "line": model.showServerLine()
+        case "line":
+            model.showServerLine()
+            if let out = step.file { try model.server.owner?.setup?.line?.write(toFile: out, atomically: true, encoding: .utf8) }
         case "cancel": model.leaveServerUpdate()
         case "person-add": model.server.addingPerson = true
         case "person-close": model.server.addingPerson = false

@@ -64,7 +64,14 @@ public final class RunApprovals {
     /// The one server's objects, through its tunnel.
     private var reached: RunStore? { (own?.store ?? store)?.through(door) }
 
-    func open(_ profile: Profile) { open(kept: profile.runStores, keeper: profile.approvalKey) }
+    func open(_ profile: Profile) {
+        // A link may be waiting already: a server set up here is known before
+        // the tunnel to it is there, which brings its owner's own.
+        if let setup = try? ServerSetup.read(profile.serverSetup), setup.ends != nil {
+            own = Own(store: setup.store(through: nil), keeper: profile.serverOwner) { _ in }
+        }
+        open(kept: profile.runStores, keeper: profile.approvalKey)
+    }
 
     func open(kept: any SecretItem, keeper: any ApprovalKeeper) {
         self.kept = kept
@@ -138,8 +145,10 @@ public final class RunApprovals {
     }
 
     /// The same signed request once more.
-    public func sendAgain() {
+    public func sendAgain(at now: Date = Date()) {
         guard case .unsent(let review, let request, _) = stage else { return }
+        // The store would take it, and the server never do it.
+        guard review.expires > now else { return leave(.refused(RunProblem.ranOut.description)) }
         stage = .approving(review)
         work = Task { await send(request, for: review) }
     }

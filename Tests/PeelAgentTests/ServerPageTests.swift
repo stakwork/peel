@@ -28,6 +28,13 @@ struct ServerPageTests {
     @Test(.enabled(if: FileManager.default.fileExists(atPath: BundledStrut.staged.appending(path: "build/steps/lib/automation/create.js").path)),
           .timeLimit(.minutes(3)), arguments: [false, true])
     func onlyPeelsOwnPageIsReplaced(theirs: Bool) async throws {
+        // An older strut fails here in ways that say nothing (no such step).
+        let repo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let pinned = try String(contentsOf: repo.appending(path: "Vendor/strut.lock"), encoding: .utf8)
+            .split(separator: "\n").first { !$0.hasPrefix("#") }.map(String.init)
+        let desktop = try JSONSerialization.jsonObject(with: Data(contentsOf: BundledStrut.staged.appending(path: "desktop.json"))) as? [String: Any]
+        try #require(desktop?["strut"] as? String == pinned,
+                     "The strut staged at \(BundledStrut.staged.path) is not the one in Vendor/strut.lock: run scripts/stage-strut.sh, or point PEEL_STRUT_STAGE at one that is")
         let root = FileManager.default.temporaryDirectory.appending(path: "peel-page-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let strut = try #require(BundledStrut(folder: BundledStrut.staged, data: root.appending(path: "data"),

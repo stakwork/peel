@@ -110,7 +110,8 @@ enum ServerPage {
           new, they approve it first. If its program changed, Peel shows a new line to paste.
         - **You looking closer.** When you use server/look, Peel asks them once, with Touch ID,
           and you may then look for an hour. It changes nothing on the server. Peel shows the
-          time left at the bottom, with **Stop**.
+          time left at the bottom, with **Stop**. Everyone let in to the server can read the
+          answers there for 30 days. A job you start can't look.
         - **Requests.** When something on the server waits for a yes, its link opens in
           Peel, which shows it and asks for Touch ID.
         - **Remove** beside the server forgets it on this Mac. It doesn't stop the server, and

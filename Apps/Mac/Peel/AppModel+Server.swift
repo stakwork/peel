@@ -190,8 +190,20 @@ extension AppModel {
             return PeelError.noted(error, couldNot: String(localized: "keep the code"))
         }
         server.adding = false
+        // An hour was for the one before.
+        serverLooks.stop()
         connectServer()
         return nil
+    }
+
+    /// Which model the answer to `ask` goes to: a coding agent picked for the
+    /// turn, or the connected model.
+    private func reader(of ask: LookAsk) -> String? {
+        if let agent = ask.agent {
+            let known = ["claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "goose": "Goose", "opencode": "OpenCode"]
+            return TextLine.clean([known[agent] ?? agent, ask.model.map { "(\($0))" }].compactMap { $0 }.joined(separator: " "), max: 100)
+        }
+        return self.agent?.connection.map { "\($0.provider.modelName($0.model)) (\($0.provider.name))" }
     }
 
     // MARK: One set up from here
@@ -214,6 +226,7 @@ extension AppModel {
         if !server.given {
             try await client.setServer(code, port: port)
             let looks = serverLooks
+            looks.reader = { [weak self] in self?.reader(of: $0) }
             let door = try await LookDoor { [weak looks] in await looks?.answer($0) ?? Data() }
             try await client.useLookDoor(door)
             server.lookDoor = door
@@ -312,9 +325,9 @@ extension AppModel {
         // Or it may give strut the code again.
         server.opening?.cancel()
         do {
+            // While the tunnel is there to tell it through.
+            await serverLooks.leave()
             try await AutomationsClient(server: strut).removeServer()
-            serverLooks.stop()
-            serverLooks.close()
             // What may be approved there first: the next one may be anyone's.
             try runApprovals.remove()
             // Then the code: one left with no setup beside it would pass for a server connected by hand.

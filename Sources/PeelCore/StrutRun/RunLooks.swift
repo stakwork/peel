@@ -31,7 +31,6 @@ public struct LookProblem: Error, Equatable, CustomStringConvertible {
         This Mac's permission does not let the assistant look closer at the server. The user needs a new code from whoever runs it.
         """)
     public static let over = LookProblem("The time the user allowed is over. Ask again.")
-    public static let stopped = LookProblem("The user stopped the looking.")
     static let slow = LookProblem("The server took the request, but has not answered yet.")
 }
 
@@ -42,7 +41,9 @@ public struct LookPlan: Sendable, Equatable {
 
     public let server: String
     public let looks: [RunLook]
-    public let hours: Int
+    /// How long it is for: what was asked, or less when this Mac's own
+    /// permission ends before.
+    public let minutes: Int
     /// The permission the hour's is put on top of; nil when this Mac's key is
     /// the organization's own, which signs a first layer.
     let under: RunPermission?
@@ -53,7 +54,7 @@ public struct LookPlan: Sendable, Equatable {
     public func open(with keeper: any ApprovalKeeper, reason: String, now: @escaping @Sendable () -> Date = { Date() }) async throws -> LookHour {
         let mine = Curve25519.Signing.PrivateKey()
         let start = Int64(now().timeIntervalSince1970)
-        let until = min(start + Int64(hours) * 3600, under.map { Int64($0.expires.timeIntervalSince1970) } ?? .max)
+        let until = min(start + Int64(minutes) * 60, under.map { Int64($0.expires.timeIntervalSince1970) } ?? .max)
         guard until > start else { throw RunProblem.permissionExpired }
         var layer: [String: SignedJSON] = [
             // A little before: the server's clock may be behind.
@@ -78,32 +79,36 @@ public struct LookPlan: Sendable, Equatable {
         // Read back as the server will.
         let permission = try RunPermission(grant)
         try permission.check(trust, now: now())
-        return LookHour(server: server, permission: permission, key: mine)
+        return LookHour(server: server, looks: looks, permission: permission, key: mine)
     }
 }
 
 /// The hour while it lasts. The key is here and nowhere else: gone with it.
 public struct LookHour: Sendable, Equatable {
     public let server: String
+    /// The looks the person was shown, each as it was then.
+    private let looks: [RunLook]
     let permission: RunPermission
     private let key: Curve25519.Signing.PrivateKey
 
     public var until: Date { permission.expires }
     /// Its permission's own id, which **Stop** takes back.
-    var id: String { permission.grant.last.id }
+    public var id: String { permission.grant.last.id }
 
-    fileprivate init(server: String, permission: RunPermission, key: Curve25519.Signing.PrivateKey) {
-        (self.server, self.permission, self.key) = (server, permission, key)
+    fileprivate init(server: String, looks: [RunLook], permission: RunPermission, key: Curve25519.Signing.PrivateKey) {
+        (self.server, self.looks, self.permission, self.key) = (server, looks, permission, key)
     }
+
+    /// Whether the person was shown this very look: one signed since, under
+    /// the same name or a new one, is a new question.
+    func covers(_ look: RunLook) -> Bool { looks.contains { $0.action.hash == look.action.hash && $0.id == look.id } }
 
     public static func == (a: LookHour, b: LookHour) -> Bool { a.id == b.id }
 
     /// A request for `look`, signed: good for two minutes, once.
     func request(_ look: RunLook, _ input: SignedJSON, now: Date) throws -> (id: String, signed: SignedRequest) {
         guard until > now else { throw LookProblem.over }
-        guard permission.covers(workflow: look.id) else {
-            throw LookProblem("The user did not allow \(look.id): it is newer than what they allowed. They can press Stop, then you ask again.")
-        }
+        guard covers(look) else { throw LookProblem("The user did not allow \(look.id).") }
         _ = try look.action.values(input)
         let id = Self.nonce(), start = Int64(now.timeIntervalSince1970) - 30
         let content = BaklavaAction.content(
@@ -164,21 +169,25 @@ extension RunStore {
         guard let server = door?.server, let trust, let permission = runPermission, let key, !looks.isEmpty else { throw LookProblem.notAllowed }
         // The organization's own key signs a first layer: a server set up from this Mac.
         if trust.grants.isSatisfied(by: [key.hex]) {
-            return LookPlan(server: server, looks: looks, hours: hours, under: nil, trust: trust, key: key)
+            return LookPlan(server: server, looks: looks, minutes: hours * 60, under: nil, trust: trust, key: key)
         }
         try check(permission, key: key, now: now)
         guard permission.covers(server: server), permission.allows(.look), permission.grant.last.pass > 0 else { throw LookProblem.notAllowed }
-        return LookPlan(server: server, looks: looks, hours: hours, under: permission, trust: trust, key: key)
+        let left = Int((permission.expires.timeIntervalSince(now) / 60).rounded(.up))
+        return LookPlan(server: server, looks: looks, minutes: min(hours * 60, left), under: permission, trust: trust, key: key)
     }
 
-    /// Takes one look and waits for the server's own signed answer.
-    func take(_ look: RunLook, _ input: SignedJSON, in hour: LookHour, within: Duration = .seconds(45)) async throws -> SignedJSON {
+    /// Takes one look and waits for the server's own signed answer, for as
+    /// long as `goOn`: the tunnel's port may be another program's after it.
+    func take(_ look: RunLook, _ input: SignedJSON, in hour: LookHour, within: Duration = .seconds(45),
+              while goOn: @Sendable () async -> Bool = { true }) async throws -> SignedJSON {
         guard let door, door.server == hour.server, let signKey = door.signKey else { throw LookProblem.away }
         let (id, request) = try hour.request(look, input, now: Date())
         try await send(request)
         let end = ContinuousClock.now + within
         while ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(500))
+            guard await goOn() else { throw LookProblem.away }
             guard let data = try await get("servers/\(hour.server)/results/\(id).json") else { continue }
             guard let body = try? RunnerSigned.open(data, kind: "result", server: hour.server, signKey: signKey).object,
                   body["id"] == .string(id) else { throw LookProblem("The answer is not signed by the user's server, so it was not used.") }
@@ -201,11 +210,22 @@ public struct LookAsk: Sendable {
     private let look: String?
     private let input: SignedJSON
     private let hours: Int
+    /// The turn that asks, so that a no holds for all of it.
+    public let turn: String?
+    /// The turn is strut's own, a job having ended: the person said nothing.
+    public let isWake: Bool
+    /// The coding agent that reads the answer, and its model; nil for the
+    /// connected model.
+    public let agent: String?
+    public let model: String?
 
     /// Nil for anything else.
     public init?(_ data: Data) {
         guard var fields = try? SignedFields(SignedJSON(data)) else { return nil }
         let (look, input, hours) = (fields.optional("look"), fields.optional("input"), fields.optional("hours"))
+        let (turn, wake, agent, model) = (fields.optional("turn"), fields.optional("wake"), fields.optional("agent"), fields.optional("model"))
+        guard [turn, agent, model].allSatisfy({ $0 == nil || $0?.string != nil }) else { return nil }
+        (self.turn, isWake, self.agent, self.model) = (turn?.string, wake == .bool(true), agent?.string, model?.string)
         guard (try? fields.done()) != nil, look == nil || look?.string != nil, hours == nil || hours?.int != nil else { return nil }
         self.look = look?.string
         self.input = input ?? .object([:])
@@ -237,8 +257,10 @@ public struct LookAsk: Sendable {
         /// What to ask the person: every look there is, not this one alone.
         public func plan(on store: RunStore, key: Data?) throws -> LookPlan { try store.plan(looks, hours: hours, key: key) }
 
-        public func take(on store: RunStore, in hour: LookHour) async throws -> LookReply {
-            .done(try await store.take(look, input, in: hour).canonical)
+        public func isCovered(by hour: LookHour) -> Bool { hour.covers(look) }
+
+        public func take(on store: RunStore, in hour: LookHour, while goOn: @Sendable () async -> Bool) async throws -> LookReply {
+            .done(try await store.take(look, input, in: hour, while: goOn).canonical)
         }
     }
 }
@@ -247,14 +269,15 @@ public struct LookAsk: Sendable {
 public enum LookReply: Sendable, Equatable {
     /// What the server answered, as JSON.
     case done(Data)
-    /// The person said no, or nobody answered.
-    case denied, unanswered
+    /// The person said no, pressed Stop, or did not answer.
+    case denied, stopped, unanswered
     case failed(String)
 
     public var data: Data {
         switch self {
         case .done(let result): Data(#"{"status":"done","result":"#.utf8) + result + Data("}".utf8)
         case .denied: Data(#"{"status":"denied"}"#.utf8)
+        case .stopped: Data(#"{"status":"stopped"}"#.utf8)
         case .unanswered: Data(#"{"status":"unanswered"}"#.utf8)
         case .failed(let why): SignedJSON.object(["status": .string("failed"), "error": .string(why)]).canonical
         }

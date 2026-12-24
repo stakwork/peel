@@ -26,7 +26,10 @@ struct ServerLooksTests {
         fixture.pass = 1
         change(&fixture)
         try approvals.set(fixture.approval, server: "lsp")
-        return (ServerLooks(approvals), approvals, store)
+        let looks = ServerLooks(approvals)
+        looks.reader = { $0.agent ?? "The connected model" }
+        looks.retries = [.milliseconds(50)]
+        return (looks, approvals, store)
     }
 
     /// The runner, for as long as `body` goes on.
@@ -41,7 +44,10 @@ struct ServerLooksTests {
         return try await body()
     }
 
-    private func ask(_ looks: ServerLooks, _ text: String) async -> LookReply { await looks.reply(Data(text.utf8)) }
+    /// As the step asks, in a turn of its own unless `turn` names one.
+    private func ask(_ looks: ServerLooks, _ text: String, turn: String = UUID().uuidString, more: String = "") async -> LookReply {
+        await looks.reply(Data((text == "{}" ? text : text.dropLast() + #","turn":"\#(turn)"\#(more)}"#).utf8))
+    }
     private func question(_ looks: ServerLooks) async throws -> ServerLooks.Question {
         while looks.question == nil { try await Task.sleep(for: .milliseconds(5)) }
         return looks.question!
@@ -75,7 +81,7 @@ struct ServerLooksTests {
             async let first = ask(looks, Self.explain)
             async let second = ask(looks, #"{"look":"list-beds"}"#)
             let plan = try await question(looks).plan
-            #expect(plan.server == "lsp" && plan.hours == 1 && plan.looks.map(\.title) == ["Look closer at bed …", "List the beds"])
+            #expect(plan.server == "lsp" && plan.minutes == 60 && plan.looks.map(\.title) == ["Look closer at bed …", "List the beds"])
             #expect(store.requests.isEmpty)
             try await Task.sleep(for: .milliseconds(100))
             looks.allow()
@@ -177,8 +183,14 @@ struct ServerLooksTests {
     /// Never past this Mac's own permission.
     @Test func itEndsWithThisMacsOwnPermission() async throws {
         let (looks, _, store) = try await open { $0.grantLasts = 120 }
-        let begun = try await running(store) { try await begin(looks) }
-        #expect(begun == Self.done)
+        try await running(store) {
+            async let first = ask(looks, #"{"look":"list-beds","hours":8}"#)
+            // And the question says so.
+            let minutes = try await question(looks).plan.minutes
+            #expect((1...2).contains(minutes))
+            looks.allow()
+            #expect(await first == Self.done)
+        }
         #expect(try #require(looks.hour).until.timeIntervalSinceNow < 121)
     }
 
@@ -211,7 +223,7 @@ struct ServerLooksTests {
         while store.requests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
         looks.stop()
         L.run(store)
-        guard case .failed = await first else { Issue.record("handed over"); return }
+        #expect(await first == .stopped)
     }
 
     /// Anyone let in can write there: nothing is signed for being in the store.
@@ -268,5 +280,125 @@ struct ServerLooksTests {
         #expect(await first == .unanswered)
         #expect(await ask(looks, Self.explain) == .failed(LookProblem.away.description))
         #expect(store.requests.isEmpty && looks.hour == nil)
+    }
+
+    private func revokes(_ store: RunStoreStub) -> Int { store.objects.withLock { $0.keys.count { $0.contains("/revokes/") } } }
+
+    /// Asked again in the same turn, or in one strut wakes by itself, the
+    /// person is not: only once they have written again.
+    @Test func aNoHoldsForTheTurn() async throws {
+        let (looks, _, store) = try await open()
+        async let first = ask(looks, Self.explain, turn: "a")
+        _ = try await question(looks)
+        looks.decline()
+        #expect(await first == .denied)
+        #expect(await ask(looks, Self.explain, turn: "a") == .denied)
+        #expect(await ask(looks, Self.explain, turn: "b", more: #","wake":true"#) == .denied)
+        #expect(looks.question == nil && store.requests.isEmpty)
+        let begun = try await running(store) { try await begin(looks) }
+        #expect(begun == Self.done)
+    }
+
+    @Test func aStopHoldsForTheTurn() async throws {
+        let (looks, _, store) = try await open()
+        try await running(store) {
+            let begun = try await begin(looks)
+            #expect(begun == Self.done)
+            #expect(await ask(looks, Self.explain, turn: "a") == Self.done)
+        }
+        looks.stop()
+        #expect(await ask(looks, Self.explain, turn: "a") == .stopped)
+        #expect(await ask(looks, Self.explain, turn: "b", more: #","wake":true"#) == .denied)
+        #expect(looks.question == nil)
+    }
+
+    /// The question named one model: another is a new question.
+    @Test func theHourIsForTheModelItNamed() async throws {
+        let (looks, _, store) = try await open()
+        try await running(store) {
+            let begun = try await begin(looks)
+            #expect(begun == Self.done)
+            let old = try #require(looks.hour)
+            async let other = ask(looks, Self.explain, more: #","agent":"codex""#)
+            let reader = try await question(looks).reader
+            #expect(reader == "codex")
+            looks.allow()
+            #expect(await other == Self.done)
+            // The hour before it is over on the server too.
+            while store.objects.withLock({ $0["servers/lsp/revokes/\(old.id).json"] }) == nil { try await Task.sleep(for: .milliseconds(5)) }
+            #expect(looks.hour != old)
+        }
+    }
+
+    /// A look signed again since, under the same name, was not what they saw.
+    @Test func aLookThatChangedIsANewQuestion() async throws {
+        let (looks, _, store) = try await open()
+        try await running(store) {
+            let begun = try await begin(looks)
+            #expect(begun == Self.done)
+            let changed = F.action("explain-bed", title: "Read the gardener's notes on {bed}", steps: "garden/notes",
+                                   input: #"{"bed":{"type":"string","pattern":"[a-z]{1,8}","label":"Bed"}}"#, level: "look")
+            store.objects.withLock { for (key, data) in L.objects([changed, L.list]) { $0[key] = data } }
+            async let next = ask(looks, Self.explain)
+            let title = try await question(looks).plan.looks.first?.title
+            #expect(title == "Read the gardener's notes on …")
+            looks.decline()
+            #expect(await next == .denied)
+            // One that did not change is still allowed.
+            #expect(await ask(looks, #"{"look":"list-beds"}"#) == Self.done)
+        }
+    }
+
+    @Test func stopReachesTheServerOnceItIsBack() async throws {
+        let (looks, approvals, store) = try await open()
+        let begun = try await running(store) { try await begin(looks) }
+        #expect(begun == Self.done)
+        approvals.door = nil
+        looks.stop()
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(looks.hour == nil && revokes(store) == 0)
+        approvals.door = store.door
+        while revokes(store) == 0 { try await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    @Test func removingTellsTheServerFirst() async throws {
+        let (looks, approvals, store) = try await open()
+        let begun = try await running(store) { try await begin(looks) }
+        #expect(begun == Self.done)
+        await looks.leave()
+        #expect(revokes(store) == 1 && looks.hour == nil)
+        // And does not wait for one that is away.
+        let again = try await running(store) { try await begin(looks) }
+        #expect(again == Self.done)
+        approvals.door = nil
+        await looks.leave(within: 0.2)
+        #expect(revokes(store) == 1 && looks.hour == nil)
+    }
+
+    @Test func allowWithNoConnectionSaysSo() async throws {
+        let (looks, approvals, store) = try await open()
+        async let first = ask(looks, Self.explain)
+        _ = try await question(looks)
+        approvals.door = nil
+        looks.allow()
+        #expect(looks.question?.problem == "Your server isn't connected now. Try again in a moment." && looks.question?.approving == false)
+        #expect(presence.reasons.isEmpty)
+        // Lost while Touch ID is up: said as it is, not as a Stop.
+        approvals.door = store.door
+        looks.allow()
+        approvals.door = nil
+        #expect(await first == .failed(LookProblem.away.description))
+    }
+
+    /// Its port may be another program's once the tunnel ends: nothing more goes there.
+    @Test func aLookEndsWithTheTunnel() async throws {
+        let (looks, approvals, store) = try await open()
+        async let first = ask(looks, Self.explain)
+        _ = try await question(looks)
+        looks.allow()
+        while store.requests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        approvals.door = nil
+        L.run(store)
+        #expect(await first == .failed(LookProblem.away.description))
     }
 }

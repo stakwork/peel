@@ -16,16 +16,21 @@ struct LookCard: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
         let plan = question.plan
         VStack(alignment: .leading, spacing: Theme.Space.lg) {
-            Text("Let \(assistant) look at \(plan.server) for \(plan.hours) hours?")
+            Group {
+                if plan.minutes % 60 == 0 {
+                    Text("Let \(assistant) look at \(plan.server) for \(plan.minutes / 60) hours?")
+                } else {
+                    Text("Let \(assistant) look at \(plan.server) for \(plan.minutes) minutes?")
+                }
+            }
                 .font(Theme.font(16, .semibold))
                 .fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 FactList(labelWidth: 110) {
                     row(String(localized: "Can see"), plan.looks.map(\.title).joined(separator: "\n"))
                     row(String(localized: "Can change"), String(localized: "Nothing"))
-                    if let connection = model.agent?.connection {
-                        row(String(localized: "Read by"), "\(connection.provider.modelName(connection.model)) (\(connection.provider.name))")
-                    }
+                    if let reader = question.reader { row(String(localized: "Read by"), reader) }
+                    row(String(localized: "Answers"), String(localized: "Stay on \(plan.server) for 30 days, for everyone let in to see"))
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }

@@ -45,7 +45,8 @@ public enum Orchestrator {
         + serverTools
 
     /// Looking closer at the person's own server (`ServerStep`), for the
-    /// orchestrator and its jobs; never an automation, which nobody watches.
+    /// orchestrator alone. Never a job: an automation can start one, and
+    /// nobody watches it.
     static let serverTools = ServerStep.all.map(\.type)
 
     /// strut's graph tools, which hold the agent's memory on the workspace
@@ -345,7 +346,7 @@ public enum Orchestrator {
         let config: [String: AgentKit.JSONValue] = [
             "orchestrator": ["tools": .array((tools + memoryTools + MCPGrants.tools(grants.assistant)).map(AgentKit.JSONValue.string)),
                              "system": .string(system), "model": .null, "approve": approve],
-            "job": ["tools": .array((serverTools + MCPGrants.tools(grants.jobs)).map(AgentKit.JSONValue.string)), "approve": approve],
+            "job": ["tools": .array(MCPGrants.tools(grants.jobs).map(AgentKit.JSONValue.string)), "approve": approve],
             "builder": ["peer": false],
             // `grants`: the approval card takes a send grant (`DeviceStep.approve`).
             "automation": ["workflow": .string(automationWorkflow), "approve": .string(DeviceStep.approve.type), "grants": true],

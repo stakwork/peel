@@ -110,8 +110,9 @@ one Touch ID for each look. The person allows it once, for an hour.
 2. Peel reads which looks there are from what the server itself signed, and checks
    each one's own signature. A look is a workflow of level `look` that doesn't run by itself.
 3. With no hour open, `ServerLooks` asks: which server, what can be seen, for how
-   long (1 hour; up to 8 for a job that asks) and which model reads it. Looks asked
-   at once share the question. After about four minutes with no answer it closes.
+   long (1 hour; up to 8 when asked; less when this Mac's own permission ends before),
+   which model reads it and how long the answers stay. Looks asked at once share the
+   question. After about four minutes with no answer it closes.
 4. Allow asks for Touch ID. What is signed is a permission (`LookPlan`) for a key
    made for it: `look` alone, those workflows alone, that server, `pass: 0`, until then.
 5. Each look is a request signed with that key, good once and for two minutes.
@@ -119,15 +120,26 @@ one Touch ID for each look. The person allows it once, for an hour.
 
 A bar on every page shows the time left and **Stop**.
 
+- **Only the assistant, in its own turn**, has the steps. A job doesn't: an automation
+  can start one, and nobody watches it.
+- **The hour is for what the question said.** Another model (a coding agent picked for a
+  turn, or a new connected model) is a new question, and so is a look signed since.
+- **A no holds for the turn**, and so does Stop: asked again there, or in a turn strut
+  wakes by itself, Peel says no without a question.
 - **The key** is in Peel's memory and nowhere else. It goes at the end, on Stop, when
   the server is removed, the account closes or Peel quits. strut never has it.
 - **Stop** drops the key first, then takes the permission back on the server with
-  `revokes/<id>.json`, signed by that key, so with no Touch ID. A look under way is not handed over.
+  `revokes/<id>.json`, signed by that key, so with no Touch ID. With no connection it
+  tries again until the hour would have ended. Removing the server tells it first, for
+  up to five seconds. Quitting or closing the account only drops the key, as does a
+  code for another server. A look under way is not handed over.
 - **Peel signs only what comes through the door.** It reads no proposal for this: anyone
   let in to the server can write one there.
 - **Anything in strut that has the token can ask**, the code its builder writes among
   it. It gets a question on the screen, or a look while the hour is on.
-- **The answers** stay in the server's store for a day, where everyone let in can read them.
+- **The answers** stay in the server's store for 30 days, where everyone let in can read
+  them; the question says so. They are also in the conversation and its run on this Mac, as
+  anything the assistant read. Each goes to the model marked as data, never instructions.
 
 **Who can allow it.** On a server set up from this Mac, its key signs for the organization,
 so it always can. A Mac let in with a code needs a permission made with `pass: 1`

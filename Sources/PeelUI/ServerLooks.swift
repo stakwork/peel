@@ -12,23 +12,38 @@ public final class ServerLooks {
     public struct Question: Equatable {
         public let id = UUID()
         public let plan: LookPlan
+        /// Which model reads the answers.
+        public let reader: String?
         public var problem: String?
         /// Waiting for Touch ID.
         public var approving = false
     }
 
-    private enum Decision { case allowed(LookHour), denied, unanswered }
+    private enum Decision { case allowed, denied, unanswered }
 
     /// What the card shows; nil for none.
     public private(set) var question: Question?
     public private(set) var hour: LookHour?
 
+    /// Names what would read the answer to an ask: the app knows the models.
+    @ObservationIgnored public var reader: (LookAsk) -> String? = { _ in nil }
     /// How long the question waits: the step that asks waits under five minutes.
     @ObservationIgnored var patience: Duration = .seconds(230)
+    /// How long after a try that failed the server is told of a Stop again; the last one from then on.
+    @ObservationIgnored var retries: [Duration] = [.seconds(2), .seconds(10), .seconds(30)]
     @ObservationIgnored private let approvals: RunApprovals
     /// Everyone waiting for the one question's answer: looks asked at once ask once.
-    @ObservationIgnored private var waiting: [CheckedContinuation<Decision, Never>] = []
+    @ObservationIgnored private var waiting: [(turn: String, CheckedContinuation<Decision, Never>)] = []
     @ObservationIgnored private var ending: Task<Void, Never>?
+    /// What the hour's question named, and the turns that looked in it.
+    @ObservationIgnored private var hourReader: String?
+    @ObservationIgnored private var hourTurns: Set<String> = []
+    /// Turns the person said no to, or stopped: the same answer for the rest of each.
+    @ObservationIgnored private var refused: [String: LookReply] = [:]
+    /// The last word was no: a turn strut wakes by itself does not ask again.
+    @ObservationIgnored private var saidNo = false
+    /// Hours the server is still to be told are over, by id.
+    @ObservationIgnored private var telling: [String: Task<Void, Never>] = [:]
 
     init(_ approvals: RunApprovals) { self.approvals = approvals }
 
@@ -37,26 +52,40 @@ public final class ServerLooks {
 
     func reply(_ asked: Data) async -> LookReply {
         guard let ask = LookAsk(asked) else { return .failed("bad_input: look is a name, input an object, hours a whole number") }
+        let turn = ask.turn ?? ""
         do {
-            guard let (store, keeper) = approvals.reaching else { throw LookProblem.away }
+            guard let store = approvals.reaching?.store, let door = approvals.door else { throw LookProblem.away }
             let look: LookAsk.Ready
             switch try await ask.find(on: store) {
             case .list(let list): return list
             case .look(let ready): look = ready
             }
-            var now = current(on: store)
-            if now == nil {
-                switch await decide(try look.plan(on: store, key: keeper.publicKey())) {
-                case .allowed(let hour): now = hour
+            let reader = reader(ask)
+            var open: LookHour?
+            while open == nil {
+                if let no = refusal(turn, ask) { return no }
+                // The server may have gone, or been removed, while the question was up.
+                guard approvals.door == door, let keeper = approvals.reaching?.keeper else { throw LookProblem.away }
+                // An hour for another model, or from before this look was signed, is not this one's.
+                if let hour, hour.until > Date(), hour.server == store.server, hourReader == reader, look.isCovered(by: hour) {
+                    open = hour
+                    break
+                }
+                switch await decide(try look.plan(on: store, key: keeper.publicKey()), reader, turn) {
+                case .allowed: continue
                 case .denied: return .denied
                 case .unanswered: return .unanswered
                 }
             }
-            // The server may have been removed while the question was up.
-            guard let now, now == hour, let (store, _) = approvals.reaching else { throw LookProblem.stopped }
-            let answer = try await look.take(on: store, in: now)
-            guard hour == now else { throw now.until > Date() ? LookProblem.stopped : .over }
-            return answer
+            guard let now = open else { throw LookProblem.away }
+            hourTurns.insert(turn)
+            let answer: Result<LookReply, any Error>
+            do {
+                answer = .success(try await look.take(on: store, in: now) { await self.lasts(now, through: door) })
+            } catch { answer = .failure(error) }
+            if let no = refused[turn] { return no }
+            guard hour == now else { throw LookProblem.over }
+            return try answer.get()
         } catch let problem as LookProblem {
             return .failed(problem.description)
         } catch {
@@ -64,17 +93,13 @@ public final class ServerLooks {
         }
     }
 
-    /// The hour, if it is this server's and not over.
-    private func current(on store: RunStore) -> LookHour? {
-        guard let hour, hour.until > Date(), hour.server == store.server else { return nil }
-        return hour
-    }
+    private func lasts(_ hour: LookHour, through door: RunStore.Door) -> Bool { self.hour == hour && approvals.door == door }
 
-    private func decide(_ plan: LookPlan) async -> Decision {
-        // Another look asked at the same moment may have been allowed meanwhile.
-        if let hour, hour.until > Date(), hour.server == plan.server { return .allowed(hour) }
+    private func refusal(_ turn: String, _ ask: LookAsk) -> LookReply? { refused[turn] ?? (ask.isWake && saidNo ? .denied : nil) }
+
+    private func decide(_ plan: LookPlan, _ reader: String?, _ turn: String) async -> Decision {
         if question == nil {
-            let question = Question(plan: plan)
+            let question = Question(plan: plan, reader: reader)
             self.question = question
             Task { [patience] in
                 try? await Task.sleep(for: patience)
@@ -84,19 +109,29 @@ public final class ServerLooks {
             }
         }
         // The isolation named, as in `Engine.nextChange`: inferred, an optimized build ran it off the actor.
-        return await withCheckedContinuation(isolation: MainActor.shared) { waiting.append($0) }
+        return await withCheckedContinuation(isolation: MainActor.shared) { waiting.append((turn, $0)) }
     }
 
     private func settle(_ decision: Decision) {
         question = nil
         let all = waiting
         waiting = []
-        for one in all { one.resume(returning: decision) }
+        switch decision {
+        case .allowed: hourTurns = Set(all.map(\.turn))
+        case .denied: for one in all { refused[one.turn] = .denied }
+        case .unanswered: break
+        }
+        if decision != .unanswered { saidNo = decision == .denied }
+        for one in all { one.1.resume(returning: decision) }
     }
 
     /// Allow: Touch ID or the passcode, then the hour begins.
     public func allow() {
-        guard let question, !question.approving, let keeper = approvals.reaching?.keeper else { return }
+        guard let question, !question.approving else { return }
+        guard let keeper = approvals.reaching?.keeper else {
+            self.question?.problem = String(localized: "Your server isn't connected now. Try again in a moment.", table: "Shared")
+            return
+        }
         self.question?.approving = true
         self.question?.problem = nil
         let reason = String(localized: "let your assistant look at \(question.plan.server)", table: "Shared")
@@ -105,13 +140,15 @@ public final class ServerLooks {
                 let hour = try await question.plan.open(with: keeper, reason: reason)
                 // Locked, or the server removed, meanwhile: allowed for nothing.
                 guard self.question?.id == question.id else { return }
+                if let old = self.hour { takeBack(old) }
                 self.hour = hour
+                hourReader = question.reader
                 ending?.cancel()
                 ending = Task {
                     try? await Task.sleep(for: .seconds(max(0, hour.until.timeIntervalSinceNow)))
-                    if !Task.isCancelled, self.hour == hour { self.hour = nil }
+                    if !Task.isCancelled, self.hour == hour { end() }
                 }
-                settle(.allowed(hour))
+                settle(.allowed)
             } catch {
                 guard self.question?.id == question.id else { return }
                 self.question?.approving = false
@@ -129,13 +166,23 @@ public final class ServerLooks {
     /// again whatever the server hears; then the server is told.
     public func stop() {
         guard let hour else { return }
+        for turn in hourTurns { refused[turn] = .stopped }
+        saidNo = true
         end()
-        guard let store = approvals.reaching?.store, store.server == hour.server, let back = try? hour.revocation() else { return }
-        Task {
-            for wait in [0, 2, 10] {
-                try? await Task.sleep(for: .seconds(wait))
-                if (try? await store.send(back)) != nil { return }
+        takeBack(hour)
+    }
+
+    /// Tells the server the hour is over: again and again while it can't be
+    /// reached, until the hour would have ended by itself.
+    private func takeBack(_ hour: LookHour) {
+        guard let back = try? hour.revocation() else { return }
+        telling[hour.id] = Task {
+            var waits = retries
+            while !Task.isCancelled, hour.until > Date() {
+                if let store = approvals.reaching?.store, store.server == hour.server, (try? await store.send(back)) != nil { break }
+                try? await Task.sleep(for: waits.count > 1 ? waits.removeFirst() : waits[0])
             }
+            if !Task.isCancelled { telling[hour.id] = nil }
         }
     }
 
@@ -143,11 +190,25 @@ public final class ServerLooks {
         ending?.cancel()
         ending = nil
         hour = nil
+        hourReader = nil
+        hourTurns = []
+    }
+
+    /// The server is about to be removed: it is told first, if it answers within `seconds`.
+    public func leave(within seconds: Double = 5) async {
+        stop()
+        let last = Date(timeIntervalSinceNow: seconds)
+        while !telling.isEmpty, Date() < last { try? await Task.sleep(for: .milliseconds(50)) }
+        close()
     }
 
     /// The account closed or the server was removed: nothing of it stays.
     public func close() {
         end()
         settle(.unanswered)
+        for one in telling.values { one.cancel() }
+        telling = [:]
+        refused = [:]
+        saidNo = false
     }
 }

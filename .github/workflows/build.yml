@@ -49,6 +49,28 @@ jobs:
           xcodebuild -project Apps/Peel.xcodeproj -scheme "Peel macOS" -destination 'platform=macOS'
           -derivedDataPath .build/xcode -quiet CODE_SIGNING_ALLOWED=NO build
 
+  # The same app with the Xcode releases are made with (mac-download.yml): it
+  # gives up on expressions a newer one takes.
+  release-xcode:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: .build/sphinx-core
+          key: sphinx-core-${{ hashFiles('Vendor/sphinxrs.lock') }}
+      - run: ./scripts/build-ffi.sh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: >
+          xcodebuild -project Apps/Peel.xcodeproj -scheme "Peel macOS" -destination 'platform=macOS'
+          -derivedDataPath .build/xcode -quiet CODE_SIGNING_ALLOWED=NO build
+
   # The tunnel to a person's own server (Tunnel/), a program of its own.
   tunnel:
     runs-on: ubuntu-latest

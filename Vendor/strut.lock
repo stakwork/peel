@@ -1,2 +1,2 @@
-# stakwork/strut main at #1420 (5c07a9c), 2026-12-18: after #1405, 15 merged PRs, among them #1420 (provider-aware prompt cache), #1422 (a file of any size downloads), #1376 and #1415 (the knowledge query step and Cypher console), #1371 (a Concept proposal's diff) and #1413 and #1419 (Jamie's For You).
-5c07a9cb0a6cc4ba5f383628a8da6775201f7e62
+# stakwork/strut main at #1488 (4f6c078), 2026-12-24: after #1420, 58 merged PRs, among them LadybugDB 0.23.1 (#1479) and the graph's crash and recovery fixes (#1470, #1471, #1474, #1476, #1477), a server's memory and the dream (#1456), the inbox (#1435, #1440), pages handed to a job (#1482) and invoice QR codes Binance reads (#1469).
+4f6c0781f5dcc15c626aec504f6dbb9a3d0bba30

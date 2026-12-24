@@ -131,7 +131,7 @@ extension AutomationsClient {
     }
 
     public func removeServer() async throws {
-        try await deleteSecrets([ServerCode.secret], what: "the server")
+        try await deleteSecrets([ServerCode.secret, ServerStep.portSecret, ServerStep.tokenSecret], what: "the server")
     }
 
     /// The app installed for the server, if there is one.

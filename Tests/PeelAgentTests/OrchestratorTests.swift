@@ -17,7 +17,7 @@ struct OrchestratorTests {
         let tools = config["orchestrator"]?["tools"]?.array?.compactMap(\.string) ?? []
         #expect(tools == ["sphinx/chats", "sphinx/read", "sphinx/threads", "sphinx/unseen", "sphinx/search", "sphinx/attachment",
                           "sphinx/diagnostics", "sphinx/send", "automation/list", "automation/preview", "automation/create", "automation/update",
-                          "automation/delete", "automation/run-now",
+                          "automation/delete", "automation/run-now", "server/looks", "server/look",
                           // Memory is Peel's to grant: strut's default orchestrator has none.
                           ] + Orchestrator.memoryTools)
         // Only the automation steps ask for a card: the model never words one itself.
@@ -92,8 +92,8 @@ struct OrchestratorTests {
         let run = Orchestrator.automationRunTools
         #expect(!run.contains { $0.hasPrefix("memory/") } && Set(Orchestrator.memoryTools).isSubset(of: run))
         #expect(Orchestrator.automationRunYAML().contains("graph/assert") && !Orchestrator.automationRunYAML().contains("memory/"))
-        // A job's tools are its MCP grants only: the graph tools are the assistant's.
-        #expect(config["job"]?["tools"] == [])
+        // A job looks closer at the person's server, and has its MCP grants: the graph tools are the assistant's.
+        #expect(config["job"]?["tools"] == ["server/looks", "server/look"])
 
         let section = Orchestrator.section, unattended = Orchestrator.unattended
         #expect(config["orchestrator"]?["system"]?.string == section)

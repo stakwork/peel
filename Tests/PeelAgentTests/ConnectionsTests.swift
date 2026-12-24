@@ -15,8 +15,8 @@ struct ConnectionsTests {
         let config = try AgentKit.JSONValue(parsing: String(decoding: try Orchestrator.hostConfig(grants: MCPGrants(assistant: ["linear"], jobs: ["linear", "notion"])), as: UTF8.self))
         let assistant = config["orchestrator"]?["tools"]?.array?.compactMap(\.string) ?? []
         #expect(assistant.last == "mcp/linear/*" && assistant.filter { $0.hasPrefix("mcp/") }.count == 1)
-        #expect(config["job"]?["tools"] == ["mcp/linear/*", "mcp/notion/*"])
-        #expect(try AgentKit.JSONValue(parsing: String(decoding: try Orchestrator.hostConfig(), as: UTF8.self))["job"]?["tools"] == [])
+        #expect(config["job"]?["tools"] == ["server/looks", "server/look", "mcp/linear/*", "mcp/notion/*"])
+        #expect(try AgentKit.JSONValue(parsing: String(decoding: try Orchestrator.hostConfig(), as: UTF8.self))["job"]?["tools"] == ["server/looks", "server/look"])
         #expect(MCPGrants(assistant: ["a", "b"], jobs: ["b"]).dropping("b") == MCPGrants(assistant: ["a"]))
         // A name strut would refuse is refused before anything is sent; the secret follows the name.
         #expect(throws: PeelError.self) { try AutomationsClient.mcpName("lin ear/../x") }

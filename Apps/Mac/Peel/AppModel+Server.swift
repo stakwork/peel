@@ -26,6 +26,8 @@ final class ServerState {
     /// Setting it up from here, and what its owner does since (docs/server-setup.md).
     var owner: ServerOwner?
     @ObservationIgnored let tunnel = ServerTunnel()
+    /// Where strut's steps ask for a closer look; new each time strut gets the code.
+    @ObservationIgnored var lookDoor: LookDoor?
     /// strut has the code, at the tunnel's port of now.
     @ObservationIgnored var given = false
     @ObservationIgnored var settling = false
@@ -38,6 +40,7 @@ final class ServerState {
         opening?.cancel()
         opening = nil
         tunnel?.stop()
+        lookDoor = nil
         owner?.close()
         owner = nil
         given = false
@@ -210,6 +213,10 @@ extension AppModel {
         let client = AutomationsClient(server: strut)
         if !server.given {
             try await client.setServer(code, port: port)
+            let looks = serverLooks
+            let door = try await LookDoor { [weak looks] in await looks?.answer($0) ?? Data() }
+            try await client.useLookDoor(door)
+            server.lookDoor = door
             // Another tunnel meanwhile: it tells strut of its own port.
             guard server.owner === owner, server.tunnel?.port == port else { return }
             server.given = true
@@ -306,6 +313,8 @@ extension AppModel {
         server.opening?.cancel()
         do {
             try await AutomationsClient(server: strut).removeServer()
+            serverLooks.stop()
+            serverLooks.close()
             // What may be approved there first: the next one may be anyone's.
             try runApprovals.remove()
             // Then the code: one left with no setup beside it would pass for a server connected by hand.

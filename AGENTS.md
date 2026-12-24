@@ -249,7 +249,9 @@ is a short plan. Update the status and the journal when you finish something.
     checked, what the screen shows and `sign`s), `RunStore` (what the private
     server's code lets this Peel approve, `Profile.runStores`, and
     `RunApprovalLink`, which only says which request), `ApprovalKey` (`Profile.approvalKey`: the Keychain's behind
-    Touch ID or the passcode, or a development profile's file) and
+    Touch ID or the passcode, or a development profile's file), `RunLooks`
+    (an hour of looking: `LookAsk`, what a step asked; `LookPlan`, what one
+    Touch ID would allow; `LookHour`, its key, in memory alone) and
     `RunProblem` (every refusal, in words)
   - `ServerSetup/` — setting up a person's own server
     (docs/server-setup.md): `PackageZip` (a strut package's zip read, its
@@ -670,6 +672,8 @@ is a short plan. Update the status and the journal when you finish something.
   `RunApprovals` (`AppModel.runApprovals`, docs/strut-run.md: the one server
   request on screen, `take` a link, `approve`, `decline`, `sendAgain`; the
   approval key and what it may approve, for the Mac and later the iPhone);
+  `ServerLooks` (`AppModel.serverLooks`, the same page's "An hour of looking":
+  the question, the hour and Stop);
   `Boxes` (`AppModel.boxes`, the strut boxes this account is linked to,
   docs/box-link.md: a link held for the person's yes (`take`, `accept`,
   `decline`), renewed when due while the account is open, let go on `403
@@ -1343,7 +1347,9 @@ is a short plan. Update the status and the journal when you finish something.
   - `ServerCode.swift`, `ServerTunnel.swift` — the person's own server
     (`docs/server-tunnel.md`): the code it gives, this Mac's key for it, the
     tunnel's process, and which app is its (the Mac's `AppModel+Server`,
-    `ServerSection`, `ServerSetupViews`)
+    `ServerSection`, `ServerSetupViews`); `LookDoor.swift`, `ServerStep.swift` — where
+    this Mac's strut asks for a closer look at it, and the steps that ask
+    (`docs/strut-run.md`, "An hour of looking"; the Mac's `ServerLookViews`)
   - `AppPackage.swift` — Add app (`docs/add-app.md`): an app's file read, then
     added to Peel's strut; `PagesUnder.swift`, whether a person's own pages keep it from being replaced (the Mac's `AppModel+AddApp`, `AddAppButton`)
   - `BundledBridge.swift` — the agent's bridge Peel ships in `Contents/Bridge`
@@ -1505,7 +1511,8 @@ is a short plan. Update the status and the journal when you finish something.
   `ChatListControllerTests` (the list controller's 25 cases on a fake
   engine and store), `RunApprovalsTests` (a server's request on screen, against a real store stub:
   an address in a link never contacted, one approval one request, a cancelled Touch ID,
-  decline, send again, locked), `BoxesTests` (a box linked only on the yes, renewed,
+  decline, send again, locked), `ServerLooksTests` (an hour of looking, and all it
+  can't do, before a stand-in for the runner), `BoxesTests` (a box linked only on the yes, renewed,
   let go when unlinked, a refused token renewed once before it opens, its
   places read and changed as the member, its Jamie in calls, recording
   only where it can, Jamie's screen opened as the member on the box in
@@ -1583,7 +1590,7 @@ is a short plan. Update the status and the journal when you finish something.
   "Always allow", the price cap, send grants),
   `ServerOwnerTests` (a setup through a quit at each step, Touch ID refused or
   the account closed, people, an update left), `ServerPageTests` (Jamie's page:
-  its buttons, and on a staged strut a changed one left alone),
+  its buttons, and on a staged strut a changed one left alone), `LookDoorTests`,
   `BrainTests` (what is kept, an old home server read as this Mac),
   `PeelHomeTests` (every point a move out or back can fail leaves at most
   one bridge able to run, and this Mac's runs only when nothing reached the

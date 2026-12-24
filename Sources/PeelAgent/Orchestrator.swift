@@ -42,6 +42,11 @@ public enum Orchestrator {
     /// send, the automations. Never `approve`, which only the automation
     /// steps call.
     static let tools: [String] = DeviceStep.reads.map(\.type) + [DeviceStep.diagnostics.type, DeviceStep.send.type] + automationTools
+        + serverTools
+
+    /// Looking closer at the person's own server (`ServerStep`), for the
+    /// orchestrator and its jobs; never an automation, which nobody watches.
+    static let serverTools = ServerStep.all.map(\.type)
 
     /// strut's graph tools, which hold the agent's memory on the workspace
     /// graph (strut's plans/graph-step7-peel-interface.md): find, save,
@@ -340,7 +345,7 @@ public enum Orchestrator {
         let config: [String: AgentKit.JSONValue] = [
             "orchestrator": ["tools": .array((tools + memoryTools + MCPGrants.tools(grants.assistant)).map(AgentKit.JSONValue.string)),
                              "system": .string(system), "model": .null, "approve": approve],
-            "job": ["tools": .array(MCPGrants.tools(grants.jobs).map(AgentKit.JSONValue.string)), "approve": approve],
+            "job": ["tools": .array((serverTools + MCPGrants.tools(grants.jobs)).map(AgentKit.JSONValue.string)), "approve": approve],
             "builder": ["peer": false],
             // `grants`: the approval card takes a send grant (`DeviceStep.approve`).
             "automation": ["workflow": .string(automationWorkflow), "approve": .string(DeviceStep.approve.type), "grants": true],
@@ -799,10 +804,9 @@ extension AutomationsClient {
     /// bridge runs at once never posts to an old one.
     public func installOrchestrator() async throws {
         try await forgetBridge()
-        for step in DeviceStep.all {
-            _ = try await call("POST", "steps", ["name": .string(step.type), "code": .string(step.source),
-                                                 "description": .string(step.description)],
-                               what: "the \(step.type) step")
+        for step in DeviceStep.all.map({ ($0.type, $0.source, $0.description) }) + ServerStep.all.map({ ($0.type, $0.source, $0.description) }) {
+            _ = try await call("POST", "steps", ["name": .string(step.0), "code": .string(step.1), "description": .string(step.2)],
+                               what: "the \(step.0) step")
         }
         try await publish(Orchestrator.automationWorkflow, yaml: Orchestrator.automationRunYAML(),
                           description: "One of Peel's automations, run in strut with nobody watching: memory and the reads on the Mac.")

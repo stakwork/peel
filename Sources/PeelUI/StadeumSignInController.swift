@@ -16,7 +16,7 @@ public final class StadeumSignInController {
     public enum Result: Equatable, Sendable {
         case signedIn(host: String)
         case linked(host: String)
-        case failed(host: String?, message: String, linking: Bool = false)
+        case failed(host: String?, message: String, linking: Bool)
     }
 
     /// A sign-in offer waiting for the person's explicit approval.
@@ -55,7 +55,7 @@ public final class StadeumSignInController {
         let loopback = allowsLoopback?() ?? true
         if let refusal = offer.problem(allowsLoopback: loopback) {
             asking = nil
-            result = .failed(host: offer.host, message: refusal, linking: offer.person != nil)
+            fail(offer, refusal)
             return
         }
         asking = offer
@@ -64,10 +64,17 @@ public final class StadeumSignInController {
     /// Reports a malformed `peel://stadeum/signin` link.
     public func takeInvalidLink() {
         asking = nil
+        next = nil
         result = .failed(
             host: nil,
-            message: String(localized: "That Stadeum sign-in link is invalid or incomplete. Request a new one from Stadeum.", table: "Shared")
+            message: String(localized: "That Stadeum sign-in link is invalid or incomplete. Request a new one from Stadeum.", table: "Shared"),
+            linking: false
         )
+    }
+
+    /// Why `offer`'s sign-in or link didn't happen.
+    private func fail(_ offer: StadeumSignInOffer, _ message: String) {
+        result = .failed(host: offer.host, message: message, linking: offer.person != nil)
     }
 
     /// Cancels the pending confirmation without signing anything.
@@ -109,26 +116,18 @@ public final class StadeumSignInController {
         asking = nil
         let linking = offer.person != nil
         if let busy = signing {
-            result = .failed(
-                host: offer.host,
-                message: String(localized: "Peel is still signing in to \(busy.host). Try again once it finishes.", table: "Shared"),
-                linking: linking
-            )
+            fail(offer, String(localized: "Peel is still signing in to \(busy.host). Try again once it finishes.", table: "Shared"))
             return nil
         }
         guard let sign else {
-            result = .failed(
-                host: offer.host,
-                message: linking
-                    ? String(localized: "Unlock Peel to link it to \(offer.host).", table: "Shared")
-                    : String(localized: "Unlock Peel to sign in to \(offer.host).", table: "Shared"),
-                linking: linking
-            )
+            fail(offer, linking
+                ? String(localized: "Unlock Peel to link it to \(offer.host).", table: "Shared")
+                : String(localized: "Unlock Peel to sign in to \(offer.host).", table: "Shared"))
             return nil
         }
         let loopback = allowsLoopback?() ?? false
         if let refusal = offer.problem(allowsLoopback: loopback) {
-            result = .failed(host: offer.host, message: refusal, linking: linking)
+            fail(offer, refusal)
             return nil
         }
         let generation = generation
@@ -141,29 +140,26 @@ public final class StadeumSignInController {
                 let signed = try await sign(offer.challenge)
                 let next = try await StadeumSignInClient(server: offer.server).verify(offer.challenge, signed: signed, name: name)
                 guard generation == self.generation else { return }
-                if let next, linking, next.isCovered(by: offer.host) {
-                    let problem = await link?(next)
+                if let next {
+                    let covered = linking && next.isCovered(by: offer.host)
+                    // One Peel won't sign is said here: asked about later, it would only be dropped.
+                    let problem = covered ? await link?(next) : next.problem(allowsLoopback: loopback)
                     guard generation == self.generation else { return }
                     if let problem {
                         result = .failed(host: next.host, message: problem, linking: true)
                         return
                     }
-                } else {
-                    self.next = next
+                    if !covered { self.next = next }
                 }
                 result = linking ? .linked(host: offer.host) : .signedIn(host: offer.host)
             } catch let error as PeelError {
                 guard generation == self.generation else { return }
-                result = .failed(host: offer.host, message: error.description, linking: linking)
+                fail(offer, error.description)
             } catch {
                 guard generation == self.generation else { return }
-                result = .failed(
-                    host: offer.host,
-                    message: PeelError.noted(error, couldNot: linking
-                        ? String(localized: "link Peel to \(offer.host)", table: "Shared")
-                        : String(localized: "sign in to \(offer.host)", table: "Shared")),
-                    linking: linking
-                )
+                fail(offer, PeelError.noted(error, couldNot: linking
+                    ? String(localized: "link Peel to \(offer.host)", table: "Shared")
+                    : String(localized: "sign in to \(offer.host)", table: "Shared")))
             }
         }
     }

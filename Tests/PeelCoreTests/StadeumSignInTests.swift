@@ -14,7 +14,7 @@ struct StadeumSignInTests {
         exp: Int64 = nowMs + 600_000,
         name: String? = nil
     ) -> String {
-        StadeumChallenge.text(host: host, visitorKey: visitorKey, nonce: nonce, exp: exp, name: name)
+        BoxFixture.signInChallenge(host: host, visitorKey: visitorKey, nonce: nonce, exp: exp, name: name)
     }
 
     static func link(_ base: String, _ challenge: String) -> URL {
@@ -92,7 +92,7 @@ struct StadeumSignInTests {
     /// The box an answer names to link next: read as its QR code is, and
     /// never passed over when it can't be.
     @Test func verifyAnswersTheBoxToLinkNext() async throws {
-        let link = "peel://strut/link?url=https%3A%2F%2Fstrut.box.example.com&challenge=\(BoxFixture.challenge(host: "strut.box.example.com"))"
+        let link = BoxFixture.link("https://strut.box.example.com", BoxFixture.challenge(host: "strut.box.example.com"))
         func next(_ body: String) async throws -> BoxLinkOffer? {
             let stub = try await HTTPStub(respond: { _, _ in (200, body) })
             defer { stub.stop() }

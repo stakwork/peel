@@ -26,18 +26,18 @@ struct StadeumSignInControllerTests {
     }
 
     /// A server whose answer names the box at `boxHost`, which answers a link with `linked`.
-    private func server(boxHost: String = "127.0.0.1", linked: (Int, String)? = nil) async throws -> HTTPStub {
+    private func server(boxHost: String = "127.0.0.1", challengeFor: String? = nil, linked: (Int, String)? = nil) async throws -> HTTPStub {
         try await HTTPStub(respond: { port, request in
             if request.hasPrefix("POST /people/link ") { return linked ?? (200, BoxFixture.answer(exp: BoxFixture.later)) }
             guard request.hasPrefix("POST /api/signin/peel/verify ") else { return (200, "[]") }
-            let challenge = BoxFixture.challenge(host: boxHost, exp: BoxFixture.later)
-            return (200, #"{"ok":true,"next":"peel://strut/link?url=http%3A%2F%2F\#(boxHost)%3A\#(port)&challenge=\#(challenge)"}"#)
+            let next = BoxFixture.link("http://\(boxHost):\(port)", BoxFixture.challenge(host: challengeFor ?? boxHost, exp: BoxFixture.later))
+            return (200, #"{"ok":true,"next":"\#(next)"}"#)
         })
     }
 
     private func offer(_ stub: HTTPStub, name: String?) throws -> StadeumSignInOffer {
         try #require(StadeumSignInOffer(server: "http://127.0.0.1:\(stub.port)",
-                                        challenge: StadeumChallenge.text(host: "127.0.0.1", exp: BoxFixture.later, name: name)))
+                                        challenge: BoxFixture.signInChallenge(host: "127.0.0.1", exp: BoxFixture.later, name: name)))
     }
 
     private func posts(_ stub: HTTPStub, _ path: String) -> Int {
@@ -76,6 +76,20 @@ struct StadeumSignInControllerTests {
         #expect(posts(stub, "/people/link") == 0 && boxes.links.isEmpty)
     }
 
+    /// A box the yes doesn't cover, which Peel would not sign for either: said at once, never asked.
+    @Test func aBoxPeelWontSignForIsSaid() async throws {
+        let stub = try await server(boxHost: "localhost", challengeFor: "other.example.com")
+        defer { stub.stop() }
+        let (signIn, boxes) = try models()
+        defer { boxes.close() }
+        signIn.take(try offer(stub, name: "Ada"))
+        await signIn.accept()?.value
+        #expect(signIn.result?.title == "Couldn't link Peel" && signIn.result?.detail.contains("other.example.com") == true)
+        signIn.dismissResult()
+        signIn.askNext()
+        #expect(boxes.asking == nil && posts(stub, "/people/link") == 0)
+    }
+
     @Test func aBoxThatRefusesIsSaid() async throws {
         let stub = try await server(linked: (409, #"{"error":"linked_elsewhere"}"#))
         defer { stub.stop() }
@@ -84,6 +98,7 @@ struct StadeumSignInControllerTests {
         signIn.take(try offer(stub, name: "Ada"))
         await signIn.accept()?.value
         #expect(signIn.result?.title == "Couldn't link Peel" && signIn.result?.detail.contains("already linked to someone else") == true)
-        #expect(boxes.links.isEmpty)
+        // Said once, where the person is looking: not kept beside the boxes too.
+        #expect(boxes.links.isEmpty && boxes.problem == nil)
     }
 }

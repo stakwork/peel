@@ -139,12 +139,20 @@ does both (2026-12).
   posts it there, with no second question (`Boxes.link`). A box anywhere
   else, or one named after a yes to signing in only, is asked about on its
   own once the outcome is dismissed (`StadeumSignInController.askNext`).
-  Every check of a box's link still runs (`BoxLinkOffer.problem`).
+  Every check of a box's link still runs (`BoxLinkOffer.problem`). A box
+  Peel won't sign for is said in the outcome.
+- **Only asked in those words.** A challenge that names a person is never
+  signed for a web page's `sign_in` (`WalletHost`): strut's own never name one.
 - **When the second fails**, Peel says "Couldn't link Peel" and why. The
   first stays done: scanning again does both again, which is harmless.
 
 Only a box's link can come next, and only this answer is read for one:
 nothing sends any other.
+
+Left from the reviews: `askNext` stays a hook each app calls, since the
+iPhone can't put up the box's alert until the sheet has gone; and a linking
+challenge that ran out still says "This sign-in link has expired" under
+"Couldn't link Peel".
 
 ## Decided
 

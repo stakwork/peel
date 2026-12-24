@@ -18,13 +18,7 @@ struct BoxLinkTests {
         BoxFixture.challenge(host: host, actor: actor, name: name, exp: exp)
     }
 
-    /// The link strut's `accountsCapability` makes: both values with
-    /// `encodeURIComponent`, which leaves `-_.!~*'()` as they are.
-    static func link(_ base: String, _ challenge: String) -> URL {
-        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
-        func encoded(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: allowed)! }
-        return URL(string: "peel://strut/link?url=\(encoded(base))&challenge=\(encoded(challenge))")!
-    }
+    static func link(_ base: String, _ challenge: String) -> URL { BoxFixture.link(base, challenge) }
 
     // MARK: The link
 

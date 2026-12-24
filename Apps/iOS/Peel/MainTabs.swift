@@ -131,7 +131,7 @@ struct MainTabs: View {
         .sheet(isPresented: Binding(
             get: { model.stadeumSignIn.isPresented },
             set: { if !$0 { model.stadeumSignIn.dismiss() } }
-        )) {
+        ), onDismiss: { model.stadeumSignIn.askNext() }) {
             StadeumSignInSheet()
                 .environment(model)
                 .presentationDetents([.medium])

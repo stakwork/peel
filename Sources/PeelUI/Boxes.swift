@@ -196,6 +196,15 @@ public final class Boxes {
         }
     }
 
+    /// Links to a box the person already said yes to, unasked: the one a
+    /// Stadeum server they just linked names next (`StadeumSignInController`).
+    /// Why not, in words; nil once it's kept.
+    func link(_ offer: BoxLinkOffer) async -> String? {
+        take(offer)
+        await accept()?.value
+        return problem
+    }
+
     /// Forget: the box's link and token gone from this device. The box keeps
     /// the link until its member removes it in Connect there.
     public func forget(_ box: BoxLink) {

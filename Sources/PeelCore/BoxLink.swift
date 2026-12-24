@@ -99,6 +99,12 @@ public struct BoxLinkOffer: Sendable, Equatable, Identifiable {
     /// The box's host as the person reads it, and as its challenge names it.
     public var host: String { Seller.host(of: box) ?? "" }
 
+    /// Whether a yes to linking `host` is one to this box too: it is that
+    /// host, or under it (`strut.acme.com` under `acme.com`).
+    public func isCovered(by host: String) -> Bool {
+        self.host == host || self.host.hasSuffix(".\(host)")
+    }
+
     /// Why Peel will not sign it at `now`, in words; nil when it may ask.
     /// It must link someone, be for this box's own host, not have run out,
     /// and be at an address Peel sends a token to (`BoxLink.reachable`).

@@ -171,6 +171,9 @@ struct MainView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: model.stadeumSignIn.isPresented)
+        .onChange(of: model.stadeumSignIn.isPresented) { _, shown in
+            if !shown { model.stadeumSignIn.askNext() }
+        }
         // A server's request to approve (`RunApprovalCard`), over all of the window; a click beside it does nothing.
         .overlay {
             if let stage = model.runApprovals.stage {

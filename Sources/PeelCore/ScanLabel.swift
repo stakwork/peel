@@ -39,7 +39,9 @@ public struct ScanLabel: Sendable, Equatable {
                 return
             }
             if let signIn = StadeumSignInOffer(peelLink: url) {
-                self.init(kind: .peel, text: String(localized: "Sign in to \(Self.bare(signIn.host))", table: "Shared"))
+                self.init(kind: .peel, text: signIn.person == nil
+                    ? String(localized: "Sign in to \(Self.bare(signIn.host))", table: "Shared")
+                    : String(localized: "Link a Stadeum server", table: "Shared"))
                 return
             }
         }

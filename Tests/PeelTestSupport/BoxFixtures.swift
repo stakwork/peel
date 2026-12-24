@@ -39,3 +39,14 @@ enum BoxFixture {
                 exp: exp, linkedAt: renewedAt, renewedAt: renewedAt)
     }
 }
+
+/// A Stadeum server's sign-in challenge, naming who it links when `name` is given.
+enum StadeumChallenge {
+    static func text(host: String, visitorKey: String = "root", nonce: String = "n-1234", exp: Int64, name: String? = nil) -> String {
+        let named = name.map { #","name":"\#($0)""# } ?? ""
+        let json = #"{"host":"\#(host)","visitorKey":"\#(visitorKey)","nonce":"\#(nonce)","exp":\#(exp)\#(named)}"#
+        let claims = Data(json.utf8).base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        return "strut-visitor.\(claims).dGVzdGhtYWM"
+    }
+}

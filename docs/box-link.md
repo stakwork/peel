@@ -116,6 +116,36 @@ Hive workspace's proposals share; `docs/box-proposals.md`), and on the Mac
 the person's own pending ones there join the workspaces' at the end of the
 agent chat.
 
+## One yes for two servers
+
+A Stadeum server and its strut each keep a link of their own: Stadeum the
+key that signs the person in, strut the key that opens its apps. One scan
+does both (2026-12).
+
+- **The question.** Stadeum's `peel://stadeum/signin?url=&challenge=` signs a
+  person in ("Sign in to `<host>`?"). When its `strut-visitor.` challenge
+  carries a `name`, it links Peel to that person there, so Peel asks **"Link
+  Peel to `<host>` as `<name>`?"** (`VisitorChallenge.person`,
+  `StadeumSignInOffer`).
+- **What comes next.** Peel posts `follows: true` with its signature to
+  `/api/signin/peel/verify`: it does the link an answer names next. The
+  answer may then carry `next`, a `peel://strut/link?…` as a QR code holds it
+  (`StadeumSignInClient.verify`). One Peel can't read is a failure, said,
+  never passed over. An older Peel sends no `follows`, and an older server
+  no `next`: each goes on as before.
+- **What the yes covers.** A yes to linking a host covers the box at that
+  host or under it (`strut.acme.com` under `acme.com`,
+  `BoxLinkOffer.isCovered(by:)`): Peel signs the box's own challenge and
+  posts it there, with no second question (`Boxes.link`). A box anywhere
+  else, or one named after a yes to signing in only, is asked about on its
+  own once the outcome is dismissed (`StadeumSignInController.askNext`).
+  Every check of a box's link still runs (`BoxLinkOffer.problem`).
+- **When the second fails**, Peel says "Couldn't link Peel" and why. The
+  first stays done: scanning again does both again, which is harmless.
+
+Only a box's link can come next, and only this answer is read for one:
+nothing sends any other.
+
 ## Decided
 
 - **Opening a box's apps: the box's own strut UI, as the member.** Open
@@ -177,6 +207,10 @@ agent chat.
   the yes keeps the box; another host's link never asked; a due box renewed
   and an unlinked one let go as the account opens; a refused token renewed
   once before the box opens, and a box whose link is gone let go.
+- One yes for two servers: `Tests/PeelCoreTests/StadeumSignInTests` (who a
+  challenge names, the `next` an answer carries, what a yes covers) and
+  `Tests/PeelUITests/StadeumSignInControllerTests` (one yes links both; a
+  box it doesn't cover is asked about after the outcome; a refusal is said).
 - Fixtures shared in `Tests/PeelTestSupport/BoxFixtures.swift`.
 
 ## End to end (2026-11-18)

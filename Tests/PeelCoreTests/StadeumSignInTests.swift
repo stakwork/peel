@@ -11,15 +11,10 @@ struct StadeumSignInTests {
         host: String,
         visitorKey: String = "root",
         nonce: String = "n-1234",
-        exp: Int64 = nowMs + 600_000
+        exp: Int64 = nowMs + 600_000,
+        name: String? = nil
     ) -> String {
-        let json = #"{"host":"\#(host)","visitorKey":"\#(visitorKey)","nonce":"\#(nonce)","exp":\#(exp)}"#
-        let claims = Data(json.utf8)
-            .base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-        return "strut-visitor.\(claims).dGVzdGhtYWM"
+        StadeumChallenge.text(host: host, visitorKey: visitorKey, nonce: nonce, exp: exp, name: name)
     }
 
     static func link(_ base: String, _ challenge: String) -> URL {
@@ -85,6 +80,47 @@ struct StadeumSignInTests {
         }
     }
 
+    /// A challenge that names someone links Peel to them; any other signs in.
+    @Test func aChallengeThatNamesSomeoneLinksThem() throws {
+        func person(_ name: String?) -> String? {
+            StadeumSignInOffer(server: "https://box.example.com", challenge: Self.visitorChallenge(host: "box.example.com", name: name))?.person
+        }
+        #expect(person("Ada Lovelace") == "Ada Lovelace")
+        #expect(person(nil) == nil && person(" ") == nil)
+    }
+
+    /// The box an answer names to link next: read as its QR code is, and
+    /// never passed over when it can't be.
+    @Test func verifyAnswersTheBoxToLinkNext() async throws {
+        let link = "peel://strut/link?url=https%3A%2F%2Fstrut.box.example.com&challenge=\(BoxFixture.challenge(host: "strut.box.example.com"))"
+        func next(_ body: String) async throws -> BoxLinkOffer? {
+            let stub = try await HTTPStub(respond: { _, _ in (200, body) })
+            defer { stub.stop() }
+            return try await StadeumSignInClient(server: try #require(Seller.base("http://127.0.0.1:\(stub.port)"))).verify(
+                try #require(VisitorChallenge(Self.visitorChallenge(host: "127.0.0.1"))), signed: VisitorSignature(key: "02ab", sig: "1f"), name: nil)
+        }
+        #expect(try await next(#"{"ok":true,"next":"\#(link)"}"#)?.host == "strut.box.example.com")
+        #expect(try await next(#"{"ok":true,"next":null}"#) == nil)
+        for other in ["peel://open?url=https%3A%2F%2Fbox.example.com", "https://box.example.com", ""] {
+            await #expect(throws: PeelError.self) { try await next(#"{"ok":true,"next":"\#(other)"}"#) }
+        }
+    }
+
+    /// A yes to a host is one to it and what is under it, and nothing else.
+    @Test(arguments: [
+        ("https://box.example.com:8443", true),
+        ("https://strut.box.example.com", true),
+        ("https://example.com", false),
+        ("https://notbox.example.com", false),
+        ("https://strut-box.example.com", false),
+        ("https://box.example.com.evil.com", false),
+    ])
+    func aYesCoversTheHostAndWhatIsUnderIt(box: String, covered: Bool) throws {
+        let host = try #require(URL(string: box)?.host)
+        let offer = try #require(BoxLinkOffer(box: box, challenge: BoxFixture.challenge(host: host)))
+        #expect(offer.isCovered(by: "box.example.com") == covered)
+    }
+
     @Test func serializesVerifyPayloadWithOptionalNameAndAddress() throws {
         let challenge = try #require(VisitorChallenge(Self.visitorChallenge(host: "box.example.com")))
         let key = "02" + String(repeating: "ab", count: 32)
@@ -99,6 +135,7 @@ struct StadeumSignInTests {
         #expect(fullObj["sig"] as? String == sig)
         #expect(fullObj["name"] as? String == "Ada Lovelace")
         #expect(fullObj["address"] as? String == addr)
+        #expect(fullObj["follows"] as? Bool == true)
 
         let minimal = StadeumSignInPayload(challenge: challenge, signed: VisitorSignature(key: key, sig: sig, address: nil), name: "   ")
         let minData = try JSONEncoder.strut.encode(minimal)

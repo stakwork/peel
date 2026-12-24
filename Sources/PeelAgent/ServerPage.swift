@@ -10,7 +10,7 @@ enum ServerPage {
     static let title = "Your Own Server"
     static let package = "peel/your-own-server"
     /// Only read by people: strut goes by the digest.
-    static let version = "1.0.0"
+    static let version = "1.1.0"
 
     static let zip = PackageZip.make([
         "strut.yaml": Data("package: \(package)\nversion: \(version)\ndescription: How a person connects a server of their own to Peel.\n".utf8),
@@ -20,7 +20,9 @@ enum ServerPage {
     /// The orchestrator's line about it.
     static let prompt = """
         For anything about the user's own server (setting one up, connecting to it, letting someone else use it, renewing it, \
-        a server that does not answer), first read the Concept page "\(title)" and go by it, not by what you remember.
+        a server that does not answer), first read the Concept page "\(title)" and go by it, not by what you remember. When something on that server went wrong or \
+        needs explaining, search for the page on its kind of server, and ask the server itself with server/questions and server/ask before \
+        you name a cause. Say what the answers don't show.
         """
 
     static let page = """
@@ -110,6 +112,10 @@ enum ServerPage {
         - **A new version of the app.** **Update app…**. If the server will do something
           new, they approve it first. If its program changed, Peel shows a new line to paste.
           What the new version left out shows as "Still allowed", with the day it ends.
+        - **You looking closer.** When you use server/ask, Peel asks them once, with Touch ID,
+          and you may then look for an hour. It changes nothing on the server. Peel shows the
+          time left at the bottom, with **Stop**. Everyone let in to the server can read the
+          answers there for 30 days. A job you start can't look.
         - **Requests.** When something on the server waits for a yes, its link opens in
           Peel, which shows it and asks for Touch ID. If Peel says one ran out and may have been
           done, look on the server's app first: asked for again, it could be done twice.

@@ -35,20 +35,25 @@ public struct RunStore: Codable, Sendable, Equatable {
     /// The last requests approved from here, `<server>/<id>`: not asked again.
     var approved: [String] = []
     /// Where the server is now; never kept.
-    private var door: Door?
+    private(set) var door: Door?
 
     private enum CodingKeys: String, CodingKey { case trustJSON, grantJSON, approved }
 
     /// The server through its tunnel: the port on this Mac, new each time, and
-    /// the token of the code Peel connected with.
+    /// what the code Peel connected with says: its token, the server's name
+    /// and the key it signs with.
     public struct Door: Sendable, Equatable {
         public let url: URL
         let token: String
+        let server: String?
+        let signKey: String?
 
-        public init?(port: Int, token: String) {
+        public init?(port: Int, token: String, server: String? = nil, signKey: String? = nil) {
             guard let url = Seller.base("http://127.0.0.1:\(port)") else { return nil }
             self.url = url
             self.token = token
+            self.server = server
+            self.signKey = signKey
         }
     }
 

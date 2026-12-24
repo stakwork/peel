@@ -42,6 +42,12 @@ public enum Orchestrator {
     /// send, the automations. Never `approve`, which only the automation
     /// steps call.
     static let tools: [String] = DeviceStep.reads.map(\.type) + [DeviceStep.diagnostics.type, DeviceStep.send.type] + automationTools
+        + serverTools
+
+    /// Looking closer at the person's own server (`ServerStep`), for the
+    /// orchestrator alone. Never a job: an automation can start one, and
+    /// nobody watches it.
+    static let serverTools = ServerStep.all.map(\.type)
 
     /// strut's graph tools, which hold the agent's memory on the workspace
     /// graph (strut's plans/graph-step7-peel-interface.md): find, save,
@@ -799,10 +805,9 @@ extension AutomationsClient {
     /// bridge runs at once never posts to an old one.
     public func installOrchestrator() async throws {
         try await forgetBridge()
-        for step in DeviceStep.all {
-            _ = try await call("POST", "steps", ["name": .string(step.type), "code": .string(step.source),
-                                                 "description": .string(step.description)],
-                               what: "the \(step.type) step")
+        for step in DeviceStep.all.map({ ($0.type, $0.source, $0.description) }) + ServerStep.all.map({ ($0.type, $0.source, $0.description) }) {
+            _ = try await call("POST", "steps", ["name": .string(step.0), "code": .string(step.1), "description": .string(step.2)],
+                               what: "the \(step.0) step")
         }
         try await publish(Orchestrator.automationWorkflow, yaml: Orchestrator.automationRunYAML(),
                           description: "One of Peel's automations, run in strut with nobody watching: memory and the reads on the Mac.")

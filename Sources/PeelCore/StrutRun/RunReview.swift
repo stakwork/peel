@@ -60,19 +60,8 @@ public struct RunReview: Sendable, Equatable, Identifiable {
 
         guard let signed = try await fetch("servers/\(link.server)/workflows/\(proposal.workflow).json") else { throw .noRequest }
         let start = now()
-        guard let author = try? RunSigned(signed) else { throw .unreadable }
-        do {
-            try author.check(.workflow, server: link.server, trust: trust, now: start)
-        } catch {
-            switch error {
-            case .expired: throw .actionExpired
-            case .wrongPlace: throw .actionForOtherServer
-            default: throw .actionNotTrusted
-            }
-        }
-        guard author.permission.allows(.author), author.permission.covers(server: link.server),
-              author.permission.covers(workflow: proposal.workflow) else { throw .actionNotTrusted }
-        guard let action = try? RunAction(author.action.body), action.name == proposal.workflow else { throw .unreadable }
+        let author = try RunAuthored(signed, name: proposal.workflow, server: link.server, trust: trust, now: start)
+        let action = author.action
         guard action.hash == proposal.workflowHash else { throw .actionChanged }
 
         guard permission.allows(action.level) else { throw .onlyLook }
@@ -96,7 +85,7 @@ public struct RunReview: Sendable, Equatable, Identifiable {
         guard sent.isMessage, sent.canonical.count <= SignedJSON.maxMessage else { throw .unreadable }
         return RunReview(
             link: link, title: action.title(with: values), values: values,
-            effects: action.effects, signer: author.permission.who, payment: payment,
+            effects: action.effects, signer: author.who, payment: payment,
             expires: min(proposal.times.end, permission.expires, author.expires),
             content: content, permission: permission, key: key
         )
@@ -134,6 +123,31 @@ public struct RunReview: Sendable, Equatable, Identifiable {
     /// RFC 3339 in UTC, whole seconds, rounded down: never past what it was made from.
     static func text(_ date: Date) -> String {
         Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down)).formatted(.iso8601)
+    }
+}
+
+/// An action as the store holds it, once an author the organization trusts
+/// is seen to have signed it for `server` under its own name.
+struct RunAuthored: Sendable {
+    let action: RunAction
+    let who: String
+    let expires: Date
+
+    init(_ data: Data, name: String, server: String, trust: BaklavaTrust, now: Date) throws(RunProblem) {
+        guard let signed = try? RunSigned(data) else { throw .unreadable }
+        do {
+            try signed.check(.workflow, server: server, trust: trust, now: now)
+        } catch {
+            switch error {
+            case .expired: throw .actionExpired
+            case .wrongPlace: throw .actionForOtherServer
+            default: throw .actionNotTrusted
+            }
+        }
+        guard signed.permission.allows(.author), signed.permission.covers(server: server),
+              signed.permission.covers(workflow: name) else { throw .actionNotTrusted }
+        guard let action = try? RunAction(signed.action.body), action.name == name else { throw .unreadable }
+        (self.action, who, expires) = (action, signed.permission.who, signed.expires)
     }
 }
 

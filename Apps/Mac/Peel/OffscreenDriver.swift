@@ -402,6 +402,8 @@ final class OffscreenDriver {
     /// the code in the file `url`, `"review"` waits up to two minutes for what there is to approve,
     /// `"approve"`, `"renew"`, `"line"` (Show the line, written to `file` when given), `"cancel"`, `"details"` opens what an approval covers, `"person-add"` and `"person-close"` its form, `"person"` lets in the Mac whose key is in the file
     /// `url` as `name`, `"person-code"` writes their code to `file`, `"person-remove"` takes `name` out, `"done"` waits for the app.
+    /// The assistant looking closer (`ServerLookViews`): `"look"` waits up to two minutes for the
+    /// question, `"look-allow"` and `"look-decline"` are its buttons, `"look-hour"` waits for the hour, `"look-stop"` ends it.
     private func server(_ what: String, _ step: Step) async throws {
         guard let model = model() else { throw Failure(description: "no account open") }
         let file = step.url.map { URL(filePath: $0) }
@@ -449,6 +451,15 @@ final class OffscreenDriver {
         case "line":
             model.showServerLine()
             if let out = step.file { try model.server.owner?.setup?.line?.write(toFile: out, atomically: true, encoding: .utf8) }
+        case "look":
+            for _ in 0..<480 where model.serverLooks.question == nil { try await Task.sleep(for: .milliseconds(250)) }
+            guard model.serverLooks.question != nil else { throw Failure(description: "nothing asked to look") }
+        case "look-allow": model.serverLooks.allow()
+        case "look-decline": model.serverLooks.decline()
+        case "look-hour":
+            for _ in 0..<40 where model.serverLooks.hour == nil { try await Task.sleep(for: .milliseconds(250)) }
+            Offscreen.log("drive: hour \(model.serverLooks.hour == nil ? "none" : "open"), \(model.serverLooks.question?.problem ?? "no problem")")
+        case "look-stop": model.serverLooks.stop()
         case "cancel": model.leaveServerUpdate()
         case "person-add": model.server.addingPerson = true
         case "person-close": model.server.addingPerson = false

@@ -25,6 +25,6 @@ final class RunStoreStub: Sendable {
 
     var url: String { "http://127.0.0.1:\(stub.port)" }
     /// Peel's tunnel to it.
-    var door: RunStore.Door? { RunStore.Door(port: Int(stub.port), token: "store-secret") }
+    var door: RunStore.Door? { RunStore.Door(port: Int(stub.port), token: "store-secret", server: "lsp", signKey: RunFixture.key(20).publicKey.rawRepresentation.hex) }
     var requests: [String] { objects.withLock { $0.keys.filter { $0.contains("/requests/") } } }
 }

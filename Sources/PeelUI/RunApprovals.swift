@@ -68,6 +68,12 @@ public final class RunApprovals {
     /// The one server's objects, through its tunnel.
     private var reached: RunStore? { (own?.store ?? store)?.through(door) }
 
+    /// The server while its tunnel is there, and the key this Mac signs for it with.
+    var reaching: (store: RunStore, keeper: any ApprovalKeeper)? {
+        guard door != nil, let store = reached, let keeper = own?.keeper ?? keeper else { return nil }
+        return (store, keeper)
+    }
+
     func open(_ profile: Profile) {
         // A link may be waiting already: a server set up here is known before
         // the tunnel to it is there, which brings its owner's own.

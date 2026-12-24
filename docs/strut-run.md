@@ -1,7 +1,8 @@
 # Approving a server's requests (strut-run)
 
 strut-run runs signed workflows on a server. A person approves each action by
-signing that exact request; an agent may only look. Peel is where the person
+signing that exact request; an agent may only look, and only for the time a
+person gave it ("An hour of looking", below). Peel is where the person
 signs: a page can ask for an approval, but it can neither show one nor give
 one. What is signed is Baklava (`stakwork/baklava`), a format for signed
 permission that knows no app; strut-run adds its own terms and actions
@@ -97,6 +98,57 @@ format says, so its result is found under it and two people approving one propos
 cause one run. If the store does not answer, **Send again** sends the same
 bytes; after Close the link can be approved again, which is harmless, since an
 id runs at most once. One the store took is not asked about again. Decline signs nothing and leaves `declined/<id>.json`, a hint.
+
+## An hour of looking
+
+The assistant can look closer at the server (why a payment failed, say) without
+one Touch ID for each look. The person allows it once, for an hour.
+
+1. Its step `server/ask` (`ServerStep`, with `server/questions` for the list) asks
+   Peel through `LookDoor`: one route on 127.0.0.1, at a port and with a token new
+   each time, in strut's secrets while there is a server.
+2. Peel reads which looks there are from what the server itself signed, and checks
+   each one's own signature. A look is a workflow of level `look` that doesn't run by itself.
+3. With no hour open, `ServerLooks` asks: which server, what can be seen, for how
+   long (1 hour; up to 8 when asked; less when this Mac's own permission ends before),
+   which model reads it and how long the answers stay. Looks asked at once share the
+   question. After about four minutes with no answer it closes.
+4. Allow asks for Touch ID. What is signed is a permission (`LookPlan`) for a key
+   made for it: `look` alone, those workflows alone, that server, `pass: 0`, until then.
+5. Each look is a request signed with that key, good once and for two minutes.
+   Peel sends it and gives the step only an answer the server signed.
+
+A bar on every page shows the time left and **Stop**.
+
+- **Only the assistant, in its own turn**, has the steps. A job doesn't: an automation
+  can start one, and nobody watches it.
+- **The hour is for what the question said.** Another model (a model or a coding agent
+  picked for a turn, or a new connected model) is a new question, with an hour of its
+  own; so is a look signed since. The bar shows the one that ends last, and Stop ends
+  them all. What the assistant then writes in the conversation, or in a job's brief,
+  goes to whatever model reads that.
+- **A no holds for the turn**, and so does Stop: asked again there, or in a turn a job's
+  end wakes, Peel says no without a question. The bridge's wakes are known by how their
+  prompt begins (`ServerStep.woken`).
+- **The key** is in Peel's memory and nowhere else. It goes at the end, on Stop, when
+  the server is removed, the account closes or Peel quits. strut never has it.
+- **Stop** drops the key first, then takes the permission back on the server with
+  `revokes/<id>.json`, signed by that key, so with no Touch ID. With no connection it
+  tries again until the hour would have ended. Removing the server tells it first, for
+  up to five seconds. Quitting or closing the account only drops the key, as does a
+  code for another server. A look under way is not handed over.
+- **Peel signs only what comes through the door.** It reads no proposal for this: anyone
+  let in to the server can write one there.
+- **Anything in strut that has the token can ask**, the code its builder writes among
+  it. It gets a question on the screen, or a look while the hour is on.
+- **The answers** stay in the server's store for 30 days, where everyone let in can read
+  them; the question says so. They are also in the conversation and its run on this Mac, as
+  anything the assistant read. Each goes to the model marked as data, never instructions.
+
+**Who can allow it.** On a server set up from this Mac, its key signs for the organization,
+so it always can. A Mac let in with a code needs a permission made with `pass: 1`
+that covers the looks (`strut-run-dev permit --pass 1`). Someone added with **Add a
+person** has no permission, so can't yet.
 
 ## A new kind of server
 

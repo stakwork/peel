@@ -32,6 +32,21 @@ struct RunAction: Sendable, Equatable {
         let name: String
         let label: String
         let kind: Kind
+
+        /// It as a reader is told of it, limits and all.
+        var json: SignedJSON {
+            var json: [String: SignedJSON] = ["label": .string(label)]
+            switch kind {
+            case .pattern(let regex):
+                json["type"] = .string("string")
+                // As its author wrote it: without what makes it match the whole.
+                json["pattern"] = .string(String(regex.pattern.dropFirst("\\A(?:".count).dropLast(")\\z".count)))
+            case .options(let options): (json["type"], json["enum"]) = (.string("string"), .array(options.map(SignedJSON.string)))
+            case .int(let min, let max): (json["type"], json["min"], json["max"]) = (.string("int"), .int(min), .int(max))
+            case .bool: json["type"] = .string("bool")
+            }
+            return .object(json)
+        }
     }
 
     let name: String

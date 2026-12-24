@@ -372,9 +372,11 @@ struct TribeTests {
     }
 
     /// A message costs exactly the tribe's price plus escrow: no client floor,
-    /// free is 0, and the price is what the server asks (`forward.rs`).
+    /// free is the core's 1-sat minimum, and the price is what the server asks (`forward.rs`).
     @Test func messageAmountIsExactlyWhatTheTribeRequires() {
-        #expect(Tribe(pubkey: "02ab").messageAmountMsat == 0)
+        // Free: only the 1 sat the core needs to send ("tribe messages must have sats").
+        #expect(Tribe(pubkey: "02ab").messageAmountMsat == 1_000)
+        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 500).messageAmountMsat == 1_000)
         #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 1_000).messageAmountMsat == 1_000)
         #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 10_000, escrowMsat: 5_000).messageAmountMsat == 15_000)
         #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 0, escrowMsat: 2_000).messageAmountMsat == 2_000)
@@ -390,7 +392,7 @@ struct TribeTests {
         let free = try info("")
         #expect(free.joinPrice == TribePrice(msat: 1_000, reason: .minimum))
         #expect(free.joinPrice.described == "1 sat, the minimum")
-        #expect(free.messagePrice.described == "0 sats")
+        #expect(free.messagePrice.described == "1 sat, the minimum")
 
         let priced = try info(#","price_to_join":10000,"price_per_message":2000"#)
         #expect(priced.joinPrice.described == "10 sats")

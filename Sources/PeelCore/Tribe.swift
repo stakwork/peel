@@ -107,19 +107,23 @@ public struct Tribe: Codable, Sendable, Identifiable, Equatable, FetchableRecord
 
     /// What each message costs to send: the price per message plus the
     /// escrow, exactly what the tribes server asks for (it allows 3 sats of
-    /// slack, `ALLOWED_FEES`, which Peel never relies on). A free tribe is 0.
+    /// slack, `ALLOWED_FEES`, which Peel never relies on). The core refuses a
+    /// tribe message with no sats ("tribe messages must have sats"), so a free
+    /// tribe is the 1 sat it needs (`TribePrice.sendFloorMsat`), never more.
     public var messageAmountMsat: UInt64 { messagePrice.msat }
 
-    /// What a message of `type` costs to send: a call nothing, because the
-    /// tribes server charges no price for one (`type_that_need_ppm` in
+    /// What a message of `type` costs to send: a call only the 1-sat send floor, because
+    /// the tribes server charges no price for one (`type_that_need_ppm` in
     /// `tribes/src/forward.rs`).
     public func messageAmountMsat(type: Int) -> UInt64 {
-        type == MessageType.call ? 0 : messageAmountMsat
+        type == MessageType.call ? Self.messageAmount(pricePerMessage: 0, escrow: 0) : messageAmountMsat
     }
 
     /// What a payment or boost to the tribe pays on top of its own amount:
-    /// price plus escrow (the Mac app's boost).
-    public var paymentPriceMsat: UInt64 { messageAmountMsat }
+    /// price plus escrow, with no floor (the Mac app's boost).
+    public var paymentPriceMsat: UInt64 {
+        Self.messageAmount(pricePerMessage: pricePerMessageMsat, escrow: escrowMsat, floor: 0)
+    }
 
     /// What pinning or unpinning a message costs to send (`TribeCmd::Pin`):
     /// the owner is exempt from `price_per_message` and pays only the 1-sat
@@ -132,9 +136,9 @@ public struct Tribe: Codable, Sendable, Identifiable, Equatable, FetchableRecord
     }
 
     /// Prices come from the tribes server, so the sum saturates rather than overflows.
-    static func messageAmount(pricePerMessage: Int64, escrow: Int64) -> UInt64 {
+    static func messageAmount(pricePerMessage: Int64, escrow: Int64, floor: Int64 = TribePrice.sendFloorMsat) -> UInt64 {
         let (sum, overflow) = max(pricePerMessage, 0).addingReportingOverflow(max(escrow, 0))
-        return UInt64(overflow ? Int64.max : sum)
+        return UInt64(max(overflow ? Int64.max : sum, floor))
     }
 
     public static let databaseTableName = "tribe"
@@ -286,7 +290,7 @@ public struct TribePrice: Sendable, Equatable {
     public let reason: Reason?
 
     public enum Reason: Sendable, Equatable {
-        /// A join with no price still sends the official apps' 1 sat.
+        /// Nothing is asked: only the 1 sat sending needs.
         case minimum
         /// The escrow staked with each message, in msat, paid back later.
         case escrow(UInt64)
@@ -295,13 +299,18 @@ public struct TribePrice: Sendable, Equatable {
     }
 
     /// The official apps send a join with at least 1 sat (`nonZeroPriceToJoin`);
-    /// the tribes server does not ask for it. A message has no floor.
+    /// the tribes server does not ask for it.
+    /// A tribe message needs at least 1 sat because the core refuses one with
+    /// none ("tribe messages must have sats"); it is not a price.
+    static let sendFloorMsat: Int64 = 1000
     static let joinFloorMsat: Int64 = 1000
 
-    /// The price plus the escrow, nothing more.
+    /// The price plus the escrow, or the 1 sat sending needs if less.
     static func message(pricePerMessage: Int64, escrow: Int64) -> TribePrice {
         let msat = Tribe.messageAmount(pricePerMessage: pricePerMessage, escrow: escrow)
-        let reason: Reason? = if escrow > 0 {
+        let reason: Reason? = if msat > Tribe.messageAmount(pricePerMessage: pricePerMessage, escrow: escrow, floor: 0) {
+            .minimum
+        } else if escrow > 0 {
             pricePerMessage > 0 ? .escrow(UInt64(escrow)) : .allEscrow
         } else {
             nil

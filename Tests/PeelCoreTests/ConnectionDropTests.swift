@@ -287,7 +287,7 @@ struct ConnectionDropTests {
     /// carries the price, so the server's status and the tribe's copy find it.
     @Test func aTribeAttachmentsFirstSendTakesOverItsDraft() async throws {
         let (transport, _) = recordingTransport()
-        try await withEngine(tribe: Tribe(pubkey: key2G), transport: transport) { engine, storage throws in
+        try await withEngine(tribe: Tribe(pubkey: key2G, pricePerMessageMsat: 3_000), transport: transport) { engine, storage throws in
             let (draft, id) = try uploadedDraft(in: storage)
             let tag = try #require(try await engine.uploadAndDeliver(draft))
             let row = try #require(try storage.message(id: id))
@@ -319,7 +319,7 @@ struct ConnectionDropTests {
     /// is published, so the losing Retry pays nothing.
     @Test func aSendWhoseRowWentMeanwhileIsNotPublished() async throws {
         let (transport, writes) = recordingTransport()
-        try await withEngine(tribe: Tribe(pubkey: key2G), transport: transport) { engine, storage throws in
+        try await withEngine(tribe: Tribe(pubkey: key2G, pricePerMessageMsat: 3_000), transport: transport) { engine, storage throws in
             let (sent, id) = try uploadedDraft(in: storage, sent: (uuid(1), "t1"))
             await #expect(throws: PeelError.self) { try await engine.uploadAndDeliver(sent) }
             #expect(writes.count == 0)

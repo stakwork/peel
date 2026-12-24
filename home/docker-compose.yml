@@ -19,7 +19,7 @@ services:
   setup:
     # strut's image, running `strut move serve` (setup.sh): the move is
     # strut's own (its AGENTS.md, "Moving strut to another host").
-    image: ${STRUT_IMAGE:-ghcr.io/stakwork/strut:4f6c078@sha256:4c38c8bb19d838cac318602e6e69379a4235f8349398bca6de4d30c1402acdae}
+    image: ${STRUT_IMAGE:-ghcr.io/stakwork/strut:14dd1ef@sha256:ded62357e2e0880773fc16e2acc52c021bd2d66cab5bff31ce156ff469736fd8}
     restart: unless-stopped
     entrypoint: ["sh", "/setup.sh"]
     # The image's check is strut's /health, which setup doesn't serve.
@@ -58,7 +58,7 @@ services:
     # commit (PeelHomeTests.theBoxBundleRunsTheStrutPeelShips fails when
     # they differ). The image carries Ladybug's extensions, so strut starts
     # with no download.
-    image: ${STRUT_IMAGE:-ghcr.io/stakwork/strut:4f6c078@sha256:4c38c8bb19d838cac318602e6e69379a4235f8349398bca6de4d30c1402acdae}
+    image: ${STRUT_IMAGE:-ghcr.io/stakwork/strut:14dd1ef@sha256:ded62357e2e0880773fc16e2acc52c021bd2d66cab5bff31ce156ff469736fd8}
     restart: unless-stopped
     entrypoint: ["sh", "/gate.sh", "strut", "docker-entrypoint.sh"]
     command: ["node", "--import", "tsx", "build/server.js"]
@@ -76,6 +76,8 @@ services:
       # Opens POST /home/pull and /home/push to a person token, the calls the
       # Mac's strut makes over the peer port.
       STRUT_HOME_SYNC: box
+      # As Peel's bundled strut: a Stadeum's app run here keeps its data there.
+      STRUT_SHARED_DATA: home
       # The keys, from /data/env/strut: set by gate.sh.
     ports:
       # The peer port, served by `peer` in this network (README.md, "The peer port").

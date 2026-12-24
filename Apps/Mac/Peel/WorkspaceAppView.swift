@@ -47,6 +47,9 @@ struct WorkspaceAppView: View {
                 IconButton("arrow.clockwise", help: String(localized: "Reload")) {
                     model.appPlaces[app.id, default: AppPlace()].loads += 1
                 }
+                if let menu = model.moreMenu(app) {
+                    MenuButton(systemImage: "ellipsis", help: String(localized: "More"), source: "app-more") { menu }
+                }
             }
             if let previewing = place.previewing, let versions {
                 AppPreviewBar(shown: previewing, live: versions.active) { model.appPlaces[app.id]?.previewing = nil }

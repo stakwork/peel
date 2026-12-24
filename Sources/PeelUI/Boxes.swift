@@ -477,6 +477,12 @@ public final class Boxes {
         return apps[box]?.first { $0.name == name }
     }
 
+    /// The package `name` as `box` keeps it now (`BoxClient.package`), read
+    /// as its member; nil when it keeps none.
+    public func package(_ name: String, on box: BoxLink) async throws -> Data? {
+        try await asMember(box) { try await BoxClient(box: $0.url).package(name, $0) }
+    }
+
     /// Reads every box's apps as its member (`BoxClient.apps`), the boxes
     /// side by side, one read per box at a time (joined). One that does not
     /// answer keeps what it listed (`unreadApps`); one that refuses (403,

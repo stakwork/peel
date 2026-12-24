@@ -68,11 +68,15 @@ public final class Boxes {
     @ObservationIgnored private var inCall: [CallKey: (box: URL, jamie: String?)] = [:]
     /// The renewal under way for each box (`renewOnce`).
     @ObservationIgnored private var renewals: [URL: Task<BoxLink?, any Error>] = [:]
+    /// The profile picture sync under way for each box (`pushPhoto`).
+    @ObservationIgnored private var photoSyncing: [URL: Task<Void, Never>] = [:]
     /// Signs a box's challenge with the open account's key
     /// (`Engine.signBoxLink`); nil while no account is open.
     @ObservationIgnored public var sign: (@Sendable (BoxChallenge) async throws -> VisitorSignature)?
     /// The open account's own name (its alias), sent with a link.
     @ObservationIgnored public var accountName: (@MainActor () -> String?)?
+    /// The open account's own profile picture URL, synced to boxes with `syncPhoto` enabled.
+    @ObservationIgnored public var accountPhotoURL: (@MainActor () -> String?)?
     /// Called after a link is kept (linked, renewed), forgotten or let go,
     /// never as the account opens or closes: the Mac puts the servers on its
     /// strut again (docs/box-agent-peer.md).
@@ -154,7 +158,7 @@ public final class Boxes {
     /// offered again: the box's Connect makes another. The work, for a
     /// caller that waits for it; nil when there was nothing to link.
     @discardableResult
-    public func accept() -> Task<Void, Never>? {
+    public func accept(syncPhoto: Bool = true) -> Task<Void, Never>? {
         guard let offer = asking else { return nil }
         asking = nil
         if let busy = linking {
@@ -178,11 +182,14 @@ public final class Boxes {
         problem = nil
         notice = nil
         let name = accountName?()
+        let photoURL = currentPhotoURL
         return Task {
             defer { if generation == self.generation { linking = nil } }
             do {
                 let signed = try await sign(offer.challenge)
-                let link = try await BoxClient(box: offer.box).link(offer.challenge, signed: signed, name: name)
+                let link = try await BoxClient(box: offer.box).link(
+                    offer.challenge, signed: signed, name: name, photoURL: photoURL, syncPhoto: syncPhoto
+                )
                 guard generation == self.generation else { return }
                 try keep(link)
                 // Its apps in Apps, as the member it is now linked as.
@@ -194,6 +201,80 @@ public final class Boxes {
                 problem = PeelError.noted(error, couldNot: String(localized: "link Peel to \(offer.host)", table: "Shared"))
             }
         }
+    }
+
+    // MARK: - Profile picture sync
+
+    private var currentPhotoURL: String? { BoxLink.validPhotoURL(accountPhotoURL?()) }
+
+    /// Enables or disables profile picture sync for `box`. Turning it on
+    /// immediately pushes the current profile picture in the background.
+    @discardableResult
+    public func setSyncPhoto(_ enabled: Bool, for box: BoxLink) -> Task<Void, Never>? {
+        guard var current = link(at: box.url) else { return nil }
+        let wasEnabled = current.syncPhoto
+        current.syncPhoto = enabled
+        do {
+            try keep(current, notifyPeers: false)
+        } catch {
+            problem = PeelError.noted(error, couldNot: String(localized: "update profile picture sync for \(box.title)", table: "Shared"))
+            return nil
+        }
+        if !enabled {
+            photoSyncing[box.url]?.cancel()
+            photoSyncing[box.url] = nil
+            return nil
+        }
+        let target = currentPhotoURL
+        if !wasEnabled || current.syncedPhotoURL != target {
+            return pushPhoto(to: current, photoURL: target)
+        }
+        return nil
+    }
+
+    /// Pushes the account's current profile picture (or `nil` when removed)
+    /// to every linked box where `syncPhoto` is enabled and `syncedPhotoURL`
+    /// differs from the current URL.
+    @discardableResult
+    public func syncPhotosIfNeeded() -> Task<Void, Never> {
+        let target = currentPhotoURL
+        let tasks = links.compactMap { box -> Task<Void, Never>? in
+            guard box.syncPhoto, box.syncedPhotoURL != target else { return nil }
+            return pushPhoto(to: box, photoURL: target)
+        }
+        return Task { for task in tasks { await task.value } }
+    }
+
+    @discardableResult
+    private func pushPhoto(to box: BoxLink, photoURL: String?) -> Task<Void, Never> {
+        photoSyncing[box.url]?.cancel()
+        let generation = generation
+        let normalized = BoxLink.validPhotoURL(photoURL)
+        var task: Task<Void, Never>?
+        task = Task {
+            defer { if generation == self.generation, photoSyncing[box.url] == task { photoSyncing[box.url] = nil } }
+            do {
+                let outcome = try await asMember(box) { link in
+                    try await BoxClient(box: link.url).setPhoto(link, photoUrl: normalized)
+                }
+                guard generation == self.generation, var current = link(at: box.url) else { return }
+                switch outcome {
+                case .updated:
+                    guard current.syncPhoto else { return }
+                    current.syncedPhotoURL = normalized
+                    try? keep(current, notifyPeers: false)
+                case .unlinked:
+                    drop(current)
+                case .unsupported:
+                    break
+                }
+            } catch {
+                guard generation == self.generation, !(error is CancellationError) else { return }
+                Diagnostics.note(error: error)
+            }
+        }
+        photoSyncing[box.url] = task
+        return task ?? Task {}
     }
 
     /// Forget: the box's link and token gone from this device. The box keeps
@@ -438,8 +519,11 @@ public final class Boxes {
     /// What `box`'s places, calls and apps said, and their reads, let go; every box's with nil.
     private func forgetReads(of box: URL?) {
         let gone = box.map { [$0] } ?? Array(Set(places.keys).union(placesProblems.keys).union(placesReading.keys).union(added.keys)
-            .union(calls.keys).union(callsReading.keys).union(apps.keys).union(appsReading.keys).union(unreadApps))
+            .union(calls.keys).union(callsReading.keys).union(apps.keys).union(appsReading.keys).union(unreadApps)
+            .union(photoSyncing.keys))
         for box in gone {
+            photoSyncing[box]?.cancel()
+            photoSyncing[box] = nil
             appsReading[box]?.cancel()
             apps[box] = nil
             appsReading[box] = nil
@@ -698,13 +782,15 @@ public final class Boxes {
 
     // MARK: - Renewing
 
-    /// Renews each box when due, looking every hour while the account is open.
+    /// Renews each box when due, looking every hour while the account is open,
+    /// and catches up any pending profile picture syncs.
     private func keepRenewed() {
         renewing?.cancel()
         let generation = generation
         renewing = Task {
             while !Task.isCancelled, generation == self.generation {
                 await renewDue()
+                if generation == self.generation { await syncPhotosIfNeeded().value }
                 try? await Task.sleep(for: .seconds(3600))
             }
         }
@@ -759,14 +845,14 @@ public final class Boxes {
     }
 
     /// Keeps `link` (the Keychain first), in place of the box's earlier one.
-    private func keep(_ link: BoxLink) throws {
+    private func keep(_ link: BoxLink, notifyPeers: Bool = true) throws {
         guard let profile, !unreadable else { return }
         var kept = links
         if let at = kept.firstIndex(where: { $0.url == link.url }) { kept[at] = link } else { kept.append(link) }
         try BoxLink.write(kept, to: profile.boxes)
         links = kept
         problem = nil
-        linksChanged?()
+        if notifyPeers { linksChanged?() }
     }
 
     /// Lets `box` go: its member removed the link there.
@@ -845,6 +931,9 @@ public enum BoxWords {
 
     /// Where a box is linked from, for the rows.
     public static var howToLink: String { String(localized: "To link Peel to a Stadeum server, choose Link Peel in Connect in its Jamie app.", table: "Shared") }
+
+    /// The toggle label for syncing the account's profile picture to a box.
+    public static var syncPhotoLabel: String { String(localized: "Sync profile picture", table: "Shared") }
 }
 
 /// A call as `Boxes.inCall` keeps it: its room and key, since the same

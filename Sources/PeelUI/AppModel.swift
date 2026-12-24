@@ -1944,6 +1944,7 @@ public final class AppModel {
         closeWallet()
         boxes.close()
         boxes.sign = nil
+        boxes.accountPhotoURL = nil
         serverLooks.close()
         runApprovals.close()
         stadeumSignIn.close()
@@ -2067,6 +2068,7 @@ public final class AppModel {
         )
         boxes.sign = { try await engine.signBoxLink($0) }
         boxes.accountName = { [weak self] in self?.myAlias }
+        boxes.accountPhotoURL = { [weak self] in self?.myPhotoURL }
         stadeumSignIn.sign = { try await engine.signStadeumSignIn($0) }
         stadeumSignIn.accountName = { [weak self] in self?.myAlias }
         stadeumSignIn.allowsLoopback = { [weak self] in self?.profile?.kind == .development }
@@ -2216,12 +2218,15 @@ public final class AppModel {
                 notifier.historyEnded()
                 // A safety net: a missed `.profile` must not leave the header stale.
                 let settings = await engine.settings()
+                let photoChanged = myPhotoURL != settings.photoURL
                 myAlias = settings.alias.nilIfEmpty
                 myPhotoURL = settings.photoURL
+                if photoChanged { boxes.syncPhotosIfNeeded() }
                 rebuildRows()
             case .profile(let alias, let photoURL):
                 myAlias = alias.nilIfEmpty
                 myPhotoURL = photoURL
+                boxes.syncPhotosIfNeeded()
                 refreshMentionAliases()
                 rebuildRows()
             case .echoedAliases(let echoed):

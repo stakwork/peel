@@ -190,11 +190,96 @@ struct BoxLinkTests {
         #expect(link.url == base && link.actor == "ada-3f9a" && link.name == "Ada Lovelace")
         #expect(link.token == "strut-person.eyJ.abc" && link.exp == Self.now.addingTimeInterval(7 * 86_400))
         #expect(link.linkedAt == Self.now && link.renewedAt == Self.now)
+        #expect(!link.syncPhoto && link.syncedPhotoURL == nil)
         let request = try #require(stub.requests.first)
         #expect(request.hasPrefix("POST /lab/people/link "))
         #expect(!request.lowercased().contains("authorization:"))
         #expect(HTTPStub.jsonBody(of: request) == ["challenge": challenge.text, "key": signed.key, "sig": signed.sig,
                                                    "name": "Ada on Sphinx", "address": signed.address!])
+    }
+
+    /// Existing links stored before profile picture sync decode with
+    /// `syncPhoto == false` and `syncedPhotoURL == nil`; new fields round-trip.
+    @Test func boxLinkPersistsAndMigratesPhotoSyncFields() throws {
+        let legacy = """
+        {"boxes":[{"url":"https://one.example.com","actor":"ada-3f9a","name":"Ada","token":"strut-person.abc","exp":"2026-11-25T00:00:00Z","linkedAt":"2026-11-18T00:00:00Z","renewedAt":"2026-11-18T00:00:00Z"}]}
+        """
+        let folder = FileManager.default.temporaryDirectory.appending(path: "boxes-photo-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let profile = Profile(developmentAt: folder)
+        try profile.boxes.write(Data(legacy.utf8))
+        let migrated = try BoxLink.read(from: profile.boxes)
+        #expect(migrated.count == 1 && !migrated[0].syncPhoto && migrated[0].syncedPhotoURL == nil)
+
+        var updated = migrated[0]
+        updated.syncPhoto = true
+        updated.syncedPhotoURL = "https://memes.example.com/public/ada.jpg"
+        try BoxLink.write([updated], to: profile.boxes)
+        let reread = try BoxLink.read(from: profile.boxes)
+        #expect(reread == [updated])
+        #expect(reread.first?.syncPhoto == true)
+        #expect(reread.first?.syncedPhotoURL == "https://memes.example.com/public/ada.jpg")
+    }
+
+    /// Linking sends `photoUrl` only when `syncPhoto` is enabled and the URL is
+    /// HTTPS; `PUT /people/photo` sets or clears the picture and reports 200,
+    /// 401 (`TokenRefused`), 403 (`.unlinked`) and 404 (`.unsupported`).
+    @Test func linkingAndSetPhotoRespectSyncPhotoAndServerResponses() async throws {
+        let photoStatus = OSAllocatedUnfairLock(initialState: 200)
+        let stub = try await HTTPStub(respond: { _, request in
+            if request.hasPrefix("POST /lab/people/link ") {
+                return (200, BoxFixture.answer())
+            }
+            if request.hasPrefix("PUT /lab/people/photo ") {
+                let status = photoStatus.withLock { $0 }
+                return (status, status == 200 ? #"{"ok":true,"photoUrl":null}"# : #"{"error":"status \#(status)"}"#)
+            }
+            return (404, #"{"error":"not found"}"#)
+        })
+        defer { stub.stop() }
+        let base = try #require(Seller.base("http://127.0.0.1:\(stub.port)/lab"))
+        let client = BoxClient(box: base)
+        let challenge = try #require(BoxChallenge(Self.challenge(host: "127.0.0.1")))
+        let signed = VisitorSignature(key: "02ab", sig: "1f")
+        let photo = "https://memes.example.com/public/avatar.jpg"
+
+        let synced = try await client.link(challenge, signed: signed, name: "Ada", photoURL: photo, syncPhoto: true, now: Self.now)
+        #expect(synced.syncPhoto && synced.syncedPhotoURL == photo)
+        #expect(HTTPStub.jsonBody(of: try #require(stub.requests.last))?["photoUrl"] == photo)
+
+        let unsynced = try await client.link(challenge, signed: signed, name: "Ada", photoURL: photo, syncPhoto: false, now: Self.now)
+        #expect(!unsynced.syncPhoto && unsynced.syncedPhotoURL == nil)
+        #expect(HTTPStub.jsonBody(of: try #require(stub.requests.last))?["photoUrl"] == nil)
+
+        let insecure = try await client.link(challenge, signed: signed, name: "Ada", photoURL: "http://memes.example.com/a.jpg", syncPhoto: true, now: Self.now)
+        #expect(insecure.syncPhoto && insecure.syncedPhotoURL == nil)
+        #expect(HTTPStub.jsonBody(of: try #require(stub.requests.last))?["photoUrl"] == nil)
+
+        #expect(try await client.setPhoto(synced, photoUrl: photo) == .updated)
+        let setReq = try #require(stub.requests.last)
+        #expect(setReq.hasPrefix("PUT /lab/people/photo ") && setReq.contains("Bearer \(synced.token)"))
+        #expect(setReq.contains(#""photoUrl":"https:\/\/memes.example.com\/public\/avatar.jpg""#) || setReq.contains(#""photoUrl":"\#(photo)""#))
+
+        #expect(try await client.setPhoto(synced, photoUrl: nil) == .updated)
+        let clearReq = try #require(stub.requests.last)
+        #expect(clearReq.contains(#""photoUrl":null"#))
+
+        photoStatus.withLock { $0 = 401 }
+        await #expect(throws: BoxClient.TokenRefused.self) {
+            _ = try await client.setPhoto(synced, photoUrl: photo)
+        }
+
+        photoStatus.withLock { $0 = 403 }
+        #expect(try await client.setPhoto(synced, photoUrl: photo) == .unlinked)
+
+        photoStatus.withLock { $0 = 404 }
+        #expect(try await client.setPhoto(synced, photoUrl: photo) == .unsupported)
+
+        photoStatus.withLock { $0 = 500 }
+        await #expect(throws: PeelError.self) {
+            _ = try await client.setPhoto(synced, photoUrl: photo)
+        }
     }
 
     /// strut's refusals of a link, in words the person can act on; an

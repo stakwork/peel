@@ -592,15 +592,107 @@ struct BoxesTests {
         await #expect(throws: PeelError.self) { _ = try await calling.value }
     }
 
+    /// Profile picture sync: linking with sync enabled sends `photoUrl`,
+    /// toggling per-server sync on pushes immediately, profile updates push
+    /// changes and clears (`null`) with 401 token renewal, 403 drops the box,
+    /// 404 (older server) leaves the link intact, and offline failures catch up
+    /// on the next sync or open.
+    @Test func profilePictureSyncsOnLinkToggleUpdateAndCatchUp() async throws {
+        let photoStatus = OSAllocatedUnfairLock(initialState: 200)
+        let needsRenewal = OSAllocatedUnfairLock(initialState: false)
+        let receivedPhotos = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let stub = try await Self.strut(
+            token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) },
+            photo: { request in
+                if needsRenewal.withLock({ $0 }), !request.contains("Bearer strut-person.renewed") {
+                    return (401, #"{"error":"unauthorized"}"#)
+                }
+                let status = photoStatus.withLock { $0 }
+                if status == 200 {
+                    let body = request.components(separatedBy: "\r\n\r\n").last ?? ""
+                    receivedPhotos.withLock { $0.append(body) }
+                    return (200, #"{"ok":true,"photoUrl":null}"#)
+                }
+                return (status, #"{"error":"status \#(status)"}"#)
+            }
+        )
+        defer { stub.stop() }
+        let profile = try profile()
+        var currentPhoto: String? = "https://memes.example.com/public/v1.jpg"
+        let signed = OSAllocatedUnfairLock(initialState: 0)
+        let boxes = boxes(on: profile, signed: signed)
+        boxes.accountPhotoURL = { currentPhoto }
+        defer { boxes.close() }
+
+        // 1. Link with syncPhoto: true sends photoUrl and records syncedPhotoURL.
+        let offer = try #require(BoxLinkOffer(box: "http://127.0.0.1:\(stub.port)",
+                                              challenge: BoxFixture.challenge(host: "127.0.0.1", exp: BoxFixture.later)))
+        boxes.take(offer)
+        await boxes.accept(syncPhoto: true)?.value
+        let linked = try #require(boxes.links.first)
+        #expect(linked.syncPhoto && linked.syncedPhotoURL == currentPhoto)
+        let linkReq = try #require(stub.requests.first { $0.hasPrefix("POST /people/link ") })
+        #expect(HTTPStub.jsonBody(of: linkReq)?["photoUrl"] == currentPhoto)
+
+        // 2. Profile photo change with 401 renews once and pushes v2.
+        needsRenewal.withLock { $0 = true }
+        currentPhoto = "https://memes.example.com/public/v2.jpg"
+        await boxes.syncPhotosIfNeeded().value
+        #expect(boxes.links.first?.token == "strut-person.renewed")
+        #expect(boxes.links.first?.syncedPhotoURL == currentPhoto)
+        #expect(receivedPhotos.withLock { $0.last?.contains("v2.jpg") == true })
+
+        // 3. Clearing profile photo sends {"photoUrl":null} and clears syncedPhotoURL.
+        currentPhoto = nil
+        await boxes.syncPhotosIfNeeded().value
+        #expect(boxes.links.first?.syncedPhotoURL == nil)
+        #expect(receivedPhotos.withLock { $0.last?.contains(#""photoUrl":null"#) == true })
+
+        // 4. Offline failure leaves syncedPhotoURL stale so catch-up retries on next sync.
+        photoStatus.withLock { $0 = 503 }
+        currentPhoto = "https://memes.example.com/public/v3.jpg"
+        await boxes.syncPhotosIfNeeded().value
+        #expect(boxes.links.first?.syncedPhotoURL == nil && boxes.problem == nil)
+
+        photoStatus.withLock { $0 = 200 }
+        await boxes.syncPhotosIfNeeded().value
+        #expect(boxes.links.first?.syncedPhotoURL == currentPhoto)
+
+        // 5. Turning sync off stops pushes; turning it back on pushes immediately.
+        boxes.setSyncPhoto(false, for: try #require(boxes.links.first))
+        #expect(boxes.links.first?.syncPhoto == false)
+        let beforeOff = receivedPhotos.withLock { $0.count }
+        currentPhoto = "https://memes.example.com/public/v4.jpg"
+        await boxes.syncPhotosIfNeeded().value
+        #expect(receivedPhotos.withLock { $0.count } == beforeOff)
+
+        await boxes.setSyncPhoto(true, for: try #require(boxes.links.first))?.value
+        #expect(boxes.links.first?.syncPhoto == true && boxes.links.first?.syncedPhotoURL == currentPhoto)
+        #expect(receivedPhotos.withLock { $0.count } == beforeOff + 1)
+
+        // 6. Older server (404) is handled gracefully without dropping the link.
+        photoStatus.withLock { $0 = 404 }
+        currentPhoto = "https://memes.example.com/public/v5.jpg"
+        await boxes.syncPhotosIfNeeded().value
+        #expect(boxes.links.count == 1 && boxes.notice == nil && boxes.problem == nil)
+
+        // 7. Unlinked server (403) lets the box go.
+        photoStatus.withLock { $0 = 403 }
+        await boxes.syncPhotosIfNeeded().value
+        #expect(boxes.links.isEmpty && boxes.notice?.contains("removed Peel's link") == true)
+    }
+
     /// A stand-in strut: a renewal's challenge for 127.0.0.1, a link's
     /// answer to `POST /people/link`, `token`'s answer to `POST
     /// /people/token`, `apps`' to `GET /apps`, `places`' to
-    /// `/people/places`, and `voice`'s to `/voice/calls` and its ticket.
+    /// `/people/places`, `photo`'s to `PUT /people/photo`, and `voice`'s to
+    /// `/voice/calls` and its ticket.
     private static func strut(
         token: @escaping @Sendable (String) -> (Int, String),
         apps: @escaping @Sendable (String) -> (Int, String) = { _ in (200, #"{"apps":[]}"#) },
         places: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) },
-        voice: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) }
+        voice: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) },
+        photo: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) }
     ) async throws -> HTTPStub {
         try await HTTPStub(respond: { _, request in
             // The request line alone ("\r\n" is one Character, so it is split on as a string).
@@ -612,6 +704,7 @@ struct BoxesTests {
             if line.contains("/people/link") { return (200, BoxFixture.answer(exp: BoxFixture.later)) }
             if line.contains("/people/token") { return token(request) }
             if line.contains("/people/places") { return places(request) }
+            if line.contains("/people/photo") { return photo(request) }
             if line.contains("/voice/calls") { return voice(request) }
             if line.contains("/apps") { return apps(request) }
             return (404, #"{"error":"not here"}"#)

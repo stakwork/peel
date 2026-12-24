@@ -11,7 +11,7 @@ enum RunNames {
     }
     static func isField(_ name: String) -> Bool { name.wholeMatch(of: /[a-z][a-z0-9_]{0,39}/) != nil }
     /// A name for people: one short line, nothing hidden in it.
-    static func isLabel(_ text: String) -> Bool { text.utf8.count <= 80 && !TextLine.isBlank(text) && !TextLine.hides(text) }
+    static func isLabel(_ text: String, kept: Bool = false) -> Bool { text.utf8.count <= 80 && (kept || !TextLine.isBlank(text)) && !TextLine.hides(text) }
     /// A value's text: what cannot be shown whole is never signed.
     static func isInput(_ text: String) -> Bool { text.utf8.count <= 4096 && !TextLine.hides(text) }
     /// A request's id: 32 lowercase hex characters.
@@ -51,7 +51,9 @@ struct RunAction: Sendable, Equatable {
     /// The runner's own steps: they reach nothing but its notes and reports.
     private static let plainSteps: Set = ["if", "foreach", "wait", "log", "state/get", "state/set", "report", "alert"]
 
-    init(_ body: SignedJSON) throws {
+    /// `kept` is one approved here before. Words that show nothing, and a look that
+    /// says what it changes, are refused only since: it can still be renewed, and shown.
+    init(_ body: SignedJSON, kept: Bool = false) throws {
         hash = SHA256.hash(data: body.canonical).hex
         var top = try SignedFields(body)
         name = try top.string("name")
@@ -74,25 +76,25 @@ struct RunAction: Sendable, Equatable {
         if let words = manifest.optional("does") {
             guard let words = words.object else { throw SignedJSON.Unreadable() }
             for (step, said) in words {
-                guard steps.contains(step), let said = said.string, RunNames.isLabel(said) else { throw SignedJSON.Unreadable() }
+                guard steps.contains(step), let said = said.string, RunNames.isLabel(said, kept: kept) else { throw SignedJSON.Unreadable() }
                 does[step] = said
             }
         }
         // It only looks, and names what it changes: no runner takes it, so nobody is asked to.
-        guard level != .look || does.isEmpty else { throw SignedJSON.Unreadable() }
+        guard kept || level != .look || does.isEmpty else { throw SignedJSON.Unreadable() }
         self.does = does
         let secrets = try manifest.value("secrets")
         if secrets != .array([]) { _ = try SignedFields.names(secrets, RunNames.isName) }
         title = try manifest.string("title")
-        fields = try inputs.map(Self.field).sorted { $0.name < $1.name }
+        fields = try inputs.map { try Self.field(name: $0, json: $1, kept: kept) }.sorted { $0.name < $1.name }
         try manifest.done()
-        guard title.utf8.count <= 200, !TextLine.isBlank(title), !TextLine.hides(title), let parts = Self.parts(of: title, fields: inputs.keys) else {
+        guard title.utf8.count <= 200, kept || !TextLine.isBlank(title), !TextLine.hides(title), let parts = Self.parts(of: title, fields: inputs.keys) else {
             throw SignedJSON.Unreadable()
         }
         titleParts = parts
     }
 
-    private static func field(name: String, json: SignedJSON) throws -> Field {
+    private static func field(name: String, json: SignedJSON, kept: Bool) throws -> Field {
         var fields = try SignedFields(json)
         let label = try fields.string("label")
         let kind: Field.Kind
@@ -112,7 +114,7 @@ struct RunAction: Sendable, Equatable {
         default: throw SignedJSON.Unreadable()
         }
         try fields.done()
-        guard RunNames.isLabel(label) else { throw SignedJSON.Unreadable() }
+        guard RunNames.isLabel(label, kept: kept) else { throw SignedJSON.Unreadable() }
         return Field(name: name, label: label, kind: kind)
     }
 

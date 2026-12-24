@@ -114,6 +114,8 @@ extension AppModel {
             self?.runApprovals.door = nil
             self?.server.opening = Task {
                 try? await client.removeServer()
+                // Something else connects by now.
+                guard !Task.isCancelled else { return }
                 self?.connectServer(in: .seconds(5))
             }
         }
@@ -352,7 +354,9 @@ enum ServerWords {
     }
 
     /// What Remove leaves behind: only this Mac's key takes anyone else out.
-    static func removing(_ setup: ServerSetup?) -> String {
+    /// `listed` where the people are on screen, each with their own Remove.
+    static func removing(_ setup: ServerSetup?, listed: Bool) -> String {
+        if setup?.people.isEmpty == false, !listed { return String(localized: "People you let in can still use it.") }
         if setup?.people.isEmpty == false { return String(localized: "People you let in can still use it. Remove them first.") }
         if setup?.notOutYet.isEmpty == false { return String(localized: "Someone you removed may still get in.") }
         return String(localized: "This Mac can't reach it any more. Its app stays in Apps.")

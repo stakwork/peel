@@ -93,7 +93,7 @@ public struct ServerSetup: Codable, Sendable, Equatable {
         file = new.json.canonical
     }
 
-    public var serverFile: ServerFile? { try? ServerFile(SignedJSON(file)) }
+    public var serverFile: ServerFile? { try? ServerFile(SignedJSON(file), kept: true) }
 
     /// The one line to paste on the server, as strut-rs's docs/FORMATS.md has
     /// it. Every value in it was held to a form with nothing a shell would
@@ -272,13 +272,16 @@ extension ServerSetup {
         let key: String
         public var id: String { key }
 
-        /// What takes them off on the server itself, as strut-rs's docs have it. The
-        /// server looks a name up among the Macs let in there first, this one with
-        /// them: whoever was given this Mac's name goes by their key. Nothing in
-        /// either a shell would read (`RunNames`, `ServerPerson.isKey`).
+        /// What takes them off on the server itself, by key: a name there can be
+        /// nobody's by now, or another's. The key goes on the server's list of who
+        /// stays out, and off its list of who was let in by hand, which keeps the
+        /// rest. A full disk there writes less and says nothing, so the new list counts
+        /// only once it reads back whole: this Mac is on it. Nothing in a key a shell would read (`ServerPerson.isKey`).
         public var command: String {
-            "cd ~/strut-run && docker compose exec door " + (RunNames.isOwnMac(name)
-                ? "sh -c 'echo \(key) >>/tunnel/out && wg set wg0 peer \(key) remove'" : "mac remove \(name)")
+            "cd ~/strut-run && docker compose exec door sh -c 'umask 077; echo \(key) >>/tunnel/out; "
+                + "k=$(grep -vF \" \(key) \" /tunnel/macs); echo \"$k\" | grep . >/tunnel/macs.new; "
+                + "[ \"$k\" = \"$(cat /tunnel/macs.new)\" ] && mv /tunnel/macs.new /tunnel/macs; "
+                + "wg set wg0 peer \(key) remove'"
         }
     }
 

@@ -52528,6 +52528,41 @@
         }
       }
     },
+    "People you let in can still use it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personen, denen du Zugriff gegeben hast, können ihn weiter nutzen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "People you let in can still use it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las personas a las que diste acceso podrán seguir usándolo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你允许的人仍可使用它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你允許的人仍可使用它。"
+          }
+        }
+      }
+    },
     "Someone you removed may still get in." : {
       "extractionState" : "manual",
       "localizations" : {

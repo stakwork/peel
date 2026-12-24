@@ -148,7 +148,7 @@ struct ServerOwnerTests {
         // Not waited for longer than that: then the person does it there.
         let wait = try #require(self.owner().setup?.outBy().timeIntervalSinceNow)
         #expect(wait > 60 && wait <= 120)
-        #expect(self.owner().setup?.notOutYet.first?.command == "cd ~/strut-run && docker compose exec door mac remove ana")
+        #expect(self.owner().setup?.notOutYet.first?.command.hasPrefix("cd ~/strut-run && docker compose exec door sh -c '") == true)
         #expect(try await says( F.info(macs: 2)))
         #expect(self.owner().setup?.notOutYet == [])
         // It has gone past ours: the next is above it.
@@ -273,6 +273,56 @@ struct ServerOwnerTests {
         answer.signal()
         _ = await read
         #expect(owner.review == nil && owner.setup?.stage == .approve)
+    }
+
+    /// What the command does on the server, by a shell here: its key stays out, also of who was let in
+    /// there by hand, and nobody else does. Twice is the same as once.
+    @Test func theCommandCutsOffOneKeyAlone() async throws {
+        let server = try await RunStoreStub()
+        let (owner, _) = try await offered(server)
+        defer { try? owner.forget() }
+        #expect(await owner.approve())
+        try owner.addedApp()
+        let key = Data(repeating: 1, count: 32).base64EncodedString(), other = Data(repeating: 2, count: 32).base64EncodedString()
+        #expect(await owner.add(person: key, name: "Ana"))
+        #expect(await owner.remove(try #require(owner.setup?.people.first)))
+        let command = try #require(owner.setup?.notOutYet.first?.command)
+        #expect(!command.contains("\n") && !command.contains("ana"))
+
+        let folder = FileManager.default.temporaryDirectory.appending(path: "peel-out-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let macs = folder.appending(path: "macs"), out = folder.appending(path: "out"), wg = folder.appending(path: "wg")
+        try Data("#!/bin/sh\necho \"$@\" >>\(folder.path)/asked\n".utf8).write(to: wg)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: wg.path)
+        let inner = try #require(command.split(separator: "'").last).replacing("/tunnel/", with: folder.path + "/")
+        func run() throws {
+            let shell = Process()
+            shell.executableURL = URL(filePath: "/bin/sh")
+            shell.arguments = ["-c", String(inner)]
+            shell.environment = ["PATH": folder.path + ":/usr/bin:/bin"]
+            try shell.run()
+            shell.waitUntilExit()
+            #expect(shell.terminationStatus == 0)
+        }
+        // By hand under another name; and "ana" there is someone else.
+        let mine = "my-mac \(F.mac) 2\nana \(other) 3\n"
+        try Data((mine + "old \(key) 4\n").utf8).write(to: macs)
+        for _ in 0..<2 {
+            try run()
+            #expect(try String(contentsOf: macs, encoding: .utf8) == mine)
+            #expect(Set(try String(contentsOf: out, encoding: .utf8).split(separator: "\n").map(String.init)) == [key])
+        }
+        #expect(try String(contentsOf: folder.appending(path: "asked"), encoding: .utf8) == String(repeating: "set wg0 peer \(key) remove\n", count: 2))
+        // Nobody else there: grep finds nothing to keep.
+        try Data("old \(key) 4\n".utf8).write(to: macs)
+        try run()
+        #expect(try Data(contentsOf: macs).isEmpty)
+        // The new list could not be written: the old one stays.
+        try Data((mine + "old \(key) 4\n").utf8).write(to: macs)
+        try FileManager.default.createSymbolicLink(at: folder.appending(path: "macs.new"), withDestinationURL: URL(filePath: "/dev/null"))
+        try run()
+        #expect(try String(contentsOf: macs, encoding: .utf8).hasPrefix(mine))
     }
 
     /// The panel was closed while Peel asked strut, so its file was gone: nothing begins with another file than the one read.

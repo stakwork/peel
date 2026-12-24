@@ -73,6 +73,11 @@ public final class ServerTunnel {
             if self.process === process { stop() }
             throw PeelError(String(localized: "The connection to your server did not start.", table: "Shared"))
         }
+        // Given up meanwhile: nobody may be told this port any more (`retire`).
+        guard !Task.isCancelled else {
+            stop()
+            throw CancellationError()
+        }
         self.port = port
         return port
     }

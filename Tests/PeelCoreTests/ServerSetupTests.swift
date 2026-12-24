@@ -366,7 +366,7 @@ struct ServerSetupTests {
         setup.keep(try await setup.approval(of: people, now: start) { [objects] in objects[$0] }.next, unsent: [:])
         try setup.drop(try #require(setup.people.first))
         #expect(setup.people == [] && setup.notOutYet.map(\.name) == ["ana"])
-        #expect(setup.outBy() <= Date() && setup.notOutYet.first?.command.hasSuffix(" mac remove ana") == true)
+        #expect(setup.outBy() <= Date() && setup.notOutYet.first?.command.contains(Data(repeating: 1, count: 32).base64EncodedString()) == true)
         // A clock that was ahead, and is right again: still nothing to wait for.
         #expect(setup.outBy(at: start) <= start)
 
@@ -379,20 +379,62 @@ struct ServerSetupTests {
         #expect(setup.notOutYet == [])
     }
 
-    /// Let in as "my-mac" by a Peel that still allowed it: on the server that is this Mac's own name.
-    @Test func takingOffSomeoneNamedLikeThisMacNeverNamesIt() async throws {
+    /// Two with one name, one after the other, and one let in as "my-mac" by a Peel that still allowed it: each goes by their own key.
+    @Test func theRemovalCommandNamesNobody() async throws {
         var setup = try F.setup(), objects = try store(setup)
         try await approve(&setup, &objects)
         let keys = [1, 2, 3].map { Data(repeating: $0, count: 32).base64EncodedString() }
-        let people = zip(["my-mac", "my-mac-2", "ana"], keys).enumerated().map { ServerPerson(name: $1.0, key: $1.1, host: 100 + Int64($0)) }
-        try await change(&setup, &objects, to: people)
+        for (name, key) in zip(["ana", "ana", "my-mac"], keys) {
+            try await change(&setup, &objects, to: [ServerPerson(name: name, key: key, host: 100)])
+        }
         try await change(&setup, &objects, to: [])
-        let door = "cd ~/strut-run && docker compose exec door "
-        #expect(setup.notOutYet.map(\.command) == [
-            door + "mac remove ana",
-            door + "sh -c 'echo \(keys[0]) >>/tunnel/out && wg set wg0 peer \(keys[0]) remove'",
-            door + "sh -c 'echo \(keys[1]) >>/tunnel/out && wg set wg0 peer \(keys[1]) remove'",
-        ])
+        #expect(setup.notOutYet.map(\.name) == ["ana", "ana", "my-mac"])
+        for (leaving, key) in zip(setup.notOutYet, keys) {
+            #expect(leaving.command.contains(key) && !leaving.command.contains(leaving.name) && !keys.contains { $0 != key && leaving.command.contains($0) })
+        }
+    }
+
+    /// The server takes no version below the highest it saw, whatever its store still shows.
+    @Test func aWorkflowThatComesBackGoesOnFromItsVersion() async throws {
+        let both = F.file(workflows: "[\(F.watch),\(F.water)]"), changed = F.file(workflows: "[\(F.watch.replacing("60", with: "90")),\(F.water)]")
+        var setup = try F.setup(both), objects = try store(setup)
+        try await approve(&setup, &objects)
+        setup.update(to: try F.serverFile(changed))
+        try await approve(&setup, &objects)
+        setup.update(to: try F.serverFile(F.file(workflows: "[\(F.water)]")))
+        try await approve(&setup, &objects)
+        objects = try store(setup)
+        setup.update(to: try F.serverFile(both))
+        try await approve(&setup, &objects)
+        #expect(try body(objects, "workflows/watch").object?["version"] == .int(3))
+    }
+
+    /// Approved by a Peel that still took words that show nothing, and a look that says what it changes.
+    @Test func whatWasApprovedBeforeTheStricterRulesCanStillBeLookedAfter() async throws {
+        let title = F.watch.replacing("Watch the garden", with: " "), look = F.water.replacing("fix", with: "look")
+        let old = F.file(workflows: "[\(title),\(look)]", can: " ")
+        #expect(throws: (any Error).self) { try F.serverFile(old) }
+        var setup = try F.setup(), objects = try store(setup)
+        try await approve(&setup, &objects)
+        func asOld(_ setup: ServerSetup) throws -> ServerSetup {
+            let file = SignedJSON.object(try #require(try SignedJSON(Data(old.utf8)).object)).canonical
+            var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(setup)) as? [String: Any])
+            var approved = try #require(json["approved"] as? [String: Any]), bodies = try #require(approved["bodies"] as? [String: String])
+            for (name, text) in [("watch", title), ("water", look)] {
+                bodies["workflows/\(name)"] = SignedJSON.object(try #require(try SignedJSON(Data(text.utf8)).object).merging(["version": .int(1)]) { $1 }).canonical.base64EncodedString()
+            }
+            (approved["bodies"], approved["file"], json["file"]) = (bodies, file.base64EncodedString(), file.base64EncodedString())
+            json["approved"] = approved
+            return try JSONDecoder().decode(ServerSetup.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+        setup = try asOld(setup)
+        try await change(&setup, &objects, to: setup.adding(Data(repeating: 1, count: 32).base64EncodedString(), name: "Ana"))
+        try await change(&setup, &objects, to: [])
+        let renewal = try await setup.renewal(now: Date()) { [objects] in objects[$0] }
+        setup.keep(try await renewal.sign(with: F.keeper(), reason: ""))
+        setup.update(to: try F.serverFile(F.file(workflows: "[]")))
+        let left = try await setup.approval(server: "garden", signKey: F.signKey, now: Date()) { [objects] in objects[$0] }.left
+        #expect(left.map(\.does) == [["watch"], ["Water the garden"]])
     }
 
     /// Words the server signed before someone was taken off, shown again by the

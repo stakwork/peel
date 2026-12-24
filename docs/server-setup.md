@@ -37,11 +37,13 @@ the owner pastes that, names them, Touch ID, then sends them the code from Copy 
 Someone removed shows as **Not removed yet** until the server says it has the new list,
 and after two minutes with a command to run there. Past the 90 days the command shows at
 once: no new list can be signed before Renew, and the server may still let them in.
+Someone cut off with that command can't be let in from Peel again with the same key: they need a new one.
 **Update app…** asks for approval again when what the server does is new, and shows
 a new line when its program is.
 
 **Remove** forgets the server on this Mac only: people let in can still use it, so take them
-off first. It says so wherever it is, and when someone removed may still get in. One cut short
+off first. It says so wherever it is (on the approve screen without "Remove them first": they
+aren't listed there), and when someone removed may still get in. One cut short
 by a quit is finished at the next start, or as soon as the Keychain can be read.
 
 Only the Mac that set the server up can do any of this. A lost Mac: set it up again
@@ -66,14 +68,16 @@ what was signed here. What was signed is kept before it is sent, and sent again 
 
 **What an update leaves out** goes on under the permission it was signed with: signing the
 rest takes nothing back. The record keeps each such workflow until that permission ends
-(`Approved.dropped`), so every approval until then says so. To stop one sooner, its maker
+(`Approved.dropped`), so every approval until then says so, and one that comes back
+goes on from its version there. To stop one sooner, its maker
 gives the workflow a new version that does nothing.
 
 **What an offer must be** before it is shown: signed by the key in the code, for
 this Mac's own record (`trust`), with the name, steps and limits in the app's file.
 
 **A file is refused** when a pass, a title or a step's words show nothing, or when a `look`
-workflow says what it changes: no server takes that one.
+workflow says what it changes: no server takes that one. A file approved before these rules
+still renews, and its people still change; only a new file is held to them, and a request.
 
 **The connection for apps.** While strut has the code, the tunnel keeps its port: between two
 tunnels strut forgets the code first, and only then the old one ends. strut gets the server's code only once the person
@@ -96,8 +100,11 @@ version signed here, in words from after they were taken off (`at`), so older on
 prove nothing. The server's clock may be five minutes behind this Mac's. Further behind, it only
 takes longer: the server says it anew every hour. After two minutes without it, the program that hands over the list may
 be holding it back: Peel shows the command that takes them off on the server.
-Nobody can be let in as `my-mac` or `my-mac-2`, this Mac's own names there: the command
-looks a name up among those first. For someone let in so by an older Peel it goes by their key.
+The command goes by their key, never by name: a name there can be nobody's by now, or
+another's. It keeps the key out for good and drops it from the list of who was let in there by hand.
+Nobody can be let in as `my-mac` or `my-mac-2`, this Mac's own names there.
+Past the 90 days the row stays until Renew: the server empties its list by its own clock, but its
+signed word can come before that, or without it (a full disk), so it proves nothing.
 
 **The line pasted again**, as often as one likes, gives a new token: every older code
 stops working, so everyone let in needs a new one too.

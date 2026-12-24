@@ -41,7 +41,8 @@ public struct ServerFile: Sendable, Equatable {
     /// What the person reads before they approve, in the maker's words.
     public var can: [String] { passes.map(\.can) }
 
-    init(_ json: SignedJSON) throws {
+    /// `kept` is one approved here before: it is not held to what was refused only since (`RunAction`).
+    init(_ json: SignedJSON, kept: Bool = false) throws {
         var fields = try SignedFields(json)
         url = try fields.string("url")
         sha256 = try fields.hex("sha256", bytes: 32)
@@ -58,7 +59,7 @@ public struct ServerFile: Sendable, Equatable {
             let pass = Pass(name: try fields.string("name"), steps: try SignedFields.names(fields.value("steps"), RunNames.isStep),
                             limits: try fields.value("limits"), can: try fields.string("can"))
             try fields.done()
-            guard RunNames.isName(pass.name), pass.can.utf8.count <= 300, !TextLine.isBlank(pass.can), !TextLine.hides(pass.can) else { throw SignedJSON.Unreadable() }
+            guard RunNames.isName(pass.name), pass.can.utf8.count <= 300, kept || !TextLine.isBlank(pass.can), !TextLine.hides(pass.can) else { throw SignedJSON.Unreadable() }
             return pass
         }
         workflows = try list.map { json in
@@ -66,7 +67,7 @@ public struct ServerFile: Sendable, Equatable {
             return body
         }
         actions = try workflows.map { body in
-            try RunAction(.object(body.merging(["version": .int(1)]) { $1 }))
+            try RunAction(.object(body.merging(["version": .int(1)]) { $1 }), kept: kept)
         }
         guard Set(self.passes.map(\.name)).count == passes.count, Set(actions.map(\.name)).count == list.count else { throw SignedJSON.Unreadable() }
         self.json = json

@@ -79,7 +79,7 @@ struct ServerSection: View {
                     AddAppButton(place: .server, title: model.server.app == nil ? String(localized: "Add app…") : String(localized: "Update app…"))
                 }
                 InlineConfirm(trigger: String(localized: "Remove"), prompt: String(localized: "Remove \(code.server)?"),
-                              explanation: ServerWords.removing(model.server.owner?.setup),
+                              explanation: ServerWords.removing(model.server.owner?.setup, listed: true),
                               confirm: String(localized: "Remove"), alignment: .trailing, confirming: $removing) {
                     await model.removeServer()
                 }

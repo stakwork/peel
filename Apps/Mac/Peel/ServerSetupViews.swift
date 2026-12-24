@@ -158,7 +158,7 @@ private struct ServerCancelButton: View {
             if setup.ends != nil, !setup.canCancel {
                 // A new code after an approval: there is no going back to the old one.
                 InlineConfirm(trigger: String(localized: "Remove"), prompt: String(localized: "Remove \(setup.place)?"),
-                              explanation: ServerWords.removing(setup),
+                              explanation: ServerWords.removing(setup, listed: false),
                               confirm: String(localized: "Remove"), alignment: .trailing, confirming: $removing) { await model.removeServer() }
             } else {
                 Button("Cancel") {

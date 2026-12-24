@@ -103,7 +103,8 @@ enum ServerPage {
         - **Take someone out.** **Remove** beside their name, with Touch ID. Until the server
           confirms it, Peel says "Not removed yet", and that person may still get in. After two
           minutes, or at once when the approval has ended, it shows a command to run on the
-          server instead.
+          server instead. Cut off that way, they can't be let in from Peel again with the
+          same key: they need a new one.
         - **After the line was pasted again** every old code stops working. The person pastes
           the new one, and sends a new one (**Copy their code**) to everyone they let in.
         - **A new version of the app.** **Update app…**. If the server will do something

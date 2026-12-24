@@ -54,8 +54,8 @@ public final class ServerLooks {
     @ObservationIgnored private var lookers: Set<String> = []
     /// Turns the person said no to, or stopped: the same answer for the rest of each.
     @ObservationIgnored private var refused: [String: LookReply] = [:]
-    /// The last word was no: a turn strut wakes by itself does not ask again.
-    @ObservationIgnored private var saidNo = false
+    /// Models the last word on was no: a turn a job's end wakes does not ask again.
+    @ObservationIgnored private var saidNo: Set<String?> = []
     /// The server is being removed: nothing is asked of it any more.
     @ObservationIgnored private var isLeaving = false
     /// Hours the server is still to be told are over, by id.
@@ -87,7 +87,7 @@ public final class ServerLooks {
                 if let hour = open.last(where: { $0.reader == reader && $0.hour.until > Date() && $0.hour.server == store.server && look.isCovered(by: $0.hour) })?.hour {
                     return try await take(look, in: hour, on: store, through: door, turn)
                 }
-                if ask.isWake, saidNo { return .denied }
+                if ask.isWake, saidNo.contains(reader) { return .denied }
                 // Nor a question that would be gone before it is read.
                 guard ContinuousClock.now + patience / 10 < last else { return .unanswered }
                 switch await decide(try look.plan(on: store, key: keeper.publicKey()), reader, turn, until: last) {
@@ -139,7 +139,11 @@ public final class ServerLooks {
         self.question = nil
         let all = waiting
         waiting = []
-        if decision != .unanswered { saidNo = decision == .denied }
+        switch decision {
+        case .settled: saidNo.remove(question.reader)
+        case .denied: saidNo.insert(question.reader)
+        case .unanswered: break
+        }
         for one in all {
             guard one.reader == question.reader else { one.answer.resume(returning: .settled); continue }
             switch decision {
@@ -193,7 +197,7 @@ public final class ServerLooks {
     public func stop() {
         guard !open.isEmpty else { return }
         for turn in lookers { refused[turn] = .stopped }
-        saidNo = true
+        saidNo.formUnion(open.map(\.reader))
         let over = open.map(\.hour)
         open = []
         lookers = []
@@ -237,7 +241,7 @@ public final class ServerLooks {
         for one in telling.values { one.cancel() }
         telling = [:]
         refused = [:]
-        saidNo = false
+        saidNo = []
         isLeaving = false
     }
 }

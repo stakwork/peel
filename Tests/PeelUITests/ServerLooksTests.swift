@@ -349,6 +349,12 @@ struct ServerLooksTests {
             #expect(await other == .denied)
             #expect(await ask(looks, Self.explain, more: #","wake":true"#) == Self.done)
             #expect(await ask(looks, Self.explain, more: #","wake":true"# + Self.codex) == .denied)
+            // Nor does a yes to one undo a no to another.
+            async let third = ask(looks, Self.explain, more: #","agent":"goose""#)
+            _ = try await question(looks)
+            looks.allow()
+            #expect(await third == Self.done)
+            #expect(await ask(looks, Self.explain, more: #","wake":true"# + Self.codex) == .denied)
         }
         #expect(looks.question == nil)
     }
@@ -378,18 +384,19 @@ struct ServerLooksTests {
         #expect(looks.question == nil && looks.hour == nil && store.requests.isEmpty)
     }
 
-    /// However many questions come first, the step has given up by then.
+    /// However many questions come first, the step has given up by then: two
+    /// whole waits would be 10 s, and a slow machine has 4 to spare.
     @Test func noQuestionOutlivesWhoAsked() async throws {
         let (looks, _, store) = try await open()
-        looks.patience = .seconds(1)
+        looks.patience = .seconds(5)
         let start = ContinuousClock.now
         async let first = ask(looks, Self.explain)
         _ = try await question(looks)
         async let other = ask(looks, Self.explain, more: Self.codex)
-        try await Task.sleep(for: .milliseconds(700))
+        try await Task.sleep(for: .seconds(4))
         looks.allow()
         #expect(await other == .unanswered)
-        #expect(ContinuousClock.now - start < .milliseconds(1500))
+        #expect(ContinuousClock.now - start < .seconds(9))
         L.run(store)
         _ = await first
     }

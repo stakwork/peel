@@ -204,8 +204,10 @@ extension AppModel {
             return TextLine.clean([known[agent] ?? agent, ask.model.map { "(\($0))" }].compactMap { $0 }.joined(separator: " "), max: 100)
         }
         let connection = self.agent?.connection
-        if let picked = ask.model, picked != connection?.model {
-            return TextLine.clean(connection?.provider.modelName(picked) ?? picked, max: 100)
+        if var picked = ask.model {
+            // Jamie's app names the provider too: `anthropic/claude-…`.
+            if let own = connection.map({ $0.provider.id + "/" }), picked.hasPrefix(own) { picked.removeFirst(own.count) }
+            if picked != connection?.model { return TextLine.clean(connection?.provider.modelName(picked) ?? picked, max: 100) }
         }
         return connection.map { "\($0.provider.modelName($0.model)) (\($0.provider.name))" }
     }

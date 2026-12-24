@@ -43,6 +43,10 @@ public final class RunApprovals {
     /// Counts what is on screen: an answer for one that is gone is dropped.
     @ObservationIgnored private var turn = 0
 
+    /// Approved and sent, with no answer yet: the server may have done them. By
+    /// id alone, so they outlast a lock; not a quit.
+    @ObservationIgnored private var unconfirmed: Set<String> = []
+
     /// The server set up from this Mac; nil for one connected with a code, or none.
     @ObservationIgnored public var own: Own?
 
@@ -118,7 +122,7 @@ public final class RunApprovals {
                 let review = try await store.review(link, key: key)
                 if turn == self.turn { stage = .asking(review, problem: nil) }
             } catch {
-                if turn == self.turn { stage = .refused(PeelError.noted(error)) }
+                if turn == self.turn { stage = .refused(PeelError.noted(error as? RunProblem == .ranOut ? ranOut(link) : error)) }
             }
         }
     }
@@ -139,7 +143,7 @@ public final class RunApprovals {
                 guard turn == self.turn else { return }
                 // A key the device let go of shows as none, so it can be made again.
                 publicKey = try? self.keeper?.publicKey()
-                stage = .asking(review, problem: PeelError.noted(error))
+                stage = .asking(review, problem: PeelError.noted(error as? RunProblem == .ranOut ? ranOut(review.link) : error))
             }
         }
     }
@@ -148,9 +152,14 @@ public final class RunApprovals {
     public func sendAgain(at now: Date = Date()) {
         guard case .unsent(let review, let request, _) = stage else { return }
         // The store would take it, and the server never do it.
-        guard review.expires > now else { return leave(.refused(RunProblem.ranOut.description)) }
+        guard review.expires > now else { return leave(.refused(ranOut(review.link).description)) }
         stage = .approving(review)
         work = Task { await send(request, for: review) }
+    }
+
+    /// Why the request of `link` can't be approved or sent any more, once its time ended.
+    public func ranOut(_ link: RunApprovalLink) -> RunProblem {
+        unconfirmed.contains("\(link.server)/\(link.proposal)") ? .ranOutUnconfirmed : .ranOut
     }
 
     private func send(_ request: SignedRequest, for review: RunReview) async {
@@ -158,8 +167,11 @@ public final class RunApprovals {
         guard let store = reached else {
             return leave(.refused(RunProblem.noPermission.description))
         }
+        // From here only its answer says it never got there, and that may be what is lost.
+        if door != nil { unconfirmed.insert(review.id) }
         do {
             try await store.send(request)
+            unconfirmed.remove(review.id)
             // Only once the store has it: one that never got there can be
             // approved again, and the runner runs an id at most once.
             if own != nil {

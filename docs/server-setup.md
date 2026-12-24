@@ -20,9 +20,11 @@ Peel knows no kind of server: what one can do comes from its app.
 2. Peel shows **one line**. They paste it on the server and open its UDP port.
 3. The line ends with a code. They paste it in Peel.
 4. Peel shows what the server can do, what it will do and until when. **Approve**
-   asks for Touch ID once. The app is added. **It will** is what runs by itself;
-   **Asks you first** is what changes something, in its maker's words, and each run of it
-   needs a request approved. **People** is who the list being signed lets in.
+   asks for Touch ID once. The app is added. **It will** is what runs by itself, and nothing else;
+   **Asks you first** is the rest, and each run of it needs a request approved. What changes
+   something shows its maker's words for each step with the step's own name beside them.
+   **Still allowed** is what an update left out: it was approved before, and goes on until the day beside it.
+   **People** is who the list being signed lets in.
    **Show details** has the bound itself, as the server holds it, and each workflow's
    steps and how often it runs, whatever the app's file says of itself above it.
 
@@ -33,12 +35,14 @@ approval doesn't limit that program: pick only a file from someone trusted.
 the owner pastes that, names them, Touch ID, then sends them the code from Copy their code.
 **Renew** shows from 14 days before the end of the 90, and works after it.
 Someone removed shows as **Not removed yet** until the server says it has the new list,
-and after two minutes with a command to run there.
+and after two minutes with a command to run there. Past the 90 days the command shows at
+once: no new list can be signed before Renew, and the server may still let them in.
 **Update app…** asks for approval again when what the server does is new, and shows
 a new line when its program is.
 
 **Remove** forgets the server on this Mac only: people let in can still use it, so take them
-off first. One cut short by a quit is finished at the next start.
+off first. It says so wherever it is, and when someone removed may still get in. One cut short
+by a quit is finished at the next start, or as soon as the Keychain can be read.
 
 Only the Mac that set the server up can do any of this. A lost Mac: set it up again
 from the new one, with a new line on the same server. Any new code, even from the same
@@ -60,16 +64,27 @@ offered; the workflows from the app's file, never one the server sent; the list
 of people, whole. A version is one above the highest of what the server has and
 what was signed here. What was signed is kept before it is sent, and sent again as it is.
 
+**What an update leaves out** goes on under the permission it was signed with: signing the
+rest takes nothing back. The record keeps each such workflow until that permission ends
+(`Approved.dropped`), so every approval until then says so. To stop one sooner, its maker
+gives the workflow a new version that does nothing.
+
 **What an offer must be** before it is shown: signed by the key in the code, for
 this Mac's own record (`trust`), with the name, steps and limits in the app's file.
 
-**The connection for apps.** strut gets the server's code only once the person
+**A file is refused** when a pass, a title or a step's words show nothing, or when a `look`
+workflow says what it changes: no server takes that one.
+
+**The connection for apps.** While strut has the code, the tunnel keeps its port: between two
+tunnels strut forgets the code first, and only then the old one ends. strut gets the server's code only once the person
 approved (`ServerOwner.allows`). A server connected by hand has no
 owner here, and works as before.
 
 **Approvals.** `RunApprovals.own` is this server while there is one, with its own key;
 `RunApprovals.door` is the way to it, only while Peel's own tunnel runs. A link says
 which request, never where.
+A request approved and sent with no answer may have been done. Once its time has ended Peel says
+so, while it runs, instead of only asking for another: that one could be done twice.
 
 **The code** of a server set up here never says what may be approved: one with an
 `approval` in it is refused (`ServerProblem.notItsCode`). Any code with a name in it twice is no code.
@@ -77,8 +92,12 @@ which request, never where.
 **People.** The key another Mac shows is two, `<tunnel>:<approval>`: only the first goes
 on the list, or it is given alone. Someone let in only looks, and can ask; their code has no `approval`.
 Someone taken off is out once the server's own signed word (`info.macs`) has reached the
-version signed here. After two minutes without it, the program that hands over the list may
+version signed here, in words from after they were taken off (`at`), so older ones shown again
+prove nothing. The server's clock may be five minutes behind this Mac's. Further behind, it only
+takes longer: the server says it anew every hour. After two minutes without it, the program that hands over the list may
 be holding it back: Peel shows the command that takes them off on the server.
+Nobody can be let in as `my-mac` or `my-mac-2`, this Mac's own names there: the command
+looks a name up among those first. For someone let in so by an older Peel it goes by their key.
 
 **The line pasted again**, as often as one likes, gives a new token: every older code
 stops working, so everyone let in needs a new one too.

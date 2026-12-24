@@ -144,11 +144,11 @@ struct ServerOwnerTests {
         #expect(await !owner.connected())
         #expect(await !says(try F.info(macs: 1)))
         #expect(await !says(try F.info(macs: 2, signer: RunFixture.key(22))))
-        #expect(self.owner().setup?.notOutYet == ["ana"])
+        #expect(self.owner().setup?.notOutYet.map(\.name) == ["ana"])
         // Not waited for longer than that: then the person does it there.
-        let wait = try #require(self.owner().setup?.outBy.timeIntervalSinceNow)
+        let wait = try #require(self.owner().setup?.outBy().timeIntervalSinceNow)
         #expect(wait > 60 && wait <= 120)
-        #expect(ServerSetup.removal(of: "ana") == "cd ~/strut-run && docker compose exec door mac remove ana")
+        #expect(self.owner().setup?.notOutYet.first?.command == "cd ~/strut-run && docker compose exec door mac remove ana")
         #expect(try await says( F.info(macs: 2)))
         #expect(self.owner().setup?.notOutYet == [])
         // It has gone past ours: the next is above it.
@@ -273,6 +273,50 @@ struct ServerOwnerTests {
         answer.signal()
         _ = await read
         #expect(owner.review == nil && owner.setup?.stage == .approve)
+    }
+
+    /// The panel was closed while Peel asked strut, so its file was gone: nothing begins with another file than the one read.
+    @Test func anUpdateNeverBeginsWithoutItsFile() async throws {
+        let server = try await RunStoreStub()
+        let (owner, _) = try await offered(server)
+        defer { try? owner.forget() }
+        #expect(await owner.approve())
+        try owner.addedApp()
+        let next = PackageZip.make(["strut.yaml": Data("b".utf8), "server.json": Data(F.file(workflows: "[\(F.watch),\(F.water)]").utf8)])
+        let app = try app(next), up = try #require(try ServerOwner.serverFile(in: next, app))
+        for file in [Data(), zip] { #expect(throws: ServerProblem.badFile) { try owner.update(app, file, sets: up) } }
+        #expect(owner.setup?.stage == .done && self.owner().setup?.stage == .done)
+    }
+
+    /// The Keychain was locked as Peel started: the rest of a removal waits, is said, and
+    /// neither shows as a setup nor is written over.
+    @Test func aRemovalThatCannotBeFinishedYetIsNoSetup() async throws {
+        let server = try await RunStoreStub()
+        let (first, _) = try await offered(server)
+        #expect(await first.approve())
+        try kept.delete()
+        let stuck = Stuck(item)
+        func again() -> ServerOwner { ServerOwner(kept: kept, item: stuck, keeper: FileApprovalKey(file: key, checker: presence), appFile: appFile) }
+        let owner = again()
+        #expect(owner.setup == nil && owner.problem != nil)
+        #expect(throws: PeelError.self) { try start(owner) }
+        #expect(item.data != nil && self.kept.data == nil)
+        stuck.locked = false
+        #expect(again().problem == nil && item.data == nil)
+        try start(again())
+        try self.owner().forget()
+    }
+
+    private final class Stuck: SecretItem, @unchecked Sendable {
+        let item: RunFixture.Item
+        var locked = true
+        init(_ item: RunFixture.Item) { self.item = item }
+        func read() throws -> Data? { try item.read() }
+        func write(_ data: Data) throws { try item.write(data) }
+        func delete() throws {
+            if locked { throw PeelError("Locked.") }
+            try item.delete()
+        }
     }
 
     /// Peel ended between forgetting the code and the rest: what is left goes, or no server could be set up again.

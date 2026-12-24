@@ -52248,37 +52248,37 @@
         }
       }
     },
-    "Not removed. Your server hasn't confirmed it. Run this there:" : {
+    "Not removed yet. Run this on your server:" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not removed. Your server hasn't confirmed it. Run this there:"
-          }
-        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nicht entfernt. Dein Server hat es nicht bestätigt. Führe dort das aus:"
+            "value" : "Noch nicht entfernt. Führe das auf deinem Server aus:"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not removed yet. Run this on your server:"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se ha quitado. Tu servidor no lo ha confirmado. Ejecuta esto allí:"
+            "value" : "Aún no se ha quitado. Ejecuta esto en tu servidor:"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "尚未移除。你的服务器没有确认。请在服务器上运行："
+            "value" : "尚未移除。请在你的服务器上运行："
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "尚未移除。你的伺服器沒有確認。請在伺服器上執行："
+            "value" : "尚未移除。請在你的伺服器上執行："
           }
         }
       }
@@ -52388,6 +52388,76 @@
         }
       }
     },
+    "Still allowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiter erlaubt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still allowed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sigue permitido"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍然允许"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍然允許"
+          }
+        }
+      }
+    },
+    "%@, until %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, bis %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, until %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, hasta el %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@，有效期至 %2$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@，有效期至 %2$@"
+          }
+        }
+      }
+    },
     "Remove your server first." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -52454,6 +52524,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你允許的人仍可使用它。請先移除他們。"
+          }
+        }
+      }
+    },
+    "Someone you removed may still get in." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jemand, den du entfernt hast, hat vielleicht noch Zugriff."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Someone you removed may still get in."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puede que alguien a quien quitaste siga teniendo acceso."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你移除的人可能仍可访问。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你移除的人可能仍可存取。"
           }
         }
       }

@@ -73,7 +73,8 @@ enum ServerPage {
            as they like.
         5. Paste the code in Peel, then **Continue**.
         6. Peel shows what the server can do, what it will do by itself, what it asks them
-           about first each time, and until when.
+           about first each time, and until when. In brackets is the step's own name: the words
+           before it are the app maker's.
            **Approve** asks for Touch ID. Then the app is added, and **Open** shows it.
 
         Quitting Peel midway is fine: the same screen goes on where they were.
@@ -100,14 +101,17 @@ enum ServerPage {
           code**, and send it. The other person pastes it and adds the same app. Only the
           Mac that set the server up can do this.
         - **Take someone out.** **Remove** beside their name, with Touch ID. Until the server
-          confirms it, Peel says "Not removed yet". After two minutes it shows a command to run
-          on the server instead: until then that person may still get in.
+          confirms it, Peel says "Not removed yet", and that person may still get in. After two
+          minutes, or at once when the approval has ended, it shows a command to run on the
+          server instead.
         - **After the line was pasted again** every old code stops working. The person pastes
           the new one, and sends a new one (**Copy their code**) to everyone they let in.
         - **A new version of the app.** **Update app…**. If the server will do something
           new, they approve it first. If its program changed, Peel shows a new line to paste.
+          What the new version left out shows as "Still allowed", with the day it ends.
         - **Requests.** When something on the server waits for a yes, its link opens in
-          Peel, which shows it and asks for Touch ID.
+          Peel, which shows it and asks for Touch ID. If Peel says one ran out and may have been
+          done, look on the server's app first: asked for again, it could be done twice.
         - **Remove** beside the server forgets it on this Mac. It doesn't stop the server, and
           people they let in can still use it: they should take those out first.
 

@@ -77,6 +77,10 @@ public final class ServerTunnel {
         return port
     }
 
+    /// Its port is given to nobody any more. It still runs, so that no other
+    /// program has that port, until `stop`, or `start` in its place.
+    public func retire() { port = nil }
+
     public func stop() {
         guard let process else { return }
         self.process = nil

@@ -58,7 +58,7 @@ public struct ServerFile: Sendable, Equatable {
             let pass = Pass(name: try fields.string("name"), steps: try SignedFields.names(fields.value("steps"), RunNames.isStep),
                             limits: try fields.value("limits"), can: try fields.string("can"))
             try fields.done()
-            guard RunNames.isName(pass.name), pass.can.utf8.count <= 300, !TextLine.hides(pass.can) else { throw SignedJSON.Unreadable() }
+            guard RunNames.isName(pass.name), pass.can.utf8.count <= 300, !TextLine.isBlank(pass.can), !TextLine.hides(pass.can) else { throw SignedJSON.Unreadable() }
             return pass
         }
         workflows = try list.map { json in

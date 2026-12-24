@@ -11,7 +11,7 @@ enum RunNames {
     }
     static func isField(_ name: String) -> Bool { name.wholeMatch(of: /[a-z][a-z0-9_]{0,39}/) != nil }
     /// A name for people: one short line, nothing hidden in it.
-    static func isLabel(_ text: String) -> Bool { (1...80).contains(text.utf8.count) && !TextLine.hides(text) }
+    static func isLabel(_ text: String) -> Bool { text.utf8.count <= 80 && !TextLine.isBlank(text) && !TextLine.hides(text) }
     /// A value's text: what cannot be shown whole is never signed.
     static func isInput(_ text: String) -> Bool { text.utf8.count <= 4096 && !TextLine.hides(text) }
     /// A request's id: 32 lowercase hex characters.
@@ -78,13 +78,15 @@ struct RunAction: Sendable, Equatable {
                 does[step] = said
             }
         }
+        // It only looks, and names what it changes: no runner takes it, so nobody is asked to.
+        guard level != .look || does.isEmpty else { throw SignedJSON.Unreadable() }
         self.does = does
         let secrets = try manifest.value("secrets")
         if secrets != .array([]) { _ = try SignedFields.names(secrets, RunNames.isName) }
         title = try manifest.string("title")
         fields = try inputs.map(Self.field).sorted { $0.name < $1.name }
         try manifest.done()
-        guard title.utf8.count <= 200, !TextLine.hides(title), let parts = Self.parts(of: title, fields: inputs.keys) else {
+        guard title.utf8.count <= 200, !TextLine.isBlank(title), !TextLine.hides(title), let parts = Self.parts(of: title, fields: inputs.keys) else {
             throw SignedJSON.Unreadable()
         }
         titleParts = parts
@@ -186,12 +188,6 @@ struct RunAction: Sendable, Equatable {
     /// them change something. So a new kind of server needs nothing new here.
     var effects: [String] {
         steps.filter { !Self.plainSteps.contains($0) }.map { step in does[step].map { "\($0) (\(step))" } ?? step }
-    }
-
-    /// The same in the author's words alone, for where the steps are shown
-    /// apart; none for one that only looks.
-    var changes: [String] {
-        level == .look ? [] : steps.filter { !Self.plainSteps.contains($0) }.map { does[$0] ?? $0 }
     }
 
     /// The title before anyone asked for it: its values are yet to come.

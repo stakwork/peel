@@ -21,6 +21,14 @@ public struct ServerSetup: Codable, Sendable, Equatable {
         let grant: Data
         /// The body last signed at each place (`workflows/watch`, `macs`).
         var bodies: [String: Data]
+        /// The workflows an update left out, by place: each goes on until what allowed it ends.
+        /// None in a record from before this was kept.
+        var dropped: [String: Dropped]?
+
+        struct Dropped: Codable, Equatable {
+            let body: Data
+            let until: Date
+        }
     }
 
     /// The app it is for, as strut names it.
@@ -94,7 +102,7 @@ public struct ServerSetup: Codable, Sendable, Equatable {
         guard let file = serverFile, let trust = try? SignedJSON(trust) else { return nil }
         let text = AuthenticatorCrypto.base64URLEncodeNoPad(SignedJSON.object([
             "v": .int(1), "server": .string(name), "endpoint": .string(place), "trust": trust,
-            "mac": .object(["name": .string("my-mac"), "key": .string(mac)]),
+            "mac": .object(["name": .string(RunNames.ownMac), "key": .string(mac)]),
         ]).canonical)
         return "mkdir -p ~/strut-run && cd ~/strut-run && curl -fsSLo server.tar.gz '\(file.url)' && echo '\(file.sha256)  server.tar.gz' | sha256sum -c - && tar -xzf server.tar.gz && ./setup \(text)"
     }
@@ -251,32 +259,60 @@ extension ServerSetup {
         guard hasEnded(), let body = approved?.bodies["macs"], let version = try SignedJSON(body).object?["version"]?.int else { throw ServerProblem.notASetup }
         let left = people.filter { $0.key != person.key }
         approved?.bodies["macs"] = SignedJSON.object(["version": .int(version + 1), "macs": .array(left.map(\.json))]).canonical
+        // The server may still let them in: its clock may not be this one's, and
+        // while its program is stopped the last list stays.
+        leaving[person.key] = person.name
+        leavingSince = Date()
         unsent = unsent.filter { !$0.key.hasSuffix("/macs.json") }
     }
 
-    /// The names of those taken off it who may still get in.
-    public var notOutYet: [String] { Set(leaving.values).sorted() }
+    /// Someone taken off it who may still get in.
+    public struct Leaving: Equatable, Sendable, Identifiable {
+        public let name: String
+        let key: String
+        public var id: String { key }
+
+        /// What takes them off on the server itself, as strut-rs's docs have it. The
+        /// server looks a name up among the Macs let in there first, this one with
+        /// them: whoever was given this Mac's name goes by their key. Nothing in
+        /// either a shell would read (`RunNames`, `ServerPerson.isKey`).
+        public var command: String {
+            "cd ~/strut-run && docker compose exec door " + (RunNames.isOwnMac(name)
+                ? "sh -c 'echo \(key) >>/tunnel/out && wg set wg0 peer \(key) remove'" : "mac remove \(name)")
+        }
+    }
+
+    public var notOutYet: [Leaving] {
+        leaving.map { Leaving(name: $1, key: $0) }.sorted { ($0.name, $0.key) < ($1.name, $1.key) }
+    }
 
     /// When to stop waiting for the server to say so: the program that hands
-    /// it the list may be holding it back.
-    public var outBy: Date { (leavingSince ?? .distantPast).addingTimeInterval(120) }
+    /// it the list may be holding it back. Past the end there is no new list to
+    /// wait for, and a clock set back makes nobody wait longer.
+    public func outBy(at now: Date = Date()) -> Date {
+        guard let leavingSince, leavingSince <= now, !hasEnded(at: now) else { return .distantPast }
+        return leavingSince.addingTimeInterval(120)
+    }
 
-    /// What takes `name` off on the server itself, as strut-rs's docs have it.
-    /// A name is held to letters, digits and dashes (`RunNames`).
-    public static func removal(of name: String) -> String { "cd ~/strut-run && docker compose exec door mac remove \(name)" }
+    /// How far the server's clock may be behind this one. Further, and it only
+    /// takes longer: the server says it anew every hour, with the time.
+    static let clocksApart: TimeInterval = 300
 
-    /// The server said, in its own signed words, that it has the list of this `version`.
-    mutating func noteList(_ version: Int64) {
-        guard let body = approved?.bodies["macs"], let ours = try? SignedJSON(body).object?["version"]?.int, version >= ours else { return }
+    /// The server said, in its own signed words of `at`, that it has the list
+    /// of this `version`. Words from before anyone was taken off don't count:
+    /// the program that hands them over could show those again.
+    mutating func noteList(_ version: Int64, at: Date?, now: Date = Date()) {
+        guard let body = approved?.bodies["macs"], let ours = try? SignedJSON(body).object?["version"]?.int, version >= ours,
+              let at, at >= min(leavingSince ?? .distantPast, now).addingTimeInterval(-Self.clocksApart) else { return }
         leaving = [:]
     }
 
     /// Asks the server which list it has, for `notOutYet`.
     public func askingForList(on store: RunStore) async throws -> ServerSetup {
         guard let approved else { return self }
-        let version = try await listVersion(server: approved.server, signKey: approved.signKey) { key throws(RunProblem) in try await store.get(key) }
+        let list = try await self.list(server: approved.server, signKey: approved.signKey) { key throws(RunProblem) in try await store.get(key) }
         var next = self
-        next.noteList(version)
+        next.noteList(list.version, at: list.at)
         return next
     }
 
@@ -285,6 +321,7 @@ extension ServerSetup {
         guard let key = ServerPerson.read(text) else { throw .badKey }
         guard key != mac, !people.contains(where: { $0.key == key }) else { throw .keyTaken }
         guard let name = RunNames.slug(typed) else { throw .badName }
+        guard !RunNames.isOwnMac(name) else { throw .ownName }
         guard !people.contains(where: { $0.name == name }) else { throw .nameTaken }
         guard let host = ServerPerson.hosts.first(where: { host in !people.contains { $0.host == host } }) else { throw .full }
         return people + [ServerPerson(name: name, key: key, host: host)]
@@ -292,6 +329,10 @@ extension ServerSetup {
 }
 
 extension RunNames {
+    /// This Mac's name on the server, and with a number where another had it before.
+    static let ownMac = "my-mac"
+    static func isOwnMac(_ name: String) -> Bool { name.wholeMatch(of: /my-mac(-[0-9]+)?/) != nil }
+
     /// `typed` as a name the server takes, `ana-maria` for "Ana María"; nil when nothing is left of it.
     static func slug(_ typed: String) -> String? {
         let plain = (typed.applyingTransform(.toLatin, reverse: false) ?? typed).folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil)

@@ -67,12 +67,15 @@ extension AppModel {
             adding.working = true
             adding.problem = nil
             defer { adding.working = false }
+            // Closed meanwhile, the panel has no file any more.
+            let file = adding.file
             do {
                 // Or it would be approved, and then not added.
                 try await AutomationsClient(server: strut).checkReplaceable(app)
-                guard server.owner === owner else { return false }
-                try owner.update(app, adding.file, sets: sets)
+                guard server.owner === owner, adding.app == app else { return false }
+                try owner.update(app, file, sets: sets)
             } catch {
+                guard adding.app == app else { return false }
                 adding.problem = PeelError.noted(error, couldNot: String(localized: "add the app"))
                 return false
             }

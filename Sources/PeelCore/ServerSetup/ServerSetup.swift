@@ -275,18 +275,22 @@ extension ServerSetup {
         /// What takes them off on the server itself, by key: a name there can be
         /// nobody's by now, or another's. The key goes on the server's list of who
         /// stays out, and off its list of who was let in by hand, which keeps the
-        /// rest. A full disk there writes less and says nothing, so the new list counts
-        /// only once it reads back whole: this Mac is on it. Nothing in a key a shell would read (`ServerPerson.isKey`).
+        /// rest. A list that can't be read (`grep` says 2 or more) stops it before anything
+        /// is changed: an empty one in its place would keep this Mac out too. A full disk
+        /// writes less and says nothing, so the new list counts only once it reads back
+        /// whole. Nothing in a key a shell would read (`notOutYet`).
         public var command: String {
-            "cd ~/strut-run && docker compose exec door sh -c 'umask 077; echo \(key) >>/tunnel/out; "
-                + "k=$(grep -vF \" \(key) \" /tunnel/macs); echo \"$k\" | grep . >/tunnel/macs.new; "
+            "cd ~/strut-run && docker compose exec door sh -c 'umask 077; "
+                + "k=$(grep -vF \" \(key) \" /tunnel/macs); [ $? -lt 2 ] || exit 1; "
+                + "echo \(key) >>/tunnel/out; echo \"$k\" | grep . >/tunnel/macs.new; "
                 + "[ \"$k\" = \"$(cat /tunnel/macs.new)\" ] && mv /tunnel/macs.new /tunnel/macs; "
                 + "wg set wg0 peer \(key) remove'"
         }
     }
 
+    /// By keys only, and never this Mac's own: each goes into a command, and what was kept may be damaged.
     public var notOutYet: [Leaving] {
-        leaving.map { Leaving(name: $1, key: $0) }.sorted { ($0.name, $0.key) < ($1.name, $1.key) }
+        leaving.filter { ServerPerson.isKey($0.key) && $0.key != mac }.map { Leaving(name: $1, key: $0) }.sorted { ($0.name, $0.key) < ($1.name, $1.key) }
     }
 
     /// When to stop waiting for the server to say so: the program that hands

@@ -313,6 +313,8 @@ extension AppModel {
     /// The code the line ended with. Nil when it is kept; else why not.
     func takeServerCode(_ text: String) -> String? {
         do { try server.owner?.take(code: text) } catch { return PeelError.noted(error) }
+        // It may be set up anew under the same name: no hour, and no question, goes on with it.
+        serverLooks.change()
         connectServer()
         return nil
     }

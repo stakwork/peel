@@ -14,6 +14,8 @@ public final class ServerLooks {
         public let plan: LookPlan
         /// Which model reads the answers.
         public let reader: String?
+        /// The key of the server it is about: one set up again has another, whatever its name.
+        let signKey: String?
         public var problem: String?
         /// Waiting for Touch ID.
         public var approving = false
@@ -22,10 +24,11 @@ public final class ServerLooks {
     /// `settled`: look again, as the question was allowed or was another model's.
     private enum Decision { case settled, denied, unanswered }
 
-    /// An hour, for the one model its question named.
+    /// An hour, for the one model and the one server its question was about.
     private struct Open {
         let hour: LookHour
         let reader: String?
+        let signKey: String?
     }
 
     private struct Waiting {
@@ -83,14 +86,14 @@ public final class ServerLooks {
                 if let no = refused[turn] { return no }
                 // The server may have gone, or be going, since.
                 guard !isLeaving, approvals.door == door, let keeper = approvals.reaching?.keeper else { throw LookProblem.away }
-                // An hour for another model, or from before this look was signed, is not this one's.
-                if let hour = open.last(where: { $0.reader == reader && $0.hour.until > Date() && $0.hour.server == store.server && look.isCovered(by: $0.hour) })?.hour {
+                // An hour for another model or server, or from before this look was signed, is not this one's.
+                if let hour = open.last(where: { $0.reader == reader && $0.signKey == door.signKey && $0.hour.until > Date() && $0.hour.server == store.server && look.isCovered(by: $0.hour) })?.hour {
                     return try await take(look, in: hour, on: store, through: door, turn)
                 }
                 if ask.isWake, saidNo.contains(reader) { return .denied }
                 // Nor a question that would be gone before it is read.
                 guard ContinuousClock.now + patience / 10 < last else { return .unanswered }
-                switch await decide(try look.plan(on: store, key: keeper.publicKey()), reader, turn, until: last) {
+                switch await decide(try look.plan(on: store, key: keeper.publicKey()), reader, door.signKey, turn, until: last) {
                 case .settled: continue
                 case .denied: return .denied
                 case .unanswered: return .unanswered
@@ -118,9 +121,9 @@ public final class ServerLooks {
     private func goesOn(_ hour: LookHour, through door: RunStore.Door) -> Bool { isOpen(hour) && approvals.door == door }
 
     /// Waits for the question on screen, or puts up this one.
-    private func decide(_ plan: LookPlan, _ reader: String?, _ turn: String, until last: ContinuousClock.Instant) async -> Decision {
+    private func decide(_ plan: LookPlan, _ reader: String?, _ signKey: String?, _ turn: String, until last: ContinuousClock.Instant) async -> Decision {
         if question == nil {
-            let question = Question(plan: plan, reader: reader)
+            let question = Question(plan: plan, reader: reader, signKey: signKey)
             self.question = question
             Task {
                 try? await Task.sleep(until: last)
@@ -173,7 +176,7 @@ public final class ServerLooks {
                 let hour = try await question.plan.open(with: keeper, reason: reason)
                 // Locked, or the server removed, meanwhile: allowed for nothing.
                 guard self.question?.id == question.id else { return }
-                open.append(Open(hour: hour, reader: question.reader))
+                open.append(Open(hour: hour, reader: question.reader, signKey: question.signKey))
                 Task {
                     try? await Task.sleep(for: .seconds(max(0, hour.until.timeIntervalSinceNow)))
                     open.removeAll { $0.hour == hour }

@@ -46,7 +46,7 @@ public struct RunStore: Codable, Sendable, Equatable {
         public let url: URL
         let token: String
         let server: String?
-        let signKey: String?
+        public let signKey: String?
 
         public init?(port: Int, token: String, server: String? = nil, signKey: String? = nil) {
             guard let url = Seller.base("http://127.0.0.1:\(port)") else { return nil }

@@ -394,6 +394,22 @@ struct ServerSetupTests {
         }
     }
 
+    /// Read back damaged: what is no key, or is this Mac's own, never gets into a command.
+    @Test func aDamagedKeyNeverGetsIntoTheCommand() async throws {
+        var setup = try F.setup(), objects = try store(setup)
+        try await approve(&setup, &objects)
+        let key = Data(repeating: 1, count: 32).base64EncodedString()
+        try await change(&setup, &objects, to: setup.adding(key, name: "Ana"))
+        try await change(&setup, &objects, to: [])
+        var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(setup)) as? [String: Any])
+        var leaving = try #require(json["leaving"] as? [String: String])
+        #expect(leaving == [key: "ana"])
+        for bad in ["", "'; touch /tmp/x; '", key + " ", String(key.dropLast()), F.mac] { leaving[bad] = "bad" }
+        json["leaving"] = leaving
+        let read = try JSONDecoder().decode(ServerSetup.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(read.notOutYet == setup.notOutYet && read.notOutYet.map(\.id) == [key])
+    }
+
     /// The server takes no version below the highest it saw, whatever its store still shows.
     @Test func aWorkflowThatComesBackGoesOnFromItsVersion() async throws {
         let both = F.file(workflows: "[\(F.watch),\(F.water)]"), changed = F.file(workflows: "[\(F.watch.replacing("60", with: "90")),\(F.water)]")

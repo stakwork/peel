@@ -296,14 +296,14 @@ struct ServerOwnerTests {
         try Data("#!/bin/sh\necho \"$@\" >>\(folder.path)/asked\n".utf8).write(to: wg)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: wg.path)
         let inner = try #require(command.split(separator: "'").last).replacing("/tunnel/", with: folder.path + "/")
-        func run() throws {
+        func run(stops: Bool = false) throws {
             let shell = Process()
             shell.executableURL = URL(filePath: "/bin/sh")
             shell.arguments = ["-c", String(inner)]
             shell.environment = ["PATH": folder.path + ":/usr/bin:/bin"]
             try shell.run()
             shell.waitUntilExit()
-            #expect(shell.terminationStatus == 0)
+            #expect((shell.terminationStatus != 0) == stops)
         }
         // By hand under another name; and "ana" there is someone else.
         let mine = "my-mac \(F.mac) 2\nana \(other) 3\n"
@@ -323,6 +323,17 @@ struct ServerOwnerTests {
         try FileManager.default.createSymbolicLink(at: folder.appending(path: "macs.new"), withDestinationURL: URL(filePath: "/dev/null"))
         try run()
         #expect(try String(contentsOf: macs, encoding: .utf8).hasPrefix(mine))
+        try FileManager.default.removeItem(at: folder.appending(path: "macs.new"))
+        // The list can't be read, or is gone: it stops, and nothing is changed. An empty list would keep the owner out.
+        let asked = folder.appending(path: "asked"), before = try [Data(contentsOf: macs), Data(contentsOf: out), Data(contentsOf: asked)]
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: macs.path)
+        try run(stops: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: macs.path)
+        #expect(try [Data(contentsOf: macs), Data(contentsOf: out), Data(contentsOf: asked)] == before)
+        try FileManager.default.removeItem(at: macs)
+        try run(stops: true)
+        #expect(!FileManager.default.fileExists(atPath: macs.path) && !FileManager.default.fileExists(atPath: folder.appending(path: "macs.new").path))
+        #expect(try [Data(contentsOf: out), Data(contentsOf: asked)] == Array(before.dropFirst()))
     }
 
     /// The panel was closed while Peel asked strut, so its file was gone: nothing begins with another file than the one read.

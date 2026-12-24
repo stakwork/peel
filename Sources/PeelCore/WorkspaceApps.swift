@@ -47,6 +47,28 @@ public struct WorkspaceApp: Sendable, Hashable, Identifiable {
     /// Knowledge, Jamie), on Peel's own strut: always its committed
     /// version, which strut will not hold, so it has no versions to manage.
     public internal(set) var builtIn = false
+    /// Its data is kept on the server it came from, wherever it runs
+    /// (strut's `data: { shared: true }`): one a linked server lists can
+    /// run on this Mac (docs/box-apps.md, "Run on this Mac").
+    public internal(set) var shared = false
+    /// On Peel's own strut, the linked server it was added from and is kept
+    /// up to date by, as that strut names it (`BoxLink.peerID`).
+    public private(set) var home: String?
+
+    /// This app, added from the linked server `home`, its data kept there
+    /// when it is `shared`.
+    public func added(from home: String?, shared: Bool) -> WorkspaceApp {
+        var app = self
+        (app.home, app.shared) = (home, shared)
+        return app
+    }
+
+    /// The package it is part of: the first two parts of a name of three or
+    /// more (`acme/film/creator`), as strut reads one. Nil for an app in none.
+    public var package: String? {
+        let parts = name.split(separator: "/")
+        return parts.count >= 3 ? parts.prefix(2).joined(separator: "/") : nil
+    }
 
     /// Its key in Peel (Favorites, Recent): strut's `?app=` on Peel's own,
     /// `@<peer>/<name>` or the name alone for one of the person's own; for a
@@ -108,6 +130,7 @@ extension WorkspaceApp {
             self.versions = AppVersions.newestFirst(versions.compactMap(\.string))
             newest = self.versions.first
         }
+        shared = json["shared"] == .bool(true)
         if case .int(let count)? = json["warnings"] { problems = Int(clamping: max(count, 0)) }
     }
 

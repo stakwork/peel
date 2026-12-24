@@ -15,7 +15,7 @@ import WebKit
 /// The script is JSON lines, one step each (blank and `//` lines skipped):
 /// `{"select": "a chat's name"}` (or its chat id, or an app's id,
 /// `WorkspaceApp.id`; sets the destination a click on its chat list row or rail button sets), `{"open": "send-sats"}` (what a button with no
-/// shortcut opens), `{"page": "keys"}` (what follows is typed in the web page on screen), `{"key": "f", "mods": ["cmd"]}`, `{"type": "text"}`, `{"wait": 0.5}`,
+/// shortcut opens; `"app-run-here"`, `"app-run-here-add"`, `"app-more"` and `"app-remove-here"` for the app selected before), `{"page": "keys"}` (what follows is typed in the web page on screen), `{"key": "f", "mods": ["cmd"]}`, `{"type": "text"}`, `{"wait": 0.5}`,
 /// `{"snapshot": "name"}`, `{"notification": "a chat's name"}` (a click on
 /// the notification for its newest message from someone else).
 ///
@@ -601,6 +601,27 @@ final class OffscreenDriver {
                 } else if let waiting = versions.newestWaiting {
                     await model.makeLive(app, .version(waiting), done: "\(waiting) is live")
                 }
+            }
+        case "app-more":
+            // The open app's ••• menu.
+            guard case .app(nil, let name) = model.destination, let menu = model.app(peer: nil, name: name).flatMap(model.moreMenu),
+                  let presenter = model.mainPresenter as? MenuPresenter, let window = main else { throw Failure(description: "no app open with a menu") }
+            presenter.show(menu, at: CGPoint(x: window.frame.maxX - 200, y: window.frame.maxY - 70), in: window, source: "app-more")
+        case "app-run-here", "app-run-here-add", "app-remove-here":
+            // The open app's Run on this Mac (a linked server's), then Add in its panel; or the
+            // copy here's Remove from this Mac, once confirmed. Each logs how it ended.
+            let adding = model.addingApp
+            Task {
+                switch (name, model.destination) {
+                case ("app-run-here", .boxApp(let box, let app)?):
+                    guard let link = model.boxes.links.first(where: { $0.url == box }), let app = model.boxes.app(on: box, name: app),
+                          model.offersToRunHere(app, on: link) else { return Offscreen.log("drive: no Run on this Mac") }
+                    await model.readApp(app, on: link)
+                case ("app-run-here-add", _): await model.addApp()
+                case (_, .app(nil, let app)?): if let app = model.app(peer: nil, name: app) { await model.removeApp(app) }
+                default: return Offscreen.log("drive: no app open for \(name)")
+                }
+                Offscreen.log("drive: \(name) \(adding.app?.package ?? "none here") \(adding.problem ?? "no problem"), showing \(model.destination.map { "\($0)" } ?? "nothing"), listed \(model.apps.map(\.id))")
             }
         case "favorite":
             // The open app's star, in its header: yours, a peer's or a linked Stadeum server's.

@@ -471,7 +471,9 @@ is a short plan. Update the status and the journal when you finish something.
     of that strut pinned as a tab (`peer`, keyed `@<peer>/<name>`), or one
     a linked box lists
     (`box`, every app it lists to its member, keyed `box:<box>#<name>`;
-    `isOwn`, neither a peer's nor a box's; docs/box-apps.md): read
+    `isOwn`, neither a peer's nor a box's; docs/box-apps.md; `shared`, one
+    that keeps its data on its server, and `home`, the server one here was
+    added from): read
     from strut's `GET /apps` (`listing(_:peer:)`, `init(peer:entry:)`,
     `listing(_:box:)`), the person's own first (`ownFirst`) and A–Z
     (`byTitle`), and the version a held app of the person's own has
@@ -700,8 +702,9 @@ is a short plan. Update the status and the journal when you finish something.
   from `OrgPageRequest.showing`); a box's apps in Apps (`apps`,
   `unreadApps`, `listedApps`, `readApps` as the member;
   `page(of:app:title:)`, one alone; docs/box-apps.md, and
-  `AppModel.apps`, every app listed, `Destination.boxApp` and `showing`,
-  where an app opens); `BoxWords`, the question for both apps);
+  `AppModel.apps`, every app listed, one that runs on this Mac once
+  (`copy(of:)`, `move`), `Destination.boxApp` and `showing`,
+  where an app opens; `package`, one's package as the box keeps it now); `BoxWords`, the question for both apps);
   `OrgPageRequest` (a linked server's page as Peel opens it, strut's UI
   there showing one thing alone, with the member's token (`BoxLink.home`):
   its origin and folder, the token's hand-over script, the
@@ -828,7 +831,8 @@ is a short plan. Update the status and the journal when you finish something.
   a workspace's apps"), `BoxAppView` (a linked box's app alone in the
   detail column, `Destination.boxApp`: the box's own strut UI as its
   member kept alive in `AppModel.appPages` across section switches over
-  `BoxPageView`'s web view and rules, the star and Reload; docs/box-apps.md),
+  `BoxPageView`'s web view and rules, the star, Reload and Run on this Mac
+  (`RunHereButton`); docs/box-apps.md),
   `AppVersionsViews` (the person's own app's version
   chip in that header and its menu: the newest versions, one picked shown
   in that window only under `AppPreviewBar`, History's releases to roll
@@ -1297,7 +1301,8 @@ is a short plan. Update the status and the journal when you finish something.
     the calls a run waits on (`waitingCalls`) and a decision on one
     (`decideProposal`). Tested in `PeersTests`
   - `WorkspaceApps.swift` — the Mac's reads of PeelCore's `WorkspaceApp`:
-    the person's own on Peel's strut (`ownApps`, `GET /apps`, less the library strut seeds), and
+    the person's own on Peel's strut (`ownApps`, `GET /apps`, less the library strut seeds,
+    each with the linked server it was added from), and
     the address of one shown alone (`MemoryServer.page(of:)`, through
     PeelCore's `StrutUI.page`: strut's UI
     with its key as `?key=`, `&app=@<id>/<name>&solo=1`, or `&app=<name>` for
@@ -1352,6 +1357,9 @@ is a short plan. Update the status and the journal when you finish something.
     (`docs/strut-run.md`, "An hour of looking"; the Mac's `ServerLookViews`)
   - `AppPackage.swift` — Add app (`docs/add-app.md`): an app's file read, then
     added to Peel's strut; `PagesUnder.swift`, whether a person's own pages keep it from being replaced (the Mac's `AppModel+AddApp`, `AddAppButton`)
+  - `ServerApps.swift` — a linked server's app on this Mac (docs/box-apps.md,
+    "Run on this Mac"): followed from that server (`addApp(_:from:)`) and
+    removed (`removeApp`)
   - `BundledBridge.swift` — the agent's bridge Peel ships in `Contents/Bridge`
     (every build, in Release inside the app's sandbox; sphinx/runner,
     `docs/agent-on-strut.md` "Built: PR 4" and "Built: PR 10"):

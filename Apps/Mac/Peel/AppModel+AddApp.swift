@@ -3,25 +3,38 @@ import PeelAgent
 import PeelCore
 import PeelUI
 
-/// Add app (docs/add-app.md): the file the person picked, what strut read in
-/// it, and adding it. One at a time, whichever button opened it.
+/// Add app (docs/add-app.md): the file the person picked, or a linked
+/// server's app to run here (docs/box-apps.md), what strut read in it, and
+/// adding it. One at a time, whichever button opened it.
 @MainActor @Observable
 final class AddAppState {
-    enum Place { case apps, server, setUp }
+    enum Place: Equatable {
+        case apps, server, setUp
+        /// A linked server's app's own page.
+        case page(WorkspaceApp)
+    }
 
     /// The button it was picked from, where its panel shows.
     var place: Place?
     var app: AppPackage?
     /// The server it sets up; nil when it sets up none.
     var sets: ServerFile?
+    /// The linked server it is read from; nil for a file.
+    var from: BoxLink?
     var working = false
     var problem: String?
     @ObservationIgnored var file = Data()
+
+    /// The linked server's app it was opened on.
+    var page: WorkspaceApp? {
+        if case .page(let app) = place { app } else { nil }
+    }
 
     func close() {
         place = nil
         app = nil
         sets = nil
+        from = nil
         problem = nil
         file = Data()
     }
@@ -57,11 +70,98 @@ extension AppModel {
         }
     }
 
+    /// Whether `app`, which `link` lists, can run on this Mac and does not
+    /// yet: it keeps its data there, and Peel's strut reaches that server.
+    func offersToRunHere(_ app: WorkspaceApp, on link: BoxLink) -> Bool {
+        takesApps && app.shared && copy(of: app) == nil && macAgent.peerHost.syncedServers.contains { $0.url == link.url }
+    }
+
+    /// Reads what `app` is on `link` now, for the panel. Nothing is installed.
+    func readApp(_ app: WorkspaceApp, on link: BoxLink) async {
+        guard offersToRunHere(app, on: link), let strut = memoryServer, !addingApp.working else { return }
+        let adding = addingApp
+        adding.close()
+        adding.place = .page(app)
+        adding.working = true
+        defer { adding.working = false }
+        do {
+            guard let package = app.package, let file = try await boxes.package(package, on: link) else {
+                adding.problem = String(localized: "\(app.title) isn't published on \(link.title) yet. Ask Jamie there to publish it.")
+                return
+            }
+            let found = try await AutomationsClient(server: strut).readApp(file)
+            guard found.package == package else {
+                adding.problem = String(localized: "\(link.title) sent another app than \(app.title).")
+                return
+            }
+            guard found.installed == nil else {
+                adding.problem = String(localized: "You already have \(app.title) from somewhere else.")
+                return
+            }
+            (adding.app, adding.from) = (found, link)
+        } catch {
+            adding.problem = PeelError.noted(error, couldNot: String(localized: "read \(app.title)"))
+        }
+    }
+
+    /// Adds the linked server's app in the panel; the copy here then shows in
+    /// its place (`refreshApps`). True once it is there.
+    private func addApp(_ app: AppPackage, from link: BoxLink, on strut: MemoryServer) async -> Bool {
+        let adding = addingApp
+        adding.working = true
+        adding.problem = nil
+        defer { adding.working = false }
+        do {
+            try await AutomationsClient(server: strut).addApp(app, from: link.peerID)
+        } catch {
+            adding.problem = PeelError.noted(error, couldNot: String(localized: "add the app"))
+            return false
+        }
+        await refreshApps(force: true)?.value
+        adding.close()
+        return true
+    }
+
+    /// What an app here that keeps its data on a linked server has in its
+    /// ••• menu; nil for any other, which has none.
+    func moreMenu(_ app: WorkspaceApp) -> [MenuEntry]? {
+        guard let home = app.home, app.shared else { return nil }
+        // Its package goes whole: another app in it may keep its data here.
+        let others = localApps.apps.filter { $0.package == app.package && !$0.shared }.map(\.title)
+        let subtitle = others.isEmpty ? String(localized: "What you saved stays on \(home)")
+            : String(localized: "Also removes \(others.formatted()) and what you saved in it")
+        return [.destructive(String(localized: "Remove from this Mac"), subtitle: subtitle,
+                             confirm: String(localized: "Remove")) { Task { await self.removeApp(app) } }]
+    }
+
+    /// Takes `app`, added from a linked server, off this Mac with its
+    /// package, and what its pages could spend; the server's is shown in its
+    /// place.
+    func removeApp(_ app: WorkspaceApp) async {
+        guard let strut = memoryServer, let package = app.package, app.home != nil, !addingApp.working else { return }
+        addingApp.working = true
+        defer { addingApp.working = false }
+        let presenter = mainPresenter as? MenuPresenter
+        do {
+            try await AutomationsClient(server: strut).removeApp(package)
+        } catch {
+            presenter?.showToast(PeelError.problem(error, couldNot: String(localized: "remove \(app.title)")))
+            return
+        }
+        for gone in localApps.apps where gone.package == package {
+            revokeWalletConnection(WalletScope.app(peer: nil, name: gone.name).key)
+            if let link = server(of: gone), let there = boxes.app(on: link.url, name: gone.name) { move(gone, to: there) }
+        }
+        await refreshApps(force: true)?.value
+        presenter?.showToast(String(localized: "Removed from this Mac"))
+    }
+
     /// Adds the app in the panel. True once it is there.
     @discardableResult
     func addApp() async -> Bool {
         let adding = addingApp
         guard let strut = memoryServer, let app = adding.app, !adding.working else { return false }
+        if let link = adding.from { return await addApp(app, from: link, on: strut) }
         // New for the server too: approved there first, then added.
         if let owner = server.owner, owner.hasNews(app, adding.sets), let sets = adding.sets {
             adding.working = true

@@ -392,6 +392,8 @@ public final class BundledStrut {
     /// `homeClient`: the Mac's strut while Peel Home is on the box, which
     /// runs no automations and syncs with the box (`STRUT_HOME_SYNC=copy`).
     /// `path`: the login shell's PATH (`loginShellPath`) in place of Peel's.
+    /// An app that shares its data, run here from a linked Stadeum server,
+    /// keeps it on that server (`STRUT_SHARED_DATA=home`, docs/box-apps.md).
     nonisolated static func environment(
         _ inherited: [String: String], key: String, secretKey: String, data: URL, hostConfig: URL, path: String? = nil,
         allowsLocalMCP: Bool = false, homeClient: Bool = false
@@ -415,6 +417,7 @@ public final class BundledStrut {
             "STRUT_HOST_CONFIG": hostConfig.path,
             "STRUT_EXIT_ON_STDIN_EOF": "1",
             "STRUT_MCP_LOCAL": allowsLocalMCP ? "1" : "0",
+            "STRUT_SHARED_DATA": "home",
             "OPENSSL_CONF": "/dev/null",
             "OPENSSL_MODULES": "/var/empty",
             "OPENSSL_ENGINES": "/var/empty",

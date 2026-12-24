@@ -59,6 +59,57 @@ stakwork/peel-android#158.
   Idle on the open app: 0% CPU.
 - The iPhone app builds for the simulator; it was not run on a device.
 
+## Run on this Mac
+
+Built 2026-12-24. A linked server's app that keeps its data there can run on
+the Mac instead: with the person's own coding agents and files, and the same
+data as everyone else.
+
+- **Which apps.** One whose `app.yaml` says `data: { shared: true }`, which the
+  server's `GET /apps` marks `shared: true` (strut#1491; from an older strut
+  none is offered). Nobody marks an app "download this". Any other app has no
+  button: a copy of it would start empty and look broken.
+- **The button** is in the app's header on the Mac, while Peel's own strut runs
+  and has that server as a peer (`offersToRunHere`). Its panel shows the
+  version, the server, the package and what the app can use; Add adds it and
+  opens the copy. A server that sends another package than the one picked is
+  refused.
+- **Adding** follows the app's package on that server: the server's catalog
+  names the latest (`main`), Peel reads it as the member to show it
+  (`Boxes.package`), and Peel's strut follows it there
+  (`AutomationsClient.addApp(_:from:)`, a subscription through the peer). An
+  app not in a published package says so. One strut can't add leaves nothing.
+- **Updates install by themselves** (strut looks every ten minutes), and may
+  use more than the panel listed. So whoever may publish on that server puts
+  code on this Mac: the panel says so. An update can also bring a package it
+  requires, in place of one of that name here; Add refuses an app that needs
+  another package, an update does not (strut's to hold).
+- **The data** stays on the server: Peel's strut runs with
+  `STRUT_SHARED_DATA=home` (`BundledStrut.environment`, and Peel Home's
+  `docker-compose.yml`), and makes the app's reads and writes there with the
+  link's token, as the member (strut's `docs/apps.md`, "Shared data").
+- **One row.** Apps lists the Mac's copy and not the server's (`AppModel.apps`,
+  `copy(of:)`); its star and its place in Recent go with it (`moveToCopies`,
+  after each read, so also when the agent added it). While Peel's strut is not
+  up, the server's is listed, with the same data.
+- **Remove from this Mac**, in the copy's ••• menu, puts the server's back.
+  Nothing saved is lost. It takes the whole package: another app in it that
+  keeps its data here is named. Refused while the app was changed here.
+- **Unlinking the server** takes such an app off this Mac: it reaches nothing
+  without the link, and another server linked later could come to have its id
+  (`syncPeers`). Links Peel can't read are not unlinked servers.
+- **The wallet** names the server on its connect sheet, not "Yours", and what
+  the app could spend goes with Remove.
+
+Not built: a list of what a server has that is not running there; the same on
+the iPhone, which has no strut and opens the server's.
+
+Checked 2026-12-24 in the app, offscreen, on a development profile linked to a
+strut on this Mac: the panel, the copy opened, a row its page saved was in the
+server's database under the member's name, one row in Apps, no button on an
+ordinary app, an app not published, Remove, the row still there
+(`ServerAppsTests`, `BoxesTests`; strut's `src/apps/shared-data.test.ts`).
+
 ## Why
 
 Paul starred the infinite canvas app in Peel. It shows `@hive` because it

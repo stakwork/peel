@@ -190,20 +190,24 @@ extension AppModel {
             return PeelError.noted(error, couldNot: String(localized: "keep the code"))
         }
         server.adding = false
-        // An hour was for the one before.
-        serverLooks.stop()
+        // An hour, and a question, were for the one before.
+        serverLooks.change()
         connectServer()
         return nil
     }
 
-    /// Which model the answer to `ask` goes to: a coding agent picked for the
-    /// turn, or the connected model.
+    /// Which model the answer to `ask` goes to: a coding agent or a model
+    /// picked for the turn, or the connected model.
     private func reader(of ask: LookAsk) -> String? {
         if let agent = ask.agent {
             let known = ["claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "goose": "Goose", "opencode": "OpenCode"]
             return TextLine.clean([known[agent] ?? agent, ask.model.map { "(\($0))" }].compactMap { $0 }.joined(separator: " "), max: 100)
         }
-        return self.agent?.connection.map { "\($0.provider.modelName($0.model)) (\($0.provider.name))" }
+        let connection = self.agent?.connection
+        if let picked = ask.model, picked != connection?.model {
+            return TextLine.clean(connection?.provider.modelName(picked) ?? picked, max: 100)
+        }
+        return connection.map { "\($0.provider.modelName($0.model)) (\($0.provider.name))" }
     }
 
     // MARK: One set up from here
@@ -325,8 +329,9 @@ extension AppModel {
         // Or it may give strut the code again.
         server.opening?.cancel()
         do {
-            // While the tunnel is there to tell it through.
+            // While the tunnel is there to tell it through. No look, and no question, until it is gone.
             await serverLooks.leave()
+            defer { serverLooks.close() }
             try await AutomationsClient(server: strut).removeServer()
             // What may be approved there first: the next one may be anyone's.
             try runApprovals.remove()

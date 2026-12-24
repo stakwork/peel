@@ -312,22 +312,86 @@ struct ServerLooksTests {
         #expect(looks.question == nil)
     }
 
-    /// The question named one model: another is a new question.
-    @Test func theHourIsForTheModelItNamed() async throws {
+    private static let codex = #","agent":"codex""#
+
+    /// The question named one model: another is a new question, and has an hour of its own.
+    @Test func eachModelHasItsOwnHour() async throws {
+        let (looks, _, store) = try await open()
+        try await running(store) {
+            async let one = ask(looks, Self.explain)
+            async let other = ask(looks, Self.explain, more: Self.codex)
+            let first = try await question(looks)
+            try await Task.sleep(for: .milliseconds(100))
+            looks.allow()
+            while looks.question == nil || looks.question?.id == first.id { try await Task.sleep(for: .milliseconds(5)) }
+            #expect(Set([first.reader, looks.question?.reader]) == ["codex", "The connected model"])
+            looks.allow()
+            // The one under way while the other was allowed, too.
+            #expect(await [one, other] == [Self.done, Self.done])
+            for more in ["", Self.codex, "", Self.codex] { #expect(await ask(looks, Self.explain, more: more) == Self.done) }
+        }
+        #expect(presence.reasons.count == 2)
+        // Stop is for both.
+        looks.stop()
+        #expect(looks.hour == nil)
+        while revokes(store) < 2 { try await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    /// A no is to the model the question named.
+    @Test func aNoToOneModelLeavesTheOther() async throws {
         let (looks, _, store) = try await open()
         try await running(store) {
             let begun = try await begin(looks)
             #expect(begun == Self.done)
-            let old = try #require(looks.hour)
-            async let other = ask(looks, Self.explain, more: #","agent":"codex""#)
-            let reader = try await question(looks).reader
-            #expect(reader == "codex")
+            async let other = ask(looks, Self.explain, more: Self.codex)
+            _ = try await question(looks)
+            looks.decline()
+            #expect(await other == .denied)
+            #expect(await ask(looks, Self.explain, more: #","wake":true"#) == Self.done)
+            #expect(await ask(looks, Self.explain, more: #","wake":true"# + Self.codex) == .denied)
+        }
+        #expect(looks.question == nil)
+    }
+
+    /// The last word counts.
+    @Test func allowedAfterAStop() async throws {
+        let (looks, _, store) = try await open()
+        try await running(store) {
+            let begun = try await begin(looks)
+            #expect(begun == Self.done)
+            #expect(await ask(looks, Self.explain, turn: "b") == Self.done)
+            async let other = ask(looks, Self.explain, turn: "b", more: Self.codex)
+            _ = try await question(looks)
+            looks.stop()
             looks.allow()
             #expect(await other == Self.done)
-            // The hour before it is over on the server too.
-            while store.objects.withLock({ $0["servers/lsp/revokes/\(old.id).json"] }) == nil { try await Task.sleep(for: .milliseconds(5)) }
-            #expect(looks.hour != old)
+            #expect(await ask(looks, Self.explain, turn: "b", more: Self.codex) == Self.done)
         }
+    }
+
+    @Test func anotherCodeTakesTheQuestionDown() async throws {
+        let (looks, _, store) = try await open()
+        async let first = ask(looks, Self.explain)
+        _ = try await question(looks)
+        looks.change()
+        #expect(await first == .unanswered)
+        #expect(looks.question == nil && looks.hour == nil && store.requests.isEmpty)
+    }
+
+    /// However many questions come first, the step has given up by then.
+    @Test func noQuestionOutlivesWhoAsked() async throws {
+        let (looks, _, store) = try await open()
+        looks.patience = .seconds(1)
+        let start = ContinuousClock.now
+        async let first = ask(looks, Self.explain)
+        _ = try await question(looks)
+        async let other = ask(looks, Self.explain, more: Self.codex)
+        try await Task.sleep(for: .milliseconds(700))
+        looks.allow()
+        #expect(await other == .unanswered)
+        #expect(ContinuousClock.now - start < .milliseconds(1500))
+        L.run(store)
+        _ = await first
     }
 
     /// A look signed again since, under the same name, was not what they saw.
@@ -367,6 +431,10 @@ struct ServerLooksTests {
         #expect(begun == Self.done)
         await looks.leave()
         #expect(revokes(store) == 1 && looks.hour == nil)
+        // Until it is gone nobody is asked.
+        #expect(await ask(looks, Self.explain) == .failed(LookProblem.away.description))
+        #expect(looks.question == nil)
+        looks.close()
         // And does not wait for one that is away.
         let again = try await running(store) { try await begin(looks) }
         #expect(again == Self.done)

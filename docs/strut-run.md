@@ -122,10 +122,14 @@ A bar on every page shows the time left and **Stop**.
 
 - **Only the assistant, in its own turn**, has the steps. A job doesn't: an automation
   can start one, and nobody watches it.
-- **The hour is for what the question said.** Another model (a coding agent picked for a
-  turn, or a new connected model) is a new question, and so is a look signed since.
-- **A no holds for the turn**, and so does Stop: asked again there, or in a turn strut
-  wakes by itself, Peel says no without a question.
+- **The hour is for what the question said.** Another model (a model or a coding agent
+  picked for a turn, or a new connected model) is a new question, with an hour of its
+  own; so is a look signed since. The bar shows the one that ends last, and Stop ends
+  them all. What the assistant then writes in the conversation, or in a job's brief,
+  goes to whatever model reads that.
+- **A no holds for the turn**, and so does Stop: asked again there, or in a turn a job's
+  end wakes, Peel says no without a question. The bridge's wakes are known by how their
+  prompt begins (`ServerStep.woken`).
 - **The key** is in Peel's memory and nowhere else. It goes at the end, on Stop, when
   the server is removed, the account closes or Peel quits. strut never has it.
 - **Stop** drops the key first, then takes the permission back on the server with

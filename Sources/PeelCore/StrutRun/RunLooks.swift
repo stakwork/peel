@@ -214,8 +214,8 @@ public struct LookAsk: Sendable {
     public let turn: String?
     /// The turn is strut's own, a job having ended: the person said nothing.
     public let isWake: Bool
-    /// The coding agent that reads the answer, and its model; nil for the
-    /// connected model.
+    /// The coding agent that reads the answer, and the model picked for the
+    /// turn; nil for strut's own agent, and for the connected model.
     public let agent: String?
     public let model: String?
 

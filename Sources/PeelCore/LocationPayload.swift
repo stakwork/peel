@@ -565,7 +565,7 @@ public struct LiveLocationThrottle: Sendable, Equatable {
 /// Estimated message count and sat spend for sharing live location in a tribe,
 /// matching `LiveLocationThrottle.tribe` (60s moving, 3 min stationary, plus start and stop).
 public struct TribeLiveLocationCost: Sendable, Equatable {
-    /// Price per message in sats (at least the tribe's 3-sat floor).
+    /// Price per message in sats, as the tribe requires it (at least the 1 sat sending needs).
     public let pricePerMessageSats: Int
     /// Stationary cadence (every 3 min) + 1 start + 1 stop.
     public let minMessages: Int

@@ -379,8 +379,9 @@ struct LocationPayloadTests {
     }
 
     @Test func tribeLiveLocationCostEstimateMatchesThrottle() {
-        let floorMsat = Tribe(pubkey: "02tribe").messageAmountMsat
-        #expect(floorMsat == 3_000)
+        let floorMsat: UInt64 = 3_000
+        let free = TribeLiveLocationCost(durationMinutes: 60, messageAmountMsat: Tribe(pubkey: "02free").messageAmountMsat)
+        #expect(free.pricePerMessageSats == 1 && free.minSats == 22 && free.maxSats == 62)
 
         let m15 = TribeLiveLocationCost(durationMinutes: 15, messageAmountMsat: floorMsat)
         #expect(m15.pricePerMessageSats == 3)

@@ -161,9 +161,9 @@ struct CallLinkTests {
 }
 
 struct CallPriceTests {
-    @Test func aCallInAPaidTribePaysOnlyTheFloor() {
+    @Test func aCallInAPaidTribePaysOnlyTheSendFloor() {
         let tribe = Tribe(pubkey: key2G, pricePerMessageMsat: 20_000, escrowMsat: 5_000)
-        #expect(tribe.messageAmountMsat(type: MessageType.call) == 3_000)
+        #expect(tribe.messageAmountMsat(type: MessageType.call) == 1_000)
         #expect(tribe.messageAmountMsat(type: MessageType.text) == 25_000)
         #expect(tribe.messageAmountMsat(type: MessageType.delete) == 25_000)
     }

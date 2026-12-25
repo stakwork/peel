@@ -676,6 +676,10 @@ is a short plan. Update the status and the journal when you finish something.
   approval key and what it may approve, for the Mac and later the iPhone);
   `ServerLooks` (`AppModel.serverLooks`, the same page's "An hour of looking":
   the question, the hour and Stop);
+  `StadeumSignInController` (`AppModel.stadeumSignIn`, a
+  `peel://stadeum/signin` link held for the person's yes: signs in, or links
+  Peel to the person it names and to the box the answer names next,
+  docs/box-link.md, "One yes for two servers");
   `Boxes` (`AppModel.boxes`, the strut boxes this account is linked to,
   docs/box-link.md: a link held for the person's yes (`take`, `accept`,
   `decline`), renewed when due while the account is open, let go on `403

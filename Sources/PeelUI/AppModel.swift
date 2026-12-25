@@ -2070,6 +2070,8 @@ public final class AppModel {
         stadeumSignIn.sign = { try await engine.signStadeumSignIn($0) }
         stadeumSignIn.accountName = { [weak self] in self?.myAlias }
         stadeumSignIn.allowsLoopback = { [weak self] in self?.profile?.kind == .development }
+        stadeumSignIn.link = { [weak self] in await self?.boxes.link($0) }
+        stadeumSignIn.ask = { [weak self] in self?.boxes.take($0) }
         if let profile {
             boxes.open(profile)
             runApprovals.open(profile)

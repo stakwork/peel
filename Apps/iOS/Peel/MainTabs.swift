@@ -131,7 +131,14 @@ struct MainTabs: View {
         .sheet(isPresented: Binding(
             get: { model.stadeumSignIn.isPresented },
             set: { if !$0 { model.stadeumSignIn.dismiss() } }
-        )) {
+        ), onDismiss: {
+            model.stadeumSignIn.askNext()
+            // Asked over You, as a scanned box's link is: what came of it shows there.
+            if model.boxes.asking != nil {
+                router.tab = .you
+                router.you = []
+            }
+        }) {
             StadeumSignInSheet()
                 .environment(model)
                 .presentationDetents([.medium])

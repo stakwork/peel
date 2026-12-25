@@ -13,7 +13,7 @@ struct StadeumSignInConfirm: View {
         VStack(alignment: .leading, spacing: Theme.Space.lg) {
             if let offer = controller.asking {
                 HStack(alignment: .top, spacing: Theme.Space.sm) {
-                    Text("Sign in to \(offer.host)?")
+                    Text(offer.question)
                         .font(Theme.font(16, .semibold))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: Theme.Space.xs)
@@ -21,7 +21,7 @@ struct StadeumSignInConfirm: View {
                         .padding(.top, -4)
                         .padding(.trailing, -6)
                 }
-                Text("Approve signing in to \(offer.host) with your Peel account.")
+                Text(offer.detail)
                     .font(Theme.font(13))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -29,7 +29,7 @@ struct StadeumSignInConfirm: View {
                     Button {
                         controller.accept()
                     } label: {
-                        Text("Sign in").frame(maxWidth: .infinity)
+                        Text(offer.yes).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.peel(.primary))
                     Button {
@@ -44,44 +44,27 @@ struct StadeumSignInConfirm: View {
             } else if let offer = controller.signing {
                 HStack(spacing: Theme.Space.sm) {
                     ProgressView().controlSize(.small)
-                    Text("Signing in to \(offer.host)…")
+                    Text(offer.progress)
                         .font(Theme.font(14, .medium))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, Theme.Space.sm)
             } else if let result = controller.result {
-                switch result {
-                case .signedIn(let host):
-                    HStack(alignment: .top, spacing: Theme.Space.sm) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                        Text("Signed in to \(host)")
-                            .font(Theme.font(16, .semibold))
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: Theme.Space.xs)
-                        IconButton("xmark", help: String(localized: "Close")) { controller.dismissResult() }
-                            .padding(.top, -4)
-                            .padding(.trailing, -6)
-                    }
-                    Text("You can return to your browser.")
-                        .font(Theme.font(13))
-                        .foregroundStyle(.secondary)
-                case .failed(_, let message):
-                    HStack(alignment: .top, spacing: Theme.Space.sm) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Theme.attention)
-                        Text("Sign-in failed")
-                            .font(Theme.font(16, .semibold))
-                        Spacer(minLength: Theme.Space.xs)
-                        IconButton("xmark", help: String(localized: "Close")) { controller.dismissResult() }
-                            .padding(.top, -4)
-                            .padding(.trailing, -6)
-                    }
-                    Text(message)
-                        .font(Theme.font(13))
-                        .foregroundStyle(.secondary)
+                HStack(alignment: .top, spacing: Theme.Space.sm) {
+                    Image(systemName: result.succeeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(result.succeeded ? .green : Theme.attention)
+                    Text(result.title)
+                        .font(Theme.font(16, .semibold))
                         .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: Theme.Space.xs)
+                    IconButton("xmark", help: String(localized: "Close")) { controller.dismissResult() }
+                        .padding(.top, -4)
+                        .padding(.trailing, -6)
                 }
+                Text(result.detail)
+                    .font(Theme.font(13))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button {
                     controller.dismissResult()
                 } label: {

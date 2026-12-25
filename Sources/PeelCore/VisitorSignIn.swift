@@ -15,8 +15,8 @@ public enum SignInKey: String, Codable, Sendable, CaseIterable {
 
 /// A strut visitor challenge (strut's specs/API.md §13.2):
 /// `strut-visitor.<base64url JSON claims>.<base64url HMAC>`, claims
-/// `{ host, visitorKey, nonce, exp }`. Read, never verified: the HMAC is
-/// the seller's to check. It is the ONLY thing Peel signs for a page
+/// `{ host, visitorKey, name?, nonce, exp }`. Read, never verified: the HMAC
+/// is the seller's to check. It is the ONLY thing Peel signs for a page
 /// (no general `sign_message`), and only for the host it names. A port of
 /// strut's `visitorChallengeClaims` (kit/src/wallet/protocol.ts).
 public struct VisitorChallenge: Sendable, Equatable {
@@ -30,6 +30,10 @@ public struct VisitorChallenge: Sendable, Equatable {
     public let host: String
     /// Which key the app takes.
     public let visitorKey: SignInKey
+    /// Who the server links the key to, as the person reads it: a Stadeum
+    /// server's own challenge to one of its people (`StadeumSignInOffer`).
+    /// Nil for any other, which signs its visitor in.
+    public let person: String?
     public let nonce: String
     /// When it ends, unix MILLISECONDS.
     public let expiresAtMs: Int64
@@ -43,6 +47,7 @@ public struct VisitorChallenge: Sendable, Equatable {
         self.text = text
         self.host = host
         self.visitorKey = key
+        self.person = BoxLink.person(name: c["name"]?.string, actor: nil)
         self.nonce = nonce
         self.expiresAtMs = exp
     }

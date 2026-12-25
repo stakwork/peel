@@ -5,7 +5,9 @@ import Foundation
 /// (from Stadeum's QR code or "Open in Peel" button on `/signin`).
 ///
 /// Unlike `BoxLinkOffer`, approving this signs the user into Stadeum once
-/// without saving the server as a linked box.
+/// without saving the server as a linked box. One that names a person
+/// (`person`) links Peel to them instead, and its answer may name a box to
+/// link next (`StadeumSignInClient.verify`).
 public struct StadeumSignInOffer: Sendable, Equatable, Identifiable {
     /// The Stadeum server's base URL (`Seller.base`): where Peel posts `/api/signin/peel/verify`.
     public let server: URL
@@ -15,6 +17,9 @@ public struct StadeumSignInOffer: Sendable, Equatable, Identifiable {
 
     /// The Stadeum server's lowercase host name, no port.
     public var host: String { Seller.host(of: server) ?? "" }
+
+    /// Who it links Peel to there; nil when it only signs in.
+    public var person: String? { challenge.person }
 
     /// `peel://stadeum/signin?url=…&challenge=…` and nothing else.
     public init?(peelLink link: URL) {
@@ -56,6 +61,8 @@ public struct StadeumSignInPayload: Codable, Sendable, Equatable {
     public let sig: String
     public let name: String?
     public let address: String?
+    /// This Peel does the link an answer names next.
+    public let follows: Bool
 
     public init(challenge: VisitorChallenge, signed: VisitorSignature, name: String?) {
         self.challenge = challenge.text
@@ -63,6 +70,7 @@ public struct StadeumSignInPayload: Codable, Sendable, Equatable {
         self.sig = signed.sig
         self.name = name.map { TextLine.clean($0, max: 80).trimmingCharacters(in: .whitespaces) }?.nilIfEmpty
         self.address = signed.address?.nilIfEmpty
+        self.follows = true
     }
 }
 
@@ -81,7 +89,10 @@ public struct StadeumSignInClient: Sendable {
     /// Verifies the signed challenge with Stadeum (`POST /api/signin/peel/verify`).
     /// Succeeds when Stadeum returns HTTP 200 with `{ "ok": true }`; otherwise throws
     /// a `PeelError` carrying Stadeum's returned `message` when present.
-    public func verify(_ challenge: VisitorChallenge, signed: VisitorSignature, name: String?) async throws {
+    /// The box to link next, when the answer names one: `next`, a box's
+    /// `peel://strut/link?…` as its QR code holds it.
+    @discardableResult
+    public func verify(_ challenge: VisitorChallenge, signed: VisitorSignature, name: String?) async throws -> BoxLinkOffer? {
         let payload = StadeumSignInPayload(challenge: challenge, signed: signed, name: name)
         let encoded = try JSONEncoder.strut.encode(payload)
         let url = server.appending(path: "api/signin/peel/verify")
@@ -89,7 +100,8 @@ public struct StadeumSignInClient: Sendable {
         if status == 200 {
             if case .object(let fields)? = JSON.decode(JSONValue.self, from: String(decoding: data, as: UTF8.self)),
                fields["ok"] == .bool(true) {
-                return
+                guard let next = fields["next"], next != .null else { return nil }
+                if let offer = next.string.flatMap(URL.init(string:)).flatMap(BoxLinkOffer.init(peelLink:)) { return offer }
             }
             throw PeelError(String(localized: "\(host) returned an unexpected response.", table: "Shared"))
         }

@@ -698,6 +698,9 @@ final class OffscreenDriver {
             guard model.boxes.asking != nil else { throw Failure(description: "no box link waiting") }
             model.boxes.accept()
             model.openAccount(.connections)
+        case "stadeum-sign-in":
+            // Yes on the card of a `peel://stadeum/signin` link, to sign in or to link.
+            guard model.stadeumSignIn.accept() != nil else { throw Failure(description: "no sign-in waiting") }
         case "box-talk":
             // Talk to Jamie on the first linked box whose Jamie takes calls, as its row's button does
             // (the Talk window is not opened: `{"note": "talk"}` logs where the call stands).

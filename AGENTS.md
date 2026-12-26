@@ -642,21 +642,19 @@ is a short plan. Update the status and the journal when you finish something.
   times, the zone setting, sharing it per chat) and `AppModel+Search` (`ChatSearch`, ⌘F's
   matches, stepping through them with `focus(on:inThread:)`; `historyNote` while history still syncs; `closeSearch(refocusComposer:)`, false on the iPhone);
   `ProposalWatch` (`AppModel.proposals`: the proposals shown as cards,
-  Peel's own strut's and the person's on each linked box
+  Peel's own strut's and those a box Jamie's post in a tribe names
   (`boxes`, read and decided there as the member), kept as last read
   (`Storage.keepProposal`) so a restart draws them before the next read;
-  the polls, since nothing pushes: the boxes' pending lists while
-  Peel is in front (the Mac only, `listsPending`), on coming to the front and after a hand-off went
-  through, every open record after an answer until it is over, Peel's own
-  strut's through `readLocal`, which the Mac installs; `decide` on a
-  box with the person's token, and its `notes` (not yours, gone,
-  waits on another), `deciding`, `unreachable` and
-  `refused` (the token no longer taken); `orgCards`, each
-  linked box's open and lately over ones as `OrgCard` (the record, the
-  box's name, deciding, its note) for the end of the agent chat;
+  a box's own pending list is never read and nothing shows at the end
+  of the agent chat (its proposals are decided in its Jamie app; the
+  ones listed before are forgotten on open, `Storage.forgetListedProposals`);
+  the polls, since nothing pushes: every open record after an answer
+  until it is over, Peel's own strut's through `readLocal`, which the
+  Mac installs; `decide` on a box with the person's token, and its
+  `notes` (not yours, gone, waits on another), `deciding` and `unreachable`;
   `onlyAdminAccepts`, Reject alone where Peel decides with the person's token
   and the box has not last said they are an admin there (`viewer.admin`,
-  strut#1362, from its list and its records; a `403 admin_required:` takes
+  strut#1362, from its records; a `403 admin_required:` takes
   it back; `opened` reads such a card again for its decider);
   `kept(request:)` for a card on its request's line; in a tribe
   (`isTribe`), `noticed`, what a post says of them (kept from the post,
@@ -930,8 +928,7 @@ is a short plan. Update the status and the journal when you finish something.
   shared with `AgentApprovalCard`: Return accepts a card read whole with
   nothing to lose while it has the keys, Escape rejects) or how it stands
   as a badge (Accepting…, Running…, Applied, Rejected, Failed, Expired,
-  Gone, Not yours; Reject alone, `adminOnly`); `OrgProposalRow`, a linked box's at the end of the
-  agent chat, decided there with the person's token; `TribeProposalCards`,
+  Gone, Not yours; Reject alone, `adminOnly`); `TribeProposalCards`,
   those Jamie's post in a tribe made, under the post, shut to its title
   until a click (`details`), with the buttons for the one who decides it,
   whose click is a decision on the box), `AgentTable` (the agent chat's

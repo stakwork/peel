@@ -18,9 +18,6 @@ struct AgentListRow: TableRow {
         /// One row of the agent's DM as the chat draws it, with the tools
         /// an agent's reply ran above it (`AgentDMRows`).
         case dm(ChatRow)
-        /// A box's proposal waiting on you, or just decided
-        /// (`ProposalWatch.orgCards`): its card, after the DM's rows.
-        case proposal(OrgCard)
         /// A card waiting on you with no line of its own in the DM, by its
         /// request: a call a workflow run waits on, which the Mac asks
         /// itself (`DeviceActions.answerWaitingCalls`), after the DM's rows.
@@ -40,8 +37,6 @@ struct AgentListRow: TableRow {
         var connected = false
         /// A DM row as drawn (`dm`).
         var row: ChatRow?
-        /// A box's proposal as drawn (`proposal`).
-        var card: OrgCard?
         /// A waiting card as drawn (`waiting`).
         var intent: ToolIntent?
     }
@@ -61,7 +56,6 @@ struct AgentListRow: TableRow {
         switch kind {
         case .turn, .answering: .init("agent-turn")
         case .intro, .earlier: .init("agent-note")
-        case .proposal: .init("agent-proposal")
         case .waiting: .init("agent-waiting")
         case .dm(let row): .init("agent-" + row.reuse.rawValue)
         }
@@ -72,8 +66,6 @@ struct AgentListRow: TableRow {
         case .intro: return 90
         case .earlier: return 40
         case .answering: return 50
-        case .proposal(let card):
-            return card.kept.record.estimatedCardHeight + 2 * Theme.Space.sm
         case .waiting(_, let intent):
             return 110 + CGFloat(intent.lines.count) * 16 + (intent.content == nil ? 0 : 50)
         case .dm(let row):
@@ -103,8 +95,6 @@ struct AgentListRow: TableRow {
                         .padding(.horizontal, 20)
                 case .dm(let row):
                     AgentDMRow(row: row, composer: list, canAnswer: canAnswer)
-                case .proposal(let card):
-                    OrgProposalRow(card: card, rowID: id)
                 case .waiting(let request, let intent):
                     AgentWaitingCard(request: request, intent: intent)
                 case .answering:
@@ -131,16 +121,11 @@ struct AgentListRow: TableRow {
             case .dm(let chatRow):
                 if chatRow.startsNew, divider == nil { divider = row.id }
                 return chatRow.listRow(in: list)
-            case .intro, .earlier, .answering, .proposal, .waiting:
+            case .intro, .earlier, .answering, .waiting:
                 return ChatListRow(id: row.id, canAnchor: false)
             }
         }
         return ListContent(rows: listed, divider: divider, reachesNewest: reachesNewest, hasOlder: hasOlder)
-    }
-
-    /// The row a box's proposal card is, by where it is and its id.
-    static func rowID(_ card: OrgCard) -> String {
-        "proposal-\(card.kept.source.rawValue)-\(card.kept.record.id)"
     }
 
     /// What the chat Peel's own loop kept is called, over its turns and in
@@ -220,8 +205,6 @@ struct AgentListRow: TableRow {
     let rows: [ChatRow]
     /// Your message it is answering (`AppModel.agentAnswering`).
     let answering: Message?
-    /// The boxes' proposals to show after the rows (`ProposalWatch.orgCards`).
-    var proposals: [OrgCard] = []
     /// The cards waiting on you that have no line among the rows, by request id.
     var waiting: [(request: String, intent: ToolIntent)] = []
     /// The rows start at the DM's first message: the intro and the local
@@ -235,12 +218,6 @@ struct AgentListRow: TableRow {
             AgentListRow(id: row.id, kind: .dm(row),
                          version: .init(name: name, open: open.open.filter { AgentDisclosures.key($0, isIn: row.id) }, row: row),
                          agent: agent, openRows: open)
-        }
-        for card in proposals {
-            let id = AgentListRow.rowID(card)
-            shown.append(AgentListRow(id: id, kind: .proposal(card),
-                                      version: .init(name: name, open: open.open.filter { AgentDisclosures.key($0, isIn: id) }, card: card),
-                                      agent: agent, openRows: open))
         }
         for card in waiting {
             shown.append(AgentListRow(id: "waiting-" + card.request, kind: .waiting(card.request, card.intent),

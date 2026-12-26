@@ -648,9 +648,6 @@ public final class AppModel {
         if let home = talk.developmentHome, UserDefaults.standard.bool(forKey: "talkAtLaunch") { talk.talk(to: home) }
         notifier.model = self
         proposals.boxes = boxes
-        // The phone draws a tribe's proposal cards alone: no lists to poll (docs/box-proposals.md, D6).
-        proposals.listsPending = agentHost != nil
-        proposals.inFront = { [weak self] in self?.platform.presence.isFrontmost ?? false }
         calls.chatTitle = { [weak self] chat in self?.chatTitle(chat) ?? String(localized: "Call", table: "Shared") }
         calls.boxCall = { [weak self] box, link, record in
             guard let self else { throw PeelError(String(localized: "Peel is closing.", table: "Shared")) }
@@ -1136,7 +1133,6 @@ public final class AppModel {
             Task { await engine?.start() }
         }
         if phase == .ready {
-            proposals.cameToFront()
             // A connection that looks alive after the app was away may be
             // dead (the bolt would be green and nothing would arrive): ping
             // it, then fetch what came, or connect again.

@@ -1156,41 +1156,6 @@
         }
       }
     },
-    "%@ is not answering; shown as last read." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ antwortet nicht; zuletzt gelesener Stand wird angezeigt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is not answering; shown as last read."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ no responde; se muestra lo último que se leyó."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 无响应；显示上次读取的内容。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 無回應；顯示上次讀取的內容。"
-          }
-        }
-      }
-    },
     "%@ is not on the internet" : {
       "extractionState" : "manual",
       "localizations" : {

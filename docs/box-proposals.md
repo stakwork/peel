@@ -1,5 +1,13 @@
 # A linked box's proposals in Peel
 
+> **No cards at the end of the agent chat (2026-12-26).** The Mac no
+> longer reads each box's pending list or shows those proposals at the
+> end of the agent chat (D6 is undone): they are decided in the box's
+> Jamie app. The ones it listed before are forgotten when the account
+> opens (`Storage.forgetListedProposals`). A tribe's cards under Jamie's
+> posts, on the Mac and the iPhone, are unchanged. Where this file
+> describes the agent chat's cards, that is the record of what was built.
+
 > **Hive is gone from Peel (2026-12-07).** Peel no longer pairs with Hive,
 > calls through it or links tribes through it; it links only to Stadeum
 > servers, through their Jamie app ([box-link.md](box-link.md)). Where this

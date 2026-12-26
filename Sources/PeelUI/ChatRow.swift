@@ -95,11 +95,6 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     /// only on a box the reader is linked to, an app after a confirm.
     public var agentJob: AgentJob?
     public var agentArtifacts: [AgentArtifact] = []
-    /// In a tribe: strut's proposals a member's (Jamie's) post made, each
-    /// a card under it (`Message.strutProposals`, docs/jamie-tribes.md,
-    /// "Proposals in a tribe"), as they stand in `AppModel.proposals`; the
-    /// person each one's record names decides it from there, on its box.
-    public var strutProposals: StrutProposals?
     /// In the agent's DM: a request to this Mac as one row, how it ended
     /// folded in (no ack or result lines of its own).
     public var agentRequest: AgentRequest?
@@ -395,16 +390,14 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     /// A row for one message, its sender worked out once. In a tribe, a
     /// member's message row carries strut's entries, the tribe's one rule
     /// beside "no control lines": their deliverables (Jamie's replies,
-    /// docs/jamie-tribes.md), opened only on your own linked boxes, and the
-    /// proposals their post made, each a card under it; on the post's own
-    /// row, on the row that stands for it once replies fold it into its
-    /// thread, and at the top of its thread. Never yours.
+    /// docs/jamie-tribes.md), opened only on your own linked boxes; on the
+    /// post's own row, on the row that stands for it once replies fold it
+    /// into its thread, and at the top of its thread. Never yours.
     private static func row(_ message: Message, kind: Kind, id: String, inTribe: Bool, people: People) -> ChatRow {
         var row = ChatRow(id: id, kind: kind, message: message, inTribe: inTribe,
                           sender: people.sender(of: message, inTribe: inTribe), date: message.date)
         if inTribe, kind == .message, !message.fromMe, let entries = message.strutEntries {
             row.agentArtifacts = entries.artifacts
-            if let proposals = entries.proposals, !proposals.proposed.isEmpty { row.strutProposals = proposals }
         }
         return row
     }

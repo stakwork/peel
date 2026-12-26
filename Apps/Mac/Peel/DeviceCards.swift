@@ -152,7 +152,6 @@ struct AgentWaitingCard: View {
     let intent: ToolIntent
 
     var body: some View {
-        // Laid out as a box's card there (`OrgProposalRow`).
         AgentApprovalCard(intent: intent) { model.macAgent.deviceCards.answer(request, $0) }
             .padding(.horizontal, Theme.Space.xl)
             .padding(.vertical, Theme.Space.sm)
@@ -175,7 +174,7 @@ struct DeviceRequestLine: View {
             // with its buttons while it waits here and its state after. A call
             // to a linked server keeps its own card below.
             ProposalCardView(
-                proposal: kept, org: nil, stance: row.approval != nil ? .waiting : .answered(row.agentRequest?.status),
+                proposal: kept, stance: row.approval != nil ? .waiting : .answered(row.agentRequest?.status),
                 note: model.proposals.notes[kept.key], input: AgentDisclosures(rowID: row.id, rows: model.agentOpenRows).open("input"),
                 answer: row.approval == nil ? nil : { model.macAgent.deviceCards.answer(id, $0 ? .allowOnce : .deny) }
             )

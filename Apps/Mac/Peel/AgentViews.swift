@@ -210,9 +210,8 @@ private struct AgentMessageList: View {
         // The local turns only above the DM's first message: not while older
         // pages are to come, nor over a jump's window. With no DM yet they are
         // shown the same way, read only.
-        // The boxes' cards come whether or not the DM is the chat yet.
         let shown = AgentDMRows(rows: dm == nil ? [] : model.chatRows, answering: dm == nil ? nil : model.agentAnswering,
-                                proposals: model.proposals.orgCards, waiting: waitingCards,
+                                waiting: waitingCards,
                                 fromStart: dm == nil || !model.mayHaveOlder && !model.showsWindow)
         MessageTable(model: model, rows: rows.rows(of: agent, open: model.agentOpenRows, dm: shown), composer: composer,
                      focus: dm == nil ? nil : MessageList.focusTarget(of: model, in: composer, hasRows: !model.chatRows.isEmpty),

@@ -19,8 +19,7 @@ import PeelDiagnostics
 /// docs/jamie-tribes.md, "From a box"), joins group calls the person
 /// starts with it, encrypted (`calls`, `startCall`, `callTicket`;
 /// docs/jamie-calls.md, "From a box"), and takes Talk calls (`talkHomes`,
-/// `talk`; docs/box-talk.md). Its proposals are read and decided there as
-/// its member (`proposals(on:_:)`, docs/box-proposals.md). A token the box
+/// `talk`; docs/box-talk.md). A token the box
 /// no longer takes is renewed once before any of these gives up (`asMember`).
 @MainActor @Observable
 public final class Boxes {
@@ -590,23 +589,12 @@ public final class Boxes {
         calls[box.url]?.records != false
     }
 
-    // MARK: - Proposals
+    // MARK: - Lookup
 
     /// The box linked here at exactly `box` (`BoxLink.url`, as
     /// `Seller.base` reads it); nil for any other address.
     public func link(at box: URL) -> BoxLink? {
         links.first { $0.url == box }
-    }
-
-    /// `call` on strut's proposals on the box linked at `box`, as its member
-    /// with the token kept now (`asMember`: one the box no longer takes
-    /// renewed once), sent to the kept link's own address, never another
-    /// (docs/box-proposals.md). Throws, unasked, for an address not linked here.
-    public func proposals<T: Sendable>(on box: URL, _ call: @Sendable (StrutProposalClient) async throws -> T) async throws -> T {
-        guard let link = link(at: box) else {
-            throw PeelError(String(localized: "Peel is no longer linked to \(BoxLink.title(of: box)).", table: "Shared"))
-        }
-        return try await asMember(link) { try await call(try BoxClient(box: $0.url).proposals($0)) }
     }
 
     // MARK: - Talk

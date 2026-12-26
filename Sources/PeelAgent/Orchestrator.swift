@@ -345,7 +345,8 @@ public enum Orchestrator {
         let config: [String: AgentKit.JSONValue] = [
             "orchestrator": ["tools": .array((tools + memoryTools + MCPGrants.tools(grants.assistant)).map(AgentKit.JSONValue.string)),
                              "system": .string(system), "model": .null, "approve": approve],
-            "job": ["tools": .array((serverTools + MCPGrants.tools(grants.jobs)).map(AgentKit.JSONValue.string)), "approve": approve],
+            "job": ["tools": .array((serverTools + MCPGrants.tools(grants.jobs)).map(AgentKit.JSONValue.string)),
+                    "system": .string(ServerPage.asking), "approve": approve],
             "builder": ["peer": false],
             // `grants`: the approval card takes a send grant (`DeviceStep.approve`).
             "automation": ["workflow": .string(automationWorkflow), "approve": .string(DeviceStep.approve.type), "grants": true],

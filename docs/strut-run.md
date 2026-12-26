@@ -120,7 +120,9 @@ one Touch ID for each look. The person allows it once, for an hour.
 
 A bar on every page shows the time left and **Stop**.
 
-- **The assistant and its jobs** have the steps: a long question is a job's work. An
+- **The assistant and its jobs** have the steps: a long question is a job's work. Both
+  are told when to ask (`ServerPage.asking`): a job sees none of the assistant's lines,
+  and one with the steps alone read only the app's and found nothing. An
   automation can start a job too. With nobody at the Mac its question closes with no
   answer; while an hour is on it can look, which changes nothing.
 - **The hour is for what the question said.** Another model (a model or a coding agent

@@ -20,9 +20,14 @@ enum ServerPage {
     /// The orchestrator's line about it.
     static let prompt = """
         For anything about the user's own server (setting one up, connecting to it, letting someone else use it, renewing it, \
-        a server that does not answer), first read the Concept page "\(title)" and go by it, not by what you remember. When something on that server went wrong or \
-        needs explaining, search for the page on its kind of server, and ask the server itself with server/questions and server/ask before \
-        you name a cause. A job can ask it too: when you start one for this, say so in its brief. Say what the answers don't show.
+        a server that does not answer), first read the Concept page "\(title)" and go by it, not by what you remember. \(asking)
+        """
+
+    /// The orchestrator's and a job's: a job doesn't read the orchestrator's lines.
+    static let asking = """
+        When the question is what happened or failed on the user's own server, or how something there stands, search for the page on its \
+        kind of server, and ask the server itself with server/questions and server/ask before you answer. Its app and that app's steps show \
+        only part of it, so finding nothing there is no answer. Say what the server's answers don't show.
         """
 
     static let page = """

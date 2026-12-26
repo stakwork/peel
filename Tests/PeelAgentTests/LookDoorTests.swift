@@ -41,7 +41,12 @@ struct LookDoorTests {
     @Test func theStepsAreForTheAssistantAndItsJobs() throws {
         let config = try #require(try? JSONSerialization.jsonObject(with: Orchestrator.hostConfig()) as? [String: Any])
         let tools = { (agent: String) in (config[agent] as? [String: Any])?["tools"] as? [String] ?? [] }
-        for agent in ["orchestrator", "job"] { #expect(Set(["server/questions", "server/ask"]).isSubset(of: tools(agent))) }
+        for agent in ["orchestrator", "job"] {
+            #expect(Set(["server/questions", "server/ask"]).isSubset(of: tools(agent)))
+            // Told to use them, too: a job with the steps alone read the app's and stopped there.
+            let told = (config[agent] as? [String: Any])?["system"] as? String
+            #expect(told?.contains(ServerPage.asking) == true)
+        }
         #expect(!Orchestrator.automationRunTools.contains { $0.hasPrefix("server/") })
         #expect(!Orchestrator.commitmentsTools.contains { $0.hasPrefix("server/") })
         // No word of any one kind of server.

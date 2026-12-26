@@ -43,7 +43,6 @@ struct ProposalWatchTests {
         watch.keep(record("p1"), source: .local, request: "proposal:p1", notAfter: 1_800_000_000 + 3600)
         let kept = try #require(watch.kept(request: "proposal:p1"))
         #expect(kept.source == .local && kept.record.status == .pending && kept.notAfter == 1_800_000_000 + 3600)
-        #expect(watch.orgCards.isEmpty, "Peel's own strut's cards are on their lines, not at the end")
         // Not answered yet: read every half minute at most.
         await watch.tick()
         #expect(await reads.ids.isEmpty)
@@ -183,8 +182,6 @@ extension ProposalWatchTests {
         defer { boxes.close() }
         let watch = await makeWatch(storage) { clock.now }
         watch.boxes = boxes
-        // No list to read, so the reads below are the cards' alone.
-        watch.listsPending = false
         let token = BoxFixture.box(url).token
         let key = ProposalKey(source: .box(try #require(URL(string: url))), id: "p-box-1")
         let t0 = Int64(1_800_000_000_000)
@@ -197,7 +194,6 @@ extension ProposalWatchTests {
         #expect(filled.post?.conversation == Self.boxConversation)
         #expect(watch.tribeDecider(key) == .you && watch.tribeNote(key) == nil && watch.orgName(key.source) == "127.0.0.1")
         #expect(state.seen == ["GET /proposals/p-box-1 \(token)"])
-        #expect(watch.orgCards.isEmpty, "a tribe's card is under its post")
 
         // Someone else linked there: the card, no buttons (the post says who).
         let kates = try linkedBoxes([url], actor: "kate-77", folder: "kate")
@@ -226,49 +222,40 @@ extension ProposalWatchTests {
     }
 
     /// A post naming a proposal the person may read on the box, but made in
-    /// another thread (their own Jamie app chat): its card stays the post's
-    /// title and decides nothing; one the box listed at the end of the chat
-    /// is never taken by such a post.
+    /// another thread (their own Jamie app chat): its card is read, stays
+    /// the post's title, and decides nothing.
     @Test func aBoxsRecordFromAnotherThreadIsNeverItsPostsCard() async throws {
         let storage = try profile.storage()
-        let clock = Clock(Date(timeIntervalSince1970: 1_800_000_000))
         let (state, stub, url) = try await standInBox()
         defer { stub.stop() }
         state.add("p-own", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7")
         let boxes = try linkedBoxes([url])
         defer { boxes.close() }
-        let watch = await makeWatch(storage) { clock.now }
+        let watch = await makeWatch(storage)
         watch.boxes = boxes
         let key = ProposalKey(source: .box(try #require(URL(string: url))), id: "p-own")
-
-        // Listed first, as the person's own, at the end of the agent chat.
+        watch.noticed(try Self.boxPost(uuid: uuid(82), in: "02tribe", box: url, proposals: Self.boxStub("p-own"), at: 1_800_000_000_000))
         await watch.tick()
-        #expect(watch.orgCards.map(\.kept.record.id) == ["p-own"] && watch.orgCards.first?.org == "127.0.0.1")
-        watch.noticed(try Self.boxPost(uuid: uuid(81), in: "02tribe", box: url, proposals: Self.boxStub("p-own"), at: 1_800_000_000_000))
-        #expect(watch.kept[key]?.post == nil && watch.orgCards.map(\.kept.record.id) == ["p-own"], "the list's card stays the list's")
-
-        // Not listed (as on the iPhone): the post's card is read, and stays its title.
-        watch.close()
-        let phone = TempProfile()
-        let other = await makeWatch(try phone.storage()) { clock.now }
-        other.boxes = boxes
-        other.listsPending = false
-        other.noticed(try Self.boxPost(uuid: uuid(82), in: "02tribe", box: url, proposals: Self.boxStub("p-own"), at: 1_800_000_000_000))
-        await other.tick()
         #expect(state.seen.last?.hasPrefix("GET /proposals/p-own ") == true)
-        #expect(other.kept[key]?.record.isStub == true && other.tribeDecider(key) == .notHere && other.tribeNote(key) == nil)
-        await other.answerInTribe(key, accept: true)
+        #expect(watch.kept[key]?.record.isStub == true && watch.tribeDecider(key) == .notHere && watch.tribeNote(key) == nil)
+        await watch.answerInTribe(key, accept: true)
         #expect(state.decisions.isEmpty)
+    }
 
-        // The post first, then the Mac's list: the list's card takes its place, never under the post.
-        other.close()
-        let mac = TempProfile()
-        let third = await makeWatch(try mac.storage()) { clock.now }
-        third.boxes = boxes
-        third.noticed(try Self.boxPost(uuid: uuid(83), in: "02tribe", box: url, proposals: Self.boxStub("p-own"), at: 1_800_000_000_000))
-        #expect(third.kept[key]?.post != nil)
-        await third.tick()
-        #expect(third.kept[key]?.post == nil && third.orgCards.map(\.kept.record.id) == ["p-own"])
+    /// A linked box's own pending list is never read: its proposals are
+    /// decided in its Jamie app or on a tribe's post, never as cards at the
+    /// end of the agent chat.
+    @Test func aBoxsPendingListIsNeverRead() async throws {
+        let storage = try profile.storage()
+        let (state, stub, url) = try await standInBox()
+        defer { stub.stop() }
+        state.add("p-mine", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7")
+        let boxes = try linkedBoxes([url])
+        defer { boxes.close() }
+        let watch = await makeWatch(storage)
+        watch.boxes = boxes
+        await watch.tick()
+        #expect(state.seen.isEmpty && watch.kept.isEmpty)
     }
 
     /// A post naming a box not linked here: its title and "<host> isn't
@@ -306,7 +293,6 @@ extension ProposalWatchTests {
         defer { boxes.close() }
         let watch = await makeWatch(storage)
         watch.boxes = boxes
-        watch.listsPending = false
         let key = ProposalKey(source: .box(try #require(URL(string: url))), id: "p-box-1")
         watch.noticed(try Self.boxPost(uuid: uuid(95), in: "02tribe", box: url, proposals: Self.boxStub("p-box-1"), at: 1_800_000_000_000))
         await watch.tick()
@@ -332,7 +318,6 @@ extension ProposalWatchTests {
         defer { boxes.close() }
         let watch = await makeWatch(storage)
         watch.boxes = boxes
-        watch.listsPending = false
         let source = ProposalSource.box(try #require(URL(string: url)))
         let admin = ProposalKey(source: source, id: "p-admin"), late = ProposalKey(source: source, id: "p-late")
         watch.noticed(try Self.boxPost(uuid: uuid(97), in: "02tribe", box: url,
@@ -356,41 +341,42 @@ extension ProposalWatchTests {
 
     }
 
-    /// A box whose list says the person is an admin there (`viewer.admin`:
-    /// Peel's link was made as an admin's) takes their accept of one only an
-    /// admin accepts: Accept is offered and goes. Demoted since, the box
-    /// refuses it (`admin_required:`) and Reject alone is back, said why
-    /// once, until its list says they are an admin again.
+    /// On a tribe's post, a box whose read says the person is an admin there
+    /// (`viewer.admin`: Peel's link was made as an admin's) takes their
+    /// accept of one only an admin accepts: Accept is offered and goes.
+    /// Demoted since, the box refuses it (`admin_required:`) and Reject
+    /// alone is back, said why once, until a read says they are an admin again.
     @Test func anAdminsAcceptGoesUntilTheBoxRefusesIt() async throws {
         let storage = try profile.storage()
         let (state, stub, url) = try await standInBox()
         defer { stub.stop() }
-        state.add("p-grant", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7", adminOnly: true)
-        state.add("p-later", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7", adminOnly: true)
+        state.add("p-grant", actor: "ada-3f9a", conversation: Self.boxConversation, adminOnly: true)
+        state.add("p-later", actor: "ada-3f9a", conversation: Self.boxConversation, adminOnly: true)
         state.say(admin: true)
         let boxes = try linkedBoxes([url])
         defer { boxes.close() }
         let watch = await makeWatch(storage)
         watch.boxes = boxes
-        await watch.tick()
         let source = ProposalSource.box(try #require(URL(string: url)))
         let grant = ProposalKey(source: source, id: "p-grant"), later = ProposalKey(source: source, id: "p-later")
-        #expect(Set(watch.orgCards.map(\.key)) == [grant, later])
+        watch.noticed(try Self.boxPost(uuid: uuid(96), in: "02tribe", box: url,
+                                       proposals: "[" + Self.boxStub("p-grant").dropFirst().dropLast() + "," + Self.boxStub("p-later").dropFirst(), at: 1_800_000_000_000))
+        await watch.tick()
         #expect(watch.onlyAdminAccepts(grant) == nil && watch.onlyAdminAccepts(later) == nil)
-        await watch.decide(grant, accept: true)
+        await watch.answerInTribe(grant, accept: true)
         #expect(state.decisions == ["p-grant accept"] && watch.kept[grant]?.record.status == .applied)
-        // Demoted on the box since its last list: the accept goes, and is refused.
+        // Demoted on the box since its last read: the accept goes, and is refused.
         state.say(admin: false)
-        await watch.decide(later, accept: true)
+        await watch.answerInTribe(later, accept: true)
         #expect(state.seen.contains { $0.hasPrefix("POST /proposals/p-later/decide ") })
         #expect(state.decisions == ["p-grant accept"] && watch.kept[later]?.record.status == .pending)
         #expect(watch.onlyAdminAccepts(later) == "Only an admin of 127.0.0.1 can accept this." && watch.notes[later] == nil,
                 "said once, by Reject alone")
-        // Linked again as an admin's: the next list says so.
+        // Linked again as an admin's: the next read, as the card opens, says so.
         state.say(admin: true)
-        watch.cameToFront()
+        watch.opened(later)
         await watch.tick()
-        #expect(watch.onlyAdminAccepts(later) == nil && watch.orgCards.first { $0.key == later }?.note == nil)
+        #expect(watch.onlyAdminAccepts(later) == nil && watch.notes[later] == nil)
     }
 
     /// On a tribe's post, a pending card only an admin accepts is read again
@@ -407,7 +393,6 @@ extension ProposalWatchTests {
         defer { boxes.close() }
         let watch = await makeWatch(storage)
         watch.boxes = boxes
-        watch.listsPending = false
         let key = ProposalKey(source: .box(try #require(URL(string: url))), id: "p-admin")
         let reads = { state.seen.filter { $0.hasPrefix("GET /proposals/p-admin ") }.count }
         watch.noticed(try Self.boxPost(uuid: uuid(98), in: "02tribe", box: url, proposals: Self.boxStub("p-admin"), at: 1_800_000_000_000))
@@ -428,78 +413,6 @@ extension ProposalWatchTests {
         await watch.tick()
         await watch.answerInTribe(key, accept: true)
         #expect(state.decisions == ["p-admin accept"] && watch.kept[key]?.record.status == .applied)
-    }
-
-    /// On the Mac, the person's own pending proposals on each linked box
-    /// show at the end of the agent chat, under its short name, decided
-    /// there; the iPhone reads no list (D6).
-    @Test func aBoxsPendingProposalsJoinTheEndOfTheChatOnTheMacOnly() async throws {
-        let storage = try profile.storage()
-        let clock = Clock(Date(timeIntervalSince1970: 1_800_000_000))
-        let (state, stub, url) = try await standInBox()
-        defer { stub.stop() }
-        state.add("p-mine", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7")
-        let boxes = try linkedBoxes([url])
-        defer { boxes.close() }
-        let phoneProfile = TempProfile()
-        let phone = await makeWatch(try phoneProfile.storage()) { clock.now }
-        phone.boxes = boxes
-        phone.listsPending = false
-        await phone.tick()
-        #expect(state.seen.isEmpty && phone.orgCards.isEmpty)
-        phone.close()
-
-        let watch = await makeWatch(storage) { clock.now }
-        watch.boxes = boxes
-        await watch.tick()
-        let key = ProposalKey(source: .box(try #require(URL(string: url))), id: "p-mine")
-        #expect(state.seen == ["GET /proposals?status=pending \(BoxFixture.box(url).token)"])
-        #expect(watch.orgCards.map(\.key) == [key] && watch.orgCards.first?.org == "127.0.0.1")
-        await watch.decide(key, accept: true)
-        #expect(state.decisions == ["p-mine accept"] && watch.kept[key]?.record.status == .applied)
-    }
-
-    /// Dismissing a finished box proposal removes its card from the end of the
-    /// agent chat immediately and keeps it hidden across polls and restarts;
-    /// dismissing a pending proposal does nothing.
-    @Test func aDismissedOrgProposalStaysHiddenAcrossPollsAndReopen() async throws {
-        let storage = try profile.storage()
-        let clock = Clock(Date(timeIntervalSince1970: 1_800_000_000))
-        let (state, stub, url) = try await standInBox()
-        defer { stub.stop() }
-        state.add("p-dismiss", actor: "ada-3f9a", conversation: "ada-3f9a/chat-7")
-        let boxes = try linkedBoxes([url])
-        defer { boxes.close() }
-
-        let watch = await makeWatch(storage) { clock.now }
-        watch.boxes = boxes
-        await watch.tick()
-        let key = ProposalKey(source: .box(try #require(URL(string: url))), id: "p-dismiss")
-        #expect(watch.orgCards.map(\.key) == [key])
-
-        // Pending: dismiss is ignored.
-        watch.dismiss(key)
-        #expect(watch.orgCards.map(\.key) == [key] && watch.kept[key]?.isDismissed == false)
-
-        // Rejected: still visible until dismissed.
-        await watch.decide(key, accept: false)
-        #expect(watch.kept[key]?.record.status == .rejected && watch.kept[key]?.isOver == true)
-        #expect(watch.orgCards.map(\.key) == [key])
-
-        // Dismissed: gone immediately, and stays gone across another poll and a reopen.
-        clock.advance(5)
-        watch.dismiss(key)
-        #expect(watch.orgCards.isEmpty && watch.kept[key]?.dismissedAt == clock.now)
-
-        clock.advance(60)
-        await watch.tick()
-        #expect(watch.orgCards.isEmpty)
-
-        watch.close()
-        await watch.open(storage)
-        watch.boxes = boxes
-        await watch.tick()
-        #expect(watch.kept[key]?.isDismissed == true && watch.orgCards.isEmpty)
     }
 
     /// A box as the watch reads it: its proposals by id, the token it takes

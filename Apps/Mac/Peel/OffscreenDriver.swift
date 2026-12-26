@@ -1049,32 +1049,11 @@ final class OffscreenDriver {
     /// the one who decides it does (a box's is decided on the box).
     /// `"tribe-open"` opens every card under a post in the open tribe, as a
     /// click on each title does.
-    /// `"accept"` and `"reject"` answer the first card waiting at the end
-    /// of the agent chat, as its buttons do; `"input"` opens the full input
-    /// of the first card whose fields leave it out, as its link does;
-    /// `"poll"` reads again now. Debug builds only.
+    /// Debug builds only.
     private func proposal(_ what: String) async throws {
         #if DEBUG
         guard let model = model() else { throw Failure(description: "no account open") }
         switch what {
-        case "poll":
-            model.proposals.cameToFront()
-        case "input":
-            // As a click on "Show the full input" of the first card whose fields leave the input out.
-            guard let card = model.proposals.orgCards.first(where: { !$0.kept.record.shownCard.full }),
-                  let engine = ListProbe.geometry(kind: "agent") as? MessageTableEngine<AgentListRow> else {
-                throw Failure(description: "no workspace proposal with more than its card shows")
-            }
-            AgentDisclosures(rowID: AgentListRow.rowID(card), rows: model.agentOpenRows).open("input").toggle(expanding: engine.expanding)
-            Offscreen.log("drive: the full input of \(card.kept.record.id) opened")
-        case "accept", "reject":
-            guard let card = model.proposals.orgCards.first(where: { !$0.kept.isOver }) else {
-                throw Failure(description: "no workspace proposal waiting")
-            }
-            await model.proposals.decide(card.key, accept: what == "accept")
-            Offscreen.log("drive: \(what)ed \(card.kept.record.id): now \(card.key.id) "
-                + "\(model.proposals.kept[card.key]?.record.status.rawValue ?? "?")"
-                + (model.proposals.notes[card.key].map { " · \($0)" } ?? ""))
         case "tribe-open":
             // As a click on the title of every card under a post in the open tribe.
             for row in model.chatRows {

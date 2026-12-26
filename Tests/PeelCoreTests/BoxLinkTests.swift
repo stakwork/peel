@@ -309,7 +309,8 @@ struct BoxLinkTests {
         let link = try await client.link(challenge, signed: signed, name: "Ada", photoURL: photo, syncPhoto: true, now: Self.now)
         #expect(link.syncPhoto && link.syncedPhotoURL == nil)
         #expect(stub.requests.count == 2)
-        let retry = try #require(HTTPStub.jsonBody(of: try #require(stub.requests.last)))
+        let lastRequest = try #require(stub.requests.last)
+        let retry = try #require(HTTPStub.jsonBody(of: lastRequest))
         #expect(retry["photoUrl"] == nil && retry["sig"] == "1f" && retry["challenge"] == challenge.text)
 
         await #expect(throws: PeelError.self) {

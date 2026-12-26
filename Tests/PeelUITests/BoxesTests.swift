@@ -671,6 +671,7 @@ struct BoxesTests {
     /// on the next sync or open.
     @Test func profilePictureSyncsOnLinkToggleUpdateAndCatchUp() async throws {
         let photoStatus = OSAllocatedUnfairLock(initialState: 200)
+        let photoError = OSAllocatedUnfairLock(initialState: "")
         let needsRenewal = OSAllocatedUnfairLock(initialState: false)
         let receivedPhotos = OSAllocatedUnfairLock<[String]>(initialState: [])
         let stub = try await Self.strut(
@@ -685,7 +686,8 @@ struct BoxesTests {
                     receivedPhotos.withLock { $0.append(body) }
                     return (200, #"{"ok":true,"photoUrl":null}"#)
                 }
-                return (status, #"{"error":"status \#(status)"}"#)
+                let message = photoError.withLock { $0 }
+                return (status, #"{"error":"\#(message.isEmpty ? "status \(status)" : message)"}"#)
             }
         )
         defer { stub.stop() }
@@ -748,8 +750,14 @@ struct BoxesTests {
         await boxes.syncPhotosIfNeeded().value
         #expect(boxes.links.count == 1 && boxes.notice == nil && boxes.problem == nil)
 
-        // 7. Unlinked server (403) lets the box go.
+        // Older server refusing PUT /people/photo with 403 forbidden: also keeps the link.
         photoStatus.withLock { $0 = 403 }
+        photoError.withLock { $0 = "forbidden: a peer may read, launch a run" }
+        await boxes.syncPhotosIfNeeded().value
+        #expect(boxes.links.count == 1 && boxes.notice == nil && boxes.problem == nil)
+
+        // 7. Unlinked server (403 not_linked:) lets the box go.
+        photoError.withLock { $0 = "not_linked: sphinx:02ab is no longer linked to ada-3f9a here" }
         await boxes.syncPhotosIfNeeded().value
         #expect(boxes.links.isEmpty && boxes.notice?.contains("removed Peel's link") == true)
     }

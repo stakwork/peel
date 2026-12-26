@@ -218,16 +218,20 @@ struct BoxLinkTests {
 
     /// Linking sends `photoUrl` only when `syncPhoto` is enabled and the URL is
     /// HTTPS; `PUT /people/photo` sets or clears the picture and reports 200,
-    /// 401 (`TokenRefused`), 403 (`.unlinked`) and 404 (`.unsupported`).
+    /// 401 (`TokenRefused`), 403 `not_linked:` (`.unlinked`), and 404 or
+    /// any other 403 (`.unsupported`: a strut from before the route, which
+    /// refuses a person's token there, must never let the box go).
     @Test func linkingAndSetPhotoRespectSyncPhotoAndServerResponses() async throws {
         let photoStatus = OSAllocatedUnfairLock(initialState: 200)
+        let photoError = OSAllocatedUnfairLock(initialState: "")
         let stub = try await HTTPStub(respond: { _, request in
             if request.hasPrefix("POST /lab/people/link ") {
                 return (200, BoxFixture.answer())
             }
             if request.hasPrefix("PUT /lab/people/photo ") {
                 let status = photoStatus.withLock { $0 }
-                return (status, status == 200 ? #"{"ok":true,"photoUrl":null}"# : #"{"error":"status \#(status)"}"#)
+                let error = photoError.withLock { $0 }
+                return (status, status == 200 ? #"{"ok":true,"photoUrl":null}"# : #"{"error":"\#(error.isEmpty ? "status \(status)" : error)"}"#)
             }
             return (404, #"{"error":"not found"}"#)
         })
@@ -265,7 +269,12 @@ struct BoxLinkTests {
         }
 
         photoStatus.withLock { $0 = 403 }
+        photoError.withLock { $0 = "not_linked: sphinx:02ab is no longer linked to ada-3f9a here" }
         #expect(try await client.setPhoto(synced, photoUrl: photo) == .unlinked)
+        // Today's strut, without the route: its scope check refuses a person's token.
+        photoError.withLock { $0 = "forbidden: a peer may read, launch a run" }
+        #expect(try await client.setPhoto(synced, photoUrl: photo) == .unsupported)
+        photoError.withLock { $0 = "" }
 
         photoStatus.withLock { $0 = 404 }
         #expect(try await client.setPhoto(synced, photoUrl: photo) == .unsupported)
@@ -274,6 +283,39 @@ struct BoxLinkTests {
         await #expect(throws: PeelError.self) {
             _ = try await client.setPhoto(synced, photoUrl: photo)
         }
+    }
+
+    /// A picture the box won't take (its host not allowed there) never stops
+    /// the link: the same signed challenge goes again without it, and the
+    /// link is kept with the picture unsynced. Any other 400 is the link's.
+    @Test func aPictureTheBoxRefusesNeverStopsTheLink() async throws {
+        let stub = try await HTTPStub(respond: { _, request in
+            guard request.hasPrefix("POST /lab/people/link ") else { return (404, #"{"error":"not found"}"#) }
+            if HTTPStub.jsonBody(of: request)?["photoUrl"] != nil {
+                return (400, #"{"error":"photoUrl must be an allowed https:// URL of at most 2048 characters"}"#)
+            }
+            if HTTPStub.jsonBody(of: request)?["name"] == "Bad" {
+                return (400, #"{"error":"name must be a string"}"#)
+            }
+            return (200, BoxFixture.answer())
+        })
+        defer { stub.stop() }
+        let base = try #require(Seller.base("http://127.0.0.1:\(stub.port)/lab"))
+        let client = BoxClient(box: base)
+        let challenge = try #require(BoxChallenge(Self.challenge(host: "127.0.0.1")))
+        let signed = VisitorSignature(key: "02ab", sig: "1f")
+        let photo = "https://elsewhere.example.com/avatar.jpg"
+
+        let link = try await client.link(challenge, signed: signed, name: "Ada", photoURL: photo, syncPhoto: true, now: Self.now)
+        #expect(link.syncPhoto && link.syncedPhotoURL == nil)
+        #expect(stub.requests.count == 2)
+        let retry = try #require(HTTPStub.jsonBody(of: try #require(stub.requests.last)))
+        #expect(retry["photoUrl"] == nil && retry["sig"] == "1f" && retry["challenge"] == challenge.text)
+
+        await #expect(throws: PeelError.self) {
+            _ = try await client.link(challenge, signed: signed, name: "Bad", photoURL: nil, syncPhoto: true, now: Self.now)
+        }
+        #expect(stub.requests.count == 3, "a 400 not about the picture is not sent again")
     }
 
     /// strut's refusals of a link, in words the person can act on; an

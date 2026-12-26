@@ -309,9 +309,16 @@ public struct BoxClient: Sendable {
             body["name"] = name
         }
         if let address = signed.address { body["address"] = address }
-        let sentPhoto = syncPhoto ? BoxLink.validPhotoURL(photoURL) : nil
+        var sentPhoto = syncPhoto ? BoxLink.validPhotoURL(photoURL) : nil
         if let sentPhoto { body["photoUrl"] = sentPhoto }
-        let (status, data) = try await request("POST", "people/link", body, naming: host)
+        var (status, data) = try await request("POST", "people/link", body, naming: host)
+        // A picture the box won't take (not a host it allows) never stops the link: strut checks it before the
+        // signature, so the challenge is unspent and goes again without it; the picture stays unsynced.
+        if status == 400, sentPhoto != nil, Self.refusesPhoto(data) {
+            body["photoUrl"] = nil
+            sentPhoto = nil
+            (status, data) = try await request("POST", "people/link", body, naming: host)
+        }
         guard status == 200 else { throw failure(status, data, linking: true) }
         let answer = try Self.answer(data, now: now, host: host)
         return BoxLink(url: box, actor: answer.actor, name: answer.name, token: answer.token, exp: answer.exp,
@@ -322,9 +329,10 @@ public struct BoxClient: Sendable {
     public enum PhotoUpdate: Sendable, Equatable {
         /// The box accepted the new picture (or cleared it).
         case updated
-        /// The box is an older strut without `PUT /people/photo` (404).
+        /// The box is an older strut without `PUT /people/photo` (404, or
+        /// the 403 it answers a person's token on a route it doesn't take).
         case unsupported
-        /// The member removed the link (403): the box is let go.
+        /// The member removed the link (403 `not_linked:`): the box is let go.
         case unlinked
     }
 
@@ -346,7 +354,9 @@ public struct BoxClient: Sendable {
         let (status, data) = try await asPerson("PUT", "people/photo", link, body)
         switch status {
         case 200: return .updated
-        case 403: return .unlinked
+        // Only strut's `not_linked:` lets the box go: any other 403 is a strut
+        // from before the route, where a person's token may not PUT there.
+        case 403: return Self.saysNotLinked(data) ? .unlinked : .unsupported
         case 404: return .unsupported
         case 429: throw busy
         default:
@@ -464,6 +474,20 @@ public struct BoxClient: Sendable {
     }
 
     /// strut's own words for a refusal (its `error`), cleaned to a line.
+    /// Whether strut's 400 is about the picture (`photoUrl must be …`).
+    static func refusesPhoto(_ data: Data) -> Bool {
+        rawError(data)?.hasPrefix("photoUrl") == true
+    }
+
+    /// Whether strut's 403 says the account is no longer linked (`not_linked: …`).
+    static func saysNotLinked(_ data: Data) -> Bool {
+        rawError(data)?.hasPrefix("not_linked:") == true
+    }
+
+    private static func rawError(_ data: Data) -> String? {
+        (try? JSONDecoder.strut.decode([String: String].self, from: data))?["error"]
+    }
+
     static func said(_ data: Data) -> String? {
         (try? JSONDecoder.strut.decode([String: String].self, from: data))?["error"].map { TextLine.clean($0, max: 200) }
     }

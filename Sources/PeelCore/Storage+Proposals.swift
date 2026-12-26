@@ -358,6 +358,15 @@ extension Storage {
                            arguments: [date.millisecondsSince1970])
         }
     }
+
+    /// Forgets every non-local proposal (`source != ''`): Peel only keeps
+    /// its own local strut proposals and purges any previously cached
+    /// server-originated proposals on startup.
+    public func forgetServerProposals() throws {
+        try pool.write { db in
+            try db.execute(sql: "DELETE FROM proposal WHERE source != ''")
+        }
+    }
 }
 
 /// Who answers a card on a box Jamie's post in a tribe

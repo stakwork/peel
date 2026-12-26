@@ -641,36 +641,14 @@ is a short plan. Update the status and the journal when you finish something.
   (adding by code, invites, removing a contact, since when), `AppModel+TimeZones` (sender zones, local
   times, the zone setting, sharing it per chat) and `AppModel+Search` (`ChatSearch`, ⌘F's
   matches, stepping through them with `focus(on:inThread:)`; `historyNote` while history still syncs; `closeSearch(refocusComposer:)`, false on the iPhone);
-  `ProposalWatch` (`AppModel.proposals`: the proposals shown as cards,
-  Peel's own strut's and the person's on each linked box
-  (`boxes`, read and decided there as the member), kept as last read
-  (`Storage.keepProposal`) so a restart draws them before the next read;
-  the polls, since nothing pushes: the boxes' pending lists while
-  Peel is in front (the Mac only, `listsPending`), on coming to the front and after a hand-off went
-  through, every open record after an answer until it is over, Peel's own
-  strut's through `readLocal`, which the Mac installs; `decide` on a
-  box with the person's token, and its `notes` (not yours, gone,
-  waits on another), `deciding`, `unreachable` and
-  `refused` (the token no longer taken); `orgCards`, each
-  linked box's open and lately over ones as `OrgCard` (the record, the
-  box's name, deciding, its note) for the end of the agent chat;
-  `onlyAdminAccepts`, Reject alone where Peel decides with the person's token
-  and the box has not last said they are an admin there (`viewer.admin`,
-  strut#1362, from its list and its records; a `403 admin_required:` takes
-  it back; `opened` reads such a card again for its decider);
-  `kept(request:)` for a card on its request's line; in a tribe
-  (`isTribe`), `noticed`, what a post says of them (kept from the post,
-  ended only by the same member's reply in its thread, in any order),
-  `answered(byOwn:)`, your own reply in the post's thread with a card's
-  word as your answer, and `answerInTribe`, a box's card decided on the
-  box (`decide`) by the
-  reader its record names (`tribeDecider`), never a reply,
-  docs/box-proposals.md; opened on the Mac and the iPhone, the iPhone for
-  a tribe's cards alone, and its writes go off the main actor);
-  `ProposalCardState` and `ProposalStance` (how a proposal's card stands
-  and its words: the badge's, the line under it), and `tribeCard`
-  (`TribeCardStanding`: whether this reader answers a tribe's card, and
-  its stance); the Mac's card and the iPhone's share them;
+  `ProposalWatch` (`AppModel.proposals`: Peel's own local strut proposals
+  shown inline on their device requests' lines (`kept(request:)`), kept as
+  last read (`Storage.keepProposal`) so a restart draws them before the next
+  read, and re-read via `readLocal` until over; server-originated proposals
+  are purged on startup (`Storage.forgetServerProposals`) and never polled
+  or rendered);
+  `ProposalCardState` and `ProposalStance` (how a local proposal's card
+  stands and its words: the badge's, the line under it);
   `RunApprovals` (`AppModel.runApprovals`, docs/strut-run.md: the one server
   request on screen, `take` a link, `approve`, `decline`, `sendAgain`; the
   approval key and what it may approve, for the Mac and later the iPhone);
@@ -691,8 +669,7 @@ is a short plan. Update the status and the journal when you finish something.
   after a link is kept, renewed, let go or forgotten), and
   `page(on:showing:title:)`, a deliverable from a box's Jamie in the
   agent's DM on that box (`AppModel.server(of:)`, docs/box-agent-peer.md);
-  its proposals as its member, at the kept link's own address only
-  (`link(at:)`, `proposals(on:_:)`, docs/box-proposals.md); a box's places,
+  a box's places,
   the tribes its own Jamie answers in (`places`, `readPlaces`, `addJamie`,
   `removeJamie`); a box's Jamie in calls (`calls`, `readCalls`,
   `startCall`, `records(on:)`, and `callTicket`, every box asked at once for the person's
@@ -747,8 +724,7 @@ is a short plan. Update the status and the journal when you finish something.
   `takesCommands`), `FilePicking`, `Pasteboard`, `Playback`,
   `WebPresenting`, `CallProvider` (with `talk`, a Talk call's room) and `OngoingCall`, `TalkMedia`, and `AgentHost`, the
   agent's PeelAgent side); `ChatRow` (`Sender`, `Quote`, the rows built
-  once per change; in a tribe a member's deliverables and the proposals
-  their post made, `strutProposals`); `ModelSight` (which pictures waiting in the agent chat's composer its model may see, off by default, dropped with the file; the shared `ModelSightToggle`); `PaymentAttempt`; `PaymentPaging` (Payments' limit and
+  once per change; in a tribe a member's deliverables); `ModelSight` (which pictures waiting in the agent chat's composer its model may see, off by default, dropped with the file; the shared `ModelSightToggle`); `PaymentAttempt`; `PaymentPaging` (Payments' limit and
   whether the server has more); `PaymentItem+Display`; `Formatting`
   (counts and their nouns, times and dates, offsets); `Labels` (a chat's
   title, Leave and Remove's words, a tribe's membership notes, a refused
@@ -922,21 +898,17 @@ is a short plan. Update the status and the journal when you finish something.
   draws the proposal card; in any DM a request's
   one row, `ChatRow.agentRequest`, which opens to what it read or did,
   `DeviceRequestDetail`; and the send grants), `ProposalCardViews`
-  (`ProposalCardView`, one strut proposal's card for every step,
-  `Callout`'s box with `Fact`'s rows on the chat's inset card: title, the box it is on
-  (none for Peel's own strut) and step, summary, the fields with a `danger` one tinted destructive,
-  the whole input behind a disclosure when the fields do not cover it,
-  the model's reason apart, the card's own two buttons (`answerKeys`,
-  shared with `AgentApprovalCard`: Return accepts a card read whole with
-  nothing to lose while it has the keys, Escape rejects) or how it stands
-  as a badge (Accepting…, Running…, Applied, Rejected, Failed, Expired,
-  Gone, Not yours; Reject alone, `adminOnly`); `OrgProposalRow`, a linked box's at the end of the
-  agent chat, decided there with the person's token; `TribeProposalCards`,
-  those Jamie's post in a tribe made, under the post, shut to its title
-  until a click (`details`), with the buttons for the one who decides it,
-  whose click is a decision on the box), `AgentTable` (the agent chat's
-  rows for `MessageTable`, `AgentListRow` (a linked box's proposal among
-  its kinds), `AgentDMRows` (the agent's DM
+  (`ProposalCardView`, Peel's own local strut proposal card rendered inline
+  on its request's line in `DeviceRequestLine`, `Callout`'s box with
+  `Fact`'s rows on the chat's inset card: title, step, summary, the fields
+  with a `danger` one tinted destructive, the whole input behind a
+  disclosure when the fields do not cover it, the model's reason apart,
+  the card's own two buttons (`answerKeys`, shared with `AgentApprovalCard`:
+  Return accepts a card read whole with nothing to lose while it has the
+  keys, Escape rejects) or how it stands as a badge (Accepting…, Running…,
+  Applied, Rejected, Failed, Expired, Gone, Not yours)), `AgentTable` (the
+  agent chat's rows for `MessageTable`, `AgentListRow`, `AgentDMRows` (the
+  agent's DM
   as the chat draws it: its rows as a chat's with tool rows above a reply,
   "writing…", the earlier local turns above under "Old assistant chats (this Mac only)", read
   only) and `AgentOpenRows`, which tool rows are open), `OffscreenAgent` (the
@@ -1137,11 +1109,7 @@ is a short plan. Update the status and the journal when you finish something.
   (`ChatDetailsScreen`: a contact's or a tribe's, a tribe's Jamie for its
   owner, how you appear in a tribe, the time zone switch; `TribeMembersScreen`),
   `ChatsLists` (Threads, Mentions, and Automations' "on your Mac for
-  now"), `TribeProposalCards` (the proposals Jamie's post in a tribe
-  made, a card each under the post in `MessageRows`: title, where from,
-  how it stands; a tap opens a sheet with the facts and, for the one who
-  decides it, the card's own buttons, whose tap decides it on
-  the box; docs/box-proposals.md),
+  now"),
   `ChatSearch` (`PhoneChatSearchBar`: the search under a chat's header, from More › Search, in place of the composer; `PhoneSearchResultsSheet`, the matches as a list; over PeelUI's `ChatSearch`, main chat only), `ConversationScreen` (the header with Call and More in one capsule, the
   rows, the composer on `.floatingBar`, the thread sheet on
   `router.thread`), `MessageList` (the list's SwiftUI side: the table, the
@@ -1533,14 +1501,9 @@ is a short plan. Update the status and the journal when you finish something.
   it; the call as the member, renewed once, never to a box let go),
   `ChatSearchTests` (Return before a search's
   matches waits for the first of them), `ProposalWatchTests` (what the
-  watch keeps of Peel's own strut's, reads again after the answer and
-  draws after a reopen; a box Jamie's post in a tribe on a stand-in box with a
-  real `Boxes`: filled and decided as the member, a 401 renewed once,
-  nothing sent to a box not linked here, the decider by actor, another
-  thread's record never the card, Reject alone for an admin's, Accept
-  where the box says you are an admin until it refuses one, such a card
-  read again as it opens, the outcome ending it, the Mac's list and none
-  on the iPhone),
+  watch keeps of Peel's own local strut's, reads again after the answer and
+  draws after a reopen, and that cached server-originated proposals are
+  purged on open and ignored),
   `JamieTests.swift` (`JamieSweepTests`: the sweep that keeps each Jamie
   knowing who is speaking waits for the connection and marks each box's
   Jamie; `JamieLeavingTests`: a Jamie just taken out of a tribe is leaving

@@ -478,9 +478,8 @@ public final class AppModel {
     public let runApprovals: RunApprovals
     /// The assistant looking closer at that server, for as long as the person allowed.
     public let serverLooks: ServerLooks
-    /// The proposals shown as cards: in the agent chat, Peel's own strut's
-    /// and the person's on each linked box; in a tribe, under Jamie's
-    /// post; as last read (`ProposalWatch`).
+    /// Peel's own local strut proposals shown inline in the agent chat, as
+    /// last read (`ProposalWatch`).
     public let proposals = ProposalWatch()
     /// What the app supplies: panels, the clipboard, playback, calls, presence.
     @ObservationIgnored public let platform: Platform
@@ -647,10 +646,6 @@ public final class AppModel {
         // with or without an account (docs/talk.md).
         if let home = talk.developmentHome, UserDefaults.standard.bool(forKey: "talkAtLaunch") { talk.talk(to: home) }
         notifier.model = self
-        proposals.boxes = boxes
-        // The phone draws a tribe's proposal cards alone: no lists to poll (docs/box-proposals.md, D6).
-        proposals.listsPending = agentHost != nil
-        proposals.inFront = { [weak self] in self?.platform.presence.isFrontmost ?? false }
         calls.chatTitle = { [weak self] chat in self?.chatTitle(chat) ?? String(localized: "Call", table: "Shared") }
         calls.boxCall = { [weak self] box, link, record in
             guard let self else { throw PeelError(String(localized: "Peel is closing.", table: "Shared")) }
@@ -1136,7 +1131,6 @@ public final class AppModel {
             Task { await engine?.start() }
         }
         if phase == .ready {
-            proposals.cameToFront()
             // A connection that looks alive after the app was away may be
             // dead (the bolt would be green and nothing would arrive): ping
             // it, then fetch what came, or connect again.
@@ -1801,7 +1795,6 @@ public final class AppModel {
             }
         }
         if let members = knownMembers.removeValue(forKey: old) { knownMembers[new] = members }
-        proposals.tribeMoved(from: old, to: new)
     }
 
     private func refreshMentionAliases() {
@@ -2109,7 +2102,6 @@ public final class AppModel {
         if agentHost == nil, let agent = try? await engine.agentPubkey(), self.engine === engine { agentContact = agent }
         // The proposals' watch before the device requests, whose cards it keeps.
         await proposals.open(storage)
-        proposals.isTribe = { [weak self] chat in self?.tribes[chat] != nil }
         if let handler = agentHost?.deviceRequests(for: engine) { await engine.answerDeviceRequests(with: handler) }
         await engine.configurePreferences(preferenceCapabilities(for: profile))
         await refreshSyncedPreferences(engine)
@@ -2245,7 +2237,6 @@ public final class AppModel {
             case .message(let message, let arrival):
                 notifier.received(message, arrival)
                 approveJamie(asking: message)
-                if !message.fromMe { proposals.noticed(message) }
                 // A received attachment downloads as it arrives (through the setting and limits), not when its tile first shows.
                 if arrival == .live { autoDownloadReceived(message) }
             case .moneyReceived(let message):

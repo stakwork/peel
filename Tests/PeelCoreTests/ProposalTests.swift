@@ -657,4 +657,22 @@ extension ProposalTests {
         let open = back.updated(with: reopened, at: t1.addingTimeInterval(20))
         #expect(!open.isOver && !open.isDismissed && open.dismissedAt == nil)
     }
+
+    /// `forgetServerProposals` removes every non-local proposal (both listed and
+    /// tribe-attached) while leaving Peel's own local strut proposals untouched.
+    @Test func forgetServerProposalsPurgesOnlyNonLocalRows() throws {
+        let profile = TempProfile()
+        let storage = try profile.storage()
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let record = try ProposalRecord(strut: Self.json(#""status":"pending","#))
+        var orgRecord = record; orgRecord.id = "p-org-1"
+        var tribeRecord = record; tribeRecord.id = "p-tribe-1"
+        try storage.keepProposal(KeptProposal(source: .local, record: record, request: "proposal:\(record.id)", readAt: t0))
+        try storage.keepProposal(KeptProposal(source: Self.acmeBox, record: orgRecord, readAt: t0))
+        try storage.keepProposal(KeptProposal(source: Self.acmeBox, record: tribeRecord, readAt: t0,
+                                              post: TribePost(tribe: "02tribe", uuid: uuid(1), poster: "Jamie")))
+
+        try storage.forgetServerProposals()
+        #expect(try storage.proposals().map(\.key) == [ProposalKey(source: .local, id: record.id)])
+    }
 }

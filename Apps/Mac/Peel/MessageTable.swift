@@ -1300,8 +1300,6 @@ extension ChatRow: TableRow {
             if message.attachmentKind != nil { height += 220 }
             if summary != nil { height += 28 }
             height += CGFloat(agentArtifacts.count) * 24
-            // A tribe's cards start shut (`TribeProposalCards`); an opened one is measured.
-            height += CGFloat(strutProposals?.proposed.count ?? 0) * (ProposalRecord.estimatedShutCardHeight + Theme.Space.sm)
         default:
             height += 28
         }
@@ -1309,12 +1307,8 @@ extension ChatRow: TableRow {
     }
 
     func content(in list: ComposerID, canAnswer: Bool) -> AnyView {
-        // A tribe member's deliverables (Jamie's) under the message, and the
-        // proposals its post made as cards, each decided by the person its record names.
-        let below = inTribe ? AnyView(VStack(alignment: .leading, spacing: 0) {
-            agentArtifactLines(agentArtifacts, inTribe: true)
-            TribeProposalCards(row: self)
-        }) : nil
+        // A tribe member's deliverables (Jamie's) under the message.
+        let below = inTribe ? AnyView(agentArtifactLines(agentArtifacts, inTribe: true)) : nil
         return AnyView(ListRowContent(row: self, composer: list, canAnswer: canAnswer, below: below))
     }
 

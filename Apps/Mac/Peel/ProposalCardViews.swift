@@ -2,44 +2,24 @@ import PeelCore
 import PeelUI
 import SwiftUI
 
-/// A strut proposal's card in the agent chat (`ProposalRecord`,
-/// docs/agent-on-strut.md, "Built: proposal cards"): `Callout`'s box with
-/// the title, where it is, what the step read, the facts the person
-/// decides on (`Fact`'s rows on the chat's inset card; a field with
-/// `danger` tinted as a loss, the one red), the model's reason apart, and
-/// either the card's own two buttons or how it ended, as a badge at the top right.
-/// One renderer for every step, Peel's own strut's (on its request's line,
-/// `DeviceRequestLine`), a box's (at the end of the chat,
-/// `AgentListRow.proposal`) and one on Jamie's post in a tribe
-/// (`TribeProposalCards`, decided from there). Amber
-/// while it waits, as the approval card; the same keys as it
-/// (`answerKeys`): Return accepts only a card read whole with nothing in
-/// it that warns, Escape rejects. How it stands is PeelUI's
-/// (`ProposalStance`, `ProposalCardState`), which the iPhone's card shares.
+/// A local strut proposal's card in the agent chat (`ProposalRecord`,
+/// docs/agent-on-strut.md, "Built: proposal cards"), rendered inline on its
+/// request's line (`DeviceRequestLine`): `Callout`'s box with the title,
+/// step, summary, the facts the person decides on (`Fact`'s rows on the chat's
+/// inset card; a field with `danger` tinted as a loss, the one red), the
+/// model's reason apart, and either the card's own two buttons or how it
+/// ended, as a badge at the top right. Amber while it waits, as the approval
+/// card; the same keys as it (`answerKeys`): Return accepts only a card read
+/// whole with nothing in it that warns, Escape rejects.
 struct ProposalCardView: View {
     let proposal: KeptProposal
-    /// The box it is on, by name; nil for Peel's own strut.
-    let org: String?
     let stance: ProposalStance
-    /// What the last read or decision said that the record does not.
+    /// What the last read said that the record does not.
     let note: String?
     /// The whole input, opened under the card when the fields do not cover it.
     let input: AgentDisclosure
     /// Accept or reject; nil once it is not yours to answer here.
     let answer: ((Bool) -> Void)?
-    /// Everything under the title, opened by a click on it; nil where it
-    /// always shows. A tribe's card starts shut: the post is someone else's.
-    var details: AgentDisclosure?
-    /// Why it offers Reject alone: only an admin of its strut accepts it,
-    /// Peel decides it with the person's own token, and that strut has not
-    /// said the person is an admin there (`ProposalWatch.onlyAdminAccepts`).
-    /// Nil offers both, and Return accepts as on any card.
-    var adminOnly: String?
-    /// Dismisses a finished card from the end of the agent chat; nil where
-    /// the card stays on its line or post, or while it is still open.
-    var dismiss: (() -> Void)?
-
-    @Environment(\.listRowExpanding) private var expanding
 
     var body: some View {
         TimelineView(.redrawing(at: ProposalCardState.changesAt(proposal))) { context in
@@ -51,68 +31,62 @@ struct ProposalCardView: View {
         let shown = ProposalCardState(of: proposal, stance: stance, at: now)
         let card = proposal.record.shownCard
         let waiting = shown == .waiting
-        let open = details?.isOpen ?? true
         // `Callout`'s box (`calloutBox`), not `Callout` itself: inside its baseline-aligned
         // row a long field, changed in place (the badge, the input opened), measured a line short.
         return VStack(alignment: .leading, spacing: Theme.Space.sm) {
-            header(card, shown: shown, open: open)
-            if open {
-                if let summary = card.summary {
-                    Text(summary).muted().textSelection(.enabled)
-                }
-                if !card.fields.isEmpty {
-                    Card(.inset) {
-                        VStack(spacing: 0) {
-                            ForEach(Array(card.fields.enumerated()), id: \.offset) { index, field in
-                                if index > 0 { Theme.divider.frame(height: 1) }
-                                ProposalFact(field: field)
-                            }
+            header(card, shown: shown)
+            if let summary = card.summary {
+                Text(summary).muted().textSelection(.enabled)
+            }
+            if !card.fields.isEmpty {
+                Card(.inset) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(card.fields.enumerated()), id: \.offset) { index, field in
+                            if index > 0 { Theme.divider.frame(height: 1) }
+                            ProposalFact(field: field)
                         }
                     }
                 }
-                if proposal.record.cardUnreadable {
-                    Text("Peel can't read this card's details; what is shown comes from the input.")
+            }
+            if proposal.record.cardUnreadable {
+                Text("Peel can't read this card's details; what is shown comes from the input.")
+                    .muted()
+                    .foregroundStyle(Theme.attention)
+            }
+            if !card.full {
+                ProposalFullInput(record: proposal.record, disclosure: input)
+            }
+            if let rationale = proposal.record.rationale {
+                Text("The assistant's reason: \(rationale)").italic()
+                    .font(Theme.font(12))
+                    .foregroundStyle(Theme.text)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let line = shown.outcomeLine(record: proposal.record) {
+                Text(line).muted().textSelection(.enabled)
+            }
+            if let note {
+                Text(note).muted().foregroundStyle(Theme.attention)
+            }
+            if waiting, let answer {
+                HStack(spacing: Theme.Space.sm) {
+                    Button(card.accept) { answer(true) }
+                        .buttonStyle(.peel(.primary, size: .sm))
+                        .help(proposal.record.acceptsByKey ? String(localized: "Return") : String(localized: "Click to accept"))
+                    Button(card.reject) { answer(false) }
+                        .buttonStyle(.peel(.ghost, size: .sm))
+                        .help("Escape")
+                    Text("Nothing changes until you accept.")
                         .muted()
-                        .foregroundStyle(Theme.attention)
+                        .padding(.leading, Theme.Space.xs)
                 }
-                if !card.full {
-                    ProposalFullInput(record: proposal.record, disclosure: input)
-                }
-                if let rationale = proposal.record.rationale {
-                    Text("The assistant's reason: \(rationale)").italic()
-                        .font(Theme.font(12))
-                        .foregroundStyle(Theme.text)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let line = shown.outcomeLine(record: proposal.record) {
-                    Text(line).muted().textSelection(.enabled)
-                }
-                if let note = note ?? (proposal.isAnswerStale(at: now) ? ProposalCardState.noAnswerYet : nil) {
-                    Text(note).muted().foregroundStyle(Theme.attention)
-                }
-                if waiting, let answer {
-                    HStack(spacing: Theme.Space.sm) {
-                        if adminOnly == nil {
-                            Button(card.accept) { answer(true) }
-                                .buttonStyle(.peel(.primary, size: .sm))
-                                .help(proposal.record.acceptsByKey ? String(localized: "Return") : String(localized: "Click to accept"))
-                        }
-                        Button(card.reject) { answer(false) }
-                            .buttonStyle(.peel(adminOnly == nil ? .ghost : .outline, size: .sm))
-                            .help("Escape")
-                        Text(adminOnly ?? String(localized: "Nothing changes until you accept."))
-                            .muted()
-                            .padding(.leading, Theme.Space.xs)
-                    }
-                    .padding(.top, 2)
-                }
+                .padding(.top, 2)
             }
         }
         .calloutBox(attention: waiting)
         .frame(maxWidth: MessageRow.textWidth, alignment: .leading)
-        // Shut, it takes no key: what Return would accept is not on the screen.
-        .answerKeys(enabled: waiting && answer != nil && open, returnAccepts: proposal.record.acceptsByKey && adminOnly == nil) {
+        .answerKeys(enabled: waiting && answer != nil, returnAccepts: proposal.record.acceptsByKey) {
             answer?(true)
         } reject: {
             answer?(false)
@@ -121,57 +95,25 @@ struct ProposalCardView: View {
         .accessibilityLabel(waiting ? String(localized: "Waiting on you: \(card.title)") : String(localized: "\(card.title): \(shown.label?.lowercased() ?? "")"))
     }
 
-    /// The title, where it is from and how it stands. With `details` a
-    /// click on it opens or shuts the rest, and shut, one waiting on you says so.
-    @ViewBuilder
-    private func header(_ card: ProposalCard, shown: ProposalCardState, open: Bool) -> some View {
-        let row = HStack(alignment: .firstTextBaseline, spacing: Theme.Space.sm) {
-            if details != nil {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(Theme.secondaryText)
-                    .rotationEffect(.degrees(open ? 90 : 0))
-                    .accessibilityHidden(true)
-            }
+    /// The title, step, and how it stands.
+    private func header(_ card: ProposalCard, shown: ProposalCardState) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.sm) {
             Image(systemName: "checklist")
                 .font(.system(size: 13))
                 .foregroundStyle(shown == .waiting ? Theme.attention : Theme.secondaryText)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                let title = Text(card.title)
+                Text(card.title)
                     .font(Theme.font(13, .semibold))
                     .fixedSize(horizontal: false, vertical: true)
-                // A title that opens the card takes the click, not a selection.
-                if details == nil { title.textSelection(.enabled) } else { title }
-                Text(ProposalWatch.origin(org: org, step: proposal.record.step))
+                    .textSelection(.enabled)
+                Text(proposal.record.step)
                     .muted()
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
             Spacer(minLength: Theme.Space.sm)
-            if !open, shown == .waiting {
-                Text("Waiting on you").muted().foregroundStyle(Theme.attention)
-            } else {
-                ProposalStatus(shown: shown)
-            }
-        }
-        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
-            if let details {
-                Button {
-                    details.toggle(expanding: expanding)
-                } label: {
-                    row.contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(open ? String(localized: "Hide the details") : String(localized: "Show the details"))
-                .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
-            } else {
-                row
-            }
-            if let dismiss {
-                IconButton("xmark", help: String(localized: "Dismiss", table: "Shared"), size: .sm, action: dismiss)
-                    .padding(.vertical, -4)
-            }
+            ProposalStatus(shown: shown)
         }
     }
 }
@@ -221,7 +163,7 @@ private struct ProposalStatus: View {
 
 /// Under fields that leave part of the input out: that not everything is
 /// shown, and the whole input on a click, as text; or that it is more than
-/// Peel keeps of one, or that it never came (a tribe's post).
+/// Peel keeps of one.
 private struct ProposalFullInput: View {
     @Environment(\.listRowExpanding) private var expanding
     let record: ProposalRecord
@@ -240,7 +182,6 @@ private struct ProposalFullInput: View {
                 } else if record.inputCut {
                     Text("The full input is larger than Peel keeps; strut has it.").muted()
                 } else {
-                    // A tribe's post carries the card alone.
                     Text("The rest wasn't sent with it.").muted()
                 }
             }
@@ -258,87 +199,4 @@ private struct ProposalFullInput: View {
             }
         }
     }
-}
-
-/// A box's proposal at the end of the agent chat
-/// (`AgentListRow.proposal`): its card as the watch hands it (`OrgCard`),
-/// decided there with the person's token (`ProposalWatch.decide`).
-struct OrgProposalRow: View {
-    @Environment(AppModel.self) private var model
-    let card: OrgCard
-    let rowID: String
-
-    var body: some View {
-        let watch = model.proposals
-        ProposalCardView(
-            proposal: card.kept, org: card.org, stance: card.deciding.map { .deciding(accept: $0) } ?? .waiting, note: card.note,
-            input: AgentDisclosures(rowID: rowID, rows: model.agentOpenRows).open("input"),
-            answer: card.deciding != nil || card.kept.isOver ? nil : { accept in Task { await watch.decide(card.key, accept: accept) } },
-            adminOnly: watch.onlyAdminAccepts(card.key),
-            dismiss: card.kept.isOver ? { watch.dismiss(card.key) } : nil
-        )
-        .padding(.horizontal, Theme.Space.xl)
-        .padding(.vertical, Theme.Space.sm)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// strut's proposals a member's (a box's Jamie's) post in a tribe made,
-/// each as its card under the post (`ChatRow.strutProposals`,
-/// docs/box-proposals.md), as the watch keeps it from the tribe's posts
-/// (`AppModel.proposals`): a card only for a proposal whose post this is
-/// (a later post claiming one draws none). Each starts shut to its title
-/// and how it stands; a click on the title opens it, and reads a stub's
-/// card from the box's strut when it has not been read
-/// (`ProposalWatch.opened`) and the box is linked here (else "<host>
-/// isn't linked here", `tribeNote`). Whose buttons they are is
-/// `TribeDecider`'s: only the person strut's record says the turn ran as.
-/// They decide it on the box (`ProposalWatch.answerInTribe`); everyone
-/// else sees the card and how it stands.
-struct TribeProposalCards: View {
-    @Environment(AppModel.self) private var model
-    let row: ChatRow
-
-    var body: some View {
-        if let proposals = row.strutProposals {
-            VStack(alignment: .leading, spacing: Theme.Space.sm) {
-                ForEach(proposals.proposed, id: \.id) { record in
-                    card(ProposalKey(source: proposals.source, id: record.id))
-                }
-            }
-            .agentNoteRow()
-        }
-    }
-
-    @ViewBuilder
-    private func card(_ key: ProposalKey) -> some View {
-        let watch = model.proposals
-        let disclosures = AgentDisclosures(rowID: row.id, rows: model.agentOpenRows)
-        if let card = watch.tribeCard(key, on: row.message.uuid) {
-            let details = disclosures.open("card-\(key.id)")
-            ProposalCardView(
-                proposal: card.proposal, org: watch.orgName(key.source), stance: card.stance, note: watch.tribeNote(key),
-                input: disclosures.open("input-\(key.id)"),
-                answer: card.canAnswer && !card.proposal.isOver
-                    ? { accept in Task { await watch.answerInTribe(key, accept: accept, on: row.message) } } : nil,
-                details: details, adminOnly: watch.onlyAdminAccepts(key)
-            )
-            .onChange(of: details.isOpen) { _, open in
-                if open { watch.opened(key) }
-            }
-        }
-    }
-}
-
-extension ProposalRecord {
-    /// A first guess at its card's height, for a row not yet measured
-    /// (`AgentListRow`): the header and the buttons or badge, a
-    /// row per field, the summary and the reason when there are any.
-    var estimatedCardHeight: CGFloat {
-        let shown = shownCard
-        return 110 + CGFloat(shown.fields.count) * 37 + (shown.summary == nil ? 0 : 50) + (rationale == nil ? 0 : 20)
-    }
-
-    /// The same for a card shut to its title (a tribe's, `ChatRow`).
-    static let estimatedShutCardHeight: CGFloat = 56
 }

@@ -81,8 +81,9 @@ extension AutomationsClient {
     /// strut holds a package's zip to 64 MB.
     public static let appFileLimit = 64 << 20
 
-    /// What is in `file`. Nothing is installed.
-    public func readApp(_ file: Data) async throws -> AppPackage {
+    /// What is in `file`. Nothing is installed. `named`: the digest a server's
+    /// code names, and then no other app is read from it.
+    public func readApp(_ file: Data, named: String? = nil) async throws -> AppPackage {
         let info: AgentKit.JSONValue
         do {
             info = try await upload(file, "packages/import")
@@ -91,6 +92,9 @@ extension AutomationsClient {
         }
         let here = try await call("GET", "packages", what: "the apps")["packages"]?.array ?? []
         guard let app = AppPackage(info, installed: here) else { throw PeelError("strut's reply was unreadable.") }
+        guard named == nil || app.digest == named else {
+            throw PeelError(String(localized: "Your server has another app than your code names. Ask for a new code.", table: "Shared"))
+        }
         guard !app.needsOthers else { throw PeelError(String(localized: "This app needs other apps to be added with it. Peel can't add those yet.", table: "Shared")) }
         return app
     }

@@ -124,6 +124,18 @@ public final class ServerTunnel {
         default: return .silent
         }
     }
+
+    /// The app's file the server has for whoever it lets in. Not checked yet:
+    /// the code says which app it must be (`ServerCode.app`).
+    public nonisolated static func app(_ code: ServerCode, port: Int) async throws -> Data {
+        guard let url = URL(string: "http://127.0.0.1:\(port)/o/servers/\(code.server)/app.zip") else { throw PeelError("could not address the server") }
+        let (status, file) = try await Web.requestStrut("GET", url, bearer: code.token, limit: AutomationsClient.appFileLimit, what: "the app")
+        switch status {
+        case 200: return file
+        case 404: throw PeelError(String(localized: "Your server doesn't have it. Ask for the file, and add it in All apps.", table: "Shared"))
+        default: throw PeelError("the server answered \(status)")
+        }
+    }
 }
 
 /// An app for a server, on Peel's strut: a package that asks for its code.
@@ -131,6 +143,8 @@ public struct ServerApp: Equatable, Sendable {
     /// `stakwork/lightning`.
     public let package: String
     public let version: String?
+    /// As `AppPackage.digest`.
+    public let digest: String?
 }
 
 extension AutomationsClient {
@@ -147,6 +161,6 @@ extension AutomationsClient {
     public func serverApp() async throws -> ServerApp? {
         let packages = try await call("GET", "packages", what: "the apps")["packages"]?.array ?? []
         let one = packages.first { $0["secrets"]?.array?.contains(.string(ServerCode.secret)) == true }
-        return one?["package"]?.string.map { ServerApp(package: $0, version: one?["version"]?.string) }
+        return one?["package"]?.string.map { ServerApp(package: $0, version: one?["version"]?.string, digest: one?["digest"]?.string) }
     }
 }

@@ -16,6 +16,8 @@ final class ServerState {
     var code: ServerCode?
     var status = Status.connecting
     var app: ServerApp?
+    /// The code just pasted names an app: offered once, where the server shows, when it answers.
+    var offersApp = false
     var problem: String?
     /// The form is open.
     var adding = false
@@ -48,6 +50,7 @@ final class ServerState {
         code = nil
         status = .connecting
         app = nil
+        offersApp = false
         problem = nil
         adding = false
         addingPerson = false
@@ -208,6 +211,9 @@ extension AppModel {
             return PeelError.noted(error, couldNot: String(localized: "keep the code"))
         }
         server.adding = false
+        server.offersApp = code.app != nil
+        // What the code before it offered.
+        if addingApp.place == .server, !addingApp.working { addingApp.close() }
         // An hour, and a question, were for the one before.
         serverLooks.change()
         connectServer()

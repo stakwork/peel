@@ -396,7 +396,7 @@ final class OffscreenDriver {
     /// Account › Connections › Private server (`ServerSection`): `{"server":
     /// "key"}` opens the form there and logs this Mac's key, `"add"` submits the
     /// form with the code in the file `url`, `"app"` picks the app's file
-    /// `url` in Add app… (All apps', while it shows), `"app-add"` its Add, `"ready"` waits up to two minutes for strut, `"open"` its Open, `"remove"` its Remove once confirmed.
+    /// `url` in Add app… (All apps', while it shows), `"app-add"` its Add, `"app-server"` presses Add app… for the app the code names, `"app-offered"` waits up to two minutes for Peel to offer it by itself, `"ready"` waits up to two minutes for strut, `"open"` its Open, `"remove"` its Remove once confirmed.
     /// One set up from here (`ServerSetupViews`): `"set-up"` picks the app's file `url`,
     /// `"start"` types the address `name` and writes the line to the file `file`, `"code"` pastes
     /// the code in the file `url`, `"review"` waits up to two minutes for what there is to approve,
@@ -424,6 +424,11 @@ final class OffscreenDriver {
             await model.readApp(file, from: model.destination == .apps ? .apps : .server)
             if let problem = model.addingApp.problem { Offscreen.log("drive: app problem \(problem)") }
             Offscreen.log("drive: app \(model.addingApp.app?.package ?? "none") \(model.addingApp.app?.digest ?? "")")
+        case "app-server", "app-offered":
+            if what == "app-server" { await model.readServerApp() } else {
+                for _ in 0..<480 where model.addingApp.app == nil && model.addingApp.problem == nil { try await Task.sleep(for: .milliseconds(250)) }
+            }
+            Offscreen.log("drive: app \(model.addingApp.app?.package ?? "none") \(model.addingApp.app?.digest ?? "")\(model.addingApp.problem.map { " · \($0)" } ?? "")")
         case "app-add":
             let added = await model.addApp()
             Offscreen.log("drive: app \(added ? "added" : "not added: \(model.addingApp.problem ?? "no app to add")")")

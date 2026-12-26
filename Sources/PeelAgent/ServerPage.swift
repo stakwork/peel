@@ -102,6 +102,9 @@ enum ServerPage {
           person**, pastes it, types a name, and approves with Touch ID. Then **Copy their
           code**, and send it. The other person pastes it and adds the same app. Only the
           Mac that set the server up can do this.
+        - **A code from someone who set the server up without Peel** may bring the app. Then
+          Peel asks to add it once the code is pasted, and **Add** opens it. If they closed
+          that, **Add app…** asks again.
         - **Take someone out.** **Remove** beside their name, with Touch ID. Until the server
           confirms it, Peel says "Not removed yet", and that person may still get in. After two
           minutes, or at once when the approval has ended, it shows a command to run on the

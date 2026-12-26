@@ -4,8 +4,8 @@ An app on Peel's strut can use a server of the person's own, one that has no
 public address for it: a machine with a Lightning node, say. Peel holds one
 private connection to it, and the app reaches it as an address on this Mac.
 
-**Status (2026-12-22).** Built: the tunnel, Account > Connections >
-Private server, adding the server's app from a file. One server at a time. The person's
+**Status (2026-12-25).** Built: the tunnel, Account > Connections >
+Private server, adding the server's app from a file or from the server itself. One server at a time. The person's
 approvals (Touch ID) go through the same tunnel: docs/strut-run.md. Setting a server up
 from Peel is [server-setup.md](server-setup.md); this page is the connection, and a
 server someone else set up.
@@ -16,7 +16,9 @@ server someone else set up.
    runs the server (who pastes it in Add a person, or gives it to the server's own command).
 2. They get a code back. They paste it, and the row says Connected, and what this
    Mac may approve there, or "View only".
-3. Add app… puts the server's app on Peel's strut (docs/add-app.md).
+3. If the code names the server's app, Peel gets it from the server and asks "Add …?".
+   Add opens it. Asked once for each code; after a no, Add app… gets it again.
+   With a code that names none, Add app… picks a file (docs/add-app.md).
 
 New code takes another code for the same key. Remove forgets the code, what may
 be approved, and this Mac's keys. The next Connect private server makes new ones.
@@ -37,12 +39,15 @@ app page > strut > 127.0.0.1:port > peel-tunnel == WireGuard ==> the server's do
   and once more when the server has been silent for two minutes or longer.
 - `KeptServer` (`Profile.server`, the Keychain) holds this Mac's key for the tunnel and the code.
 - `ServerCode` is the code: `srun1_` and base64url JSON, `{ url, token, server,
-  key, tunnel: { address, peer, endpoint }, approval? }`; `approval` is
-  docs/strut-run.md's. strut gets it as the secret
-  `RUNNER_CONNECTION`, with `url` at the tunnel's port and neither of the last two. The port
+  key, tunnel: { address, peer, endpoint }, approval?, app? }`; `approval` is
+  docs/strut-run.md's, and `app` the digest of the server's app, 64 hex. strut gets it as the secret
+  `RUNNER_CONNECTION`, with `url` at the tunnel's port and none of the last three. The port
   is new each time, so the secret is written on each start, and taken out while
   there is no tunnel, also when this start can't open one: another program could
   have the old port by then.
+- The app is one object in the server's store, `servers/<server>/app.zip`, read
+  through the tunnel with the code's token (`ServerTunnel.app`). A new version is a new
+  file there and a new code: nothing updates by itself.
 
 ## What it trusts
 
@@ -51,8 +56,13 @@ app page > strut > 127.0.0.1:port > peel-tunnel == WireGuard ==> the server's do
   without the code's token, which a page does not have.
 - At most 200 connections at once; the next waits. With the server away, each
   one is held for up to 20 seconds.
-- The code never says what software to run here. The person picks the app's
-  file. Any app that asks for the server's code can use the server, and Add app
+- The app runs code on this Mac, so the server alone never chooses it. Whoever makes
+  the code puts the app's fingerprint in, away from the server, Peel reads no other app
+  than that one (`readApp(_:named:)`), and nothing is added before the person's Add.
+  The code a server prints by itself names none. One it was made to print could: then the
+  person's Add is all there is, as with a file. For a server set up from Peel,
+  what its code names is ignored: its app is the file the person picked.
+- Any app that asks for the server's code can use the server, and Add app
   says so (Can use: Private server).
 - strut's steps ask Peel for a closer look through a second port, `LookDoor`, with
   a token of its own (docs/strut-run.md, "An hour of looking").

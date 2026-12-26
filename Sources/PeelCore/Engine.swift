@@ -625,7 +625,7 @@ public actor Engine {
         guard connection == .connected, let current = transport else {
             Diagnostics.recordForegroundDecision(action: .reconnect, reason: .offline, awaySeconds: away)
             Diagnostics.recordForegroundPing(answered: false, milliseconds: 0)
-            reconnectNow()
+            reconnectNow(force: reason == .foreground)
             return
         }
         if let cause = untrustedCause(of: current, away: away, reason: reason) {
@@ -707,9 +707,17 @@ public actor Engine {
         return nil
     }
 
-    /// Skips the wait before the next reconnect attempt.
-    public func reconnectNow() {
-        guard keepConnected, connection != .connected, connection != .connecting else { return }
+    /// Whether an in-flight `establish` has been running past `stuckEstablish`.
+    private var isEstablishStuck: Bool {
+        establishingSince.map { ContinuousClock.now - $0 > Self.stuckEstablish } ?? false
+    }
+
+    /// Skips the wait before the next reconnect attempt. When `force` is true
+    /// (or an in-flight connect has exceeded `stuckEstablish`), also replaces
+    /// a stalled `.connecting` attempt rather than waiting on it.
+    public func reconnectNow(force: Bool = false) {
+        guard keepConnected, connection != .connected else { return }
+        if connection == .connecting, !force, !isEstablishStuck { return }
         reconnectTask?.cancel()
         reconnectTask = Task { [weak self] in await self?.reconnectLoop(attempt: 0) }
     }
@@ -743,8 +751,13 @@ public actor Engine {
     /// How long a route has to connect before it is closed and the next one
     /// is tried (never beside it: both would hold one client ID). A network
     /// that drops the MQTT port lets a connect hang for the client's whole
-    /// timeout; this caps that wait. A working route connects well within it.
-    static let nextRouteAfter: Duration = .milliseconds(1500)
+    /// timeout; this caps that wait while still giving weak or waking links
+    /// enough time to reach the primary route before falling back.
+    static let nextRouteAfter: Duration = .seconds(5)
+    /// Hard Swift-level connect bound for the last (or only) route: protects
+    /// against an untimed WebSocket upgrade or stalled NIOTS connect wedging
+    /// `establish` in `.connecting`.
+    static let routeConnectTimeout: Duration = .seconds(20)
 
     /// The routes tried one at a time: a route's client is made only when none is alive, so the routes'
     /// shared client ID is never held by two clients at once (the broker takes a session over from the
@@ -768,16 +781,18 @@ public actor Engine {
         /// The live route's client is closed.
         mutating func ended() { live = nil }
 
-        /// How long `route` has to connect before it is closed for the next: the last has the client's own
-        /// timeout.
-        func window(of route: Int) -> Duration? { route + 1 < count ? Engine.nextRouteAfter : nil }
+        /// How long `route` has to connect before it is closed for the next,
+        /// or failed on the last.
+        func window(of route: Int) -> Duration {
+            route + 1 < count ? Engine.nextRouteAfter : Engine.routeConnectTimeout
+        }
     }
 
-    /// Connects `transport`: the connect's result, or nil when it did not end within `limit` (nil: the
-    /// client's own timeout bounds it) or the caller was cancelled.
-    private static func connectRoute(_ transport: Transport, within limit: Duration?) async -> Result<Void, Error>? {
+    /// Connects `transport`: the connect's result, or nil when it did not end
+    /// within `limit` or the caller was cancelled.
+    private static func connectRoute(_ transport: Transport, within limit: Duration) async -> Result<Void, Error>? {
         let (events, sink) = AsyncStream.makeStream(of: Result<Void, Error>?.self)
-        Task {
+        let attempt = Task {
             let result: Result<Void, Error>
             do {
                 try await transport.connect()
@@ -787,14 +802,13 @@ public actor Engine {
             }
             sink.yield(result)
         }
-        let timer = limit.map { limit in
-            Task {
-                try? await Task.sleep(for: limit)
-                sink.yield(nil)
-            }
+        let timer = Task {
+            try? await Task.sleep(for: limit)
+            sink.yield(nil)
         }
         defer {
-            timer?.cancel()
+            attempt.cancel()
+            timer.cancel()
             sink.finish()
         }
         for await event in events { return event }
@@ -865,7 +879,11 @@ public actor Engine {
                 rememberRoute(routes[index], of: server)
                 return transport
             }
-            if case .failure(let error)? = outcome { failure = error }
+            if case .failure(let error)? = outcome {
+                failure = error
+            } else {
+                failure = Failure.serverTimedOut
+            }
             // Failed or too slow: closed, and awaited, before the next route's client exists.
             await transport.close()
             turns.ended()
@@ -1071,8 +1089,7 @@ public actor Engine {
         // (see `reconnectLoop`); one that has been there longer than
         // `stuckEstablish` is not progressing, and is replaced, so a hung
         // loop is never the reason a drop is not reconnected.
-        let stuck = establishingSince.map { ContinuousClock.now - $0 > Self.stuckEstablish } ?? false
-        if reconnectTask == nil || stuck {
+        if reconnectTask == nil || isEstablishStuck {
             reconnectTask?.cancel()
             reconnectTask = Task { [weak self] in await self?.reconnectLoop(attempt: attempt) }
         }
@@ -1190,7 +1207,7 @@ public actor Engine {
                 _ = await connectionAnswers()
             }
         } else if online {
-            reconnectNow()
+            reconnectNow(force: pathChangedSinceBackground)
         }
     }
 
@@ -1370,6 +1387,14 @@ public actor Engine {
 
     /// Tests only: this connection came up `age` ago.
     func backdateConnectionForTesting(by age: Duration) { connectedAt = .now - age }
+
+    /// Tests only: an in-flight `establish` has been stuck in `.connecting` for `age`.
+    func setStuckConnectingForTesting(age: Duration, task: Task<Void, Never>? = nil) {
+        keepConnected = true
+        setConnection(.connecting)
+        establishingSince = .now - age
+        if let task { reconnectTask = task }
+    }
 
     /// Tests only: shortens `cameOnlineRetryDelays` so retry tests do not sleep seconds.
     private var cameOnlineRetryDelaysOverride: [Duration]?

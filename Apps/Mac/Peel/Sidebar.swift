@@ -804,7 +804,7 @@ struct ConnectionCard: View {
                 IconButton("arrow.clockwise", help: offline ? String(localized: "Reconnect now") : String(localized: "Check connection"), size: .sm, working: busy) {
                     Task { await model.checkConnection() }
                 }
-                .disabled(busy)
+                .disabled(model.checkingConnection)
             }
         }
     }

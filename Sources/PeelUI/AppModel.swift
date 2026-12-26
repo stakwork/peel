@@ -792,8 +792,8 @@ public final class AppModel {
     /// The connection was closed after a background fetch; it comes back when
     /// the app does.
     @ObservationIgnored private var needsReconnect = false
-    /// The ping and catch-up made as the app comes to the front, while one runs.
-    @ObservationIgnored private var verifyTask: Task<Void, Never>?
+    /// The ping and catch-up made as the app comes to the front (or wakes from sleep), while one runs.
+    @ObservationIgnored var verifyTask: Task<Void, Never>?
 
     /// Joins a start in flight, so a background start and the one at launch
     /// or tap never open the account twice.
@@ -1163,7 +1163,7 @@ public final class AppModel {
     /// Has the engine decide whether its connection can be trusted as the app comes to the
     /// front (`Engine.appBecameActive`): verified by a real round trip when it was away briefly,
     /// rebuilt when it was away long or the network changed, connected now when it is offline.
-    private func verifyConnection(_ engine: Engine) async {
+    func verifyConnection(_ engine: Engine) async {
         await engine.appBecameActive(reason: .foreground)
     }
 
@@ -1517,15 +1517,16 @@ public final class AppModel {
         await attempt(String(localized: "change notifications", table: "Shared"), in: chat) { try await $0.setMute(chat, level: level) }
     }
 
-    /// The connection panel's action: ping online, skip the retry wait offline.
+    /// The connection panel's action: ping online, skip the retry wait (or
+    /// restart a stalled connect) offline or connecting.
     public func checkConnection() async {
-        guard !checkingConnection, connection != .connecting, let engine else { return }
+        guard !checkingConnection, let engine else { return }
         checkingConnection = true
         defer { checkingConnection = false }
         if connection == .connected {
             _ = await engine.checkConnection()
         } else {
-            await engine.reconnectNow()
+            await engine.reconnectNow(force: true)
         }
     }
 

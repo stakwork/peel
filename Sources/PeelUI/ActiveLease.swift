@@ -89,17 +89,29 @@ extension AppModel {
             connected: connection == .connected)
     }
 
-    /// The Mac is going to sleep: the lease ends and Authenticator locks.
+    /// The Mac is going to sleep: the lease ends, Authenticator locks, and
+    /// the engine notes the departure so waking verifies or rebuilds the
+    /// connection (system sleep suspends the process, unlike Cmd-Tab).
     public func systemWillSleep() {
         lockAuthenticator()
         activeLease.asleep = true
         updateActiveLease()
+        if let engine {
+            Task { _ = await engine.appLeftForeground(keepingCatchUp: false) }
+        }
     }
 
-    /// The Mac woke: the lease is worked out again.
+    /// The Mac woke: the lease is worked out again, and the engine verifies or
+    /// rebuilds its connection.
     public func systemDidWake() {
         activeLease.asleep = false
         updateActiveLease()
+        if phase == .ready, let engine, verifyTask == nil {
+            verifyTask = Task { [weak self] in
+                await self?.verifyConnection(engine)
+                self?.verifyTask = nil
+            }
+        }
     }
 
     /// Ends the lease for good before the account goes or Peel quits, waiting

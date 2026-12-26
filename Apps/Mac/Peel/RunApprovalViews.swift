@@ -106,7 +106,7 @@ private struct RunApprovalRequest: View {
             if atEnd { readAll = true }
         }
         VStack(alignment: .leading, spacing: Theme.Space.md) {
-            if let problem = ranOut && !approving ? RunProblem.ranOut.description : problem {
+            if let problem = ranOut && !approving ? model.runApprovals.ranOut(review.link).description : problem {
                 Text(verbatim: problem)
                     .foregroundStyle(Theme.attention)
                     .fixedSize(horizontal: false, vertical: true)

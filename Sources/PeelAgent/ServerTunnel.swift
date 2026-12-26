@@ -73,9 +73,18 @@ public final class ServerTunnel {
             if self.process === process { stop() }
             throw PeelError(String(localized: "The connection to your server did not start.", table: "Shared"))
         }
+        // Given up meanwhile: nobody may be told this port any more (`retire`).
+        guard !Task.isCancelled else {
+            stop()
+            throw CancellationError()
+        }
         self.port = port
         return port
     }
+
+    /// Its port is given to nobody any more. It still runs, so that no other
+    /// program has that port, until `stop`, or `start` in its place.
+    public func retire() { port = nil }
 
     public func stop() {
         guard let process else { return }

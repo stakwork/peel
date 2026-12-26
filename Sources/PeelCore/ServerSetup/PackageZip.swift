@@ -87,17 +87,28 @@ public struct PackageZip: Sendable {
     /// `files` as a zip, uncompressed: the same files always make the same bytes.
     public static func make(_ files: [String: Data]) -> Data {
         var out = Data(), list = Data()
-        func number(_ value: Int, _ size: Int) -> Data { Data((0..<size).map { UInt8(value >> (8 * $0) & 0xFF) }) }
+        /// Each value in its number of bytes. A list, as Xcode 26.2 gives up on a long sum.
+        func numbers(_ fields: [(value: Int, size: Int)]) -> Data {
+            var bytes = Data()
+            for (value, size) in fields {
+                for at in 0..<size { bytes.append(UInt8(value >> (8 * at) & 0xFF)) }
+            }
+            return bytes
+        }
         for (name, file) in files.sorted(by: { $0.key < $1.key }) {
             let name = Data(name.utf8), at = out.count
             // Version, UTF-8 names, stored, 1980-01-01, then what the two headers share.
-            let shared = number(20, 2) + number(0x0800, 2) + number(0, 2) + number(0, 2) + number(33, 2)
-                + number(Int(crc32(file)), 4) + number(file.count, 4) + number(file.count, 4) + number(name.count, 2) + number(0, 2)
-            out += number(0x0403_4B50, 4) + shared + name + file
-            list += number(0x0201_4B50, 4) + number(20, 2) + shared + number(0, 2) + number(0, 2) + number(0, 2) + number(0, 4) + number(at, 4) + name
+            let shared = numbers([(20, 2), (0x0800, 2), (0, 2), (0, 2), (33, 2),
+                                  (Int(crc32(file)), 4), (file.count, 4), (file.count, 4), (name.count, 2), (0, 2)])
+            out += numbers([(0x0403_4B50, 4)])
+            for part in [shared, name, file] { out += part }
+            list += numbers([(0x0201_4B50, 4), (20, 2)])
+            list += shared
+            list += numbers([(0, 2), (0, 2), (0, 2), (0, 4), (at, 4)])
+            list += name
         }
-        return out + list + number(0x0605_4B50, 4) + number(0, 4) + number(files.count, 2) + number(files.count, 2)
-            + number(list.count, 4) + number(out.count, 4) + number(0, 2)
+        let end = numbers([(0x0605_4B50, 4), (0, 4), (files.count, 2), (files.count, 2), (list.count, 4), (out.count, 4), (0, 2)])
+        return out + list + end
     }
 
     private static func crc32(_ data: Data) -> UInt32 {

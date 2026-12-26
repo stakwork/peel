@@ -29,7 +29,7 @@ public enum ServerProblem: Error, Equatable, Sendable, LocalizedError, CustomStr
     case ended
     case notASetup
     // A person
-    case badKey, keyTaken, badName, nameTaken, full
+    case badKey, keyTaken, badName, nameTaken, ownName, full
 
     public var description: String {
         switch self {
@@ -54,6 +54,7 @@ public enum ServerProblem: Error, Equatable, Sendable, LocalizedError, CustomStr
         case .keyTaken: String(localized: "That Mac is already on the list.", table: "Shared")
         case .badName: String(localized: "Type a name.", table: "Shared")
         case .nameTaken: String(localized: "That name is already on the list.", table: "Shared")
+        case .ownName: String(localized: "This Mac has that name. Type another.", table: "Shared")
         case .full: String(localized: "The list is full.", table: "Shared")
         }
     }

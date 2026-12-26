@@ -31,8 +31,41 @@ extension AppModel {
 
     /// Every app listed: the person's own (`localApps.apps`),
     /// then the linked Stadeum servers' (`boxes`, docs/box-apps.md), each A–Z.
+    /// A server's app that runs on this Mac is listed once, as the Mac's.
     public var apps: [WorkspaceApp] {
-        WorkspaceApp.ownFirst(localApps.apps + boxes.listedApps)
+        WorkspaceApp.ownFirst(localApps.apps + boxes.listedApps.filter { copy(of: $0) == nil })
+    }
+
+    /// The copy on this Mac of `app`, a linked server's that shares its data.
+    public func copy(of app: WorkspaceApp) -> WorkspaceApp? {
+        guard app.shared, let box = app.box else { return nil }
+        return localApps.apps.first { $0.name == app.name && server(of: $0)?.url == box }
+    }
+
+    /// The linked server `app`, on this Mac, was added from; nil once unlinked.
+    public func server(of app: WorkspaceApp) -> BoxLink? {
+        app.home.flatMap { home in boxes.links.first { $0.peerID == home } }
+    }
+
+    /// Every linked server's app that runs on this Mac, its copy in its
+    /// place: whoever added it, Peel or the agent.
+    public func moveToCopies() {
+        for app in boxes.listedApps { if let here = copy(of: app) { move(app, to: here) } }
+    }
+
+    /// Puts `new` where `old` was a favorite, was opened lately or is open:
+    /// one app, run somewhere else.
+    public func move(_ old: WorkspaceApp, to new: WorkspaceApp) {
+        var layout = sidebarLayout
+        if layout.isPinned(old.id) {
+            layout.setPinned(old.id, false)
+            layout.setPinned(new.id, true)
+        }
+        if layout.recentApps.contains(old.id) {
+            layout.recentApps = layout.recentApps.filter { $0 != new.id }.map { $0 == old.id ? new.id : $0 }
+        }
+        if layout != sidebarLayout { sidebarLayout = layout }
+        if destination == .showing(old) { destination = .showing(new) }
     }
 }
 

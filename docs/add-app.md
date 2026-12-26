@@ -4,8 +4,10 @@ Puts an app someone gave the person, as a file, on Peel's own strut. The file is
 a strut package's `.zip`.
 
 **Status (2026-12-22).** Built: from a file, on the Mac, in All apps and in
-Private server (`docs/server-tunnel.md`). Later: from a link or a repository,
-removing an app, sharing one from Peel.
+Private server (`docs/server-tunnel.md`). A linked Stadeum server's app has a
+button of its own ([box-apps.md](box-apps.md), "Run on this Mac"), with the
+same panel. Later: from a link or a repository, removing an app that came in a
+file, sharing one from Peel.
 
 ## What the person does
 

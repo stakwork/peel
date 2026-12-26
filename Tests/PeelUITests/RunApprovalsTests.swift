@@ -116,17 +116,24 @@ struct RunApprovalsTests {
     }
 
     /// It ran out while it waited to be sent: the store would take it, and the server never do it.
-    @Test func whatRanOutIsNotSent() async throws {
+    /// Asked for again, it is another request: one the server may have had is never just "ran out".
+    @Test(arguments: [true, false]) func whatRanOutIsNotSent(asked: Bool) async throws {
         let store = try await Store()
         let approvals = try open(store)
         let review = try await review(approvals, store)
-        store.down.withLock { $0 = true }
+        if asked { store.down.withLock { $0 = true } } else { approvals.door = nil }
         approvals.approve()
         guard case .unsent = try await settled(approvals) else { Issue.record("sent"); return }
         store.down.withLock { $0 = false }
+        approvals.door = store.door
         approvals.sendAgain(at: review.expires)
-        #expect(try await settled(approvals) == .refused(RunProblem.ranOut.description))
+        let words: RunProblem = asked ? .ranOutUnconfirmed : .ranOut
+        #expect(try await settled(approvals) == .refused(words.description))
         #expect(store.requests.isEmpty)
+        // Its link opened once more says the same.
+        store.objects.withLock { $0 = F(date: Date().addingTimeInterval(-601)).objects() }
+        approvals.take(F.link())
+        #expect(try await settled(approvals) == .refused(words.description))
     }
 
     /// The link that started Peel comes before the tunnel to a server set up

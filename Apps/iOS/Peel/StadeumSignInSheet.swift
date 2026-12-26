@@ -10,10 +10,10 @@ struct StadeumSignInSheet: View {
         let controller = model.stadeumSignIn
         VStack(alignment: .leading, spacing: Theme.Space.lg) {
             if let offer = controller.asking {
-                Text("Sign in to \(offer.host)?")
+                Text(offer.question)
                     .font(Theme.font(20, .semibold))
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Approve signing in to \(offer.host) with your Peel account.")
+                Text(offer.detail)
                     .font(Theme.font(15))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -22,7 +22,7 @@ struct StadeumSignInSheet: View {
                     Button {
                         controller.accept()
                     } label: {
-                        Text("Sign in").frame(maxWidth: .infinity)
+                        Text(offer.yes).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.peel(.primary, size: .touch))
                     Button {
@@ -35,37 +35,23 @@ struct StadeumSignInSheet: View {
             } else if let offer = controller.signing {
                 HStack(spacing: Theme.Space.md) {
                     ProgressView()
-                    Text("Signing in to \(offer.host)…")
+                    Text(offer.progress)
                         .font(Theme.font(16, .medium))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             } else if let result = controller.result {
-                switch result {
-                case .signedIn(let host):
-                    HStack(spacing: Theme.Space.sm) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 22))
-                            .foregroundStyle(.green)
-                        Text("Signed in to \(host)")
-                            .font(Theme.font(20, .semibold))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Text("You can return to your browser.")
-                        .font(Theme.font(15))
-                        .foregroundStyle(.secondary)
-                case .failed(_, let message):
-                    HStack(spacing: Theme.Space.sm) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 22))
-                            .foregroundStyle(Theme.attention)
-                        Text("Sign-in failed")
-                            .font(Theme.font(20, .semibold))
-                    }
-                    Text(message)
-                        .font(Theme.font(15))
-                        .foregroundStyle(.secondary)
+                HStack(spacing: Theme.Space.sm) {
+                    Image(systemName: result.succeeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.system(size: 22))
+                        .foregroundStyle(result.succeeded ? .green : Theme.attention)
+                    Text(result.title)
+                        .font(Theme.font(20, .semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                Text(result.detail)
+                    .font(Theme.font(15))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: Theme.Space.sm)
                 Button {
                     controller.dismissResult()

@@ -16,6 +16,8 @@ struct ScanLabelTests {
         let signInChallenge = StadeumSignInTests.visitorChallenge(host: "stadeum.example")
         let signIn = ScanLabel(StadeumSignInTests.link("https://stadeum.example", signInChallenge).absoluteString)
         #expect(signIn == ScanLabel(kind: .peel, text: "Sign in to stadeum.example"))
+        let linkChallenge = StadeumSignInTests.visitorChallenge(host: "stadeum.example", name: "Ada")
+        #expect(ScanLabel(StadeumSignInTests.link("https://stadeum.example", linkChallenge).absoluteString).text == "Link a Stadeum server")
     }
 
     @Test func anInvoiceTribeAndInviteAreNamed() {

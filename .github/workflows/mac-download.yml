@@ -356,9 +356,35 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "mac-$BUILD_NUMBER" download/Peel.dmg download/Peel.zip download/latest.json \
+          tag="mac-$BUILD_NUMBER"
+          intro="Peel for Mac outside the App Store, with the coding agents installed on your Mac. Open Peel.dmg and drag Peel into Applications. Built from $GITHUB_REF_NAME at $GITHUB_SHA."
+
+          # Compare against the latest promoted (non-prerelease) mac-* release so
+          # promoting this pre-release to `latest` carries every change since the
+          # previous public build. Fall back to the latest mac-* pre-release if no
+          # promoted release exists yet.
+          prev_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq 'select(.tag_name | startswith("mac-")) | .tag_name' 2>/dev/null || true)"
+          if [ -z "$prev_tag" ]; then
+            prev_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '([.[] | select(.draft == false and .prerelease == false and (.tag_name | startswith("mac-")))] + [.[] | select(.draft == false and (.tag_name | startswith("mac-")))])[0].tag_name // empty')"
+          fi
+
+          gh release create "$tag" download/Peel.dmg download/Peel.zip download/latest.json \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Peel for Mac, build $BUILD_NUMBER" \
-            --notes "Peel for Mac outside the App Store, with the coding agents installed on your Mac. Open Peel.dmg and drag Peel into Applications. Built from $GITHUB_REF_NAME at $GITHUB_SHA."
+            --notes "$intro"
+
+          # Generate notes after creating the release so the tag exists at the exact
+          # $GITHUB_SHA (the generate-notes API does not reliably accept a commit SHA
+          # as target_commitish before the tag exists).
+          gen_args=(-f "tag_name=$tag")
+          if [ -n "$prev_tag" ]; then
+            gen_args+=(-f "previous_tag_name=$prev_tag")
+          fi
+          generated_notes="$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${gen_args[@]}" --jq '.body // empty')"
+          if [ -n "$generated_notes" ]; then
+            printf '%s\n\n%s\n' "$intro" "$generated_notes" | \
+              gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file -
+          fi
           echo "Mac download build $BUILD_NUMBER published as pre-release" >> "$GITHUB_STEP_SUMMARY"
 
   # Commits the build number to the branch the run started from, so the next

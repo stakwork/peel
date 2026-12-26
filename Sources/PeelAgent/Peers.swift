@@ -37,9 +37,24 @@ extension AutomationsClient {
     /// gone is fine), then each put (`PUT /peers/:id` replaces the
     /// record). Taken off first, so a put that fails never leaves a peer
     /// Peel no longer keeps, and its token, on strut. Peel puts no peers
-    /// but the linked Stadeum servers (`BoxLink.strutRecord`).
-    public func syncPeers(_ kept: [StrutPeer]) async throws {
-        let there = try await call("GET", "peers", what: "the Stadeum servers")["peers"]?.array?.compactMap { $0["id"]?.string } ?? []
+    /// but the linked Stadeum servers (`BoxLink.strutRecord`). The apps here
+    /// that keep their data on a server taken off go with it, before another
+    /// linked server can come to have its id (docs/box-apps.md): returned.
+    /// None goes with `keepingApps`: the links could not be read, so none is
+    /// known to be unlinked.
+    @discardableResult
+    public func syncPeers(_ kept: [StrutPeer], keepingApps: Bool = false) async throws -> [WorkspaceApp] {
+        let peers = try await call("GET", "peers", what: "the Stadeum servers")["peers"]?.array ?? []
+        let there = peers.compactMap { $0["id"]?.string }
+        // An address strut did not say, or Peel can't read, is no other server's.
+        let host = { (url: String?) in url.flatMap(URL.init(string:)).flatMap { url in url.host.map { "\($0):\(url.port ?? 0)" } } }
+        let off = Set(peers.compactMap { peer -> String? in
+            guard let id = peer["id"]?.string else { return nil }
+            guard let now = kept.first(where: { $0.id == id }) else { return id }
+            guard let before = host(peer["baseUrl"]?.string), let after = host(now.baseUrl) else { return nil }
+            return before == after ? nil : id
+        })
+        let gone = off.isEmpty || keepingApps ? [] : await removeApps(from: off)
         for id in there where !kept.contains(where: { $0.id == id }) {
             let (status, data) = try await request("DELETE", "peers/\(try Self.peerID(id))", nil, what: "the server \(id)")
             if status != 404 { _ = try Self.read(status, data) }
@@ -51,6 +66,7 @@ extension AutomationsClient {
             if let repos = peer.repos { body["repos"] = .array(repos.map(AgentKit.JSONValue.string)) }
             _ = try await call("PUT", "peers/\(try Self.peerID(peer.id))", .object(body), what: "the server \(peer.name)")
         }
+        return gone
     }
 
     /// One of Peel's own strut's proposals, as strut records it: the card

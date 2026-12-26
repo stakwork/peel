@@ -91,7 +91,7 @@ extension AutomationsClient {
         }
         let here = try await call("GET", "packages", what: "the apps")["packages"]?.array ?? []
         guard let app = AppPackage(info, installed: here) else { throw PeelError("strut's reply was unreadable.") }
-        guard !app.needsOthers else { throw PeelError(String(localized: "This app needs other apps to be added with it. Peel can't add those from a file yet.", table: "Shared")) }
+        guard !app.needsOthers else { throw PeelError(String(localized: "This app needs other apps to be added with it. Peel can't add those yet.", table: "Shared")) }
         return app
     }
 

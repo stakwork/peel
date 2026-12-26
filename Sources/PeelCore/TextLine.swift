@@ -68,6 +68,9 @@ public enum TextLine {
         }
     }
 
+    /// Whether `text` shows nothing at all: empty, or only spaces of any kind.
+    static func isBlank(_ text: String) -> Bool { text.unicodeScalars.allSatisfy(\.properties.isWhitespace) }
+
     /// The marks, embeddings, overrides and isolates of the bidirectional
     /// algorithm, and the invisible characters that could split a marker
     /// unseen (zero width space, word joiner, byte order mark, soft hyphen)

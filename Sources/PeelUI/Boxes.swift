@@ -161,45 +161,53 @@ public final class Boxes {
     public func accept(syncPhoto: Bool = true) -> Task<Void, Never>? {
         guard let offer = asking else { return nil }
         asking = nil
-        if let busy = linking {
-            problem = String(localized: "Peel is still linking to \(busy.host). Open the link from \(offer.host) again once it's done.", table: "Shared")
-            return nil
+        problem = refusal(of: offer)
+        guard problem == nil else { return nil }
+        notice = nil
+        return Task {
+            if let why = await link(offer, syncPhoto: syncPhoto) { problem = why }
         }
-        guard let profile, let sign else {
-            problem = String(localized: "Unlock Peel to link it to \(offer.host).", table: "Shared")
-            return nil
+    }
+
+    /// Why Peel can't link to a box now, in words; nil when it can.
+    private func refusal(of offer: BoxLinkOffer) -> String? {
+        if let busy = linking {
+            return String(localized: "Peel is still linking to \(busy.host). Open the link from \(offer.host) again once it's done.", table: "Shared")
+        }
+        guard let profile, sign != nil else {
+            return String(localized: "Unlock Peel to link it to \(offer.host).", table: "Shared")
         }
         guard !unreadable else {
-            problem = String(localized: "Peel couldn't read the Stadeum servers it keeps, so it won't change them now. Quit and reopen Peel, then link again.", table: "Shared")
-            return nil
+            return String(localized: "Peel couldn't read the Stadeum servers it keeps, so it won't change them now. Quit and reopen Peel, then link again.", table: "Shared")
         }
-        if let refusal = offer.problem(allowsLoopback: profile.kind == .development) {
-            problem = refusal
-            return nil
-        }
+        return offer.problem(allowsLoopback: profile.kind == .development)
+    }
+
+    /// Links to a box the person said yes to: the one asked about
+    /// (`accept`), or the one a Stadeum server they just linked names next
+    /// (`StadeumSignInController`). Why not, in words; nil once it's kept.
+    func link(_ offer: BoxLinkOffer, syncPhoto: Bool = true) async -> String? {
+        if let refusal = refusal(of: offer) { return refusal }
+        guard let sign else { return nil }
         let generation = generation
         linking = offer
-        problem = nil
-        notice = nil
-        let name = accountName?()
         let photoURL = currentPhotoURL
-        return Task {
-            defer { if generation == self.generation { linking = nil } }
-            do {
-                let signed = try await sign(offer.challenge)
-                let link = try await BoxClient(box: offer.box).link(
-                    offer.challenge, signed: signed, name: name, photoURL: photoURL, syncPhoto: syncPhoto
-                )
-                guard generation == self.generation else { return }
-                try keep(link)
-                // Its apps in Apps, as the member it is now linked as.
-                readApps(of: link)
-                // Whether its Jamie takes calls, read once: its Talk row shows without waiting for a screen to ask.
-                _ = readCalls(of: link, ifOlderThan: 0)
-            } catch {
-                guard generation == self.generation else { return }
-                problem = PeelError.noted(error, couldNot: String(localized: "link Peel to \(offer.host)", table: "Shared"))
-            }
+        defer { if generation == self.generation { linking = nil } }
+        do {
+            let signed = try await sign(offer.challenge)
+            let link = try await BoxClient(box: offer.box).link(
+                offer.challenge, signed: signed, name: accountName?(), photoURL: photoURL, syncPhoto: syncPhoto
+            )
+            guard generation == self.generation else { return nil }
+            try keep(link)
+            // Its apps in Apps, as the member it is now linked as.
+            readApps(of: link)
+            // Whether its Jamie takes calls, read once: its Talk row shows without waiting for a screen to ask.
+            _ = readCalls(of: link, ifOlderThan: 0)
+            return nil
+        } catch {
+            guard generation == self.generation else { return nil }
+            return PeelError.noted(error, couldNot: String(localized: "link Peel to \(offer.host)", table: "Shared"))
         }
     }
 
@@ -551,6 +559,12 @@ public final class Boxes {
     public func app(on box: URL, name: String) -> WorkspaceApp? {
         guard links.contains(where: { $0.url == box }) else { return nil }
         return apps[box]?.first { $0.name == name }
+    }
+
+    /// The package `name` as `box` keeps it now (`BoxClient.package`), read
+    /// as its member; nil when it keeps none.
+    public func package(_ name: String, on box: BoxLink) async throws -> Data? {
+        try await asMember(box) { try await BoxClient(box: $0.url).package(name, $0) }
     }
 
     /// Reads every box's apps as its member (`BoxClient.apps`), the boxes

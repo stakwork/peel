@@ -109,6 +109,18 @@ struct ServerTests {
         #expect(try KeptServer.read(in: item).publicKey() != kept.publicKey())
     }
 
+    /// Takes `port` on this Mac for a moment, as any program could.
+    private static func listen(on port: Int) throws {
+        let socket = socket(AF_INET, SOCK_STREAM, 0)
+        defer { close(socket) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = in_port_t(port).bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let bound = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(socket, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        guard bound == 0 else { throw POSIXError(.EADDRINUSE) }
+    }
+
     /// Where scripts/stage-tunnel.sh puts it.
     nonisolated private static let staged = (ProcessInfo.processInfo.environment["PEEL_TUNNEL_STAGE"].map { URL(filePath: $0) }
         ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/dev.peel.build/tunnel")).appending(path: "peel-tunnel")
@@ -124,6 +136,10 @@ struct ServerTests {
         let code = try #require(ServerCode(try Self.code { $0["tunnel"] = ["address": "10.77.0.2", "peer": Self.peer, "endpoint": "127.0.0.1:9"] }))
         let port = try await tunnel.start(KeptServer.read(in: FileItem(file: file)), code)
         #expect(await ServerTunnel.ask(code, port: port, within: 1) == .silent)
+        // Retired, no one is told its port, and no other program gets it yet.
+        tunnel.retire()
+        #expect(tunnel.port == nil)
+        #expect(throws: (any Error).self) { try Self.listen(on: port) }
         tunnel.stop()
         // Gone: its port takes nobody.
         await #expect(throws: (any Error).self) {

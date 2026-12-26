@@ -81,31 +81,30 @@ extension AppModel {
         guard let profile else { return }
         // `own` stays: a request approved there may still have to go out.
         runApprovals.door = nil
-        // Its port with it: nothing may give strut that one any more.
-        server.tunnel?.stop()
+        // Nothing may give strut its port any more. It ends once strut forgot that one.
+        server.tunnel?.retire()
         server.owner?.disconnected()
         server.given = false
         readServerOwner()
         let found = Result { try KeptServer.existing(in: profile.server) }
         // None given: strut has none either.
-        if case .success(let none) = found, none?.code == nil { return }
+        if case .success(let none) = found, none?.code == nil { server.tunnel?.stop(); return }
         server.opening?.cancel()
         guard takesServer, let tunnel = server.tunnel, let kept = try? found.get(), let code = kept.code.flatMap(ServerCode.init) else {
             // No tunnel now. strut may have the code from the last time, at a
             // port any program could have since.
-            if let strut = memoryServer { server.opening = Task { try? await AutomationsClient(server: strut).removeServer() } }
-            return
+            return forgetPort()
         }
         server.code = code
         server.status = .connecting
         server.problem = nil
         // Still starting: again once it runs (`lookForMemory`).
-        guard let strut = memoryServer, let owner = server.owner else { return }
-        // Whether it was set up here can't be read now: strut is told of no server yet.
+        guard let strut = memoryServer, let owner = server.owner else { tunnel.stop(); return }
+        // Whether it was set up here can't be read now: strut has no server until it can.
         if owner.setup == nil, let problem = owner.problem {
             server.status = .silent
             server.problem = problem
-            return connectServer(in: .seconds(10))
+            return forgetPort(then: .seconds(10))
         }
         let client = AutomationsClient(server: strut)
         // It should not: a moment, then once more. Its port is free for any
@@ -118,6 +117,8 @@ extension AppModel {
             self?.runApprovals.door = nil
             self?.server.opening = Task {
                 try? await client.removeServer()
+                // Something else connects by now.
+                guard !Task.isCancelled else { return }
                 self?.connectServer(in: .seconds(5))
             }
         }
@@ -169,6 +170,23 @@ extension AppModel {
             try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
             connectServer()
+        }
+    }
+
+    /// strut forgets the server, and only then the tunnel ends: any program can
+    /// have its port after that. Tried again until strut did, and `then` to connect.
+    private func forgetPort(then again: Duration? = nil) {
+        guard let strut = memoryServer else {
+            server.tunnel?.stop()
+            if let again { connectServer(in: again) }
+            return
+        }
+        server.opening = Task {
+            let forgot = (try? await AutomationsClient(server: strut).removeServer()) != nil
+            // A later one has the tunnel now.
+            guard !Task.isCancelled else { return }
+            if forgot { server.tunnel?.stop() }
+            if let wait = again ?? (forgot ? nil : .seconds(10)) { connectServer(in: wait) }
         }
     }
 
@@ -295,6 +313,8 @@ extension AppModel {
     /// The code the line ended with. Nil when it is kept; else why not.
     func takeServerCode(_ text: String) -> String? {
         do { try server.owner?.take(code: text) } catch { return PeelError.noted(error) }
+        // It may be set up anew under the same name: no hour, and no question, goes on with it.
+        serverLooks.change()
         connectServer()
         return nil
     }
@@ -362,5 +382,14 @@ enum ServerWords {
         guard date > now else { return String(localized: "Ended") }
         let days = Int((date.timeIntervalSince(now) / 86_400).rounded(.up))
         return String(localized: "Ends in \(days) days")
+    }
+
+    /// What Remove leaves behind: only this Mac's key takes anyone else out.
+    /// `listed` where the people are on screen, each with their own Remove.
+    static func removing(_ setup: ServerSetup?, listed: Bool) -> String {
+        if setup?.people.isEmpty == false, !listed { return String(localized: "People you let in can still use it.") }
+        if setup?.people.isEmpty == false { return String(localized: "People you let in can still use it. Remove them first.") }
+        if setup?.notOutYet.isEmpty == false { return String(localized: "Someone you removed may still get in.") }
+        return String(localized: "This Mac can't reach it any more. Its app stays in Apps.")
     }
 }

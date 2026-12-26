@@ -99,6 +99,12 @@ public struct BoxLinkOffer: Sendable, Equatable, Identifiable {
     /// The box's host as the person reads it, and as its challenge names it.
     public var host: String { Seller.host(of: box) ?? "" }
 
+    /// Whether a yes to linking `host` is one to this box too: it is that
+    /// host, or under it (`strut.acme.com` under `acme.com`).
+    public func isCovered(by host: String) -> Bool {
+        self.host == host || self.host.hasSuffix(".\(host)")
+    }
+
     /// Why Peel will not sign it at `now`, in words; nil when it may ask.
     /// It must link someone, be for this box's own host, not have run out,
     /// and be at an address Peel sends a token to (`BoxLink.reachable`).
@@ -406,6 +412,30 @@ public struct BoxClient: Sendable {
         if status == 401 { throw TokenRefused() }
         guard status == 200 else { throw AppsReadFailure(status: status) }
         return try WorkspaceApp.listing(data, box: box)
+    }
+
+    /// The package `name` as the server keeps it now, a `.zip`: what its
+    /// catalog holds as the latest (`main`). Nil when it keeps none. A 401
+    /// is `TokenRefused`.
+    public func package(_ name: String, _ link: BoxLink) async throws -> Data? {
+        func read(_ path: String, _ query: [URLQueryItem] = [], limit: Int) async throws -> Data? {
+            var url = box.appending(path: path)
+            if !query.isEmpty { url.append(queryItems: query) }
+            let (status, data) = try await Web.requestStrut("GET", url, bearer: link.token, limit: limit, what: title, timeout: 60)
+            if status == 401 { throw TokenRefused() }
+            if status == 404 { return nil }
+            guard status == 200 else {
+                throw PeelError(String(localized: "\(title) could not send the app: \(Self.said(data) ?? "HTTP \(status)").", table: "Shared"))
+            }
+            return data
+        }
+        guard let catalog = try await read("packages/catalog", limit: 16 << 20),
+              case .object(let card)? = JSON.decode(JSONValue.self, from: String(decoding: catalog, as: UTF8.self)),
+              case .object(let channels)? = card["channels"], case .object(let latest)? = channels["main"],
+              let digest = latest[name]?.string else { return nil }
+        // strut holds a package's zip to 64 MB.
+        return try await read("packages/\(name)/archive", [URLQueryItem(name: "digest", value: digest), URLQueryItem(name: "format", value: "zip")],
+                              limit: 64 << 20)
     }
 
     private func appList(_ link: BoxLink) async throws -> (Int, Data) {

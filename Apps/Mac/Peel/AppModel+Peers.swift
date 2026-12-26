@@ -141,7 +141,9 @@ extension AppModel {
             let servers = serverPeers
             let failure: (any Error)?
             do {
-                try await AutomationsClient(server: server).syncPeers(servers.map(\.strutRecord))
+                let gone = try await AutomationsClient(server: server).syncPeers(servers.map(\.strutRecord), keepingApps: !boxes.readsLinks)
+                for app in gone { revokeWalletConnection(WalletScope.app(peer: nil, name: app.name).key) }
+                if !gone.isEmpty { refreshApps(force: true) }
                 failure = nil
             } catch {
                 failure = error
@@ -177,21 +179,27 @@ extension AppModel {
     /// (`AutomationsClient.ownApps`), and each linked Stadeum server's apps
     /// directly (`Boxes.readApps`), whatever Peel's strut is doing. None from
     /// local strut when Peel Home is moved, whose strut this Mac doesn't reach.
-    func refreshApps(force: Bool = false) {
+    /// The read of the person's own, for a caller that waits.
+    @discardableResult
+    func refreshApps(force: Bool = false) -> Task<Void, Never>? {
         // The linked Stadeum servers', read directly: never waiting on Peel's strut (docs/box-apps.md).
         boxes.readApps()
         // Peel Home moved: its strut is not this Mac's to read.
         guard brain?.moved == nil else {
             localApps.stopReading()
             if !localApps.apps.isEmpty { localApps.apps = [] }
-            return
+            return nil
         }
         // Strut away (starting again): what is read stays as it is.
-        guard let server = memoryServer else { return }
+        guard let server = memoryServer else { return nil }
         let client = AutomationsClient(server: server)
         let key = force ? nil : server.base.absoluteString
-        localApps.read(own: { try await client.ownApps() }, key: key,
-                       still: { [weak self] in self?.memoryServer == server })
+        let reading = localApps.read(own: { try await client.ownApps() }, key: key,
+                                     still: { [weak self] in self?.memoryServer == server })
+        return Task {
+            await reading?.value
+            moveToCopies()
+        }
     }
 
     /// Changes what everyone who opens one of the person's own apps gets,

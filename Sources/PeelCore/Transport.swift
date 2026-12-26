@@ -301,8 +301,17 @@ final class Transport: Sendable {
         let client = client
         let testWrite = testWrite
         try await whileConnected {
+            if let testWrite {
+                #if DEBUG
+                if operationLimit.withLock({ $0 }) != Self.operationTimeout {
+                    try await withinOperationTimeout { try await testWrite(topic, payload) }
+                    return
+                }
+                #endif
+                try await testWrite(topic, payload)
+                return
+            }
             try await withinOperationTimeout {
-                if let testWrite { return try await testWrite(topic, payload) }
                 try await client.publish(to: topic, payload: ByteBuffer(data: payload), qos: .atMostOnce)
             }
         }

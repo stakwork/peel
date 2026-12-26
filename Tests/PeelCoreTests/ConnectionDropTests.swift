@@ -1057,7 +1057,7 @@ struct ConnectionDropTests {
     /// any stalled `.connecting` attempt immediately.
     @Test func reconnectNowReplacesStuckOrForcedConnectingAttempt() async throws {
         try await withEngine { engine, _ throws in
-            let freshTask = Task { try? await Task.sleep(for: .seconds(60)) }
+            let freshTask = Task { _ = try? await Task.sleep(for: .seconds(60)) }
             await engine.setStuckConnectingForTesting(age: .seconds(1), task: freshTask)
             await engine.reconnectNow()
             #expect(!freshTask.isCancelled)
@@ -1065,7 +1065,7 @@ struct ConnectionDropTests {
             await engine.reconnectNow(force: true)
             #expect(freshTask.isCancelled)
 
-            let stuckTask = Task { try? await Task.sleep(for: .seconds(60)) }
+            let stuckTask = Task { _ = try? await Task.sleep(for: .seconds(60)) }
             await engine.setStuckConnectingForTesting(age: Engine.stuckEstablish + .seconds(1), task: stuckTask)
             await engine.reconnectNow()
             #expect(stuckTask.isCancelled)
@@ -1076,7 +1076,7 @@ struct ConnectionDropTests {
     /// pre-sleep `.connecting` attempt rather than leaving it wedged.
     @Test func appBecameActiveForcesRestartOfStalledConnectingAttempt() async throws {
         try await withEngine { engine, _ throws in
-            let preSleepTask = Task { try? await Task.sleep(for: .seconds(60)) }
+            let preSleepTask = Task { _ = try? await Task.sleep(for: .seconds(60)) }
             await engine.setStuckConnectingForTesting(age: .seconds(5), task: preSleepTask)
             await engine.appBecameActive(reason: .foreground)
             #expect(preSleepTask.isCancelled)

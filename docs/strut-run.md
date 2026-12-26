@@ -120,16 +120,17 @@ one Touch ID for each look. The person allows it once, for an hour.
 
 A bar on every page shows the time left and **Stop**.
 
-- **Only the assistant, in its own turn**, has the steps. A job doesn't: an automation
-  can start one, and nobody watches it.
+- **The assistant and its jobs** have the steps: a long question is a job's work. An
+  automation can start a job too. With nobody at the Mac its question closes with no
+  answer; while an hour is on it can look, which changes nothing.
 - **The hour is for what the question said.** Another model (a model or a coding agent
   picked for a turn, or a new connected model) is a new question, with an hour of its
   own; so is a look signed since. The bar shows the one that ends last, and Stop ends
   them all. What the assistant then writes in the conversation, or in a job's brief,
   goes to whatever model reads that.
 - **A no holds for the turn**, and so does Stop: asked again there, or in a turn a job's
-  end wakes, Peel says no without a question. The bridge's wakes are known by how their
-  prompt begins (`ServerStep.woken`).
+  end wakes, Peel says no without a question. A job is a turn of its own, so it may ask
+  once more. The bridge's wakes are known by how their prompt begins (`ServerStep.woken`).
 - **The key** is in Peel's memory and nowhere else. It goes at the end, on Stop, when
   the server is removed, the account closes or Peel quits. strut never has it.
 - **Stop** drops the key first, then takes the permission back on the server with

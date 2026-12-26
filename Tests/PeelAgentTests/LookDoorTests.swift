@@ -38,12 +38,10 @@ struct LookDoorTests {
         #expect(try await call(two, token: one.token).0 == 403)
     }
 
-    @Test func theStepsAreForTheAssistantAlone() throws {
+    @Test func theStepsAreForTheAssistantAndItsJobs() throws {
         let config = try #require(try? JSONSerialization.jsonObject(with: Orchestrator.hostConfig()) as? [String: Any])
         let tools = { (agent: String) in (config[agent] as? [String: Any])?["tools"] as? [String] ?? [] }
-        #expect(Set(["server/questions", "server/ask"]).isSubset(of: tools("orchestrator")))
-        // An automation can start a job.
-        #expect(!tools("job").contains { $0.hasPrefix("server/") })
+        for agent in ["orchestrator", "job"] { #expect(Set(["server/questions", "server/ask"]).isSubset(of: tools(agent))) }
         #expect(!Orchestrator.automationRunTools.contains { $0.hasPrefix("server/") })
         #expect(!Orchestrator.commitmentsTools.contains { $0.hasPrefix("server/") })
         // No word of any one kind of server.

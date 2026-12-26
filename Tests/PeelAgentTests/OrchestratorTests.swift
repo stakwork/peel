@@ -92,8 +92,8 @@ struct OrchestratorTests {
         let run = Orchestrator.automationRunTools
         #expect(!run.contains { $0.hasPrefix("memory/") } && Set(Orchestrator.memoryTools).isSubset(of: run))
         #expect(Orchestrator.automationRunYAML().contains("graph/assert") && !Orchestrator.automationRunYAML().contains("memory/"))
-        // A job has its MCP grants alone: the graph tools and the looks at the person's server are the assistant's.
-        #expect(config["job"]?["tools"] == [])
+        // A job has the looks at the person's server and its MCP grants: the graph tools are the assistant's.
+        #expect(config["job"]?["tools"] == ["server/questions", "server/ask"])
 
         let section = Orchestrator.section, unattended = Orchestrator.unattended
         #expect(config["orchestrator"]?["system"]?.string == section)

@@ -1,4 +1,7 @@
+import Foundation
 import Testing
+@testable import PeelCore
+@testable import PeelTestSupport
 @testable import PeelUI
 
 /// The Mac's lease is held only while Peel is in front, open, not locked
@@ -27,5 +30,33 @@ struct ActiveLeaseTests {
     @Test func renewsWellInsideTheServersLeaseAndTheCapIsShort() {
         #expect(ActiveLease.interval == .seconds(25))
         #expect(ActiveLease.cap == .seconds(3))
+    }
+
+    /// On the Mac (`suspendsInBackground == false`), Cmd-Tab (`leftForeground` /
+    /// `becameActive`) does not start connection verification, whereas waking
+    /// from system sleep (`systemWillSleep` / `systemDidWake`) does.
+    @MainActor
+    @Test func macSleepAndWakeVerifiesConnectionWithoutRebuildingOnCmdTab() async throws {
+        let temp = TempProfile()
+        try FileManager.default.createDirectory(at: temp.url, withIntermediateDirectories: true)
+        let profile = Profile(developmentAt: temp.url)
+        let storage = try temp.storage()
+        let engine = try testEngine(storage)
+        let model = AppModel(platform: .stub(suspendsInBackground: false), profile: profile)
+        model.phase = .ready
+        await model.attach(engine)
+
+        model.leftForeground()
+        model.becameActive()
+        #expect(model.verifyTask == nil)
+
+        model.systemWillSleep()
+        model.systemDidWake()
+        let wakeVerify = model.verifyTask
+        #expect(wakeVerify != nil)
+        await wakeVerify?.value
+        #expect(model.verifyTask == nil)
+
+        await engine.close()
     }
 }

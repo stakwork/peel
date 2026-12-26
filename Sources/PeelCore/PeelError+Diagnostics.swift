@@ -39,7 +39,7 @@ extension PeelError {
         case is SphinxError: return .core
         case let failure as Engine.Failure:
             switch failure {
-            case .noServer, .notConnected, .connectionDropped, .registrationTimedOut: return .connection
+            case .noServer, .notConnected, .connectionDropped, .registrationTimedOut, .serverTimedOut: return .connection
             default: return .engine
             }
         case is PeelError: return .engine

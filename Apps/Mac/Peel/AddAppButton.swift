@@ -5,8 +5,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Add app…: picks an app's file, then shows what is in it to add or leave
-/// (`AppModel+AddApp`). In All apps, and in Private server for its app, which
-/// comes from the server itself when the code names it.
+/// (`AppModel+AddApp`). In All apps, and in Private server for its app. The
+/// first one comes from the server itself when the code names it, and shows
+/// without a click after the code is pasted.
 struct AddAppButton: View {
     @Environment(AppModel.self) private var model
     let place: AddAppState.Place
@@ -23,12 +24,19 @@ struct AddAppButton: View {
                                               set: { if !$0, !adding.working { adding.close() } }), edge: .trailing) {
                 AddAppPanel()
             }
+            // Here, so that it starts over with the button its panel belongs to.
+            .task(id: offers) { if offers { await model.offerServerApp() } }
     }
 
+    private var offers: Bool { place == .server && model.server.offersApp && model.server.status == .connected }
+
     private func choose() {
-        if place == .server, model.serverNamesApp {
-            Task { await model.readServerApp() }
-            return
+        if place == .server {
+            model.server.offersApp = false
+            if model.server.app == nil, model.serverNamesApp {
+                Task { await model.readServerApp() }
+                return
+            }
         }
         guard let file = FilePanels().open(prompt: String(localized: "Open"), multiple: false, types: [.zip])?.first else { return }
         Task { await model.readApp(file, from: place) }

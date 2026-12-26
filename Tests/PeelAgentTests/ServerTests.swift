@@ -79,6 +79,15 @@ struct ServerTests {
         let client = AutomationsClient(server: try #require(MemoryServer(base: base, key: "k")))
         #expect(try await client.readApp(Data("the app".utf8), named: code.app).package == "acme/node")
         await #expect(throws: PeelError.self) { try await client.readApp(Data("another".utf8), named: code.app) }
+        // Of two apps for a server, the one the code names is its app.
+        let two = try await HTTPStub { _, _ in
+            (200, #"{"packages":[{"package":"acme/old","digest":"sha256:00","secrets":["RUNNER_CONNECTION"]},{"package":"acme/node","digest":"sha256:\#(named)","secrets":["RUNNER_CONNECTION"]}]}"#)
+        }
+        defer { two.stop() }
+        let twoBase = try #require(URL(string: "http://127.0.0.1:\(two.port)"))
+        let both = AutomationsClient(server: try #require(MemoryServer(base: twoBase, key: "k")))
+        #expect(try await both.serverApp(named: code.app)?.package == "acme/node")
+        #expect(try await both.serverApp()?.package == "acme/old")
         // A file the person picked is theirs to choose.
         #expect(try await client.readApp(Data("another".utf8)).package == "acme/node")
     }

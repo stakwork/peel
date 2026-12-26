@@ -77,9 +77,13 @@ extension AppModel {
         if Task.isCancelled || server.code != code { addingApp.close() }
     }
 
-    /// Shows the app the code just pasted names, once: again only if this is cut short.
+    /// Shows the app the code just pasted names, once nothing else is open:
+    /// again only if this is cut short.
     func offerServerApp() async {
-        guard server.offersApp, server.status == .connected, !addingApp.working else { return }
+        guard server.offersApp, server.status == .connected else { return }
+        while addingApp.working || (mainPresenter as? MenuPresenter)?.anythingOpen == true {
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        }
         if serverNamesApp { await readServerApp() }
         if !Task.isCancelled { server.offersApp = false }
     }
@@ -236,7 +240,7 @@ extension AppModel {
         if server.owner?.setup?.package == app.package, server.owner?.setup?.stage == .app { try? server.owner?.addedApp() }
         let opens = adding.isNamed
         adding.close()
-        server.app = try? await client.serverApp()
+        server.app = try? await client.serverApp(named: server.code?.app)
         let reading = refreshApps(force: true)
         if opens {
             await reading?.value

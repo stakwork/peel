@@ -47,7 +47,6 @@ struct ServerSection: View {
         }
         .onAppear { model.readServerOwner() }
         .task(id: server.app) { if server.app != nil { model.refreshApps(force: true) } }
-        .task(id: server.offersApp && server.status == .connected) { await model.offerServerApp() }
     }
 
     private func setUp() {

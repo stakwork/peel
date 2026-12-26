@@ -17,7 +17,8 @@ server someone else set up.
 2. They get a code back. They paste it, and the row says Connected, and what this
    Mac may approve there, or "View only".
 3. If the code names the server's app, Peel gets it from the server and asks "Add …?".
-   Add opens it. Asked once for each code; after a no, Add app… gets it again.
+   Add opens it. Asked once for each code; after a no, Add app… gets it again. With an
+   app already there, Update app… picks a file, and pasting the code again asks again.
    With a code that names none, Add app… picks a file (docs/add-app.md).
 
 New code takes another code for the same key. Remove forgets the code, what may

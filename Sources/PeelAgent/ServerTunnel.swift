@@ -157,10 +157,12 @@ extension AutomationsClient {
         try await deleteSecrets([ServerCode.secret, ServerStep.portSecret, ServerStep.tokenSecret], what: "the server")
     }
 
-    /// The app installed for the server, if there is one.
-    public func serverApp() async throws -> ServerApp? {
+    /// The app installed for the server, if there is one: of several, the one
+    /// its code names.
+    public func serverApp(named: String? = nil) async throws -> ServerApp? {
         let packages = try await call("GET", "packages", what: "the apps")["packages"]?.array ?? []
-        let one = packages.first { $0["secrets"]?.array?.contains(.string(ServerCode.secret)) == true }
+        let all = packages.filter { $0["secrets"]?.array?.contains(.string(ServerCode.secret)) == true }
+        let one = all.first { named != nil && $0["digest"]?.string == named } ?? all.first
         return one?["package"]?.string.map { ServerApp(package: $0, version: one?["version"]?.string, digest: one?["digest"]?.string) }
     }
 }

@@ -133,7 +133,7 @@ extension AppModel {
                 guard !Task.isCancelled else { return }
                 owner.opened(code, port: port)
                 try await settleServer()
-                server.app = try await client.serverApp()
+                server.app = try await client.serverApp(named: code.app)
                 // Now and then, for as long as it is the server: a Mac that slept, a server that was away.
                 var silent = 0
                 while !Task.isCancelled {

@@ -283,6 +283,11 @@ and the lines show in Xcode's console. The iPhone's table adds `size`,
 
 ## Proposal cards check
 
+> **Gone from Peel since 2026-12-26.** The agent chat shows no cards
+> for a linked box's proposals any more (they are decided in its Jamie
+> app), and the drive's `poll`, `input`, `accept` and `reject` went with
+> them. Only `tribe-open`, `tribe-accept` and `tribe-reject` remain.
+
 > **Not runnable as written since 2026-12-07.** The stand-in workspace's
 > strut (`OffscreenStrut`) and its `{"proposal": "stub"}` step went with
 > Hive. The cards at the end of the agent chat are a linked Stadeum

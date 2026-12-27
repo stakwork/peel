@@ -5,7 +5,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Add app…: picks an app's file, then shows what is in it to add or leave
-/// (`AppModel+AddApp`). In All apps, and in Private server for its app.
+/// (`AppModel+AddApp`). In All apps, and in Private server for its app. The
+/// first one comes from the server itself when the code names it, and shows
+/// without a click after the code is pasted.
 struct AddAppButton: View {
     @Environment(AppModel.self) private var model
     let place: AddAppState.Place
@@ -22,9 +24,20 @@ struct AddAppButton: View {
                                               set: { if !$0, !adding.working { adding.close() } }), edge: .trailing) {
                 AddAppPanel()
             }
+            // Here, so that it starts over with the button its panel belongs to.
+            .task(id: offers) { if offers { await model.offerServerApp() } }
     }
 
+    private var offers: Bool { place == .server && model.server.offersApp && model.server.status == .connected }
+
     private func choose() {
+        if place == .server {
+            model.server.offersApp = false
+            if model.server.app == nil, model.serverNamesApp {
+                Task { await model.readServerApp() }
+                return
+            }
+        }
         guard let file = FilePanels().open(prompt: String(localized: "Open"), multiple: false, types: [.zip])?.first else { return }
         Task { await model.readApp(file, from: place) }
     }
@@ -70,7 +83,7 @@ struct AddAppPanel: View {
                 VStack(alignment: .leading, spacing: 12) {
                     // For a server set up from here, with what it would install there.
                     let news = model.server.owner?.hasNews(app, adding.sets) == true ? adding.sets : nil
-                    AppFacts(app: app, downloads: news?.address, from: adding.from?.title)
+                    AppFacts(app: app, downloads: news?.address, from: adding.from?.title, isNamed: adding.isNamed)
                     if let _ = news {
                         Text("It installs a program on your server and an app on this Mac. Go on only if you trust who gave it to you.")
                             .fixedSize(horizontal: false, vertical: true)
@@ -116,6 +129,8 @@ struct AppFacts: View {
     var downloads: String?
     /// The linked server it comes from, which says who made it by listing it.
     var from: String?
+    /// The private server's code names it.
+    var isNamed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -145,7 +160,7 @@ struct AppFacts: View {
                 .font(.system(size: 12, design: .monospaced))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Compare it with the one its maker gives you.").muted()
+            Text(isNamed ? String(localized: "The same as in your code.") : String(localized: "Compare it with the one its maker gives you.")).muted()
         }
     }
 

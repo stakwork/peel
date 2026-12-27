@@ -18,6 +18,9 @@ public struct ServerCode: Equatable, Sendable {
     /// What this Mac may approve there, `{ "trust", "permission" }`
     /// (docs/strut-run.md); nil to look only.
     public let approval: String?
+    /// The app the server has for this Mac, by its `AppPackage.digest`; nil
+    /// when the person gets it as a file. Whoever made the code vouches for it.
+    public let app: String?
 
     private struct Tunnel: Codable {
         let address, peer, endpoint: String
@@ -27,6 +30,7 @@ public struct ServerCode: Equatable, Sendable {
         let url, token, server, key: String
         var tunnel: Tunnel?
         var approval: String?
+        var app: String?
     }
 
     static let prefix = "srun1_"
@@ -51,7 +55,8 @@ public struct ServerCode: Equatable, Sendable {
               let endpoint = tunnel.endpoint.wholeMatch(of: /[A-Za-z0-9.\-]{1,253}:([0-9]{1,5})/), Self.isPort(endpoint.1),
               wire.server.wholeMatch(of: /[a-z0-9\-]{1,40}/) != nil,
               wire.token.wholeMatch(of: /[!-~]{1,512}/) != nil,
-              wire.key.wholeMatch(of: /[0-9a-f]{64}/) != nil else { return nil }
+              wire.key.wholeMatch(of: /[0-9a-f]{64}/) != nil,
+              wire.app?.wholeMatch(of: /[0-9a-f]{64}/) != nil || wire.app == nil else { return nil }
         server = wire.server
         address = tunnel.address
         self.peer = tunnel.peer
@@ -60,6 +65,7 @@ public struct ServerCode: Equatable, Sendable {
         token = wire.token
         key = wire.key
         approval = wire.approval
+        app = wire.app.map { "sha256:\($0)" }
     }
 
     /// One machine's IPv4 address: not this Mac's own, everybody's or nobody's.

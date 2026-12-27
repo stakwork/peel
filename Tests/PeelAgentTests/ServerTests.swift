@@ -3,6 +3,7 @@ import Foundation
 import Testing
 @testable import PeelAgent
 import PeelCore
+@testable import PeelTestSupport
 
 /// The person's own server: the code it gives, this Mac's key for it, and the
 /// tunnel's process (what it carries is tested in Tunnel/src/tests.rs).
@@ -47,6 +48,50 @@ struct ServerTests {
         #expect(try Self.wire(code.forStrut(port: 4321)) == Self.wire(#require(ServerCode(Self.code())).forStrut(port: 4321)))
     }
 
+    /// Which app to take from the server: Peel's alone too.
+    @Test func aCodeCanNameItsApp() throws {
+        let plain = try #require(ServerCode(Self.code()))
+        let code = try #require(ServerCode(Self.code { $0["app"] = String(repeating: "c4", count: 32) }))
+        #expect(plain.app == nil && code.app == "sha256:" + String(repeating: "c4", count: 32))
+        #expect(try Self.wire(code.forStrut(port: 4321)) == Self.wire(plain.forStrut(port: 4321)))
+    }
+
+    /// The server hands its app over for the code's token, and Peel reads no
+    /// other app in it than the one the code names.
+    @Test func onlyTheAppTheCodeNamesIsTaken() async throws {
+        let store = try await RunStoreStub()
+        defer { store.stub.stop() }
+        let port = Int(store.stub.port), named = String(repeating: "c4", count: 32)
+        let code = try #require(ServerCode(Self.code { ($0["token"], $0["app"]) = ("store-secret", named) }))
+        await #expect(throws: (any Error).self) { try await ServerTunnel.app(code, port: port) }
+        store.objects.withLock { $0["servers/node-1/app.zip"] = Data("the app".utf8) }
+        #expect(try await ServerTunnel.app(code, port: port) == Data("the app".utf8))
+        let stranger = try #require(ServerCode(Self.code { $0["app"] = named }))
+        await #expect(throws: (any Error).self) { try await ServerTunnel.app(stranger, port: port) }
+
+        let strut = try await HTTPStub { _, request in
+            guard request.hasPrefix("POST /packages/import ") else { return (200, #"{"packages":[]}"#) }
+            let digest = request.hasSuffix("the app") ? named : String(repeating: "00", count: 32)
+            return (200, #"{"package":"acme/node","version":"1","digest":"sha256:\#(digest)"}"#)
+        }
+        defer { strut.stop() }
+        let base = try #require(URL(string: "http://127.0.0.1:\(strut.port)"))
+        let client = AutomationsClient(server: try #require(MemoryServer(base: base, key: "k")))
+        #expect(try await client.readApp(Data("the app".utf8), named: code.app).package == "acme/node")
+        await #expect(throws: PeelError.self) { try await client.readApp(Data("another".utf8), named: code.app) }
+        // Of two apps for a server, the one the code names is its app.
+        let two = try await HTTPStub { _, _ in
+            (200, #"{"packages":[{"package":"acme/old","digest":"sha256:00","secrets":["RUNNER_CONNECTION"]},{"package":"acme/node","digest":"sha256:\#(named)","secrets":["RUNNER_CONNECTION"]}]}"#)
+        }
+        defer { two.stop() }
+        let twoBase = try #require(URL(string: "http://127.0.0.1:\(two.port)"))
+        let both = AutomationsClient(server: try #require(MemoryServer(base: twoBase, key: "k")))
+        #expect(try await both.serverApp(named: code.app)?.package == "acme/node")
+        #expect(try await both.serverApp()?.package == "acme/old")
+        // A file the person picked is theirs to choose.
+        #expect(try await client.readApp(Data("another".utf8)).package == "acme/node")
+    }
+
     /// A second `key` in it could be read here one way and by strut another.
     @Test func aCodeThatSaysAThingTwiceIsNone() throws {
         let json = String(decoding: try JSONSerialization.data(withJSONObject: ["address": "10.77.0.2", "peer": Self.peer, "endpoint": "a.example.com:1"]), as: UTF8.self)
@@ -85,6 +130,8 @@ struct ServerTests {
             try Self.code { $0["token"] = "a\r\nb" },
             try Self.code { $0["server"] = "Node <b>" },
             try Self.code { $0["key"] = "abcd" },
+            try Self.code { $0["app"] = "abcd" },
+            try Self.code { $0["app"] = String(repeating: "C4", count: 32) },
             try Self.code { $0["tunnel"] = with("address", "nowhere") },
             try Self.code { $0["tunnel"] = with("peer", "AAAA") },
             try Self.code { $0["tunnel"] = with("endpoint", "ln.example.com") },

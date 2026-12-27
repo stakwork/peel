@@ -21,6 +21,8 @@ final class AddAppState {
     var sets: ServerFile?
     /// The linked server it is read from; nil for a file.
     var from: BoxLink?
+    /// It is the app the private server's code names, from that server.
+    var isNamed = false
     var working = false
     var problem: String?
     @ObservationIgnored var file = Data()
@@ -35,6 +37,7 @@ final class AddAppState {
         app = nil
         sets = nil
         from = nil
+        isNamed = false
         problem = nil
         file = Data()
     }
@@ -48,6 +51,45 @@ extension AppModel {
 
     /// Reads what is in `file` for the panel. Nothing is installed.
     func readApp(_ file: URL, from place: AddAppState.Place) async {
+        await readApp(from: place, couldNot: String(localized: "read that file")) {
+            let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size <= AutomationsClient.appFileLimit else { throw PeelError(String(localized: "That file is too big.")) }
+            return try Data(contentsOf: file)
+        }
+    }
+
+    /// The private server's code names an app that is not here. Not for one
+    /// set up from here: its code is the server's own word.
+    var serverNamesApp: Bool {
+        guard server.owner?.setup == nil, let named = server.code?.app else { return false }
+        return named != server.app?.digest
+    }
+
+    /// Gets the app the private server's code names from that server, for the
+    /// panel, and no other. Nothing is installed.
+    func readServerApp() async {
+        guard let code = server.code, let named = code.app else { return }
+        await readApp(from: .server, named: named, couldNot: String(localized: "get the app from your server")) { [server] in
+            guard let port = server.tunnel?.port else { throw PeelError(String(localized: "Your server doesn't answer.")) }
+            return try await ServerTunnel.app(code, port: port)
+        }
+        // Another code, or none, or the connection starts over: this is nothing to show.
+        if Task.isCancelled || server.code != code { addingApp.close() }
+    }
+
+    /// Shows the app the code just pasted names, once nothing else is open:
+    /// again only if this is cut short.
+    func offerServerApp() async {
+        guard server.offersApp, server.status == .connected else { return }
+        while addingApp.working || (mainPresenter as? MenuPresenter)?.anythingOpen == true {
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        }
+        if serverNamesApp { await readServerApp() }
+        if !Task.isCancelled { server.offersApp = false }
+    }
+
+    /// Reads the app in the bytes `get` has. `named`: the one it must be.
+    private func readApp(from place: AddAppState.Place, named: String? = nil, couldNot: String, _ get: () async throws -> Data) async {
         guard takesApps, let strut = memoryServer, !addingApp.working else { return }
         let adding = addingApp
         adding.close()
@@ -55,18 +97,17 @@ extension AppModel {
         adding.working = true
         defer { adding.working = false }
         do {
-            let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            guard size <= AutomationsClient.appFileLimit else { throw PeelError(String(localized: "That file is too big.")) }
             // Kept: what is added is what was read, whatever happens to the file.
-            adding.file = try Data(contentsOf: file)
-            let app = try await AutomationsClient(server: strut).readApp(adding.file)
+            adding.file = try await get()
+            let app = try await AutomationsClient(server: strut).readApp(adding.file, named: named)
+            adding.isNamed = named != nil
             var sets: ServerFile?
             // What it sets up matters only for a server set up from here.
             if place == .setUp || server.owner?.setup?.package == app.package { sets = try ServerOwner.serverFile(in: adding.file, app) }
             guard place != .setUp || sets != nil else { throw ServerProblem.noFile }
             (adding.app, adding.sets) = (app, sets)
         } catch {
-            adding.problem = PeelError.noted(error, couldNot: String(localized: "read that file"))
+            adding.problem = PeelError.noted(error, couldNot: couldNot)
         }
     }
 
@@ -197,9 +238,15 @@ extension AppModel {
         }
         // The one a server set up here still waited for.
         if server.owner?.setup?.package == app.package, server.owner?.setup?.stage == .app { try? server.owner?.addedApp() }
+        let opens = adding.isNamed
         adding.close()
-        server.app = try? await client.serverApp()
-        refreshApps(force: true)
+        server.app = try? await client.serverApp(named: server.code?.app)
+        let reading = refreshApps(force: true)
+        if opens {
+            await reading?.value
+            // Unless the person went elsewhere meanwhile.
+            if destination == .account, let page = serverAppPage { self.destination = .app(peer: nil, name: page.name) }
+        }
         return true
     }
 }

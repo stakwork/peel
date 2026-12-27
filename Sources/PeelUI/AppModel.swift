@@ -648,9 +648,6 @@ public final class AppModel {
         if let home = talk.developmentHome, UserDefaults.standard.bool(forKey: "talkAtLaunch") { talk.talk(to: home) }
         notifier.model = self
         proposals.boxes = boxes
-        // The phone draws a tribe's proposal cards alone: no lists to poll (docs/box-proposals.md, D6).
-        proposals.listsPending = agentHost != nil
-        proposals.inFront = { [weak self] in self?.platform.presence.isFrontmost ?? false }
         calls.chatTitle = { [weak self] chat in self?.chatTitle(chat) ?? String(localized: "Call", table: "Shared") }
         calls.boxCall = { [weak self] box, link, record in
             guard let self else { throw PeelError(String(localized: "Peel is closing.", table: "Shared")) }
@@ -795,8 +792,8 @@ public final class AppModel {
     /// The connection was closed after a background fetch; it comes back when
     /// the app does.
     @ObservationIgnored private var needsReconnect = false
-    /// The ping and catch-up made as the app comes to the front, while one runs.
-    @ObservationIgnored private var verifyTask: Task<Void, Never>?
+    /// The ping and catch-up made as the app comes to the front (or wakes from sleep), while one runs.
+    @ObservationIgnored var verifyTask: Task<Void, Never>?
 
     /// Joins a start in flight, so a background start and the one at launch
     /// or tap never open the account twice.
@@ -1136,7 +1133,6 @@ public final class AppModel {
             Task { await engine?.start() }
         }
         if phase == .ready {
-            proposals.cameToFront()
             // A connection that looks alive after the app was away may be
             // dead (the bolt would be green and nothing would arrive): ping
             // it, then fetch what came, or connect again.
@@ -1167,7 +1163,7 @@ public final class AppModel {
     /// Has the engine decide whether its connection can be trusted as the app comes to the
     /// front (`Engine.appBecameActive`): verified by a real round trip when it was away briefly,
     /// rebuilt when it was away long or the network changed, connected now when it is offline.
-    private func verifyConnection(_ engine: Engine) async {
+    func verifyConnection(_ engine: Engine) async {
         await engine.appBecameActive(reason: .foreground)
     }
 
@@ -1521,15 +1517,16 @@ public final class AppModel {
         await attempt(String(localized: "change notifications", table: "Shared"), in: chat) { try await $0.setMute(chat, level: level) }
     }
 
-    /// The connection panel's action: ping online, skip the retry wait offline.
+    /// The connection panel's action: ping online, skip the retry wait (or
+    /// restart a stalled connect) offline or connecting.
     public func checkConnection() async {
-        guard !checkingConnection, connection != .connecting, let engine else { return }
+        guard !checkingConnection, let engine else { return }
         checkingConnection = true
         defer { checkingConnection = false }
         if connection == .connected {
             _ = await engine.checkConnection()
         } else {
-            await engine.reconnectNow()
+            await engine.reconnectNow(force: true)
         }
     }
 

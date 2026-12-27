@@ -152,7 +152,6 @@ struct AgentWaitingCard: View {
     let intent: ToolIntent
 
     var body: some View {
-        // Laid out as a box's card there (`OrgProposalRow`).
         AgentApprovalCard(intent: intent) { model.macAgent.deviceCards.answer(request, $0) }
             .padding(.horizontal, Theme.Space.xl)
             .padding(.vertical, Theme.Space.sm)

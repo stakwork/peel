@@ -33575,6 +33575,76 @@
         }
       }
     },
+    "Your server has another app than your code names. Ask for a new code." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Server hat eine andere App, als dein Code nennt. Bitte um einen neuen Code."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your server has another app than your code names. Ask for a new code."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu servidor tiene otra app distinta de la que indica tu código. Pide un código nuevo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的服务器上的应用与代码指定的不同。请索取新代码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的伺服器上的 App 與代碼指定的不同。請索取新代碼。"
+          }
+        }
+      }
+    },
+    "Your server doesn't have it. Ask for the file, and add it in All apps." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Server hat sie nicht. Bitte um die Datei und füge sie unter „Alle Apps“ hinzu."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your server doesn't have it. Ask for the file, and add it in All apps."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu servidor no la tiene. Pide el archivo y añádelo en Todas las apps."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的服务器上没有该应用。请索取文件，并在“所有应用”中添加。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的伺服器上沒有該 App。請索取檔案，並在「所有應用程式」中加入。"
+          }
+        }
+      }
+    },
     "Pages of the one here are still in use, so it can't be replaced." : {
       "extractionState" : "manual",
       "localizations" : {

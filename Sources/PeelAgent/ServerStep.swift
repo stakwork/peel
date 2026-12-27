@@ -18,7 +18,7 @@ struct ServerStep: Sendable {
         type: "server/questions",
         description: """
             List what you can ask the user's own server, connected to Peel: each question's name, title \
-            and input. It asks the user nothing.
+            and input. It asks the user nothing. If the graph has a page on that kind of server, read it before you ask: it says what each question takes.
             """,
         input: "z.object({})")
 

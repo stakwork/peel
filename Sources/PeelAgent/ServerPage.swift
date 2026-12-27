@@ -10,7 +10,7 @@ enum ServerPage {
     static let title = "Your Own Server"
     static let package = "peel/your-own-server"
     /// Only read by people: strut goes by the digest.
-    static let version = "1.1.0"
+    static let version = "1.1.1"
 
     static let zip = PackageZip.make([
         "strut.yaml": Data("package: \(package)\nversion: \(version)\ndescription: How a person connects a server of their own to Peel.\n".utf8),
@@ -20,9 +20,14 @@ enum ServerPage {
     /// The orchestrator's line about it.
     static let prompt = """
         For anything about the user's own server (setting one up, connecting to it, letting someone else use it, renewing it, \
-        a server that does not answer), first read the Concept page "\(title)" and go by it, not by what you remember. When something on that server went wrong or \
-        needs explaining, search for the page on its kind of server, and ask the server itself with server/questions and server/ask before \
-        you name a cause. Say what the answers don't show.
+        a server that does not answer), first read the Concept page "\(title)" and go by it, not by what you remember. \(asking)
+        """
+
+    /// The orchestrator's and a job's: a job doesn't read the orchestrator's lines.
+    static let asking = """
+        When the question is what happened or failed on the user's own server, or how something there stands, search for the page on its \
+        kind of server, and ask the server itself with server/questions and server/ask before you answer. Its app and that app's steps show \
+        only part of it, so finding nothing there is no answer. Say what the server's answers don't show.
         """
 
     static let page = """
@@ -118,7 +123,7 @@ enum ServerPage {
         - **You looking closer.** When you use server/ask, Peel asks them once, with Touch ID,
           and you may then look for an hour. It changes nothing on the server. Peel shows the
           time left at the bottom, with **Stop**. Everyone let in to the server can read the
-          answers there for 30 days. A job you start can't look.
+          answers there for 30 days. A job you start can look too.
         - **Requests.** When something on the server waits for a yes, its link opens in
           Peel, which shows it and asks for Touch ID. If Peel says one ran out and may have been
           done, look on the server's app first: asked for again, it could be done twice.

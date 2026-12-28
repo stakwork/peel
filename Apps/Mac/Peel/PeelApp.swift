@@ -144,12 +144,16 @@ struct PeelApp: App {
             RootView()
                 .environment(model)
                 .tint(Theme.accent)
-                .preferredColorScheme(appearance.colorScheme)
                 #if os(macOS)
+                // On macOS, `NSApp.appearance` owns the app-wide override:
+                // `.preferredColorScheme(nil)` does not clear a prior non-nil
+                // override on the hosting NSWindow until a later redraw.
                 .onChange(of: appearance, initial: true) { _, mode in
                     mode.applyToApplication()
                 }
                 .frame(minWidth: 760, minHeight: 460)
+                #else
+                .preferredColorScheme(appearance.colorScheme)
                 #endif
                 .task {
                     #if os(macOS)
@@ -242,7 +246,6 @@ struct PeelApp: App {
             DictationHistoryView()
                 .environment(model)
                 .tint(Theme.accent)
-                .preferredColorScheme(appearance.colorScheme)
         }
         .defaultSize(width: 560, height: 520)
         .handlesExternalEvents(matching: [])
@@ -254,7 +257,6 @@ struct PeelApp: App {
             DictationVocabularyView()
                 .environment(model)
                 .tint(Theme.accent)
-                .preferredColorScheme(appearance.colorScheme)
         }
         .defaultSize(width: 560, height: 560)
         .handlesExternalEvents(matching: [])

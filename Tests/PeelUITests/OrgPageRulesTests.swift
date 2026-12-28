@@ -46,6 +46,24 @@ struct OrgPageRulesTests {
         #expect(!OrgPageRules.mayDownload(isMainFrame: false, sourceIsMainFrame: false, served: page.serves(own)))
     }
 
+    /// The side panel's page of the web is told from strut's own frames, an
+    /// app's and a file's: only it goes on in its frame.
+    @Test func onlyAnotherSitesFrameIsAPageOfTheWeb() {
+        func isWeb(_ scheme: String, _ host: String, _ port: Int = 0, in page: String?) -> Bool {
+            OrgPageRules.isWeb(frame: PageMedia.origin(scheme: scheme, host: host, port: port), in: page.flatMap(URL.init(string:)))
+        }
+        let box = "https://acme.sphinx.chat/lab/?app=strut/jamie", mac = "http://127.0.0.1:53211/?app=strut/jamie"
+        #expect(isWeb("https", "example.com", in: box) && isWeb("http", "example.com", in: mac))
+        // Another server on this Mac is a site of its own.
+        #expect(isWeb("http", "127.0.0.1", 3000, in: mac) && isWeb("http", "acme.sphinx.chat", in: box))
+        // strut's own frame: a PDF it shows.
+        #expect(!isWeb("https", "acme.sphinx.chat", in: box) && !isWeb("https", "ACME.sphinx.chat", 443, in: box))
+        #expect(!isWeb("http", "127.0.0.1", 53211, in: mac))
+        // An app's frame, or a file's, is sandboxed: no origin.
+        #expect(!isWeb("", "", in: box) && !isWeb("null", "", in: box) && !isWeb("file", "", in: box) && !isWeb("ftp", "example.com", in: box))
+        #expect(!isWeb("https", "example.com", in: nil))
+    }
+
     @Test(arguments: [
         ("report.pdf", "report.pdf"),
         ("../../etc/passwd", "passwd"),

@@ -10,6 +10,7 @@ import SwiftUI
 struct BoxLinkConfirm: View {
     @Environment(AppModel.self) private var model
     let offer: BoxLinkOffer
+    @State private var syncPhoto = true
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
@@ -23,9 +24,12 @@ struct BoxLinkConfirm: View {
                     .padding(.top, -4)
                     .padding(.trailing, -6)
             }
+            Toggle(BoxWords.syncPhotoLabel, isOn: $syncPhoto)
+                .toggleStyle(.checkbox)
+                .font(Theme.font(13))
             VStack(spacing: Theme.Space.sm) {
                 Button {
-                    model.boxes.accept()
+                    model.boxes.accept(syncPhoto: syncPhoto)
                     model.openAccount(.connections)
                 } label: {
                     Text("Link").frame(maxWidth: .infinity)
@@ -50,6 +54,7 @@ struct BoxLinkConfirm: View {
         }
         .overlay(shape.strokeBorder(Theme.formEdge))
         .accessibilityElement(children: .contain)
+        .onChange(of: offer.id) { syncPhoto = true }
     }
 }
 
@@ -121,12 +126,20 @@ private struct BoxRow: View {
     var body: some View {
         let rule = askable ? model.peerRule(DeviceActions.serverRuleTarget(box)) : nil
         Fact(box.title) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("As \(box.person)")
-                Text(verbatim: box.host)
-                if askable { AskingLine(rule: rule) }
+            VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("As \(box.person)")
+                    Text(verbatim: box.host)
+                    if askable { AskingLine(rule: rule) }
+                }
+                .muted()
+                Toggle(BoxWords.syncPhotoLabel, isOn: Binding(
+                    get: { box.syncPhoto },
+                    set: { model.boxes.setSyncPhoto($0, for: box) }
+                ))
+                .toggleStyle(.checkbox)
+                .font(Theme.font(12))
             }
-            .muted()
         } trailing: {
             HStack(spacing: Theme.Space.sm) {
                 if let rule, !forgetting {

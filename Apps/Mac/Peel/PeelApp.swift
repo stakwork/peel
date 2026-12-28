@@ -7,6 +7,7 @@ import LiveKit
 @main
 struct PeelApp: App {
     @State private var model: AppModel
+    @AppStorage(AppearanceMode.key) private var appearance = AppearanceMode.defaultValue
     #if os(macOS)
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     private static let migrationLog = Logger(subsystem: "dev.peel.mac", category: "migration")
@@ -143,9 +144,16 @@ struct PeelApp: App {
             RootView()
                 .environment(model)
                 .tint(Theme.accent)
-                .preferredColorScheme(.dark)
                 #if os(macOS)
+                // On macOS, `NSApp.appearance` owns the app-wide override:
+                // `.preferredColorScheme(nil)` does not clear a prior non-nil
+                // override on the hosting NSWindow until a later redraw.
+                .onChange(of: appearance, initial: true) { _, mode in
+                    mode.applyToApplication()
+                }
                 .frame(minWidth: 760, minHeight: 460)
+                #else
+                .preferredColorScheme(appearance.colorScheme)
                 #endif
                 .task {
                     #if os(macOS)
@@ -356,6 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppearanceMode.from(rawValue: UserDefaults.standard.string(forKey: AppearanceMode.key)).applyToApplication()
         OffscreenDriver.start { [weak self] in self?.model }
         // System-wide dictation: starts its hotkey once its permissions are in,
         // and keeps each dictation in the open account's History.
@@ -463,4 +472,39 @@ struct RootView: View {
                 }
             }
     }
+}
+
+extension AppearanceMode {
+    /// SwiftUI colour scheme override (`nil` follows macOS System Settings).
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .system: String(localized: "Default")
+        case .light: String(localized: "Light")
+        case .dark: String(localized: "Dark")
+        }
+    }
+
+    #if os(macOS)
+    /// AppKit appearance override so window chrome, menus, sheets and returning
+    /// to Default update immediately alongside SwiftUI.
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+
+    @MainActor func applyToApplication() {
+        NSApp.appearance = nsAppearance
+    }
+    #endif
 }

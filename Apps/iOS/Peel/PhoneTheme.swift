@@ -1,4 +1,6 @@
+import PeelUI
 import SwiftUI
+import UIKit
 
 // What the phone adds to the Mac's `Theme` (docs/design/iphone.md): the
 // Mac's type sizes as Dynamic Type styles, and which grey quiet text takes
@@ -116,5 +118,44 @@ extension View {
         listRowBackground(kind == .grouped ? Theme.quote : Theme.background)
             .listRowSeparatorTint(Theme.divider)
             .listSectionSeparatorTint(Theme.divider)
+    }
+}
+
+extension AppearanceMode {
+    /// SwiftUI colour scheme override (`nil` follows the system).
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    /// UIKit window style override so tab bars, navigation bars, alerts and
+    /// returning to Default update immediately alongside SwiftUI.
+    var userInterfaceStyle: UIUserInterfaceStyle {
+        switch self {
+        case .system: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .system: String(localized: "Default")
+        case .light: String(localized: "Light")
+        case .dark: String(localized: "Dark")
+        }
+    }
+
+    @MainActor func applyToWindows() {
+        let style = userInterfaceStyle
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows where window.overrideUserInterfaceStyle != style {
+                window.overrideUserInterfaceStyle = style
+            }
+        }
     }
 }

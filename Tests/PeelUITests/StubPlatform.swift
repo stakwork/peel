@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 extension Platform {
     /// A machine that does nothing, for an `AppModel` in a test. Give the
     /// model a temporary profile too: with none it opens the account in use.
-    @MainActor static func stub(suspendsInBackground: Bool = false) -> Platform {
+    @MainActor static func stub(suspendsInBackground: Bool = false, agent: (any AgentHost)? = nil) -> Platform {
         Platform(
             presence: StubPresence(),
             files: StubFiles(),
@@ -14,7 +14,7 @@ extension Platform {
             playback: StubPlayback(),
             web: { _ in StubWeb() },
             calls: StubCalls(),
-            agent: nil,
+            agent: agent,
             opensFirstChat: false,
             suspendsInBackground: suspendsInBackground
         )

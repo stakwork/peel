@@ -59,4 +59,26 @@ struct ActiveLeaseTests {
 
         await engine.close()
     }
+
+    /// Calling `willTerminate()` more than once (e.g. from both AppDelegate and
+    /// a restart-to-update fallback exit) runs shutdown at most once.
+    @MainActor
+    @Test func willTerminateIsIdempotentAndStopsAgentHostOnce() {
+        let host = CountingAgentHost()
+        let model = AppModel(platform: .stub(suspendsInBackground: false, agent: host))
+        model.willTerminate()
+        model.willTerminate()
+        #expect(host.stopCount == 1)
+    }
+}
+
+@MainActor
+private final class CountingAgentHost: AgentHost {
+    var stopCount = 0
+    func open(_ profile: Profile, engine: Engine, in model: AppModel) {}
+    func deviceRequests(for engine: Engine) -> DeviceRequestHandler? { nil }
+    func close(in model: AppModel) {}
+    func closeMemory(in model: AppModel) -> Bool { false }
+    func stop() { stopCount += 1 }
+    func forget(_ profile: Profile) throws {}
 }

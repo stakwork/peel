@@ -340,5 +340,32 @@ struct BundledStrutTests {
                                   secretKey: FileItem(file: root.appending(path: "strut-key"))))
     }
 
+    /// `endProcesses` stops multiple processes in parallel under one shared
+    /// timeout instead of waiting sequentially on each one.
+    @Test func endProcessesStopsMultipleProcessesInParallel() throws {
+        endProcesses([])
+        let processes = try (0..<3).map { _ -> Process in
+            let process = Process()
+            process.executableURL = URL(filePath: "/bin/sh")
+            process.arguments = ["-c", "trap '' TERM; sleep 5"]
+            process.standardInput = FileHandle.nullDevice
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            return process
+        }
+        defer { for p in processes where p.isRunning { kill(p.processIdentifier, SIGKILL) } }
+        // Give each shell a moment to install its SIGTERM trap.
+        usleep(100_000)
+        let started = Date.now
+        endProcesses(processes, sigtermTimeout: 0.3, sigkillTimeout: 0.5)
+        let elapsed = Date.now.timeIntervalSince(started)
+        for process in processes {
+            #expect(!process.isRunning)
+        }
+        // Sequential would be >= 0.9 s for 3 processes; parallel finishes near 0.3 s.
+        #expect(elapsed < 0.85, "expected parallel shutdown, took \(elapsed)s")
+    }
+
     private final class Marker {}
 }

@@ -362,6 +362,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DictationController.shared.history = { [weak self] in self?.model?.unlockedStorage }
         DictationController.shared.start()
         RecordingController.sweepLeftovers()
+        MacUpdater.shared.onFallbackTerminate = { [weak self] in
+            self?.model?.willTerminate()
+        }
         MacUpdater.shared.start()
         StatusBarController.shared.start()
         // A key press, click or scroll in Peel's windows is use, which puts
@@ -389,6 +392,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         Task { try? await Task.sleep(for: .seconds(2)); quit(sender) }
         return .terminateLater
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        MacUpdater.shared.noteTerminating()
+        model?.willTerminate()
+        MacUpdater.shared.launchPendingInstallIfNeeded()
     }
 
     private func quit(_ sender: NSApplication) {

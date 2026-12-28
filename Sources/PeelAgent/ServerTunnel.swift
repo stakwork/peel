@@ -86,12 +86,19 @@ public final class ServerTunnel {
     /// program has that port, until `stop`, or `start` in its place.
     public func retire() { port = nil }
 
-    public func stop() {
-        guard let process else { return }
+    /// Detaches the running tunnel process for shutdown without waiting, so
+    /// several services can be ended in parallel (`endProcesses`).
+    public func detachForStop() -> Process? {
+        guard let process else { return nil }
         self.process = nil
         port = nil
         try? stdin?.fileHandleForWriting.close()
         stdin = nil
+        return process
+    }
+
+    public func stop() {
+        guard let process = detachForStop() else { return }
         endProcess(process.processIdentifier, isRunning: { process.isRunning })
     }
 

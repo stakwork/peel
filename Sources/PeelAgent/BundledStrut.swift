@@ -117,20 +117,30 @@ public final class BundledStrut {
         return try await task.value
     }
 
-    /// Stops it: its stdin closed and SIGTERM, then SIGKILL if it is still
-    /// there after two seconds. Waits, so Peel's quit outlives it. `quietly`
-    /// (quitting, erasing): no `onChange`.
-    public func stop(quietly: Bool = false) {
-        guard let process else { return }
+    /// Detaches the running process for shutdown without waiting: cancels any
+    /// in-flight start, closes stdin, and clears local state so several
+    /// services can be ended in parallel (`endProcesses`).
+    public func detachForStop(quietly: Bool = false) -> Process? {
+        starting?.cancel()
+        starting = nil
+        guard let process else { return nil }
         self.process = nil
         try? stdin?.fileHandleForWriting.close()
         stdin = nil
-        // Gone before it returns, so nothing writes its graph once its folder is moved (`PeelHomeMove`).
-        endProcess(process.processIdentifier, isRunning: { process.isRunning })
         if server != nil {
             server = nil
             if !quietly { onChange?() }
         }
+        return process
+    }
+
+    /// Stops it: its stdin closed and SIGTERM, then SIGKILL if it is still
+    /// there after two seconds. Waits, so Peel's quit outlives it. `quietly`
+    /// (quitting, erasing): no `onChange`.
+    public func stop(quietly: Bool = false) {
+        guard let process = detachForStop(quietly: quietly) else { return }
+        // Gone before it returns, so nothing writes its graph once its folder is moved (`PeelHomeMove`).
+        endProcess(process.processIdentifier, isRunning: { process.isRunning })
     }
 
     private func launch() async throws -> MemoryServer {
@@ -453,13 +463,40 @@ func first<T: Sendable>(of stream: AsyncStream<T>, within timeout: Duration) asy
 /// Ends process `pid`: SIGTERM, then SIGKILL if it is still there after two
 /// seconds; returns once it is gone, or a second after the SIGKILL.
 func endProcess(_ pid: pid_t, isRunning: () -> Bool) {
-    guard isRunning() else { return }
-    kill(pid, SIGTERM)
-    let deadline = Date.now.addingTimeInterval(2)
-    while isRunning(), Date.now < deadline { usleep(50_000) }
-    if isRunning() { kill(pid, SIGKILL) }
-    let killed = Date.now.addingTimeInterval(1)
-    while isRunning(), Date.now < killed { usleep(10_000) }
+    endProcesses([(pid: pid, isRunning: isRunning)], sigtermTimeout: 2, sigkillTimeout: 1)
+}
+
+/// Ends every running process in `targets` in parallel: SIGTERM to all, then
+/// SIGKILL to any still running after `sigtermTimeout`, returning once all
+/// are gone or `sigkillTimeout` after the SIGKILL.
+public func endProcesses(
+    _ targets: [(pid: pid_t, isRunning: () -> Bool)],
+    sigtermTimeout: TimeInterval = 1.5,
+    sigkillTimeout: TimeInterval = 0.5
+) {
+    let active = targets.filter { $0.isRunning() }
+    guard !active.isEmpty else { return }
+    for target in active { kill(target.pid, SIGTERM) }
+    let deadline = Date.now.addingTimeInterval(sigtermTimeout)
+    while active.contains(where: { $0.isRunning() }), Date.now < deadline { usleep(50_000) }
+    let survivors = active.filter { $0.isRunning() }
+    guard !survivors.isEmpty else { return }
+    for target in survivors { kill(target.pid, SIGKILL) }
+    let killed = Date.now.addingTimeInterval(sigkillTimeout)
+    while survivors.contains(where: { $0.isRunning() }), Date.now < killed { usleep(10_000) }
+}
+
+/// Ends every running `Process` in parallel under one shared timeout.
+public func endProcesses(
+    _ processes: [Process],
+    sigtermTimeout: TimeInterval = 1.5,
+    sigkillTimeout: TimeInterval = 0.5
+) {
+    endProcesses(
+        processes.map { process in (pid: process.processIdentifier, isRunning: { process.isRunning }) },
+        sigtermTimeout: sigtermTimeout,
+        sigkillTimeout: sigkillTimeout
+    )
 }
 
 /// Lines from chunks of a pipe's output, read on Foundation's own queue

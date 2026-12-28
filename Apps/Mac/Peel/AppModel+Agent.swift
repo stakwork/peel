@@ -97,12 +97,15 @@ final class MacAgent: AgentHost {
         appPlaces = [:]
         stopMove()
         deviceCards.close()
-        agentBridge.stop()
-        server.close()
         addingApp.close()
-        strut?.stop(quietly: true)
         homeSyncTriggers = nil
-        homeClient?.stop(quietly: true)
+        let processes = [
+            agentBridge.detachForStop(),
+            server.detachForClose(),
+            strut?.detachForStop(quietly: true),
+            homeClient?.detachForStop(quietly: true),
+        ].compactMap { $0 }
+        endProcesses(processes)
     }
 
     /// Cancels a Peel Home move under way; its mark stays, and the account

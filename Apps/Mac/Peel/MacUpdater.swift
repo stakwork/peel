@@ -12,11 +12,27 @@ final class MacUpdater {
 
     /// The download build's feed (`MacUpdate.feed`); nil in every other build.
     let feed = MacUpdate.feed
+    /// Runs app shutdown (`model.willTerminate()`) if the restart-to-update
+    /// fallback timer has to exit directly because macOS ignored or stalled
+    /// `NSApp.terminate(nil)`.
+    var onFallbackTerminate: (@MainActor () -> Void)?
+
+    private struct PendingInstall {
+        let current: URL
+        let new: URL
+    }
+
     private var started = false
     private var checking = false
     private var downloading = false
     private var reportOutcome = false
+    private var pendingInstall: PendingInstall?
+    private var terminating = false
+    private var replaceLaunched = false
     private static let log = Logger(subsystem: "dev.peel.mac", category: "update")
+    /// Fallback exit delay if macOS ignores or stalls `NSApp.terminate(nil)`
+    /// (exceeds `applicationShouldTerminate`'s 2 s call-end cap).
+    private static let terminateFallbackDelay: Duration = .seconds(5)
 
     /// Looks at the feed now and once a day after.
     func start() {
@@ -35,7 +51,7 @@ final class MacUpdater {
     /// image instead. `asked`: from the menu, so "up to date", "downloading"
     /// and a failure are said too.
     func check(asked: Bool) async {
-        guard let feed else { return }
+        guard let feed, pendingInstall == nil else { return }
         if downloading {
             if asked {
                 reportOutcome = true
@@ -85,11 +101,58 @@ final class MacUpdater {
                 try? FileManager.default.removeItem(at: new.deletingLastPathComponent())
                 return
             }
-            try MacUpdate.replace(app, with: new, after: getpid())
-            NSApp.terminate(nil)
+            beginRestartToUpdate(current: app, new: new)
         } catch {
             Self.log.error("update: \(String(describing: error), privacy: .public)")
             if reportOutcome { _ = alert(String(localized: "Couldn't update Peel"), detail: String(describing: error)) }
+        }
+    }
+
+    /// Hides Peel's windows immediately, defers `NSApp.terminate(nil)` to the
+    /// next run-loop turn so `NSAlert.runModal()` finishes tearing down its
+    /// modal session first, and arms a fallback exit if macOS ignores or stalls
+    /// termination. The background swap script (`MacUpdate.replace`) is not
+    /// spawned here — it starts only once shutdown is underway
+    /// (`launchPendingInstallIfNeeded`).
+    private func beginRestartToUpdate(current: URL, new: URL) {
+        pendingInstall = PendingInstall(current: current, new: new)
+        replaceLaunched = false
+        NSApp.hide(nil)
+        for window in NSApp.windows {
+            window.orderOut(nil)
+        }
+        DispatchQueue.main.async {
+            NSApp.terminate(nil)
+        }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.terminateFallbackDelay)
+            guard let self, !self.terminating else { return }
+            Self.log.warning("update: NSApp.terminate did not complete in time; running fallback exit")
+            self.noteTerminating()
+            self.onFallbackTerminate?()
+            self.launchPendingInstallIfNeeded()
+            exit(0)
+        }
+    }
+
+    /// Marks that macOS shutdown (`applicationWillTerminate`) has started,
+    /// disarming the restart-to-update fallback timer.
+    func noteTerminating() {
+        terminating = true
+    }
+
+    /// Spawns the background swap script at most once, only after shutdown is
+    /// actually underway, so a cancelled or refused quit never leaves an armed
+    /// `/bin/sh` script watching this PID.
+    func launchPendingInstallIfNeeded() {
+        guard !replaceLaunched, let pending = pendingInstall else { return }
+        replaceLaunched = true
+        pendingInstall = nil
+        do {
+            try MacUpdate.replace(pending.current, with: pending.new, after: getpid())
+        } catch {
+            Self.log.error("update replace failed: \(String(describing: error), privacy: .public)")
+            try? FileManager.default.removeItem(at: pending.new.deletingLastPathComponent())
         }
     }
 

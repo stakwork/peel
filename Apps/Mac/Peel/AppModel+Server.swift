@@ -38,10 +38,11 @@ final class ServerState {
     /// The connecting under way, and which one it is: an older one's end changes nothing.
     @ObservationIgnored var opening: Task<Void, Never>?
 
-    func close() {
+    /// Detaches the tunnel process for parallel shutdown without waiting.
+    func detachForClose() -> Process? {
         opening?.cancel()
         opening = nil
-        tunnel?.stop()
+        let running = tunnel?.detachForStop()
         lookDoor = nil
         owner?.close()
         owner = nil
@@ -55,6 +56,13 @@ final class ServerState {
         adding = false
         addingPerson = false
         showingDetails = false
+        return running
+    }
+
+    func close() {
+        if let running = detachForClose() {
+            endProcesses([running], sigtermTimeout: 2, sigkillTimeout: 1)
+        }
     }
 }
 

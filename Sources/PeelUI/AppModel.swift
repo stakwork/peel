@@ -488,6 +488,9 @@ public final class AppModel {
     @ObservationIgnored public private(set) lazy var webPresenter = platform.web(profile)
     /// The agent's tools, memory and automations, where the platform has them.
     public var agentHost: (any AgentHost)? { platform.agent }
+    /// Ensures `willTerminate()` runs at most once even if both AppDelegate and
+    /// a restart-to-update fallback exit invoke it.
+    @ObservationIgnored private var didTerminate = false
 
     /// The app's own account keeps its words in the Keychain. Launching with
     /// `-profile <name>` opens a development profile instead, whose words sit in
@@ -1247,10 +1250,19 @@ public final class AppModel {
     }
 
     /// Peel is quitting: what notifications said must not outlive a PIN.
+    /// Runs active-lease teardown and `agentHost?.stop()` in parallel under a
+    /// single short shutdown budget, and is idempotent so both `willTerminate`
+    /// and a restart-to-update fallback exit can invoke it safely.
     public func willTerminate() {
+        guard !didTerminate else { return }
+        didTerminate = true
         Diagnostics.markCleanExit()
-        endActiveLeaseOnQuit()
+        let shutdownDeadline = DispatchTime.now() + .milliseconds(2500)
+        let leaseDone = beginEndActiveLeaseOnQuit()
         agentHost?.stop()
+        if let leaseDone {
+            _ = leaseDone.wait(timeout: shutdownDeadline)
+        }
         platform.pasteboard.clearSecret()
         if profile?.requiresPIN == true { notifier.removeAllDelivered() }
     }

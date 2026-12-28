@@ -137,10 +137,11 @@ extension AppModel {
         }
     }
 
-    /// Quit: ends the lease, blocking the main thread for at most
-    /// `ActiveLease.cap` so the message leaves before the process does.
-    func endActiveLeaseOnQuit() {
-        guard platform.sendsActiveLease, activeLease.isRunning, let engine else { return }
+    /// Starts ending the active lease on a detached task without blocking yet,
+    /// so `willTerminate` can stop background services in parallel before
+    /// waiting for whatever remains of the shutdown budget.
+    func beginEndActiveLeaseOnQuit() -> DispatchSemaphore? {
+        guard platform.sendsActiveLease, activeLease.isRunning, let engine else { return nil }
         activeLease.stop()
         let done = DispatchSemaphore(value: 0)
         // .userInitiated to match the blocked waiter below (avoids priority inversion).
@@ -148,6 +149,13 @@ extension AppModel {
             await ActiveLease.sendInactive(through: engine)
             done.signal()
         }
+        return done
+    }
+
+    /// Quit: ends the lease, blocking the main thread for at most
+    /// `ActiveLease.cap` so the message leaves before the process does.
+    func endActiveLeaseOnQuit() {
+        guard let done = beginEndActiveLeaseOnQuit() else { return }
         _ = done.wait(timeout: .now() + 3)
     }
 

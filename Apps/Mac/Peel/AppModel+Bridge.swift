@@ -58,14 +58,22 @@ final class AgentBridge {
         status = if case .failed = said { said } else { .failed(problem) }
     }
 
-    func stop() {
+    /// Detaches the bridge process for parallel shutdown without waiting.
+    func detachForStop() -> Process? {
         starting?.cancel()
         starting = nil
         strut = nil
         pairing = false
         runFailure = nil
-        bridge?.stop(quietly: true)
+        let running = bridge?.detachForStop(quietly: true)
         status = .off
+        return running
+    }
+
+    func stop() {
+        if let running = detachForStop() {
+            endProcesses([running], sigtermTimeout: 2, sigkillTimeout: 1)
+        }
     }
 }
 

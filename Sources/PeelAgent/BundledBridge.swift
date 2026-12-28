@@ -253,15 +253,22 @@ public final class BundledBridge: CustomReflectable {
         throw PeelError(String(localized: "The agent's account did not register in \(Int(timeout.components.seconds)) seconds.", table: "Shared"))
     }
 
+    /// Detaches the running bridge process for shutdown without waiting, so
+    /// several services can be ended in parallel (`endProcesses`).
+    public func detachForStop(quietly: Bool = false) -> Process? {
+        starting?.cancel()
+        guard let process else { return nil }
+        try? stdin?.fileHandleForWriting.close()
+        clear(quietly: quietly)
+        return process
+    }
+
     /// Stops it: its stdin closed, SIGTERM, then SIGKILL if it is still there
     /// after two seconds. Waits, so Peel's quit outlives it. `quietly`
     /// (quitting, erasing): no `onChange`.
     public func stop(quietly: Bool = false) {
-        starting?.cancel()
-        guard let process else { return }
-        try? stdin?.fileHandleForWriting.close()
+        guard let process = detachForStop(quietly: quietly) else { return }
         endProcess(process.processIdentifier, isRunning: { process.isRunning })
-        clear(quietly: quietly)
     }
 
     /// Nothing running: what a stop or runner's own end leaves.

@@ -1,2 +1,2 @@
-# stakwork/strut main at #1490 (14dd1ef), 2026-12-24: after #1488, 2 merged PRs, #1483 (Jamie in another app) and #1490 (an app's page plays a large recording, and a downloaded app keeps its data on the server it came from).
-14dd1ef4e65bc6016cf21035f16d4df32c7a00a2
+# stakwork/strut main at #1511 (3f42117), 2026-12-27: after #1490, 13 merged PRs, among them #1496 (Jamie's own app reads the person's private pages, and links that open Peel can be clicked), #1492 (an update never replaces a package from somewhere else) and #1511 (a web link leaves only on the person's click).
+3f421179f47901eb96f7d5279fb03e0de8d4dad4

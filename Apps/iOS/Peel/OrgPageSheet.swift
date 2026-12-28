@@ -596,9 +596,12 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
 
     /// Where the page may go: anywhere in the server's strut's UI; its own
     /// frames (`srcdoc`, and a data or blob frame, never as the whole page);
-    /// a link elsewhere out to the system, only from strut's own page (never
-    /// from a frame in it, which is the server's or an agent's) and only on the
-    /// person's own tap; a download only of strut's own page, never of a
+    /// a page of the web in a frame strut's own page puts up (its side
+    /// panel), which then goes where it likes in that frame but never to
+    /// strut, where the person is signed in; any other link elsewhere out to
+    /// the system, only from strut's own page or that page of the web (never
+    /// from any other frame, which is the server's or an agent's) and only on
+    /// the person's own tap; a download only of strut's own page, never of a
     /// frame in it (`OrgPageRules.mayDownload`), saved in a folder of its own
     /// and handed to the share sheet; and no other scheme.
     @MainActor final class Delegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
@@ -657,7 +660,8 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
                     served: page.serves(url)) ? .download : .cancel
             }
             let mainFrame = action.targetFrame?.isMainFrame ?? true
-            if page.serves(url) { return .allow }
+            let fromWeb = !mainFrame && action.isFromWeb(in: webView)
+            if page.serves(url) { return fromWeb ? .cancel : .allow }
             switch scheme {
             case "about":
                 // The page's own frame (`srcdoc`).
@@ -665,6 +669,8 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
             case "data", "blob":
                 return mainFrame ? .cancel : .allow
             case "http", "https":
+                // Never an app's own frame: an address can carry what the app read.
+                if !mainFrame, fromWeb || action.sourceFrame.isMainFrame { return .allow }
                 if action.navigationType == .linkActivated { follow(url, from: action, in: webView) }
                 return .cancel
             case "otpauth", "otpauth-migration":
@@ -912,12 +918,12 @@ fileprivate struct OrgWebView<Page: PhonePage>: UIViewRepresentable {
             webView.load(page.request(at: webView.url) ?? page.request)
         }
 
-        /// Only from strut's own page and on the person's own tap: a script's
-        /// `click()` is `linkActivated` too, and a frame holds what the server
-        /// or an agent wrote.
+        /// Only from strut's own page, or a page of the web in its side panel,
+        /// and on the person's own tap: a script's `click()` is `linkActivated`
+        /// too, and any other frame holds what the server or an agent wrote.
         private func follow(_ url: URL, from action: WKNavigationAction, in webView: WKWebView) {
-            guard action.sourceFrame.isMainFrame, (webView as? TouchWebView)?.personActed == true,
-                  url.scheme == "https" || url.scheme == "http" else { return }
+            guard action.sourceFrame.isMainFrame || action.isFromWeb(in: webView),
+                  (webView as? TouchWebView)?.personActed == true, url.scheme == "https" || url.scheme == "http" else { return }
             UIApplication.shared.open(url)
         }
     }

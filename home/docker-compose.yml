@@ -19,7 +19,7 @@ services:
   setup:
     # strut's image, running `strut move serve` (setup.sh): the move is
     # strut's own (its AGENTS.md, "Moving strut to another host").
-    image: ${STRUT_IMAGE:-ghcr.io/stakwork/strut:14dd1ef@sha256:ded62357e2e0880773fc16e2acc52c021bd2d66cab5bff31ce156ff469736fd8}
+    image: ${STRUT_IMAGE:-ghcr.io/stakwork/strut:3f42117@sha256:2be636f7d723912584caa0d51c10936302903a9ad34a114cbc11125122560664}
     restart: unless-stopped
     entrypoint: ["sh", "/setup.sh"]
     # The image's check is strut's /health, which setup doesn't serve.
@@ -58,7 +58,7 @@ services:
     # commit (PeelHomeTests.theBoxBundleRunsTheStrutPeelShips fails when
     # they differ). The image carries Ladybug's extensions, so strut starts
     # with no download.
-    image: ${STRUT_IMAGE:-ghcr.io/stakwork/strut:14dd1ef@sha256:ded62357e2e0880773fc16e2acc52c021bd2d66cab5bff31ce156ff469736fd8}
+    image: ${STRUT_IMAGE:-ghcr.io/stakwork/strut:3f42117@sha256:2be636f7d723912584caa0d51c10936302903a9ad34a114cbc11125122560664}
     restart: unless-stopped
     entrypoint: ["sh", "/gate.sh", "strut", "docker-entrypoint.sh"]
     command: ["node", "--import", "tsx", "build/server.js"]

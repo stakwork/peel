@@ -2,13 +2,22 @@ import Foundation
 
 /// What an `OrgPageRequest`'s web view may save, and how it words a page
 /// that did not load: plain rules, without WebKit's types, which the iPhone's
-/// sheet applies (`OrgPageSheet`).
+/// sheet (`OrgPageSheet`) and the Mac's strut pages (`StrutPage`) apply.
 public enum OrgPageRules {
     /// Whether a navigation may become a download: only strut's own page
     /// (the main frame, started by the main frame, on the server's strut's UI),
     /// never a frame in it, which holds what the server or an agent wrote.
     public static func mayDownload(isMainFrame: Bool, sourceIsMainFrame: Bool, served: Bool) -> Bool {
         isMainFrame && sourceIsMainFrame && served
+    }
+
+    /// Whether a frame in strut's `page` holds a page of the web, as strut's
+    /// side panel opens beside an app, by the frame's origin
+    /// (`PageMedia.origin`). An app's frame, or a file's, has none, and
+    /// strut's own has the page's.
+    public static func isWeb(frame origin: String?, in page: URL?) -> Bool {
+        guard let origin, origin.hasPrefix("https://") || origin.hasPrefix("http://") else { return false }
+        return page.flatMap(OrgPageRequest.origin(of:)).map { $0 != origin } ?? false
     }
 
     /// The name a download is saved as: what a server suggested, cut to its

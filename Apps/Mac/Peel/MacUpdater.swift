@@ -86,7 +86,7 @@ final class MacUpdater {
                 return
             }
             try MacUpdate.replace(app, with: new, after: getpid())
-            NSApp.terminate(nil)
+            NSApp.terminateFromTask()
         } catch {
             Self.log.error("update: \(String(describing: error), privacy: .public)")
             if reportOutcome { _ = alert(String(localized: "Couldn't update Peel"), detail: String(describing: error)) }

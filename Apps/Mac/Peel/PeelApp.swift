@@ -397,6 +397,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sender.reply(toApplicationShouldTerminate: true)
     }
 }
+
+extension NSApplication {
+    /// Quits from a `Task`. `terminate` called straight from one holds the
+    /// main queue while it waits for `applicationShouldTerminate`'s reply,
+    /// so the goodbye and its two-second limit never run and Peel freezes.
+    /// The run loop calls it off that queue.
+    func terminateFromTask() {
+        RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+    }
+}
 #endif
 
 struct RootView: View {

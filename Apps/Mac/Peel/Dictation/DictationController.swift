@@ -166,7 +166,7 @@ final class DictationController {
             // After Peel has quit, so `-n` opens a new instance rather than none.
             relaunch.arguments = ["-c", "sleep 1; /usr/bin/open -n \"$0\"", Bundle.main.bundlePath]
             try? relaunch.run()
-            NSApp.terminate(nil)
+            NSApp.terminateFromTask()
         }
     }
 

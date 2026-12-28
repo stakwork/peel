@@ -175,7 +175,7 @@ final class OffscreenDriver {
         } catch {
             Offscreen.log("drive: failed at line \(line): \(error)")
         }
-        NSApp.terminate(nil)
+        NSApp.terminateFromTask()
     }
 
     private var main: NSWindow? { NSApp.windows.first { $0.isVisible && $0.canBecomeMain } }

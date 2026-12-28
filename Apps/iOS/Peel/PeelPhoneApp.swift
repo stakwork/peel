@@ -10,6 +10,7 @@ struct PeelPhoneApp: App {
     @UIApplicationDelegateAdaptor(PeelAppDelegate.self) private var appDelegate
     @State private var model: AppModel
     @State private var router: PhoneRouter
+    @AppStorage(AppearanceMode.key) private var appearance = AppearanceMode.defaultValue
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -47,6 +48,10 @@ struct PeelPhoneApp: App {
                 .environment(model)
                 .environment(router)
                 .tint(Theme.accent)
+                .preferredColorScheme(appearance.colorScheme)
+                .onChange(of: appearance, initial: true) { _, mode in
+                    mode.applyToWindows()
+                }
                 .task { await model.start() }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
@@ -56,6 +61,7 @@ struct PeelPhoneApp: App {
                     @unknown default: break
                     }
                     if phase == .active {
+                        appearance.applyToWindows()
                         model.becameActive()
                         // A worker's invite copied by strut's join page, once a process (`takeClipboardInvite`).
                         router.takeClipboardInvite()

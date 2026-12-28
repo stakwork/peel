@@ -68,6 +68,7 @@ struct AccountView: View {
             SettingsSection {
                 NameRow()
                 TimeZoneRow()
+                AppearanceRow()
                 AutoDownloadMediaRow()
                 CompressVideosRow()
                 VoiceModeRow()
@@ -169,7 +170,7 @@ extension AccountPage {
     /// What each category holds, for the search: the labels of its rows.
     private var keywords: [String] {
         switch self {
-        case .profile: ["name", "photo", "picture", "contact info", "QR code", "time zone", "server", "public key"]
+        case .profile: ["name", "photo", "picture", "contact info", "QR code", "time zone", "appearance", "theme", "light", "dark", "server", "public key"]
         case .payments: ["balance", "sats", "confirm payments", "boost amount"]
         case .assistant: ["agent", "provider", "API key", "model", "own account", "always allowed", "may post as you",
                           "revoke", "old assistant chats"]
@@ -871,6 +872,24 @@ private struct VoiceModeRow: View {
                 }
                 Text("Open Peel on a mic and a text box. The grid icon at the top right turns Voice Mode off.")
                     .muted()
+            }
+        }
+    }
+}
+
+private struct AppearanceRow: View {
+    @AppStorage(AppearanceMode.key) private var appearance = AppearanceMode.defaultValue
+
+    var body: some View {
+        Fact(String(localized: "Appearance")) {
+            SettingDropdown(
+                selection: appearance,
+                options: AppearanceMode.allCases.map { ($0, $0.label) }
+            ) { mode in
+                appearance = mode
+                #if os(macOS)
+                mode.applyToApplication()
+                #endif
             }
         }
     }

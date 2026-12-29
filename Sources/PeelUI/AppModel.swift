@@ -999,6 +999,24 @@ public final class AppModel {
         return conversations.first { $0.chat == chat }?.isTribe == false
     }
 
+    /// Whether every member's links in the tribe `chat` may load: you turned
+    /// its link previews on (`showsLinkPreviews(in:)`), while Auto download
+    /// media is on. What an agent wrote still never loads (`ChatRow`).
+    private func loadsTribeLinks(in chat: String) -> Bool {
+        autoDownloadsMedia && isTribe(chat) && tribesShowingLinks.contains(chat)
+    }
+
+    /// Whether the tribe `chat`'s link previews are on (tribe details): off unless turned on.
+    public func showsLinkPreviews(in chat: String) -> Bool {
+        tribesShowingLinks.contains(chat)
+    }
+
+    /// Turns the tribe `chat`'s link previews on or off, on every device of the account.
+    public func setLinkPreviews(_ on: Bool, in chat: String) async throws {
+        try await signedIn().setLinkPreviews(on, in: chat)
+        if on { tribesShowingLinks.insert(chat) } else { tribesShowingLinks.remove(chat) }
+    }
+
     /// Works the rows out again when who they name changed (your profile,
     /// the contact), not only when the messages did.
     public func rebuildRows() {
@@ -1019,7 +1037,7 @@ public final class AppModel {
             requests: timeline.requests, purchases: timeline.purchases, liveLocations: timeline.liveLocations,
             inTribe: isTribe(chat), people: people(in: chat),
             callServer: calls.server, newAfter: newMessagesAfter(in: chat), approvals: waitingCards[chat] ?? [:],
-            agentDM: chat == agentChat, contactLinks: loadsContactLinks(in: chat)
+            agentDM: chat == agentChat, contactLinks: loadsContactLinks(in: chat), tribeLinks: loadsTribeLinks(in: chat)
         ), in: chat)
         agentUnanswered = chat == agentChat && timelineReachesNewest ? AgentDM.unanswered(in: timeline.messages) : nil
         // Setting the same rows still redraws the list and diffs every row.
@@ -1036,7 +1054,8 @@ public final class AppModel {
             liveLocations: thread.liveLocations,
             inTribe: isTribe(open.chat), people: people(in: open.chat), callServer: calls.server,
             threadRoot: open.uuid, original: thread.original,
-            newAfter: newMessagesAfter(in: open.chat), contactLinks: loadsContactLinks(in: open.chat)
+            newAfter: newMessagesAfter(in: open.chat), contactLinks: loadsContactLinks(in: open.chat),
+            tribeLinks: loadsTribeLinks(in: open.chat)
         ), in: open.chat)
         if rows != threadRows { threadRows = rows }
     }
@@ -1838,6 +1857,12 @@ public final class AppModel {
     /// The colours other devices gave people and chats, by colour key, as
     /// `#rrggbb` (`Engine.syncedColours`).
     public private(set) var syncedColours: [String: String] = [:]
+
+    /// The tribes whose members' links show their pages' titles and icons,
+    /// as you chose here or on another device (`Engine.tribesShowingLinks`).
+    public private(set) var tribesShowingLinks: Set<String> = [] {
+        didSet { if tribesShowingLinks != oldValue { rebuildRows() } }
+    }
     /// The file says Face ID is on on another device and it is off here:
     /// You offers to turn it on, with a face (`turnOnBiometrics`).
     public internal(set) var biometricsOffered = false
@@ -1889,10 +1914,12 @@ public final class AppModel {
     /// Read when an account opens and on every `.preferencesChanged`.
     private func refreshSyncedPreferences(_ engine: Engine) async {
         let colours = (try? await engine.syncedColours()) ?? [:]
+        let showingLinks = (try? await engine.tribesShowingLinks()) ?? []
         let wish = try? await engine.biometricWish()
         let adoptable = await engine.agentCredentialAdoptable
         guard self.engine === engine else { return }
         if colours != syncedColours { syncedColours = colours }
+        tribesShowingLinks = showingLinks
         agentKeyAvailable = adoptable
         await refreshAuthenticatorIfUnlocked(engine)
         guard self.engine === engine else { return }
@@ -2047,6 +2074,7 @@ public final class AppModel {
         senderZoneCache = [:]
         agentNameFollow.reset()
         syncedColours = [:]
+        tribesShowingLinks = []
         biometricsOffered = false
         agentKeyAvailable = false
         lockAuthenticator()

@@ -84,4 +84,50 @@ struct LinkPreviewRowTests {
         #expect(loading(model.chatRows) == ["mine https://b.example"])
         await engine.close()
     }
+
+    /// A tribe whose link previews you turned on: every member's links load,
+    /// still never what an agent wrote nor a message of more than ten links.
+    /// Off again, or with Auto download media off, none do. The choice is the
+    /// account's (`peel.link_previews`), and is a tribe's alone.
+    @Test func aTribeYouTrustShowsItsMembersLinks() async throws {
+        let storage = try registeredStorage(profile), engine = try testEngine(storage)
+        let (tribe, friend) = (key2G, key3G)
+        try storage.save([Tribe(pubkey: tribe, host: "tribes.test")])
+        var said: [Message] = []
+        func say(_ text: String, metadata: String? = nil) throws {
+            let n = said.count + 1
+            var fields = ["content": text]
+            fields["metadata"] = metadata
+            said.append(.fixture(uuid: uuid(n), serverIndex: Int64(n), chat: tribe, fromMe: false, sender: sender(alias: "x"),
+                                 body: try Engine.json(fields), content: text, timestamp: Int64(n) * 600_000))
+        }
+        try say("a member's https://a.example")
+        try say("https://c.example", metadata: MessageMetadata.noPreviews)
+        try say("[Agent] https://c.example")
+        try say("a list" + String(repeating: " https://b.example", count: 11))
+        var commit = Storage.Commit()
+        commit.contacts = [(friend, true)]
+        commit.messages = said.map { ($0, trustSender: false, replaces: nil) }
+        _ = try storage.apply(commit)
+
+        let model = AppModel(platform: .stub(), profile: Profile(developmentAt: profile.url))
+        model.phase = .ready
+        await model.attach(engine)
+        try await open(tribe, model)
+        #expect(loading(model.chatRows).isEmpty && !model.showsLinkPreviews(in: tribe))
+
+        try await model.setLinkPreviews(true, in: tribe)
+        #expect(loading(model.chatRows) == ["a member's https://a.example"])
+        #expect(try await engine.tribesShowingLinks() == [tribe])
+        model.autoDownloadsMedia = false
+        #expect(loading(model.chatRows).isEmpty)
+        model.autoDownloadsMedia = true
+
+        try await model.setLinkPreviews(false, in: tribe)
+        #expect(loading(model.chatRows).isEmpty)
+        #expect(try await engine.tribesShowingLinks().isEmpty)
+        // A direct message has its own rule.
+        await #expect(throws: Engine.Failure.self) { try await model.setLinkPreviews(true, in: friend) }
+        await engine.close()
+    }
 }

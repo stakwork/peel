@@ -3541,6 +3541,13 @@ your IP"), now decided and built:
   not to do, not who wrote it, though only these carry it. Only with a link, because it adds about 50
   bytes, and a body past some 570 goes in parts that each pay a tribe's price (phase 2, item 6).
   `[Agent] ` alone counts too, for older Peels.
+- **A tribe you trust** (2026-12-29, Tom): tribe details on the Mac and the iPhone have "Show link
+  previews", off for every tribe until turned on, with what it costs under it (the site sees your
+  address and when you read). On, every member's links load there (`ChatRow.rows(tribeLinks:)`), with
+  no "written to": an agent's words and a message of more than ten links still never do, and Auto
+  download media off still stops them all. It is the account's, on all its devices: a Peel-only
+  `peel.link_previews` item per tribe (`Preference.linkPreviews`, `Engine.setLinkPreviews(_:in:)`,
+  read again on every `.preferencesChanged`). A tribe's alone; a direct message keeps its own rule.
 - **From where** (`LinkPreview`): a photo's rules (`Web.isPublic`, `Web.publicOnly`), for the page,
   every redirect and the icon: public https hosts only, no cookies, nothing on disk.
 - **How much:** the first 64 KB of the page and an icon of at most 512 KB, in a format sites use,
@@ -3552,10 +3559,11 @@ Checked: the tests below, each seen to fail with its rule taken out; real pages 
 and a real public redirect to this Mac, which did not arrive; the Mac app offscreen and the iPhone app on
 a simulator, on the local stack.
 Two independent reviews found the agent's sends and what the mark costs, the stranger, the cut character
-and the message of many links. Tests: `LinkPreviewTests`, `LinkMetadataTests`, `LinkPreviewRowTests`,
+and the message of many links. Tests: `LinkPreviewTests`, `LinkMetadataTests`, `LinkPreviewRowTests`
+(`aTribeYouTrustShowsItsMembersLinks` for the switch), `PreferencesTests` (`peel.link_previews`),
 `SendToolTests` (the mark).
 
 Open: a contact's link still tells its site this device's address, as their photo does (Auto download
-media turns the link off, not the photo). Titles in private tribes would be one case more in
-`AppModel.loadsContactLinks`; an agent may post there too, so they are left out.
-
+media turns the link off, not the photo). A tribe's members' links load only where you turned its
+link previews on. Previews made by the sender, as Signal makes them, would let every tribe show them
+with no reader's address told: not built.

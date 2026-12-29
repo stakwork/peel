@@ -601,7 +601,8 @@ is a short plan. Update the status and the journal when you finish something.
     rules: public https for the page, its redirects and its icon; bounded)
     and the parser, no networking. Which messages' links load is PeelUI's
     `ChatRow.loadsLinkPreviews` (yours, and those of a contact you have
-    written to, with Auto download media on; never a tribe member's, nor
+    written to, with Auto download media on; a tribe member's only where
+    you turned the tribe's link previews on, `peel.link_previews`; never
     words an agent chose, `Message.keepsLinksUnread`, nor a message of
     more than ten); `LinkPreviewCache`
     keeps them

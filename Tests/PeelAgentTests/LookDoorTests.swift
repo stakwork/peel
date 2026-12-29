@@ -1,4 +1,6 @@
+import AgentKit
 import Foundation
+import os
 import Testing
 @testable import PeelAgent
 @testable import PeelCore
@@ -31,6 +33,19 @@ struct LookDoorTests {
         await #expect(throws: (any Error).self) { try await call(door, token: door.token, body: Data(count: 100_000)) }
     }
 
+    /// A look can't come out as a change, nor the other way.
+    @Test func whatIsAskedForAndWhatIsLookedAtKeepApart() async throws {
+        let door = try await LookDoor(does: { _ in Data("does".utf8) }) { _ in Data("looks".utf8) }
+        defer { door.close() }
+        #expect(try await call(door, token: door.token).1 == Data("looks".utf8))
+        #expect(try await call(door, token: door.token, path: "do").1 == Data("does".utf8))
+        #expect(try await call(door, token: "wrong", path: "do").0 == 403)
+        for step in ServerStep.all {
+            #expect(step.source.contains(step.type == "server/do" ? "${port}/do`" : "${port}/look`"))
+            #expect(step.source.contains(step.type == "server/do" ? #"effect: "write""# : #"effect: "read""#))
+        }
+    }
+
     @Test func eachIsAnotherDoor() async throws {
         let (one, two) = (try await LookDoor { $0 }, try await LookDoor { $0 })
         defer { one.close(); two.close() }
@@ -42,7 +57,7 @@ struct LookDoorTests {
         let config = try #require(try? JSONSerialization.jsonObject(with: Orchestrator.hostConfig()) as? [String: Any])
         let tools = { (agent: String) in (config[agent] as? [String: Any])?["tools"] as? [String] ?? [] }
         for agent in ["orchestrator", "job"] {
-            #expect(Set(["server/questions", "server/ask"]).isSubset(of: tools(agent)))
+            #expect(Set(["server/questions", "server/ask", "server/do"]).isSubset(of: tools(agent)))
             // Told to use them, too: a job with the steps alone read the app's and stopped there.
             let told = (config[agent] as? [String: Any])?["system"] as? String
             #expect(told?.contains(ServerPage.asking) == true)
@@ -51,5 +66,39 @@ struct LookDoorTests {
         #expect(!Orchestrator.commitmentsTools.contains { $0.hasPrefix("server/") })
         // No word of any one kind of server.
         for step in ServerStep.all { #expect(!step.source.lowercased().contains("lightning") && step.source.contains("sealed: true")) }
+    }
+
+    /// In the strut Peel ships: the step for a change comes through the door, and says what the person said.
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: BundledStrut.staged.appending(path: "build/steps/lib/automation/create.js").path)), .timeLimit(.minutes(2)))
+    @MainActor func theStepReadsBackWhatThePersonSaid() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "peel-do-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let strut = try #require(BundledStrut(folder: BundledStrut.staged, data: root.appending(path: "data"), secretKey: FileItem(file: root.appending(path: "strut-key"))))
+        defer { strut.stop(quietly: true) }
+        let server = try await strut.start()
+        let client = AutomationsClient(server: server)
+        try await client.installOrchestrator()
+        let change: AgentKit.JSONValue = ["action": "open-channel", "input": ["sats": 100_000]]
+        func problem() async -> String {
+            do { return "none: \(try await server.run(step: "server/do", change))" } catch { return "\(error)" }
+        }
+        #expect(await problem().hasPrefix("not_connected"))
+
+        let asked = OSAllocatedUnfairLock(initialState: [Data]())
+        let door = try await LookDoor(does: { data in
+            asked.withLock { $0.append(data) }
+            return Data([#"{"status":"done","result":{"txid":"f00d"}}"#, #"{"status":"denied"}"#, #"{"status":"unanswered"}"#, #"{"status":"failed","error":"no_peer"}"#][asked.withLock { $0.count } - 1].utf8)
+        }) { _ in Data() }
+        defer { door.close() }
+        try await client.useLookDoor(door)
+        let done = try await server.run(step: "server/do", change)
+        #expect(done["data"] == ["txid": "f00d"] && done["about"]?.string?.isEmpty == false)
+        for (status, says) in [("denied", "The user declined it, so nothing was done."), ("unanswered", "Nobody answered on the user's Mac, so nothing was done.")] {
+            let told = try await server.run(step: "server/do", change)
+            #expect(told["status"]?.string == status && told["note"]?.string?.hasPrefix(says) == true, "\(told)")
+        }
+        #expect(await problem() == "no_peer")
+        let first = try AgentKit.JSONValue(parsing: String(decoding: try #require(asked.withLock { $0.first }), as: UTF8.self))
+        #expect(first["action"] == "open-channel" && first["input"] == ["sats": 100_000] && first["wake"] == false)
     }
 }

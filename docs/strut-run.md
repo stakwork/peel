@@ -107,7 +107,7 @@ The assistant can look closer at the server (why a payment failed, say) without
 one Touch ID for each look. The person allows it once, for an hour.
 
 1. Its step `server/ask` (`ServerStep`, with `server/questions` for the list) asks
-   Peel through `LookDoor`: one route on 127.0.0.1, at a port and with a token new
+   Peel through `LookDoor`: `POST /look` on 127.0.0.1, at a port and with a token new
    each time, in strut's secrets while there is a server. With several, the step names the one it
    asks, and the list has each one's questions under its name.
 2. Peel reads which looks there are from what the server itself signed, and checks
@@ -156,6 +156,36 @@ bar: a yes to look at one says nothing of another.
 so it always can. A Mac let in with a code needs a permission made with `pass: 1`
 that covers the looks (`strut-run-dev permit --pass 1`). Someone added with **Add a
 person** has no permission, so can't yet.
+
+## The assistant asks for a change
+
+Asked to change something on the server, the assistant uses its step `server/do`, for
+any action of any server: `server/questions` lists them (`actions`), with what each step
+does in its author's words. There is no hour for this. Each one is a request the person
+reads and approves with Touch ID, on the same screen as one from a link.
+
+1. The step asks through `LookDoor`'s other route, `POST /do`. `ServerDoes` answers it. With
+   several servers the step names the one it is for, as a look does.
+2. Peel finds the action in what the server itself signed, checks its author's signature
+   and holds every value to its limits (`DoAsk`). What this Mac's code can't approve, or
+   is no change, the assistant is told at once and the person is not asked.
+3. Peel writes the proposal in the store, so the server's app lists it, and puts it on
+   screen. **What is shown and signed is the copy made here** (`RunDraft`), never the
+   store's: anyone let in to the server can write another in its place. The screen says who asked.
+4. Approve sends the request and closes the screen. The step waits for the server's
+   signed answer, for a minute, and the assistant says how it went.
+
+- **One at a time.** A request on screen, or a question to look, is never replaced: the
+  next waits for it. After three and a half minutes with no answer it closes: strut's step
+  waits under five, for the person and the server together.
+- **A no holds for the turn**, as for a look, and leaves the same `declined/<id>.json`.
+- **No answer is never told as a no.** Approved and then not sent, not answered, answered
+  by someone else, or ended badly halfway, it may have been done: the assistant is told to
+  look before it asks again.
+- **Anything in strut that has the token can ask**, as for a look. All it can do is put a
+  request on screen.
+
+A link still works, for an app's own button and for a person's other Mac.
 
 ## A new kind of server
 

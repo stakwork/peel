@@ -13,18 +13,14 @@ public struct RunLook: Sendable, Equatable, Identifiable {
     public var id: String { action.name }
     public var title: String { action.openTitle }
 
-    /// What the assistant needs to ask for it.
-    var json: SignedJSON {
-        .object(["name": .string(action.name), "title": .string(title),
-                 "input": .object(Dictionary(uniqueKeysWithValues: action.fields.map { ($0.name, $0.json) }))])
-    }
+    var json: SignedJSON { action.json }
 }
 
 /// Why a look was not taken, for the assistant.
 public struct LookProblem: Error, Equatable, CustomStringConvertible {
     public let description: String
 
-    init(_ description: String) { self.description = description }
+    public init(_ description: String) { self.description = description }
 
     public static let away = LookProblem("No server of the user's own is connected to Peel now, or it is not answering.")
     static let notAllowed = LookProblem("""
@@ -133,7 +129,7 @@ public struct LookHour: Sendable, Equatable {
     }
 
     /// 16 random bytes.
-    fileprivate static func nonce() -> String { Data((0..<16).map { _ in UInt8.random(in: .min ... .max) }).hex }
+    static func nonce() -> String { Data((0..<16).map { _ in UInt8.random(in: .min ... .max) }).hex }
 }
 
 extension RunStore {
@@ -143,24 +139,42 @@ extension RunStore {
     /// The looks the server itself says it takes when asked, each one's own
     /// signature checked, that this Mac's permission covers. By name.
     func looks(now: Date = Date()) async throws -> [RunLook] {
+        looks(in: try await authored(now: now))
+    }
+
+    private func looks(in all: [RunAction]) -> [RunLook] {
+        all.filter { $0.level == .look && $0.every == nil && (isOwner || runPermission?.covers(workflow: $0.name) == true) }.map(RunLook.init)
+    }
+
+    /// This Mac's key is the organization's own: a server set up from here.
+    var isOwner: Bool {
+        guard let trust, let mine = runPermission else { return false }
+        return trust.grants.isSatisfied(by: Set(mine.grant.last.holder.keys.map(\.hex)))
+    }
+
+    /// What the assistant can ask, and what it can ask the person to approve.
+    func offers() async throws -> [String: SignedJSON] {
+        let all = try await authored()
+        return ["questions": .array(looks(in: all).map(\.json)), "actions": .array(all.filter(mayApprove).map(\.json))]
+    }
+
+    /// What the server itself says it runs, each one's own signature checked. By name.
+    func authored(now: Date = Date()) async throws -> [RunAction] {
         guard let door, let server = door.server, let signKey = door.signKey, let trust else { throw LookProblem.away }
-        let mine = runPermission
-        let isOwner = mine.map { trust.grants.isSatisfied(by: Set($0.grant.last.holder.keys.map(\.hex))) } ?? false
         guard let info = try await get("servers/\(server)/info.json") else { throw LookProblem.away }
         let body: SignedJSON
         do { body = try RunnerSigned.open(info, kind: "info", server: server, signKey: signKey) } catch { throw LookProblem.away }
-        let listed = (body.object?["workflows"]?.array ?? []).compactMap(\.object).filter { $0["level"] == .string(RunLevel.look.rawValue) }
-        var looks: [RunLook] = []
+        let listed = (body.object?["workflows"]?.array ?? []).compactMap(\.object)
+        var actions: [RunAction] = []
         for one in listed {
-            guard let name = one["name"]?.string, RunNames.isName(name), isOwner || mine?.covers(workflow: name) == true,
+            guard let name = one["name"]?.string, RunNames.isName(name),
                   let data = try await get("servers/\(server)/workflows/\(name).json"),
                   let authored = try? RunAuthored(data, name: name, server: server, trust: trust, now: now),
                   // The one the server runs, not one put in its place.
-                  .string(authored.action.hash) == one["hash"],
-                  authored.action.level == .look, authored.action.every == nil else { continue }
-            looks.append(RunLook(action: authored.action))
+                  .string(authored.action.hash) == one["hash"], .string(authored.action.level.rawValue) == one["level"] else { continue }
+            actions.append(authored.action)
         }
-        return looks.sorted { $0.id < $1.id }
+        return actions.sorted { $0.name < $1.name }
     }
 
     /// What to ask the person for, so the assistant may take `looks` for `hours`.
@@ -181,26 +195,37 @@ extension RunStore {
     /// long as `goOn`: the tunnel's port may be another program's after it.
     func take(_ look: RunLook, _ input: SignedJSON, in hour: LookHour, within: Duration = .seconds(45),
               while goOn: @Sendable () async -> Bool = { true }) async throws -> SignedJSON {
-        guard let door, door.server == hour.server, let signKey = door.signKey else { throw LookProblem.away }
+        guard let door, door.server == hour.server, door.signKey != nil else { throw LookProblem.away }
         let (id, request) = try hour.request(look, input, now: Date())
         try await send(request)
+        return try Self.output(of: try await answer(to: id, on: hour.server, within: within, while: goOn))
+    }
+
+    /// The server's own signed word on the request `id`, waited for until it is done with it.
+    func answer(to id: String, on server: String, within: Duration, while goOn: @Sendable () async -> Bool) async throws -> [String: SignedJSON] {
+        guard let door, door.server == server, let signKey = door.signKey else { throw LookProblem.away }
         let end = ContinuousClock.now + within
         while ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(500))
             guard await goOn() else { throw LookProblem.away }
-            guard let data = try await get("servers/\(hour.server)/results/\(id).json") else { continue }
-            guard let body = try? RunnerSigned.open(data, kind: "result", server: hour.server, signKey: signKey).object,
+            guard let data = try await get("servers/\(server)/results/\(id).json") else { continue }
+            guard let body = try? RunnerSigned.open(data, kind: "result", server: server, signKey: signKey).object,
                   body["id"] == .string(id) else { throw LookProblem("The answer is not signed by the user's server, so it was not used.") }
-            switch body["status"]?.string {
-            case "running": continue
-            case "done": return body["output"] ?? .object([:])
-            default:
-                let error = body["error"]?.object
-                let why = [error?["code"]?.string, error?["message"]?.string].compactMap { $0 }.joined(separator: ": ")
-                throw LookProblem("The server did not do it: " + TextLine.clean(why.isEmpty ? "it gave no reason" : why, max: 500))
-            }
+            if body["status"]?.string != "running" { return body }
         }
         throw LookProblem.slow
+    }
+
+    /// What came of it, or why it was not done.
+    static func output(of body: [String: SignedJSON]) throws(LookProblem) -> SignedJSON {
+        if body["status"]?.string == "done" { return body["output"] ?? .object([:]) }
+        throw LookProblem("The server did not do it: " + why(body))
+    }
+
+    static func why(_ body: [String: SignedJSON]) -> String {
+        let error = body["error"]?.object
+        let why = [error?["code"]?.string, error?["message"]?.string].compactMap { $0 }.joined(separator: ": ")
+        return TextLine.clean(why.isEmpty ? "it gave no reason" : why, max: 500)
     }
 }
 
@@ -277,7 +302,7 @@ public enum LookReply: Sendable, Equatable {
     case denied, stopped, unanswered
     case failed(String)
 
-    /// What there is to ask each of `servers`, by its name on this Mac; one
+    /// What there is to ask each of `servers`, and what it can do, by its name on this Mac; one
     /// with no store is away. One that fails says so beside the others.
     public static func questions(of servers: [(name: String, store: RunStore?)]) async -> LookReply {
         await withTaskGroup(of: (Int, SignedJSON).self) { group in
@@ -285,7 +310,7 @@ public enum LookReply: Sendable, Equatable {
                 group.addTask {
                     do {
                         guard let store = server.store else { throw LookProblem.away }
-                        return (place, .object(["server": .string(server.name), "questions": .array(try await store.looks().map(\.json))]))
+                        return (place, .object(try await store.offers().merging(["server": .string(server.name)]) { $1 }))
                     } catch {
                         return (place, .object(["server": .string(server.name), "error": .string("\(error)")]))
                     }

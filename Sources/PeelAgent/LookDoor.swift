@@ -4,7 +4,8 @@ import os
 import PeelCore
 
 /// Where this Mac's own strut asks Peel for a closer look at the person's
-/// server (docs/strut-run.md, "An hour of looking"): one `POST /look` on
+/// server, or for something done there (docs/strut-run.md, "An hour of looking"
+/// and "The assistant asks for a change"): `POST /look` and `POST /do` on
 /// 127.0.0.1, at a port and with a token new each time, which strut alone is
 /// given (`AutomationsClient.useLookDoor`). Never over Sphinx, as a device
 /// request is: an answer can be a megabyte, and only this Mac may ask.
@@ -18,14 +19,15 @@ public final class LookDoor: Sendable {
     public let port: Int
     let token: String
 
-    public init(_ handler: @escaping Handler) async throws {
+    public init(does: @escaping Handler = { _ in Data() }, _ looks: @escaping Handler) async throws {
+        let handlers = ["POST /look HTTP/1.1": looks, "POST /do HTTP/1.1": does]
         let token = try BundledStrut.newKey()
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let listener = try NWListener(using: parameters)
         listener.newConnectionHandler = { connection in
             connection.start(queue: .global(qos: .userInitiated))
-            Task { await Self.serve(connection, token: token, handler) }
+            Task { await Self.serve(connection, token: token, handlers) }
         }
         let ready = OSAllocatedUnfairLock(initialState: false)
         let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
@@ -49,7 +51,7 @@ public final class LookDoor: Sendable {
 
     deinit { listener.cancel() }
 
-    private static func serve(_ connection: NWConnection, token: String, _ handler: Handler) async {
+    private static func serve(_ connection: NWConnection, token: String, _ handlers: [String: Handler]) async {
         // One that never says what it wants is not held.
         let late = Task {
             try await Task.sleep(for: .seconds(10))
@@ -59,7 +61,7 @@ public final class LookDoor: Sendable {
         late.cancel()
         guard let request else { return connection.cancel() }
         // A page in a browser can reach this port, and has no token.
-        guard request.line == "POST /look HTTP/1.1", request.headers["authorization"] == "Bearer \(token)" else {
+        guard let handler = handlers[request.line], request.headers["authorization"] == "Bearer \(token)" else {
             return send(Data(), status: "403 Forbidden", on: connection)
         }
         send(await handler(request.body), status: "200 OK", on: connection)

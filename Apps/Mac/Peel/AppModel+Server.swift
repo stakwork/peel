@@ -500,9 +500,11 @@ extension AppModel {
 
     /// strut's steps can ask about any server, through one door.
     private func openLookDoor(_ client: AutomationsClient) async throws {
-        try await servers.inTurn { [servers, runApprovals] in
+        try await servers.inTurn { [servers, runApprovals, serverDoes] in
             guard servers.lookDoor == nil, servers.all.contains(where: { $0.tunnel?.port != nil }) else { return }
-            let door = try await LookDoor { [weak runApprovals] in await runApprovals?.answer($0) ?? Data() }
+            let door = try await LookDoor(does: { [weak serverDoes] in await serverDoes?.answer($0) ?? Data() }) { [weak runApprovals] in
+                await runApprovals?.answer($0) ?? Data()
+            }
             try await client.useLookDoor(door)
             servers.lookDoor = door
         }

@@ -23,6 +23,14 @@ public final class RunApprovals {
         case refused(String)
     }
 
+    /// How a request the assistant put on screen ended there.
+    enum Ending: Equatable {
+        case sent, declined, unanswered
+        /// Approved, and it may or may not have reached the server.
+        case unsure
+        case refused(String)
+    }
+
     /// What the screen shows; nil for no screen.
     public private(set) var stage: Stage?
     public private(set) var servers: [RunServer] = []
@@ -35,6 +43,10 @@ public final class RunApprovals {
     @ObservationIgnored private var waiting: URL?
     @ObservationIgnored private var keeper: (any ApprovalKeeper)?
     @ObservationIgnored private var work: Task<Void, Never>?
+    /// The assistant, waiting for the request it put on screen (`ask`).
+    private var asker: CheckedContinuation<Ending, Never>?
+    /// The request on screen is there because the assistant asked, and not for a link the person opened.
+    public var isAssistants: Bool { asker != nil }
     /// Counts what is on screen: an answer for one that is gone is dropped.
     @ObservationIgnored private var turn = 0
 
@@ -107,10 +119,44 @@ public final class RunApprovals {
             let problem: RunProblem = servers.contains { $0.reached != nil } ? .permissionForOtherServer : .noPermission
             return leave(.refused(problem.description))
         }
-        leave(.reading(link))
+        read(link, on: named)
+    }
+
+    /// Puts the assistant's request on `server` on screen as `take` does one of a link, and
+    /// says how it ended. Only its caller sees to it that nothing else is there.
+    func ask(_ draft: RunDraft, on server: RunServer) async -> Ending {
+        guard servers.contains(where: { $0 === server }), stage == nil else { return .unanswered }
+        // The isolation named, as in `ServerLooks.decide`.
+        return await withCheckedContinuation(isolation: MainActor.shared) {
+            asker = $0
+            read(draft.link, on: [server], draft)
+        }
+    }
+
+    /// Nobody answered the assistant's request in time: it goes. One being
+    /// approved or sent stays, and the assistant is told that nobody knows.
+    func giveUp(_ link: RunApprovalLink) {
+        switch stage {
+        case .reading(link): leave(nil)
+        case .asking(let review, _) where review.link == link: leave(nil)
+        case .approving(let review) where review.link == link: end(.unsure)
+        case .unsent(let review, _, _) where review.link == link: end(.unsure)
+        default: break
+        }
+    }
+
+    private func end(_ ending: Ending) {
+        asker?.resume(returning: ending)
+        asker = nil
+    }
+
+    private func read(_ link: RunApprovalLink, on named: [RunServer], _ draft: RunDraft? = nil) {
+        show(.reading(link))
+        // Removed meanwhile, it goes too.
+        if named.count == 1 { asking = named[0] }
         let turn = turn
         work = Task {
-            let (server, found) = await find(link, on: named)
+            let (server, found) = await find(link, on: named, draft)
             guard turn == self.turn else { return }
             switch found {
             case .success(var review):
@@ -118,20 +164,20 @@ public final class RunApprovals {
                 asking = server
                 stage = .asking(review, problem: nil)
             case .failure(let problem):
-                stage = .refused(PeelError.noted(problem == .ranOut ? ranOut(link, on: server) : problem))
+                refuse(PeelError.noted(problem == .ranOut ? ranOut(link, on: server) : problem))
             }
         }
     }
 
     /// Two servers may go by one name, and the link says no more: the one that
     /// has the request. When none can show it, the one that says most of why.
-    private func find(_ link: RunApprovalLink, on named: [RunServer]) async -> (RunServer, Result<RunReview, RunProblem>) {
+    private func find(_ link: RunApprovalLink, on named: [RunServer], _ draft: RunDraft?) async -> (RunServer, Result<RunReview, RunProblem>) {
         let asked = named.map { ($0.reached, try? $0.keeper.publicKey()) }
         return await withTaskGroup(of: (Int, Result<RunReview, RunProblem>).self) { group in
             for (place, (store, key)) in asked.enumerated() {
                 group.addTask {
                     guard let store else { return (place, .failure(.noPermission)) }
-                    do throws(RunProblem) { return (place, .success(try await store.review(link, key: key))) } catch { return (place, .failure(error)) }
+                    do throws(RunProblem) { return (place, .success(try await store.review(link, key: key, draft: draft))) } catch { return (place, .failure(error)) }
                 }
             }
             func weight(_ problem: RunProblem) -> Int {
@@ -177,7 +223,7 @@ public final class RunApprovals {
     public func sendAgain(at now: Date = Date()) {
         guard case .unsent(let review, let request, _) = stage, let server = asking else { return }
         // The store would take it, and the server never do it.
-        guard review.expires > now else { return leave(.refused(ranOut(review.link, on: server).description)) }
+        guard review.expires > now else { return refuse(ranOut(review.link, on: server).description) }
         stage = .approving(review)
         work = Task { await send(request, for: review, on: server) }
     }
@@ -192,9 +238,7 @@ public final class RunApprovals {
     /// To `server` alone, the one it was read from.
     private func send(_ request: SignedRequest, for review: RunReview, on server: RunServer) async {
         let turn = turn, id = "\(server.id)/\(review.id)"
-        guard let store = server.reached else {
-            return leave(.refused(RunProblem.noPermission.description))
-        }
+        guard let store = server.reached else { return refuse(RunProblem.noPermission.description) }
         // From here only its answer says it never got there, and that may be what is lost.
         if server.door != nil { unconfirmed.insert(id) }
         do {
@@ -203,7 +247,11 @@ public final class RunApprovals {
             // Only once the store has it: one that never got there can be
             // approved again, and the runner runs an id at most once.
             server.noteApproved(review)
-            if turn == self.turn { stage = .sent(review) }
+            guard turn == self.turn else { return }
+            // The assistant says how it went: nothing left to read here.
+            guard isAssistants else { stage = .sent(review); return }
+            end(.sent)
+            leave(nil)
         } catch {
             if turn == self.turn { stage = .unsent(review, request, problem: PeelError.noted(error)) }
         }
@@ -212,17 +260,40 @@ public final class RunApprovals {
     /// Decline: nothing is signed, and the store is told so.
     public func decline() {
         guard case .asking(let review, _) = stage, let store = asking?.reached else { return }
+        end(.declined)
         leave(nil)
         Task { await store.decline(review) }
     }
 
     /// Close. Not while Touch ID is asking or it is being sent.
     public func dismiss() {
-        if case .approving = stage { return }
+        switch stage {
+        case .approving: return
+        // Cancelled before it could be read: a no.
+        case .reading: end(.declined)
+        default: break
+        }
+        leave(nil)
+    }
+
+    /// Why it can't be approved: on screen for a link the person opened, and
+    /// for the assistant to tell when it asked.
+    private func refuse(_ why: String) {
+        guard isAssistants else { return show(.refused(why)) }
+        end(.refused(why))
         leave(nil)
     }
 
     private func leave(_ next: Stage?) {
+        switch stage {
+        // Signed, or about to be, when the account closed or the person closed it unsent.
+        case .approving, .unsent: end(.unsure)
+        default: end(.unanswered)
+        }
+        show(next)
+    }
+
+    private func show(_ next: Stage?) {
         turn += 1
         work?.cancel()
         work = nil
@@ -267,16 +338,28 @@ public final class RunApprovals {
 
     func reply(_ asked: Data) async -> LookReply {
         guard let ask = LookAsk(asked) else { return .failed("bad_input: look is a name, input an object, hours a whole number") }
-        let all = servers.filter { $0.name != nil }, names = all.compactMap(\.name)
-        var asked = all
-        if let named = ask.server {
-            asked = all.filter { $0.name == named }
-            guard !asked.isEmpty else { return .failed(names.isEmpty ? LookProblem.away.description : "There is no server \(TextLine.clean(named, max: 60)). There are: \(names.joined(separator: ", ")).") }
-        }
-        guard let first = asked.first else { return .failed(LookProblem.away.description) }
-        if ask.isList { return await .questions(of: asked.map { ($0.name ?? "", $0.reaching?.store) }) }
-        // Never a guess: one that is away now may be the one that was meant.
-        guard asked.count == 1 else { return .failed("Say which server: \(names.joined(separator: ", ")).") }
-        return await first.looks.reply(ask)
+        do throws(LookProblem) {
+            if ask.isList { return await .questions(of: try meant(by: ask.server).map { ($0.name ?? "", $0.reaching?.store) }) }
+            return try await theOne(meantBy: ask.server).looks.reply(ask)
+        } catch { return .failed(error.description) }
     }
+
+    /// The servers the assistant means: those that go by `name`, or all when it says none.
+    private func meant(by name: String?) throws(LookProblem) -> [RunServer] {
+        let all = servers.filter { $0.name != nil }
+        guard !all.isEmpty else { throw .away }
+        guard let name else { return all }
+        let meant = all.filter { $0.name == name }
+        guard !meant.isEmpty else { throw LookProblem("There is no server \(TextLine.clean(name, max: 60)). There are: \(names(all)).") }
+        return meant
+    }
+
+    /// Never a guess: one that is away now may be the one that was meant.
+    func theOne(meantBy name: String?) throws(LookProblem) -> RunServer {
+        let all = try meant(by: name)
+        guard all.count == 1 else { throw LookProblem("Say which server: \(names(all)).") }
+        return all[0]
+    }
+
+    private func names(_ all: [RunServer]) -> String { all.compactMap(\.name).joined(separator: ", ") }
 }

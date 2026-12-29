@@ -118,6 +118,8 @@ final class OffscreenDriver {
     /// See `offerKeyEquivalents`.
     private var keyEquivalents: Any?
     private var probe: Probe?
+    /// The step of a `{"server": "do"}`, waiting for the person.
+    private var doing: Task<Void, Never>?
     private var probeTimer: Timer?
     /// Held while a probe runs: the app is never active offscreen, and App
     /// Nap would otherwise stretch its timers to a few a second.
@@ -404,6 +406,8 @@ final class OffscreenDriver {
     /// `url` as `name`, `"person-code"` writes their code to `file`, `"person-remove"` takes `name` out, `"done"` waits for the app.
     /// The assistant looking closer (`ServerLookViews`): `"look"` waits up to two minutes for the
     /// question, `"look-allow"` and `"look-decline"` are its buttons, `"look-hour"` waits for the hour, `"look-stop"` ends it.
+    /// Its asking for a change: `"do"` runs strut's step for it with the JSON in the file `url`, up to
+    /// where the request can be read (then `approval`), and `"do-done"` waits for what the step answers.
     /// With several, `on` names the one a step is for; else it is the last. `"add"` with
     /// `on` is its New code, `"use"` its Use here; `name` is what `"add"` and `"code"` call it.
     private func server(_ what: String, _ step: Step) async throws {
@@ -488,6 +492,17 @@ final class OffscreenDriver {
             for _ in 0..<40 where looks.hour == nil { try await Task.sleep(for: .milliseconds(250)) }
             Offscreen.log("drive: hour \(looks.hour == nil ? "none" : "open"), \(looks.question?.problem ?? "no problem")")
         case "look-stop": try the().run.looks.stop()
+        case "do":
+            guard let file, let strut = model.memoryServer else { throw Failure(description: "server do needs a url and strut") }
+            let change = try JSONValue(parsing: String(contentsOf: file, encoding: .utf8))
+            doing = Task {
+                do { Offscreen.log("drive: do \(try await strut.run(step: "server/do", change).jsonString)") } catch { Offscreen.log("drive: do failed: \(error)") }
+            }
+            for _ in 0..<80 {
+                if case .asking = model.runApprovals.stage { break }
+                try await Task.sleep(for: .milliseconds(250))
+            }
+        case "do-done": await doing?.value
         case "cancel": model.leaveServerUpdate(try the())
         case "person-add": try the().addingPerson = true
         case "person-close": try the().addingPerson = false

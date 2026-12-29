@@ -11,11 +11,18 @@ public struct RunApprovalLink: Sendable, Equatable {
 
     public init?(peelLink link: URL) {
         guard let values = PeelLink.values(link, host: "strut-run", path: "/approve", names: ["store", "server", "proposal"]),
-              values["store"] == "private-server", let server = values["server"], RunNames.isName(server),
-              let proposal = values["proposal"], RunNames.isID(proposal) else { return nil }
+              values["store"] == "private-server" else { return nil }
+        self.init(server: values["server"], proposal: values["proposal"])
+    }
+
+    init?(server: String?, proposal: String?) {
+        guard let server, RunNames.isName(server), let proposal, RunNames.isID(proposal) else { return nil }
         self.server = server
         self.proposal = proposal
     }
+
+    /// Where the store has the request.
+    var key: String { "servers/\(server)/proposals/\(proposal).json" }
 
     /// Whether `url` is meant for this screen at all, well formed or not.
     public static func isMeant(by url: URL) -> Bool {
@@ -140,9 +147,13 @@ public struct RunStore: Codable, Sendable, Equatable {
         try item.write(JSONEncoder().encode([store]))
     }
 
-    /// The request `link` names, read from here and checked (`RunReview.load`).
-    public func review(_ link: RunApprovalLink, key: Data?) async throws(RunProblem) -> RunReview {
-        try await RunReview.load(link, store: self, key: key) { path throws(RunProblem) in try await get(path) }
+    /// The request `link` names, read from here and checked (`RunReview.load`);
+    /// `draft` when it was made on this Mac.
+    public func review(_ link: RunApprovalLink, key: Data?, draft: RunDraft? = nil) async throws(RunProblem) -> RunReview {
+        try await RunReview.load(link, store: self, key: key) { path throws(RunProblem) in
+            if let draft, path == draft.link.key { return draft.data }
+            return try await get(path)
+        }
     }
 
     /// Hands an approved request over; sending the same one again is harmless.

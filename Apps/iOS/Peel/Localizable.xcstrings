@@ -11809,37 +11809,37 @@
         }
       }
     },
-    "Off: images, videos, voice messages and files wait for a tap." : {
+    "Off: images, videos, voice messages and files wait for a tap, and links from contacts show only their address." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aus: Bilder, Videos, Sprachnachrichten und Dateien warten auf einen Klick."
+            "value" : "Aus: Bilder, Videos, Sprachnachrichten und Dateien warten auf einen Klick, und Links von Kontakten zeigen nur ihre Adresse."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Off: images, videos, voice messages and files wait for a tap."
+            "value" : "Off: images, videos, voice messages and files wait for a tap, and links from contacts show only their address."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desactivado: las imágenes, videos, mensajes de voz y archivos esperan un toque."
+            "value" : "Desactivado: las imágenes, videos, mensajes de voz y archivos esperan un toque, y los enlaces de tus contactos muestran solo su dirección."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭：图片、视频、语音消息和文件需点击后才会下载。"
+            "value" : "关闭：图片、视频、语音消息和文件需点击后才会下载，联系人发来的链接只显示网址。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "關閉：圖片、影片、語音訊息與檔案需點擊後才會下載。"
+            "value" : "關閉：圖片、影片、語音訊息與檔案需點擊後才會下載，聯絡人傳來的連結只顯示網址。"
           }
         }
       }

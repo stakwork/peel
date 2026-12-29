@@ -58,10 +58,15 @@ public struct LinkMetadata: Equatable, Sendable {
         return parts.url.flatMap(WebPage.address)
     }
 
-    /// Extracts page title and favicon URL from an HTML document's head/body
-    /// prefix. Falls back to `/favicon.ico` when no `<link rel="icon">` is
-    /// declared.
-    public static func parse(html: String, baseURL: URL) -> LinkMetadata {
+    /// Extracts page title and favicon URL from the start of an HTML document,
+    /// which may be cut anywhere. Falls back to `/favicon.ico` when no
+    /// `<link rel="icon">` is declared.
+    public static func parse(page: Data, baseURL: URL) -> LinkMetadata {
+        // Up to the last whole tag: a page cut anywhere then costs no more to
+        // read than a whole one, and is not taken for Latin-1 because of half
+        // a character at its end.
+        let whole = page.lastIndex(of: UInt8(ascii: ">")).map { page[...$0] } ?? Data()
+        let html = String(data: whole, encoding: .utf8) ?? String(data: whole, encoding: .isoLatin1) ?? ""
         let host = displayHost(for: baseURL)
         let title = extractMetaContent(in: html, propertyOrName: "og:title")
             ?? extractMetaContent(in: html, propertyOrName: "twitter:title")
@@ -121,7 +126,9 @@ public struct LinkMetadata: Equatable, Sendable {
             guard let rel = attributeValue("rel", in: tag)?.lowercased(),
                   let href = attributeValue("href", in: tag)?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !href.isEmpty,
-                  !href.lowercased().hasPrefix("data:")
+                  !href.lowercased().hasPrefix("data:"),
+                  // `ImageDecoding.icon` draws no SVG: the site's next one, or /favicon.ico.
+                  URL(string: href)?.pathExtension.lowercased() != "svg"
             else { continue }
             let tokens = rel.split(whereSeparator: \.isWhitespace).map(String.init)
             if tokens.contains("icon") {

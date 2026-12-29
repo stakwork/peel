@@ -344,8 +344,11 @@ public final class AppModel {
     /// never sends one twice.
     @ObservationIgnored public var moneyInFlight: Set<String> = []
     /// Whether images and videos download as they show (Profile › Auto
-    /// download media); on until the account says otherwise.
-    public var autoDownloadsMedia = true
+    /// download media), and a contact's links show their pages' titles; on
+    /// until the account says otherwise.
+    public var autoDownloadsMedia = true {
+        didSet { if autoDownloadsMedia != oldValue { rebuildRows() } }
+    }
     /// What the one-tap Boost tips (the engine's boost amount).
     public var boostAmountMsat = Engine.defaultBoostAmountMsat
     /// A one-tap boost amount from another device the last Boost asked to
@@ -522,6 +525,10 @@ public final class AppModel {
     public var agentContact: String? {
         didSet { if agentContact != oldValue { followAgentChat() } }
     }
+
+    /// The key of this account's agent, from its words: known on every device
+    /// before a chat is drawn, when `agentContact` may not be yet.
+    @ObservationIgnored private var agentKey: String?
 
     /// The agent's DM, once its contact is a chat here: the agent's one row,
     /// never a direct message beside it, and where `.agent` opens.
@@ -984,6 +991,14 @@ public final class AppModel {
         try await signedIn().setPhotoURL("")
     }
 
+    /// Whether a contact's links in `chat` may load once you have written
+    /// there (`ChatRow.loadsLinkPreviews`): a direct message, known to be one
+    /// and not the agent's, while Auto download media is on.
+    private func loadsContactLinks(in chat: String) -> Bool {
+        guard autoDownloadsMedia, let agentKey, chat != agentKey else { return false }
+        return conversations.first { $0.chat == chat }?.isTribe == false
+    }
+
     /// Works the rows out again when who they name changed (your profile,
     /// the contact), not only when the messages did.
     public func rebuildRows() {
@@ -1004,7 +1019,7 @@ public final class AppModel {
             requests: timeline.requests, purchases: timeline.purchases, liveLocations: timeline.liveLocations,
             inTribe: isTribe(chat), people: people(in: chat),
             callServer: calls.server, newAfter: newMessagesAfter(in: chat), approvals: waitingCards[chat] ?? [:],
-            agentDM: chat == agentChat
+            agentDM: chat == agentChat, contactLinks: loadsContactLinks(in: chat)
         ), in: chat)
         agentUnanswered = chat == agentChat && timelineReachesNewest ? AgentDM.unanswered(in: timeline.messages) : nil
         // Setting the same rows still redraws the list and diffs every row.
@@ -1021,7 +1036,7 @@ public final class AppModel {
             liveLocations: thread.liveLocations,
             inTribe: isTribe(open.chat), people: people(in: open.chat), callServer: calls.server,
             threadRoot: open.uuid, original: thread.original,
-            newAfter: newMessagesAfter(in: open.chat)
+            newAfter: newMessagesAfter(in: open.chat), contactLinks: loadsContactLinks(in: open.chat)
         ), in: open.chat)
         if rows != threadRows { threadRows = rows }
     }
@@ -1327,7 +1342,8 @@ public final class AppModel {
         notifier.showsText = shows
     }
 
-    /// Off: images and videos wait for a button; on, they download as they show.
+    /// Off: images and videos wait for a button, and a contact's links show
+    /// only their address; on, they download as they show.
     public func setAutoDownloadsMedia(_ on: Bool) async throws {
         try await signedIn().setAutoDownloadsMedia(on)
         autoDownloadsMedia = on
@@ -1958,6 +1974,7 @@ public final class AppModel {
         platform.playback.stop()
         conversations = []
         agentContact = nil
+        agentKey = nil
         tribes = [:]
         linkedTribes = [:]
         knownMembers = [:]
@@ -2049,6 +2066,7 @@ public final class AppModel {
         syncedNotice = nil
         self.engine = engine
         let storage = engine.storage
+        if let agent = try? await engine.agentPubkey(), self.engine === engine { agentKey = agent }
         let settings = await engine.settings()
         myAlias = settings.alias.nilIfEmpty
         myPhotoURL = settings.photoURL
@@ -2106,7 +2124,7 @@ public final class AppModel {
         if let profile { agentHost?.open(profile, engine: engine, in: self) }
         // With no agent here (the phone), the agent's DM is still the agent
         // chat: the agent is this account's own, from the same words.
-        if agentHost == nil, let agent = try? await engine.agentPubkey(), self.engine === engine { agentContact = agent }
+        if agentHost == nil { agentContact = agentKey }
         // The proposals' watch before the device requests, whose cards it keeps.
         await proposals.open(storage)
         proposals.isTribe = { [weak self] chat in self?.tribes[chat] != nil }

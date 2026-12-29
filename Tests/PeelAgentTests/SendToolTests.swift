@@ -242,13 +242,16 @@ struct DeviceActionsTests {
 
     @Test func aSendShowsTodaysCardAndGoesOnceWithItsMessageRecorded() async throws {
         try await withActions { actions, cards, storage in
-            let ask = try request("s1", .object(["chat": "Kate", "text": "Running late"]), in: storage)
+            let text = "Running late: https://example.com"
+            let ask = try request("s1", .object(["chat": "Kate", "text": .string(text)]), in: storage)
             let answer = try #require(await actions.answer(ask))
             #expect(answer.status == .done && answer.text?.hasPrefix("Sent to 'Kate'") == true)
-            #expect(cards.asked.map(\.action) == ["Send to Kate"] && cards.asked.first?.content == "Running late")
-            #expect(try sent(storage) == ["Running late"])
+            #expect(cards.asked.map(\.action) == ["Send to Kate"] && cards.asked.first?.content == text)
+            #expect(try sent(storage) == [text])
             let row = try #require(try storage.deviceRequest("s1", of: "02a"))
-            #expect(row.state == .sending && row.sentUUID != nil)
+            #expect(row.state == .sending)
+            // Its links are not read by themselves, on your other devices or Kate's.
+            #expect(try storage.message(uuid: try #require(row.sentUUID), in: keyG)?.keepsLinksUnread == true)
             // The same request again (the engine never does this) cannot send.
             let again = try #require(await actions.answer(ask))
             let count = try sent(storage).count
@@ -290,6 +293,9 @@ struct DeviceActionsTests {
             _ = try await answer(actions, "a2", .object(["chat": "Kate", "text": "two"]), in: storage)
             let both = try sent(storage)
             #expect(cards.asked.count == 1 && both == ["one", "two"])
+            // No link, no mark: a longer message may pay a tribe's price twice.
+            let marked = try rows(profile, "SELECT id FROM message WHERE body LIKE '%previews%'")
+            #expect(marked.isEmpty)
 
             let tribe = try await answer(actions, "t1", .object(["chat": "Bitcoin Devs", "text": "gm", "max_price_sats": 2]), in: storage)
             #expect(tribe?.status == .failed && tribe?.error?.contains("over the most allowed (2 sats)") == true)

@@ -56,6 +56,9 @@ extension Engine {
                 throw PeelError("a message's metadata is a JSON object of at most \(MessageMetadata.maxLength / 1024) KB")
             }
             fields["metadata"] = metadata
+        } else if request != nil, MessageMarkup.mayLink(text) {
+            // Only then: a longer body may go in more parts, each at a tribe's full price.
+            fields["metadata"] = MessageMetadata.noPreviews
         }
         return try await deliver(body: try Self.json(fields), to: pubkey, priceAtMost: priceAtMost, replacing: nil, for: request)
     }

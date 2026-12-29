@@ -243,6 +243,10 @@ public struct Message: Codable, Sendable, Identifiable, Equatable, FetchableReco
         type == MessageType.text && !deleted ? Giphy(content: content) : nil
     }
 
+    /// What a post an automation made as its person starts with, put there by
+    /// their Mac: the agent's words, sent with nobody reading them first.
+    public static let agentPrefix = "[Agent] "
+
     /// The words a row shows, trimmed: the content, for a GIF its caption,
     /// or for a call message the link it carries (all a call Peel cannot
     /// join shows, as plain text).

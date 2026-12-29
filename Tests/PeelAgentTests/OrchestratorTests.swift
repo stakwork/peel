@@ -82,7 +82,7 @@ struct OrchestratorTests {
         let config = try AgentKit.JSONValue(parsing: String(decoding: try Orchestrator.hostConfig(), as: UTF8.self))
         #expect(config["memory"] == "graph" && config["concepts"] == ["personal": true])
         let readers = try #require(config["graphReaders"])
-        #expect(readers["assistant"]?["workflows"] == ["orchestrator", "peel-automation-run", "track-commitments"])
+        #expect(readers["assistant"]?["workflows"] == ["orchestrator", "peel-automation-run", "track-commitments", "peel-alert-triage"])
         #expect(readers["assistant"]?["namespaces"] == ["private", "shared"] && readers["jobs"]?["namespaces"] == ["private", "shared"])
         for outside in ["apps", "peers"] { #expect(readers[outside]?["namespaces"] == ["shared"], "\(outside)") }
         let tools = config["orchestrator"]?["tools"]?.array?.compactMap(\.string) ?? []

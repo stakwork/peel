@@ -11,8 +11,11 @@ import UniformTypeIdentifiers
 struct AddAppButton: View {
     @Environment(AppModel.self) private var model
     let place: AddAppState.Place
-    var title = String(localized: "Add app…")
+    /// The server whose app it is, where it shows with one.
+    var server: ServerState?
     var small = false
+
+    private var title: String { server?.app == nil ? String(localized: "Add app…") : String(localized: "Update app…") }
 
     var body: some View {
         let adding = model.addingApp
@@ -25,16 +28,16 @@ struct AddAppButton: View {
                 AddAppPanel()
             }
             // Here, so that it starts over with the button its panel belongs to.
-            .task(id: offers) { if offers { await model.offerServerApp() } }
+            .task(id: offers) { if offers, let server { await model.offerServerApp(server) } }
     }
 
-    private var offers: Bool { place == .server && model.server.offersApp && model.server.status == .connected }
+    private var offers: Bool { server?.offersApp == true && server?.status == .connected }
 
     private func choose() {
-        if place == .server {
-            model.server.offersApp = false
-            if model.server.app == nil, model.serverNamesApp {
-                Task { await model.readServerApp() }
+        if let server {
+            server.offersApp = false
+            if server.app == nil, model.namesApp(server) {
+                Task { await model.readServerApp(server) }
                 return
             }
         }
@@ -82,7 +85,7 @@ struct AddAppPanel: View {
             if let app = adding.app {
                 VStack(alignment: .leading, spacing: 12) {
                     // For a server set up from here, with what it would install there.
-                    let news = model.server.owner?.hasNews(app, adding.sets) == true ? adding.sets : nil
+                    let news = model.serverFor(app)?.owner?.hasNews(app, adding.sets) == true ? adding.sets : nil
                     AppFacts(app: app, downloads: news?.address, from: adding.from?.title, isNamed: adding.isNamed)
                     if let _ = news {
                         Text("It installs a program on your server and an app on this Mac. Go on only if you trust who gave it to you.")
@@ -93,7 +96,9 @@ struct AddAppPanel: View {
                             .fixedSize(horizontal: false, vertical: true)
                     } else if app.isHere {
                         Text("You already have this version.")
+                        leaves(app)
                     } else {
+                        leaves(app)
                         if let old = app.installed {
                             Text("Replaces \(old.version ?? app.name). What it saved on this Mac is deleted.")
                                 .foregroundStyle(Theme.attention)
@@ -109,15 +114,28 @@ struct AddAppPanel: View {
             }
         } footer: {
             FormFooter(problem: nil) {
-                Button(adding.app.map { !$0.isHere } == true ? String(localized: "Cancel") : String(localized: "Close"), action: adding.close).buttonStyle(.peel(.outline, size: .sm)).disabled(adding.working)
-                if let app = adding.app, !app.isHere {
+                Button(adding.app.map(canAdd) == true ? String(localized: "Cancel") : String(localized: "Close"), action: adding.close).buttonStyle(.peel(.outline, size: .sm)).disabled(adding.working)
+                if let app = adding.app, canAdd(app) {
                     Button { Task { await model.addApp() } } label: {
-                        Text(app.installed == nil ? String(localized: "Add") : String(localized: "Replace")).buttonProgress(adding.working)
+                        Text(app.isHere ? String(localized: "Use here") : app.installed == nil ? String(localized: "Add") : String(localized: "Replace")).buttonProgress(adding.working)
                     }
                     .buttonStyle(.peel(.primary, size: .sm))
                     .disabled(adding.working)
                 }
             }
+        }
+    }
+}
+
+extension AddAppPanel {
+    private func canAdd(_ app: AppPackage) -> Bool { !app.isHere || model.onlyMoves(app) }
+
+    /// An app works with one server at a time.
+    @ViewBuilder private func leaves(_ app: AppPackage) -> some View {
+        if let other = model.serverLeft(by: app) {
+            Text("It stops working with \(other.name).")
+                .foregroundStyle(Theme.attention)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

@@ -108,9 +108,10 @@ public struct ServerCode: Equatable, Sendable {
     }
 }
 
-/// What Peel keeps of the person's server (`Profile.server`): this Mac's own
-/// WireGuard key, made here, whose public half the person gives the server,
-/// and the code that came back.
+/// What Peel keeps of one of the person's servers (`Profile.server(_:)`): this
+/// Mac's own WireGuard key, made here, whose public half the person gives the
+/// server, and the code that came back. The key is the same for every server,
+/// so one that has it once needs no other.
 public struct KeptServer: Codable, Equatable, Sendable {
     let privateKey: Data
     public private(set) var code: String?
@@ -148,6 +149,16 @@ public struct KeptServer: Codable, Equatable, Sendable {
         } catch {
             return .unread
         }
+    }
+
+    /// This Mac's key, from whichever of `items` has it, with no code; made in
+    /// the first when none does. Throws while one can't be read: it may have it.
+    public static func macKey(in items: [any SecretItem]) throws -> KeptServer? {
+        for item in items {
+            // One that holds something else has no key: only a new code helps there.
+            do { if let kept = try existing(in: item) { return KeptServer(privateKey: kept.privateKey, code: nil) } } catch is DecodingError {}
+        }
+        return try items.first.map { try read(in: $0) }
     }
 
     public func with(code: String) -> KeptServer {

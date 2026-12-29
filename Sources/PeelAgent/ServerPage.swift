@@ -10,7 +10,7 @@ enum ServerPage {
     static let title = "Your Own Server"
     static let package = "peel/your-own-server"
     /// Only read by people: strut goes by the digest.
-    static let version = "1.1.1"
+    static let version = "1.2.0"
 
     static let zip = PackageZip.make([
         "strut.yaml": Data("package: \(package)\nversion: \(version)\ndescription: How a person connects a server of their own to Peel.\n".utf8),
@@ -27,7 +27,8 @@ enum ServerPage {
     static let asking = """
         When the question is what happened or failed on the user's own server, or how something there stands, search for the page on its \
         kind of server, and ask the server itself with server/questions and server/ask before you answer. Its app and that app's steps show \
-        only part of it, so finding nothing there is no answer. Say what the server's answers don't show.
+        only part of it, so finding nothing there is no answer. Say what the server's answers don't show. They may have several: say which \
+        one you asked, and when you can't tell which they mean, ask them.
         """
 
     static let page = """
@@ -38,6 +39,12 @@ enum ServerPage {
         A person can connect a server they run themselves. An app they add to Peel
         then shows what is on it. Peel on their Mac keeps a private connection to the
         server, and can ask it only for what the person approved with Touch ID.
+
+        They can have several, each with its own app and its own approval. What they approve
+        for one counts on that one alone. Account, Connections, Private server lists them all,
+        and its last row adds another. If two go by one name, Peel asks what to call the second
+        on this Mac. An app works with one server at a time: **Use here** beside another
+        server moves it there, and it stops working with the one before.
 
         Each kind of server comes with its own app, and most apps bring a page of their
         own: search for "<kind> Server" and read it too. Before that app is added there is
@@ -106,7 +113,10 @@ enum ServerPage {
           server** on their Mac, then **Copy public key**, and sends it. The owner chooses **Add a
           person**, pastes it, types a name, and approves with Touch ID. Then **Copy their
           code**, and send it. The other person pastes it and adds the same app. Only the
-          Mac that set the server up can do this.
+          Mac that set the server up can do this. The key is the same for every server they
+          connect that Mac to.
+        - **A new code** for a server someone else set up goes in **New code** beside it.
+          **Connect private server** adds one more.
         - **A code from someone who set the server up without Peel** may bring the app. Then
           Peel asks to add it once the code is pasted, and **Add** opens it. If they closed
           that, **Add app…** asks again.
@@ -120,14 +130,14 @@ enum ServerPage {
         - **A new version of the app.** **Update app…**. If the server will do something
           new, they approve it first. If its program changed, Peel shows a new line to paste.
           What the new version left out shows as "Still allowed", with the day it ends.
-        - **You looking closer.** When you use server/ask, Peel asks them once, with Touch ID,
-          and you may then look for an hour. It changes nothing on the server. Peel shows the
+        - **You looking closer.** When you use server/ask, Peel asks them once for each server,
+          with Touch ID, and you may then look at that one for an hour. It changes nothing on the server. Peel shows the
           time left at the bottom, with **Stop**. Everyone let in to the server can read the
           answers there for 30 days. A job you start can look too.
         - **Requests.** When something on the server waits for a yes, its link opens in
           Peel, which shows it and asks for Touch ID. If Peel says one ran out and may have been
           done, look on the server's app first: asked for again, it could be done twice.
-        - **Remove** beside the server forgets it on this Mac. It doesn't stop the server, and
+        - **Remove** beside a server forgets that one on this Mac. It doesn't stop the server, and
           people they let in can still use it: they should take those out first.
 
         ## What you may do, and what stays theirs

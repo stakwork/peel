@@ -2,7 +2,7 @@ import AgentKit
 import Foundation
 import PeelCore
 
-/// The tunnel to the person's own server: `peel-tunnel` (Tunnel/, in
+/// The tunnel to one of the person's own servers: `peel-tunnel` (Tunnel/, in
 /// `Contents/Tunnel`), a WireGuard end that lives in a process and no more:
 /// no VPN, no network interface, no route. It listens on 127.0.0.1 and what
 /// connects there reaches the one address behind the tunnel, which asks for
@@ -17,6 +17,9 @@ public final class ServerTunnel {
     private var stdin: Pipe?
     /// Where it listens on this Mac, while it runs.
     public private(set) var port: Int?
+
+    /// This build has one.
+    public static let isBundled = ServerTunnel() != nil
 
     /// It looks its server's name up first, and everything is slow in a Peel
     /// whose windows are all hidden.
@@ -148,21 +151,35 @@ public struct ServerApp: Equatable, Sendable {
 }
 
 extension AutomationsClient {
-    /// Gives strut the server's code at the tunnel's port on this Mac.
-    public func setServer(_ code: ServerCode, port: Int) async throws {
-        _ = try await call("PUT", "secrets/\(ServerCode.secret)", ["value": .string(try code.forStrut(port: port))], what: "the server")
+    /// Gives `package`, and no other app, the server's code at the tunnel's
+    /// port on this Mac.
+    public func setServer(_ code: ServerCode, port: Int, for package: String) async throws {
+        _ = try await call("PUT", Self.serverSecret(package), ["value": .string(try code.forStrut(port: port))], what: "the server")
     }
 
-    public func removeServer() async throws {
+    /// Takes the server they were given from each of `packages`.
+    public func removeServer(from packages: [String]) async throws {
+        for package in packages {
+            let (status, data) = try await request("DELETE", Self.serverSecret(package), nil, what: "the server")
+            if status != 404 { _ = try Self.read(status, data) }
+        }
+    }
+
+    /// strut knows no server any more: what it kept of the last time, at ports
+    /// any program could have by now, for `packages` and every app installed,
+    /// and the one for all of them that an earlier Peel gave.
+    public func forgetServers(_ packages: [String]) async throws {
         try await deleteSecrets([ServerCode.secret, ServerStep.portSecret, ServerStep.tokenSecret], what: "the server")
+        try await removeServer(from: Set(packages + serverApps().map(\.package)).sorted())
     }
 
-    /// The app installed for the server, if there is one: of several, the one
-    /// its code names.
-    public func serverApp(named: String? = nil) async throws -> ServerApp? {
+    private static func serverSecret(_ package: String) -> String { "packages/\(package)/secrets/\(ServerCode.secret)" }
+
+    /// The apps installed that ask for a server.
+    public func serverApps() async throws -> [ServerApp] {
         let packages = try await call("GET", "packages", what: "the apps")["packages"]?.array ?? []
-        let all = packages.filter { $0["secrets"]?.array?.contains(.string(ServerCode.secret)) == true }
-        let one = all.first { named != nil && $0["digest"]?.string == named } ?? all.first
-        return one?["package"]?.string.map { ServerApp(package: $0, version: one?["version"]?.string, digest: one?["digest"]?.string) }
+        return packages.filter { $0["secrets"]?.array?.contains(.string(ServerCode.secret)) == true }.compactMap { one in
+            one["package"]?.string.map { ServerApp(package: $0, version: one["version"]?.string, digest: one["digest"]?.string) }
+        }
     }
 }

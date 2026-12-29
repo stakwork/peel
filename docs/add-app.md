@@ -30,6 +30,8 @@ A file is not signed. Only strut's catalogs are, with their publisher's key. So:
 - What is added is the bytes that were read, not the file read again.
 - A private server's app must have the fingerprint its code names, and the panel says
   it does.
+- An app reaches one private server at a time. Added at another than its own, the panel says
+  which it stops working with (docs/server-tunnel.md, "Several servers").
 
 ## Replacing
 

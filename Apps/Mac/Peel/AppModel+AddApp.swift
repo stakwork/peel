@@ -9,7 +9,9 @@ import PeelUI
 @MainActor @Observable
 final class AddAppState {
     enum Place: Equatable {
-        case apps, server, setUp
+        case apps, setUp
+        /// One of the person's servers, by its id.
+        case server(String)
         /// A linked server's app's own page.
         case page(WorkspaceApp)
     }
@@ -58,18 +60,39 @@ extension AppModel {
         }
     }
 
-    /// The private server's code names an app that is not here. Not for one
+    /// The server's code names an app that is not here. Not for one
     /// set up from here: its code is the server's own word.
-    var serverNamesApp: Bool {
+    func namesApp(_ server: ServerState) -> Bool {
         guard server.owner?.setup == nil, let named = server.code?.app else { return false }
-        return named != server.app?.digest
+        return named != server.app?.digest && named != server.elsewhere?.app.digest
     }
 
-    /// Gets the app the private server's code names from that server, for the
+    /// The server `app` in the panel is for: the one it was picked at, else
+    /// the one it reaches, else the only one. Nil for an app that asks for none.
+    func serverFor(_ app: AppPackage) -> ServerState? {
+        guard app.secrets.contains(ServerCode.secret) else { return nil }
+        if case .server(let id) = addingApp.place { return servers.all.first { $0.id == id } }
+        let user = servers.kept?.server(of: app.package)?.id
+        return servers.all.first { $0.id == user } ?? (servers.all.count == 1 ? servers.all.first : nil)
+    }
+
+    /// The other server `app` reaches now, which it leaves for the one it is added for.
+    func serverLeft(by app: AppPackage) -> ServerState? {
+        guard let target = serverFor(app), let user = servers.kept?.server(of: app.package)?.id else { return nil }
+        return servers.all.first { $0.id == user && $0 !== target }
+    }
+
+    /// The very version is here, and only has to reach the server it was picked at.
+    func onlyMoves(_ app: AppPackage) -> Bool {
+        guard app.isHere, let target = serverFor(app) else { return false }
+        return servers.kept?.server(of: app.package)?.id != target.id
+    }
+
+    /// Gets the app the server's code names from that server, for the
     /// panel, and no other. Nothing is installed.
-    func readServerApp() async {
+    func readServerApp(_ server: ServerState) async {
         guard let code = server.code, let named = code.app else { return }
-        await readApp(from: .server, named: named, couldNot: String(localized: "get the app from your server")) { [server] in
+        await readApp(from: .server(server.id), named: named, couldNot: String(localized: "get the app from your server")) {
             guard let port = server.tunnel?.port else { throw PeelError(String(localized: "Your server doesn't answer.")) }
             return try await ServerTunnel.app(code, port: port)
         }
@@ -79,12 +102,12 @@ extension AppModel {
 
     /// Shows the app the code just pasted names, once nothing else is open:
     /// again only if this is cut short.
-    func offerServerApp() async {
+    func offerServerApp(_ server: ServerState) async {
         guard server.offersApp, server.status == .connected else { return }
         while addingApp.working || (mainPresenter as? MenuPresenter)?.anythingOpen == true {
             do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
         }
-        if serverNamesApp { await readServerApp() }
+        if namesApp(server) { await readServerApp(server) }
         if !Task.isCancelled { server.offersApp = false }
     }
 
@@ -103,8 +126,11 @@ extension AppModel {
             adding.isNamed = named != nil
             var sets: ServerFile?
             // What it sets up matters only for a server set up from here.
-            if place == .setUp || server.owner?.setup?.package == app.package { sets = try ServerOwner.serverFile(in: adding.file, app) }
+            if place == .setUp || serverFor(app)?.owner?.setup?.package == app.package { sets = try ServerOwner.serverFile(in: adding.file, app) }
             guard place != .setUp || sets != nil else { throw ServerProblem.noFile }
+            guard place != .apps || servers.all.count < 2 || !app.secrets.contains(ServerCode.secret) || serverFor(app) != nil else {
+                throw PeelError(String(localized: "Add it at its server, in Account › Connections."))
+            }
             (adding.app, adding.sets) = (app, sets)
         } catch {
             adding.problem = PeelError.noted(error, couldNot: couldNot)
@@ -203,8 +229,9 @@ extension AppModel {
         let adding = addingApp
         guard let strut = memoryServer, let app = adding.app, !adding.working else { return false }
         if let link = adding.from { return await addApp(app, from: link, on: strut) }
+        let target = serverFor(app)
         // New for the server too: approved there first, then added.
-        if let owner = server.owner, owner.hasNews(app, adding.sets), let sets = adding.sets {
+        if let target, let owner = target.owner, owner.hasNews(app, adding.sets), let sets = adding.sets {
             adding.working = true
             adding.problem = nil
             defer { adding.working = false }
@@ -213,7 +240,7 @@ extension AppModel {
             do {
                 // Or it would be approved, and then not added.
                 try await AutomationsClient(server: strut).checkReplaceable(app)
-                guard server.owner === owner, adding.app == app else { return false }
+                guard target.owner === owner, adding.app == app else { return false }
                 try owner.update(app, file, sets: sets)
             } catch {
                 guard adding.app == app else { return false }
@@ -222,7 +249,7 @@ extension AppModel {
             }
             adding.close()
             openAccount(.connections)
-            connectServer()
+            connectServer(target)
             return true
         }
         adding.working = true
@@ -230,22 +257,35 @@ extension AppModel {
         defer { adding.working = false }
         let client = AutomationsClient(server: strut)
         do {
-            try await client.addApp(adding.file, app)
+            if let target {
+                let file = adding.file
+                try await moveApp(app.package, to: target, on: client) { try await client.addApp(file, app) }
+            } else {
+                try await client.addApp(adding.file, app)
+            }
         } catch {
             adding.problem = PeelError.noted(error, couldNot: String(localized: "add the app"))
             refreshApps(force: true)
             return false
         }
         // The one a server set up here still waited for.
-        if server.owner?.setup?.package == app.package, server.owner?.setup?.stage == .app { try? server.owner?.addedApp() }
+        if let owner = target?.owner, owner.setup?.package == app.package, owner.setup?.stage == .app { try? owner.addedApp() }
         let opens = adding.isNamed
         adding.close()
-        server.app = try? await client.serverApp(named: server.code?.app)
+        if let target {
+            target.problem = nil
+            do {
+                try await readServerApps(client)
+                try await giveServer(target)
+            } catch {
+                target.problem = PeelError.noted(error, couldNot: String(localized: "connect to your server"))
+            }
+        }
         let reading = refreshApps(force: true)
         if opens {
             await reading?.value
             // Unless the person went elsewhere meanwhile.
-            if destination == .account, let page = serverAppPage { self.destination = .app(peer: nil, name: page.name) }
+            if destination == .account, let page = target.flatMap(appPage) { self.destination = .app(peer: nil, name: page.name) }
         }
         return true
     }

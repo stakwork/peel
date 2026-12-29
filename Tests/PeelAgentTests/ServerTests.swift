@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 import Testing
 @testable import PeelAgent
 import PeelCore
@@ -79,15 +80,6 @@ struct ServerTests {
         let client = AutomationsClient(server: try #require(MemoryServer(base: base, key: "k")))
         #expect(try await client.readApp(Data("the app".utf8), named: code.app).package == "acme/node")
         await #expect(throws: PeelError.self) { try await client.readApp(Data("another".utf8), named: code.app) }
-        // Of two apps for a server, the one the code names is its app.
-        let two = try await HTTPStub { _, _ in
-            (200, #"{"packages":[{"package":"acme/old","digest":"sha256:00","secrets":["RUNNER_CONNECTION"]},{"package":"acme/node","digest":"sha256:\#(named)","secrets":["RUNNER_CONNECTION"]}]}"#)
-        }
-        defer { two.stop() }
-        let twoBase = try #require(URL(string: "http://127.0.0.1:\(two.port)"))
-        let both = AutomationsClient(server: try #require(MemoryServer(base: twoBase, key: "k")))
-        #expect(try await both.serverApp(named: code.app)?.package == "acme/node")
-        #expect(try await both.serverApp()?.package == "acme/old")
         // A file the person picked is theirs to choose.
         #expect(try await client.readApp(Data("another".utf8)).package == "acme/node")
     }
@@ -154,6 +146,51 @@ struct ServerTests {
         #expect(throws: (any Error).self) { try KeptServer.existing(in: item) }
         try item.delete()
         #expect(try KeptServer.read(in: item).publicKey() != kept.publicKey())
+    }
+
+    /// The person sends one key, whichever server it is for: the next one's place starts with it.
+    @Test func everyServerKnowsThisMacByOneKey() throws {
+        let (first, second, locked) = (MemoryItem(), MemoryItem(), MemoryItem())
+        #expect(try KeptServer.macKey(in: []) == nil)
+        let made = try #require(try KeptServer.macKey(in: [first]))
+        try made.with(code: "a code").keep(in: first)
+        let next = try #require(try KeptServer.macKey(in: [second, first]))
+        #expect(try next.publicKey() == made.publicKey() && next.code == nil)
+        #expect(second.value == nil)
+        // One that holds no key is passed over; one that can't be read now may hold it.
+        try second.write(Data("?".utf8))
+        #expect(try KeptServer.macKey(in: [second, first])?.publicKey() == made.publicKey())
+        locked.locked = true
+        #expect(throws: (any Error).self) { try KeptServer.macKey(in: [locked, first]) }
+    }
+
+    /// strut gets a server's code for the one app that reaches it, never for
+    /// all of them, and forgets the one an earlier Peel gave to every app.
+    @Test func eachAppGetsItsOwnServerAndNoOther() async throws {
+        let calls = OSAllocatedUnfairLock(initialState: [(line: String, value: String?)]())
+        let strut = try await HTTPStub { _, request in
+            let parts = request.components(separatedBy: "\r\n\r\n"), line = parts[0].split(separator: " ").prefix(2).joined(separator: " ")
+            if line == "GET /packages" {
+                return (200, #"{"packages":[{"package":"acme/node","version":"1","digest":"sha256:01","secrets":["RUNNER_CONNECTION"]},{"package":"acme/notes","secrets":[]}]}"#)
+            }
+            let body = try? JSONSerialization.jsonObject(with: Data(parts[1].utf8)) as? [String: String]
+            calls.withLock { $0.append((line, body?["value"])) }
+            return line.contains("acme/gone") ? (404, #"{"error":"none"}"#) : (200, "{}")
+        }
+        defer { strut.stop() }
+        let base = try #require(URL(string: "http://127.0.0.1:\(strut.port)"))
+        let client = AutomationsClient(server: try #require(MemoryServer(base: base, key: "k")))
+        #expect(try await client.serverApps() == [ServerApp(package: "acme/node", version: "1", digest: "sha256:01")])
+        let code = try #require(ServerCode(Self.code()))
+        try await client.setServer(code, port: 4321, for: "acme/node")
+        #expect(calls.withLock { $0.map(\.line) } == ["PUT /packages/acme/node/secrets/RUNNER_CONNECTION"])
+        #expect(try Self.wire(#require(calls.withLock { $0.first?.value })) == Self.wire(code.forStrut(port: 4321)))
+        calls.withLock { $0 = [] }
+        try await client.forgetServers(["acme/gone"])
+        let gone = Set(calls.withLock { $0.map(\.line) })
+        #expect(gone.isSuperset(of: ["DELETE /secrets/RUNNER_CONNECTION", "DELETE /packages/acme/gone/secrets/RUNNER_CONNECTION",
+                                     "DELETE /packages/acme/node/secrets/RUNNER_CONNECTION"]))
+        #expect(!gone.contains { $0.contains("acme/notes") })
     }
 
     /// A Mac that wakes locked, its lid closed, can't read the code for now:

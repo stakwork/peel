@@ -8,8 +8,8 @@ one. What is signed is Baklava (`stakwork/baklava`), a format for signed
 permission that knows no app; strut-run adds its own terms and actions
 (`docs/FORMATS.md` in its repo). This is what Peel does with them.
 
-Built for the Mac, for one server: the person's private server
-(docs/server-tunnel.md). One set up from Peel is approved for the same way, with its own
+Built for the Mac, for each of the person's private servers
+(docs/server-tunnel.md, "Several servers"). One set up from Peel is approved for the same way, with its own
 key ([server-setup.md](server-setup.md), "Approvals"). The iPhone has the engine and the model, no
 screens yet; before it gets any, a PIN lock must close `RunApprovals` as
 closing the account does (the Mac locks only at launch).
@@ -18,8 +18,8 @@ closing the account does (the Mac locks only at launch).
 
 An Ed25519 key made at random by Peel (`ApprovalKey.swift`), one per account
 on one device. It has nothing to do with the twelve words or the wallet, is
-never synced or backed up, and goes with the server (Remove) or the account
-(Forget). A new device makes its own and is given its own permission.
+never synced or backed up, and goes with the last server (Remove) or the account
+(Forget). It is the same for every server that gave a code. A new device makes its own and is given its own permission.
 
 - In the app the private half is a data-protection Keychain item behind
   `.userPresence`, `WhenPasscodeSetThisDeviceOnly`: the Keychain itself gives
@@ -52,12 +52,14 @@ the same server's last code gave. **New code** takes another at any time, for a
 new permission or a new connection. The row says what this Mac may approve and
 until when, or "View only".
 
-`RunStore` (`Profile.runStores`) keeps the `approval` and the ids approved last.
-Where the server is and its token are the tunnel's, given to `RunApprovals.door`
-while there is one.
+`RunApprovals` has a `RunServer` for each server: its `RunStore` (`Profile.runStores`) keeps
+the `approval` and the ids approved last, and where it is and its token are its tunnel's, given to
+`RunServer.door` while there is one.
 
 `peel://strut-run/approve?store=private-server&server=<name>&proposal=<32 hex>`
-then only says which request. It is read through the tunnel, at the port that
+then only says which request. Only a server whose own name that is, and whose permission
+covers it, is asked; of two by one name, the one that has the request. What is signed goes to the
+server it was read from and no other. The request is read through the tunnel, at the port that
 has now: a page is never told the port, an address in a link is refused, and
 with no tunnel nobody is asked. No link adds or changes what Peel trusts, not
 even with a question: a yes to a stranger's organization would make every later
@@ -106,7 +108,8 @@ one Touch ID for each look. The person allows it once, for an hour.
 
 1. Its step `server/ask` (`ServerStep`, with `server/questions` for the list) asks
    Peel through `LookDoor`: one route on 127.0.0.1, at a port and with a token new
-   each time, in strut's secrets while there is a server.
+   each time, in strut's secrets while there is a server. With several, the step names the one it
+   asks, and the list has each one's questions under its name.
 2. Peel reads which looks there are from what the server itself signed, and checks
    each one's own signature. A look is a workflow of level `look` that doesn't run by itself.
 3. With no hour open, `ServerLooks` asks: which server, what can be seen, for how
@@ -118,7 +121,8 @@ one Touch ID for each look. The person allows it once, for an hour.
 5. Each look is a request signed with that key, good once and for two minutes.
    Peel sends it and gives the step only an answer the server signed.
 
-A bar on every page shows the time left and **Stop**.
+A bar on every page shows the time left and **Stop**. Each server has its own hour, key and
+bar: a yes to look at one says nothing of another.
 
 - **The assistant and its jobs** have the steps: a long question is a job's work. Both
   are told when to ask (`ServerPage.asking`): a job sees none of the assistant's lines,

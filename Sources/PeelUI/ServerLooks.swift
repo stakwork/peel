@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import PeelCore
 
-/// The assistant looking closer at the person's private server
+/// The assistant looking closer at one of the person's private servers
 /// (docs/strut-run.md, "An hour of looking"): the question on screen, the
 /// hour while it lasts, and **Stop**. Only this Mac's own strut asks, through
 /// a door on this Mac (`LookDoor`): nothing in the server's store is ever
@@ -12,6 +12,10 @@ public final class ServerLooks {
     public struct Question: Equatable {
         public let id = UUID()
         public let plan: LookPlan
+        /// The server as the person knows it.
+        public let server: String
+        /// When it was asked.
+        let shown = ContinuousClock.now
         /// Which model reads the answers.
         public let reader: String?
         /// The key of the server it is about: one set up again has another, whatever its name.
@@ -47,12 +51,13 @@ public final class ServerLooks {
     public var hour: LookHour? { open.map(\.hour).max { $0.until < $1.until } }
 
     /// Names what would read the answer to an ask: the app knows the models.
-    @ObservationIgnored public var reader: (LookAsk) -> String? = { _ in nil }
+    @ObservationIgnored public var reader: ((LookAsk) -> String?)?
     /// How long the question waits: the step that asks waits under five minutes.
     @ObservationIgnored var patience: Duration = .seconds(230)
     /// How long after a try that failed the server is told of a Stop again; the last one from then on.
     @ObservationIgnored var retries: [Duration] = [.seconds(2), .seconds(10), .seconds(30)]
-    @ObservationIgnored private let approvals: RunApprovals
+    /// The server it looks at, whose these are.
+    @ObservationIgnored weak var server: RunServer?
     /// Everyone waiting for the one question's answer: looks asked at once ask once.
     @ObservationIgnored private var waiting: [Waiting] = []
     /// The turns that looked, or were just allowed to.
@@ -69,28 +74,21 @@ public final class ServerLooks {
     /// How many wait for an answer.
     var askers: Int { waiting.count }
 
-    init(_ approvals: RunApprovals) { self.approvals = approvals }
+    /// The server's name on this Mac.
+    public var name: String { server?.name ?? hour?.server ?? "" }
 
-    /// Answers what strut's step asked.
-    public func answer(_ asked: Data) async -> Data { await reply(asked).data }
-
-    func reply(_ asked: Data) async -> LookReply {
-        guard let ask = LookAsk(asked) else { return .failed("bad_input: look is a name, input an object, hours a whole number") }
+    func reply(_ ask: LookAsk) async -> LookReply {
         let turn = ask.turn ?? ""
         do {
-            guard let store = approvals.reaching?.store, let door = approvals.door else { throw LookProblem.away }
-            let look: LookAsk.Ready
-            switch try await ask.find(on: store) {
-            case .list(let list): return list
-            case .look(let ready): look = ready
-            }
-            let reader = reader(ask)
+            guard let store = server?.reaching?.store, let door = server?.door else { throw LookProblem.away }
+            let look = try await ask.find(on: store)
+            let reader = reader?(ask)
             // However many questions come before its own: the step gives up after this.
             let last = ContinuousClock.now + patience
             while true {
                 if let no = refused[turn] { return no }
                 // The server may have gone, or be going, since.
-                guard !isLeaving, approvals.door == door, let keeper = approvals.reaching?.keeper else { throw LookProblem.away }
+                guard !isLeaving, server?.door == door, let keeper = server?.reaching?.keeper else { throw LookProblem.away }
                 // An hour for another model or server, or from before this look was signed, is not this one's.
                 if let hour = open.last(where: { $0.reader == reader && $0.signKey == door.signKey && $0.hour.until > Date() && $0.hour.server == store.server && look.isCovered(by: $0.hour) })?.hour {
                     return try await take(look, in: hour, on: store, through: door, turn)
@@ -123,12 +121,12 @@ public final class ServerLooks {
     }
 
     private func isOpen(_ hour: LookHour) -> Bool { open.contains { $0.hour == hour } }
-    private func goesOn(_ hour: LookHour, through door: RunStore.Door) -> Bool { isOpen(hour) && approvals.door == door }
+    private func goesOn(_ hour: LookHour, through door: RunStore.Door) -> Bool { isOpen(hour) && server?.door == door }
 
     /// Waits for the question on screen, or puts up this one.
     private func decide(_ plan: LookPlan, _ reader: String?, _ signKey: String?, _ turn: String, until last: ContinuousClock.Instant) async -> Decision {
         if question == nil {
-            let question = Question(plan: plan, reader: reader, signKey: signKey, last: last)
+            let question = Question(plan: plan, server: server?.name ?? plan.server, reader: reader, signKey: signKey, last: last)
             self.question = question
             Task {
                 try? await Task.sleep(until: last)
@@ -169,13 +167,13 @@ public final class ServerLooks {
     /// Allow: Touch ID or the passcode, then the hour begins.
     public func allow() {
         guard let question, !question.approving else { return }
-        guard let keeper = approvals.reaching?.keeper else {
+        guard let keeper = server?.reaching?.keeper else {
             self.question?.problem = String(localized: "Your server isn't connected now. Try again in a moment.", table: "Shared")
             return
         }
         self.question?.approving = true
         self.question?.problem = nil
-        let reason = String(localized: "let your assistant look at \(question.plan.server)", table: "Shared")
+        let reason = String(localized: "let your assistant look at \(question.server)", table: "Shared")
         Task {
             do {
                 let hour = try await question.plan.open(with: keeper, reason: reason)
@@ -225,7 +223,7 @@ public final class ServerLooks {
         telling[hour.id] = Task {
             var waits = retries
             while !Task.isCancelled, hour.until > Date() {
-                if let store = approvals.reaching?.store, store.server == hour.server, (try? await store.send(back)) != nil { break }
+                if let store = server?.reaching?.store, store.server == hour.server, (try? await store.send(back)) != nil { break }
                 try? await Task.sleep(for: waits.count > 1 ? waits.removeFirst() : waits[0])
             }
             if !Task.isCancelled { telling[hour.id] = nil }

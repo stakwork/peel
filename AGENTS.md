@@ -253,6 +253,8 @@ is a short plan. Update the status and the journal when you finish something.
     (an hour of looking: `LookAsk`, what a step asked; `LookPlan`, what one
     Touch ID would allow; `LookHour`, its key, in memory alone) and
     `RunProblem` (every refusal, in words)
+  - `ServerList.swift` — which private servers there are and which one each
+    app reaches (`docs/server-tunnel.md`, "Several servers")
   - `ServerSetup/` — setting up a person's own server
     (docs/server-setup.md): `PackageZip` (a strut package's zip read, its
     digest, and a small one made), `ServerFile` (its `server.json`, strictly)
@@ -669,11 +671,12 @@ is a short plan. Update the status and the journal when you finish something.
   and its words: the badge's, the line under it), and `tribeCard`
   (`TribeCardStanding`: whether this reader answers a tribe's card, and
   its stance); the Mac's card and the iPhone's share them;
-  `RunApprovals` (`AppModel.runApprovals`, docs/strut-run.md: the one server
+  `RunApprovals` (`AppModel.runApprovals`, docs/strut-run.md: the one
   request on screen, `take` a link, `approve`, `decline`, `sendAgain`; the
-  approval key and what it may approve, for the Mac and later the iPhone);
-  `ServerLooks` (`AppModel.serverLooks`, the same page's "An hour of looking":
-  the question, the hour and Stop);
+  approval key, for the Mac and later the iPhone; `answer`, which server a
+  closer look is for), with a `RunServer` for each private server (what may be
+  approved there, the way to it) and its `ServerLooks` (the same page's "An hour
+  of looking": the question, the hour and Stop);
   `StadeumSignInController` (`AppModel.stadeumSignIn`, a
   `peel://stadeum/signin` link held for the person's yes: signs in, or links
   Peel to the person it names and to the box the answer names next,
@@ -1350,9 +1353,9 @@ is a short plan. Update the status and the journal when you finish something.
   - `ServerOwner.swift` — setting that server up and looking after it, step by
     step (`docs/server-setup.md`); `ServerPage.swift` — Jamie's page about it, a
     one-page strut package installed as the bridge starts
-  - `ServerCode.swift`, `ServerTunnel.swift` — the person's own server
-    (`docs/server-tunnel.md`): the code it gives, this Mac's key for it, the
-    tunnel's process, and which app is its (the Mac's `AppModel+Server`,
+  - `ServerCode.swift`, `ServerTunnel.swift` — the person's own servers
+    (`docs/server-tunnel.md`): the code one gives, this Mac's key for them, a
+    tunnel's process, and giving strut the code for one app (the Mac's `AppModel+Server`,
     `ServerSection`, `ServerSetupViews`); `LookDoor.swift`, `ServerStep.swift` — where
     this Mac's strut asks for a closer look at it, and the steps that ask
     (`docs/strut-run.md`, "An hour of looking"; the Mac's `ServerLookViews`)

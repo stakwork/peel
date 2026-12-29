@@ -23,6 +23,14 @@ public final class RunApprovals {
         case refused(String)
     }
 
+    /// How a request the assistant put on screen ended there.
+    enum Ending: Equatable {
+        case sent, declined, unanswered
+        /// Approved, and it may or may not have reached the server.
+        case unsure
+        case refused(String)
+    }
+
     /// What the screen shows; nil for no screen.
     public private(set) var stage: Stage?
     /// What it may approve; nil for nothing.
@@ -40,6 +48,10 @@ public final class RunApprovals {
     /// What is kept could not be read: only Remove writes over it.
     @ObservationIgnored private var unreadable = false
     @ObservationIgnored private var work: Task<Void, Never>?
+    /// The assistant, waiting for the request it put on screen (`ask`).
+    private var asker: CheckedContinuation<Ending, Never>?
+    /// The request on screen is there because the assistant asked, and not for a link the person opened.
+    public var isAssistants: Bool { asker != nil }
     /// Counts what is on screen: an answer for one that is gone is dropped.
     @ObservationIgnored private var turn = 0
 
@@ -120,15 +132,47 @@ public final class RunApprovals {
         guard let link = RunApprovalLink(peelLink: url) else {
             return leave(.refused(String(localized: "That approval link doesn't work.", table: "Shared")))
         }
-        guard let store = reached else { return leave(.refused(RunProblem.noPermission.description)) }
-        leave(.reading(link))
+        read(link)
+    }
+
+    /// Puts the assistant's request on screen as `take` does one of a link, and
+    /// says how it ended. Only its caller sees to it that nothing else is there.
+    func ask(_ draft: RunDraft) async -> Ending {
+        guard kept != nil, stage == nil else { return .unanswered }
+        // The isolation named, as in `ServerLooks.decide`.
+        return await withCheckedContinuation(isolation: MainActor.shared) {
+            asker = $0
+            read(draft.link, draft)
+        }
+    }
+
+    /// Nobody answered the assistant's request in time: it goes. One being
+    /// approved or sent stays, and the assistant is told that nobody knows.
+    func giveUp(_ link: RunApprovalLink) {
+        switch stage {
+        case .reading(link): leave(nil)
+        case .asking(let review, _) where review.link == link: leave(nil)
+        case .approving(let review) where review.link == link: end(.unsure)
+        case .unsent(let review, _, _) where review.link == link: end(.unsure)
+        default: break
+        }
+    }
+
+    private func end(_ ending: Ending) {
+        asker?.resume(returning: ending)
+        asker = nil
+    }
+
+    private func read(_ link: RunApprovalLink, _ draft: RunDraft? = nil) {
+        guard let store = reached else { return refuse(RunProblem.noPermission.description) }
+        show(.reading(link))
         let (turn, key) = (turn, own == nil ? publicKey : try? own?.keeper.publicKey())
         work = Task {
             do {
-                let review = try await store.review(link, key: key)
+                let review = try await store.review(link, key: key, draft: draft)
                 if turn == self.turn { stage = .asking(review, problem: nil) }
             } catch {
-                if turn == self.turn { stage = .refused(PeelError.noted(error as? RunProblem == .ranOut ? ranOut(link) : error)) }
+                if turn == self.turn { refuse(PeelError.noted(error as? RunProblem == .ranOut ? ranOut(link) : error)) }
             }
         }
     }
@@ -158,7 +202,7 @@ public final class RunApprovals {
     public func sendAgain(at now: Date = Date()) {
         guard case .unsent(let review, let request, _) = stage else { return }
         // The store would take it, and the server never do it.
-        guard review.expires > now else { return leave(.refused(ranOut(review.link).description)) }
+        guard review.expires > now else { return refuse(ranOut(review.link).description) }
         stage = .approving(review)
         work = Task { await send(request, for: review) }
     }
@@ -170,9 +214,7 @@ public final class RunApprovals {
 
     private func send(_ request: SignedRequest, for review: RunReview) async {
         let turn = turn
-        guard let store = reached else {
-            return leave(.refused(RunProblem.noPermission.description))
-        }
+        guard let store = reached else { return refuse(RunProblem.noPermission.description) }
         // From here only its answer says it never got there, and that may be what is lost.
         if door != nil { unconfirmed.insert(review.id) }
         do {
@@ -187,7 +229,11 @@ public final class RunApprovals {
                 noted.noteApproved(review)
                 try? keep(noted)
             }
-            if turn == self.turn { stage = .sent(review) }
+            guard turn == self.turn else { return }
+            // The assistant says how it went: nothing left to read here.
+            guard isAssistants else { stage = .sent(review); return }
+            end(.sent)
+            leave(nil)
         } catch {
             if turn == self.turn { stage = .unsent(review, request, problem: PeelError.noted(error)) }
         }
@@ -196,17 +242,40 @@ public final class RunApprovals {
     /// Decline: nothing is signed, and the store is told so.
     public func decline() {
         guard case .asking(let review, _) = stage, let store = reached else { return }
+        end(.declined)
         leave(nil)
         Task { await store.decline(review) }
     }
 
     /// Close. Not while Touch ID is asking or it is being sent.
     public func dismiss() {
-        if case .approving = stage { return }
+        switch stage {
+        case .approving: return
+        // Cancelled before it could be read: a no.
+        case .reading: end(.declined)
+        default: break
+        }
+        leave(nil)
+    }
+
+    /// Why it can't be approved: on screen for a link the person opened, and
+    /// for the assistant to tell when it asked.
+    private func refuse(_ why: String) {
+        guard isAssistants else { return show(.refused(why)) }
+        end(.refused(why))
         leave(nil)
     }
 
     private func leave(_ next: Stage?) {
+        switch stage {
+        // Signed, or about to be, when the account closed or the person closed it unsent.
+        case .approving, .unsent: end(.unsure)
+        default: end(.unanswered)
+        }
+        show(next)
+    }
+
+    private func show(_ next: Stage?) {
         turn += 1
         work?.cancel()
         work = nil

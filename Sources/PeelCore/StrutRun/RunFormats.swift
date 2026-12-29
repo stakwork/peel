@@ -212,6 +212,14 @@ struct RunAction: Sendable, Equatable {
         titleParts.map { if case .text(let text) = $0 { text } else { "…" } }.joined()
     }
 
+    /// What the assistant needs to ask for it, and to say what it does.
+    var json: SignedJSON {
+        var json: [String: SignedJSON] = ["name": .string(name), "title": .string(openTitle),
+                                          "input": .object(Dictionary(uniqueKeysWithValues: fields.map { ($0.name, $0.json) }))]
+        if level != .look { json["does"] = .array(effects.map(SignedJSON.string)) }
+        return .object(json)
+    }
+
     /// Its title, its steps by name and how often it runs, as one text.
     var bounds: String {
         ([openTitle] + steps + (every.map { [String(localized: "Every \($0) seconds", table: "Shared")] } ?? [])).joined(separator: "\n")

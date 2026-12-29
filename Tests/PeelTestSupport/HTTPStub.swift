@@ -32,8 +32,9 @@ final class HTTPStub: Sendable {
     }
 
     /// One whose answer to each request, its status too, is made from what
-    /// it asked: an API whose refusals are statuses (strut's).
-    init(contentType: String = "application/json",
+    /// it asked: an API whose refusals are statuses (strut's). `location`
+    /// goes in every answer, for a redirect.
+    init(contentType: String = "application/json", location: String? = nil,
          respond: @escaping @Sendable (UInt16, String) -> (status: Int, body: String)) async throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
@@ -46,6 +47,7 @@ final class HTTPStub: Sendable {
                 record(text)
                 let (status, body) = respond(listener.port?.rawValue ?? 0, text)
                 let response = "HTTP/1.1 \(status) \(status == 200 ? "OK" : "Refused")\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.utf8.count)\r\n"
+                    + (location.map { "Location: \($0)\r\n" } ?? "")
                     + "Cache-Control: max-age=3600\r\nSet-Cookie: stub=1; Path=/\r\nConnection: close\r\n\r\n" + body
                 connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
             }

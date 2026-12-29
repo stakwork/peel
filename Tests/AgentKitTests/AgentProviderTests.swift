@@ -84,7 +84,15 @@ struct AgentProviderTests {
         #expect(a.value(forHTTPHeaderField: "x-api-key") == "k")
         var google = AgentProvider.google
         google.apiKey = "k"
-        #expect(try #require(ProviderModels.request(for: google)).url?.absoluteString.contains("key=k") == true)
+        let g = try #require(ProviderModels.request(for: google))
+        #expect(g.url?.absoluteString == "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200")
+        #expect(g.value(forHTTPHeaderField: "x-goog-api-key") == "k")
+        // A key typed as a header of one's own wins over the key field, filled in or empty.
+        google.headers = ["X-Goog-Api-Key": "typed"]
+        for key in ["k", ""] {
+            google.apiKey = key
+            #expect(ProviderModels.request(for: google)?.value(forHTTPHeaderField: "x-goog-api-key") == "typed")
+        }
     }
 
     @Test func parsesEachStylesModelList() throws {

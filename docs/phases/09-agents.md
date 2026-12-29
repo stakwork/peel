@@ -1070,6 +1070,19 @@ flushes are 50 ms apart, as the session sends them), a click on a tool
 row's chevron and the approval card's keys (Return, Escape) inside the
 table's cells, hover and More on agent rows, text selection in a reply.
 
+### A model list asked for without a trace (branch `fix/model-key-cache`, 2026-12-29)
+
+Connect asks the service for its models with the person's key, which belongs in the Keychain alone.
+`ProviderModels.fetch` now has a session of its own, with no cache, no cookies and no redirects, in
+place of the shared one, and Google's key goes in the `x-goog-api-key` header, as strut sends it, not
+in the address. A header the person typed wins over the key field, as in strut. The Mac clears the
+shared session's cache as it launches (`PeelApp.init`; the iPhone never asked for a list).
+
+Checked: `ProviderModelsTests` (fails on the shared session, and with redirects followed) and
+`AgentProviderTests`. Google's service answers a wrong key the same way from the header as from the
+address. In the app, what was planted in the shared cache was gone after one launch, and all there
+after a launch of the build before. An independent review found the redirect.
+
 ## Capabilities against agent SDKs
 
 Checked against the code on 2026-10-12, and compared with Vercel's AI SDK,

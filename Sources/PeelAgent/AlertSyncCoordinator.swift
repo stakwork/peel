@@ -1,5 +1,6 @@
 import Foundation
 import PeelCore
+import PeelPush
 
 // BoxLink-authenticated pull sync loop and status advertisement coordinator
 // for Peel's personal alert system (Alert System plan, Work Item 3).
@@ -47,9 +48,20 @@ public struct StatusAdvertisementResult: Sendable, Equatable {
     }
 }
 
+/// Result of registering or unregistering a push-wake device across linked Stadeums.
+public struct PushRegistrationSummary: Sendable, Equatable {
+    public let succeededURLs: [String]
+    public let failedByURL: [String: String]
+
+    public init(succeededURLs: [String] = [], failedByURL: [String: String] = [:]) {
+        self.succeededURLs = succeededURLs
+        self.failedByURL = failedByURL
+    }
+}
+
 /// Coordinates `BoxLink`-authenticated alert pulling, deterministic triage,
 /// LadybugDB persistence (`AlertGraphStore`), `stadeum/alerts/respond` replies,
-/// and `stadeum/alerts/set-status` advertisement.
+/// `stadeum/alerts/set-status` advertisement, and push-wake registration/handling.
 public actor AlertSyncCoordinator {
     public typealias NotifyHandler = @Sendable (AlertInboxItem, AlertDeliveryStyle) async -> Void
     public typealias LinksProvider = @Sendable () async -> [BoxLink]
@@ -62,6 +74,9 @@ public actor AlertSyncCoordinator {
     private var mode: AlertSyncMode
     private var pollTask: Task<Void, Never>?
     private var schemasEnsured = false
+    /// In-flight pull per normalized Stadeum URL so concurrent periodic pulls and
+    /// push wakes coalesce without pulling or responding to the same seq twice.
+    private var inFlightPulls: [String: Task<AlertPullCycleSummary, Never>] = [:]
 
     /// Max pages fetched from one box in a single sync cycle.
     private static let maxPagesPerCycle = 10
@@ -161,7 +176,33 @@ public actor AlertSyncCoordinator {
 
     /// Pulls new alerts from one linked Stadeum box, triages each, writes to LadybugDB,
     /// posts `AlertResponse` back to Stadeum, and advances `StadeumAlertCursor`.
+    /// Serialized per Stadeum URL so concurrent scheduled pulls and push wakes never
+    /// fetch or triage the same alert twice.
     public func pullOne(
+        link: BoxLink,
+        interests: [AlertInterest],
+        preferences: [NotificationPreference],
+        status: UserStatus
+    ) async -> AlertPullCycleSummary {
+        let key = AlertPushWake.normalizedURLString(link.url.absoluteString)
+        if let existing = inFlightPulls[key] {
+            return await existing.value
+        }
+        let task = Task {
+            await self.performPullOne(
+                link: link,
+                interests: interests,
+                preferences: preferences,
+                status: status
+            )
+        }
+        inFlightPulls[key] = task
+        let summary = await task.value
+        inFlightPulls.removeValue(forKey: key)
+        return summary
+    }
+
+    private func performPullOne(
         link: BoxLink,
         interests: [AlertInterest],
         preferences: [NotificationPreference],
@@ -310,6 +351,116 @@ public actor AlertSyncCoordinator {
             inboxId: item.inboxId,
             userState: .acked,
             responseSentAt: nowProvider()
+        )
+    }
+
+    // MARK: - Push Wake Registration & Handling
+
+    /// Registers (or unregisters) this device's push-wake target with every linked Stadeum
+    /// via `stadeum/alerts/register-push` and records `pushRegisteredAt` on `StadeumAlertCursor`.
+    /// Failures on any box are recorded in `failedByURL` without throwing so pull fallback continues.
+    @discardableResult
+    public func registerPushDevice(
+        _ registration: PushRegistration,
+        platform: String = "ios",
+        links: [BoxLink],
+        unregister: Bool = false
+    ) async -> PushRegistrationSummary {
+        guard !links.isEmpty else { return PushRegistrationSummary() }
+        do {
+            try await ensureSchemasIfNeeded()
+        } catch {
+            var failed: [String: String] = [:]
+            for link in links {
+                failed[link.url.absoluteString] = "Failed to prepare alert graph schemas: \(error.localizedDescription)"
+            }
+            return PushRegistrationSummary(succeededURLs: [], failedByURL: failed)
+        }
+
+        var succeeded: [String] = []
+        var failed: [String: String] = [:]
+
+        for link in links {
+            let stadeumURL = link.url.absoluteString
+            do {
+                _ = try await transport.registerPushDevice(
+                    link,
+                    token: registration.token,
+                    platform: platform,
+                    topic: registration.appID,
+                    unregister: unregister
+                )
+                var cursor = (try? await store.getCursor(stadeumURL: stadeumURL)) ?? StadeumAlertCursor(stadeumURL: stadeumURL)
+                cursor.pushRegisteredAt = unregister ? nil : nowProvider()
+                _ = try? await store.upsertCursor(cursor)
+                succeeded.append(stadeumURL)
+            } catch {
+                failed[stadeumURL] = error.localizedDescription
+            }
+        }
+        return PushRegistrationSummary(succeededURLs: succeeded, failedByURL: failed)
+    }
+
+    /// Handles a minimal push-wake signal (`stadeum.alert.wake`) by triggering an immediate
+    /// cursor-deduplicated pull against the matching linked Stadeum box.
+    ///
+    /// - Returns `nil` if no linked `BoxLink` matches `wake.stadeumURL`.
+    /// - If `StadeumAlertCursor.lastSeq >= wake.seq`, skips the network pull cleanly (deduplicated).
+    /// - If a pull is already in flight for that box, awaits it and runs one follow-up pull only
+    ///   when the resulting cursor is still behind `wake.seq`.
+    @discardableResult
+    public func handlePushWake(
+        _ wake: AlertPushWake,
+        links: [BoxLink]
+    ) async -> AlertPullCycleSummary? {
+        let targetKey = AlertPushWake.normalizedURLString(wake.stadeumURL)
+        guard let link = links.first(where: {
+            AlertPushWake.normalizedURLString($0.url.absoluteString) == targetKey
+        }) else {
+            return nil
+        }
+
+        let stadeumURL = link.url.absoluteString
+        do {
+            try await ensureSchemasIfNeeded()
+        } catch {
+            return AlertPullCycleSummary(
+                stadeumURL: stadeumURL,
+                pulledCount: 0,
+                surfacedCount: 0,
+                newCursor: 0,
+                error: "Failed to prepare alert graph schemas: \(error.localizedDescription)"
+            )
+        }
+
+        // If a pull is already in flight for this box, wait for it first so cursor is fresh.
+        if let existing = inFlightPulls[targetKey] {
+            let inFlightSummary = await existing.value
+            if inFlightSummary.newCursor >= wake.seq {
+                return inFlightSummary
+            }
+        }
+
+        let currentCursor = (try? await store.getCursor(stadeumURL: stadeumURL)) ?? StadeumAlertCursor(stadeumURL: stadeumURL)
+        if currentCursor.lastSeq >= wake.seq {
+            return AlertPullCycleSummary(
+                stadeumURL: stadeumURL,
+                pulledCount: 0,
+                surfacedCount: 0,
+                newCursor: currentCursor.lastSeq,
+                error: nil
+            )
+        }
+
+        let interests = (try? await store.listInterests()) ?? []
+        let preferences = (try? await store.listPreferences()) ?? []
+        let status = (try? await store.getUserStatus()) ?? UserStatus()
+
+        return await pullOne(
+            link: link,
+            interests: interests,
+            preferences: preferences,
+            status: status
         )
     }
 

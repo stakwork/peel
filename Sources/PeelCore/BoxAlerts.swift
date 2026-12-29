@@ -1,9 +1,10 @@
 import Foundation
 
 // BoxLink-authenticated client for Stadeum's `stadeum/alerts/*` workflows:
-// - `stadeum/alerts/pull`       (pull alerts with seq > since)
-// - `stadeum/alerts/respond`    (submit AlertResponse & trigger broadcaster)
-// - `stadeum/alerts/set-status` (advertise MemberStatus, actor derived from token)
+// - `stadeum/alerts/pull`          (pull alerts with seq > since)
+// - `stadeum/alerts/respond`       (submit AlertResponse & trigger broadcaster)
+// - `stadeum/alerts/set-status`    (advertise MemberStatus, actor derived from token)
+// - `stadeum/alerts/register-push` (register/unregister PushDevice wake target)
 
 /// Errors specific to calling Stadeum's alert workflows over a `BoxLink`.
 public enum BoxAlertsError: LocalizedError, Sendable, Equatable {
@@ -49,6 +50,15 @@ public protocol BoxAlertsTransport: Sendable {
         until: Date?,
         sourceDevice: String?
     ) async throws -> MemberStatusResponse
+
+    @discardableResult
+    func registerPushDevice(
+        _ link: BoxLink,
+        token: String,
+        platform: String,
+        topic: String,
+        unregister: Bool
+    ) async throws -> PushWakeRegistrationResponse
 }
 
 /// Live `BoxAlertsTransport` backed by `BoxClient` and `BoxLink.token`.
@@ -56,6 +66,7 @@ public struct BoxAlertsClient: BoxAlertsTransport {
     public static let pullWorkflow = "stadeum/alerts/pull"
     public static let respondWorkflow = "stadeum/alerts/respond"
     public static let setStatusWorkflow = "stadeum/alerts/set-status"
+    public static let registerPushWorkflow = "stadeum/alerts/register-push"
 
     public let pollTimeout: Duration
     public let pollInterval: Duration
@@ -98,6 +109,20 @@ public struct BoxAlertsClient: BoxAlertsTransport {
     ) async throws -> MemberStatusResponse {
         try await BoxClient(box: link.url).setMemberStatus(
             link, state: state, note: note, until: until, sourceDevice: sourceDevice,
+            pollTimeout: pollTimeout, pollInterval: pollInterval
+        )
+    }
+
+    @discardableResult
+    public func registerPushDevice(
+        _ link: BoxLink,
+        token: String,
+        platform: String = "ios",
+        topic: String = "com.sphinx.peel",
+        unregister: Bool = false
+    ) async throws -> PushWakeRegistrationResponse {
+        try await BoxClient(box: link.url).registerPushDevice(
+            link, token: token, platform: platform, topic: topic, unregister: unregister,
             pollTimeout: pollTimeout, pollInterval: pollInterval
         )
     }
@@ -197,6 +222,39 @@ extension BoxClient {
             pollInterval: pollInterval
         )
         return try Self.decodeAlertOutput(MemberStatusResponse.self, from: output, boxTitle: title, workflow: BoxAlertsClient.setStatusWorkflow)
+    }
+
+    /// Registers or unregisters this device's push-wake target via `stadeum/alerts/register-push`.
+    /// Actor is always derived from `link.token` on Stadeum.
+    @discardableResult
+    public func registerPushDevice(
+        _ link: BoxLink,
+        token: String,
+        platform: String = "ios",
+        topic: String = "com.sphinx.peel",
+        unregister: Bool = false,
+        pollTimeout: Duration = .seconds(30),
+        pollInterval: Duration = .milliseconds(350)
+    ) async throws -> PushWakeRegistrationResponse {
+        let input: [String: JSONValue] = [
+            "token": .string(token),
+            "platform": .string(platform),
+            "topic": .string(topic),
+            "unregister": .bool(unregister),
+        ]
+        let output = try await runAlertWorkflow(
+            BoxAlertsClient.registerPushWorkflow,
+            input: .object(input),
+            as: link,
+            pollTimeout: pollTimeout,
+            pollInterval: pollInterval
+        )
+        return try Self.decodeAlertOutput(
+            PushWakeRegistrationResponse.self,
+            from: output,
+            boxTitle: title,
+            workflow: BoxAlertsClient.registerPushWorkflow
+        )
     }
 
     // MARK: - Strut workflow execution helper

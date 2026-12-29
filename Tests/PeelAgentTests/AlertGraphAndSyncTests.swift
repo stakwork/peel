@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import PeelPush
 import Testing
 @testable import PeelAgent
 @testable import PeelCore
@@ -99,12 +100,28 @@ struct AlertGraphAndSyncTests {
         var queuedAlerts: [String: [AlertEnvelope]] = [:]
         var submittedResponses: [(url: String, payload: AlertResponsePayload)] = []
         var advertisedStatuses: [(url: String, state: UserAvailability, note: String?, device: String?)] = []
+        var registeredPushDevices: [(url: String, token: String, platform: String, topic: String, unregister: Bool)] = []
+        var pullCallCount = 0
+        var failPushRegistrationForURLs: Set<String> = []
+        var pullDelay: Duration?
 
         func setAlerts(_ alerts: [AlertEnvelope], for url: String) {
             queuedAlerts[url] = alerts
         }
 
+        func setFailPushRegistration(_ urls: Set<String>) {
+            failPushRegistrationForURLs = urls
+        }
+
+        func setPullDelay(_ delay: Duration?) {
+            pullDelay = delay
+        }
+
         func pullAlerts(_ link: BoxLink, since: Int, limit: Int, recordDelivery: Bool) async throws -> AlertPullResult {
+            pullCallCount += 1
+            if let pullDelay {
+                try? await Task.sleep(for: pullDelay)
+            }
             let all = queuedAlerts[link.url.absoluteString] ?? []
             let filtered = all.filter { $0.seq > since }.sorted { $0.seq < $1.seq }
             let page = Array(filtered.prefix(limit))
@@ -136,6 +153,27 @@ struct AlertGraphAndSyncTests {
                 note: note,
                 until: nil,
                 updatedAt: "2026-12-29T23:00:00Z"
+            )
+        }
+
+        func registerPushDevice(
+            _ link: BoxLink,
+            token: String,
+            platform: String,
+            topic: String,
+            unregister: Bool
+        ) async throws -> PushWakeRegistrationResponse {
+            if failPushRegistrationForURLs.contains(link.url.absoluteString) {
+                throw BoxAlertsError.unsupported(boxTitle: link.title)
+            }
+            registeredPushDevices.append((link.url.absoluteString, token, platform, topic, unregister))
+            return PushWakeRegistrationResponse(
+                actor: link.actor,
+                token: token,
+                platform: platform,
+                topic: topic,
+                registeredAt: "2026-12-29T23:30:00Z",
+                unregistered: unregister
             )
         }
     }
@@ -331,5 +369,144 @@ struct AlertGraphAndSyncTests {
         #expect(yaml.contains("AlertInboxItem"))
         #expect(yaml.contains("MATCHED_INTEREST"))
         #expect(yaml.contains("FROM_CURSOR"))
+    }
+
+    @Test func pushRegistrationWakeTriggeredPullDeduplicationAndFallback() async throws {
+        let runner = MockGraphRunner()
+        let store = AlertGraphStore(runner: runner)
+        let transport = MockBoxAlertsTransport()
+        let linkA = Self.makeLink(url: "https://team-a.stadeum.ai")
+        let linkB = Self.makeLink(url: "https://team-b.stadeum.ai")
+
+        try await store.ensureSchemas()
+        _ = try await store.upsertInterest(AlertInterest(
+            interestId: "int_gw",
+            name: "Gateway",
+            systems: ["mothership-gateway"],
+            tags: ["prod"],
+            minSeverity: .warning,
+            priority: .high
+        ))
+
+        let coordinator = AlertSyncCoordinator(store: store, transport: transport, mode: .local)
+        let registration = PushRegistration(
+            token: String(repeating: "ab", count: 32),
+            appID: "com.sphinx.peel",
+            environment: .production
+        )
+
+        // Box B does not support push registration -> Box A succeeds, Box B fails cleanly without throwing
+        await transport.setFailPushRegistration([linkB.url.absoluteString])
+        let regSummary = await coordinator.registerPushDevice(registration, platform: "ios", links: [linkA, linkB])
+        #expect(regSummary.succeededURLs == [linkA.url.absoluteString])
+        #expect(regSummary.failedByURL[linkB.url.absoluteString] != nil)
+
+        let cursorA = try await store.getCursor(stadeumURL: linkA.url.absoluteString)
+        #expect(cursorA?.pushRegisteredAt != nil)
+
+        // Queue alert seq=42 on Box A and send minimal push wake (with trailing slash & uppercase host)
+        await transport.setAlerts([
+            AlertEnvelope(
+                alertId: "alt_wake_42",
+                seq: 42,
+                sourceId: "devops",
+                system: "mothership-gateway",
+                severity: .high,
+                title: "Gateway 5xx spike",
+                summary: "5xx rate 6.5%",
+                tags: ["prod"],
+                createdAt: "2026-12-29T23:31:00Z"
+            ),
+        ], for: linkA.url.absoluteString)
+
+        let wake = AlertPushWake(stadeumURL: "https://Team-A.Stadeum.AI/", seq: 42, severity: "high")
+        let wakeSummary = await coordinator.handlePushWake(wake, links: [linkA, linkB])
+        #expect(wakeSummary?.pulledCount == 1)
+        #expect(wakeSummary?.surfacedCount == 1)
+        #expect(wakeSummary?.newCursor == 42)
+        #expect(await transport.pullCallCount == 1)
+
+        // Duplicate wake for seq <= 42 is deduplicated with zero extra network pulls
+        let dupWake = await coordinator.handlePushWake(wake, links: [linkA, linkB])
+        #expect(dupWake?.pulledCount == 0)
+        #expect(dupWake?.newCursor == 42)
+        #expect(await transport.pullCallCount == 1)
+
+        // Unrelated box wake returns nil
+        let unknownWake = AlertPushWake(stadeumURL: "https://unknown.stadeum.ai", seq: 1, severity: "high")
+        #expect(await coordinator.handlePushWake(unknownWake, links: [linkA, linkB]) == nil)
+
+        // Fallback to pull on Box B (where push registration failed) still delivers alerts cleanly
+        await transport.setAlerts([
+            AlertEnvelope(
+                alertId: "alt_fallback_1",
+                seq: 1,
+                sourceId: "devops",
+                system: "mothership-gateway",
+                severity: .warning,
+                title: "Fallback pull alert",
+                summary: "Delivered via scheduled pull",
+                tags: ["prod"],
+                createdAt: "2026-12-29T23:32:00Z"
+            ),
+        ], for: linkB.url.absoluteString)
+        let pullSummaries = await coordinator.pullAll(links: [linkB])
+        #expect(pullSummaries.count == 1)
+        #expect(pullSummaries[0].pulledCount == 1)
+        #expect(pullSummaries[0].newCursor == 1)
+
+        // Unregister clears pushRegisteredAt on cursor
+        let unregSummary = await coordinator.registerPushDevice(
+            registration,
+            platform: "ios",
+            links: [linkA],
+            unregister: true
+        )
+        #expect(unregSummary.succeededURLs == [linkA.url.absoluteString])
+        let cursorAfterUnreg = try await store.getCursor(stadeumURL: linkA.url.absoluteString)
+        #expect(cursorAfterUnreg?.pushRegisteredAt == nil)
+    }
+
+    @Test func concurrentPullAndPushWakeCoalesceWithoutDuplicateResponses() async throws {
+        let runner = MockGraphRunner()
+        let store = AlertGraphStore(runner: runner)
+        let transport = MockBoxAlertsTransport()
+        let link = Self.makeLink(url: "https://team.stadeum.ai")
+
+        try await store.ensureSchemas()
+        _ = try await store.upsertInterest(AlertInterest(
+            interestId: "int_all",
+            name: "All Prod",
+            systems: [],
+            tags: ["prod"],
+            minSeverity: .info,
+            priority: .normal
+        ))
+
+        await transport.setPullDelay(.milliseconds(50))
+        await transport.setAlerts([
+            AlertEnvelope(
+                alertId: "alt_race_5",
+                seq: 5,
+                sourceId: "probes",
+                system: "api",
+                severity: .high,
+                title: "Race test alert",
+                summary: "Should only be triaged once",
+                tags: ["prod"],
+                createdAt: "2026-12-29T23:35:00Z"
+            ),
+        ], for: link.url.absoluteString)
+
+        let coordinator = AlertSyncCoordinator(store: store, transport: transport, mode: .local)
+        let wake = AlertPushWake(stadeumURL: link.url.absoluteString, seq: 5, severity: "high")
+
+        async let scheduledPull = coordinator.pullAll(links: [link])
+        async let pushWake = coordinator.handlePushWake(wake, links: [link])
+        _ = await (scheduledPull, pushWake)
+
+        // Only one network pull and one AlertResponse despite concurrent scheduled pull + push wake
+        #expect(await transport.pullCallCount == 1)
+        #expect(await transport.submittedResponses.count == 1)
     }
 }

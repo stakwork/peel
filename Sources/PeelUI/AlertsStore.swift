@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import PeelCore
+import PeelPush
 
 /// Personal alert state shared by Peel Mac and Peel iPhone (`AppModel.alerts`):
 /// - `AlertInterest`s (what systems/tags/severities the user cares about)
@@ -23,6 +24,7 @@ public final class AlertsStore {
     public private(set) var isSyncing = false
     public var lastError: String?
     public private(set) var statusSyncErrors: [String: String] = [:]
+    public private(set) var pushRegistrationErrors: [String: String] = [:]
 
     /// Optional hook called when local state changes so Mac / Peel Home can mirror
     /// writes into LadybugDB (`AlertGraphStore`).
@@ -77,6 +79,7 @@ public final class AlertsStore {
         storageURL = url
         lastError = nil
         statusSyncErrors = [:]
+        pushRegistrationErrors = [:]
         if let data = try? Data(contentsOf: url),
            let decoded = try? JSONDecoder().decode(Snapshot.self, from: data) {
             interests = decoded.interests
@@ -103,6 +106,7 @@ public final class AlertsStore {
         isSyncing = false
         lastError = nil
         statusSyncErrors = [:]
+        pushRegistrationErrors = [:]
     }
 
     // MARK: - Interests
@@ -219,71 +223,153 @@ public final class AlertsStore {
 
         var errors: [String] = []
         for link in links {
-            let stadeumURL = link.url.absoluteString
-            var cursor = cursors.first(where: { $0.stadeumURL == stadeumURL }) ?? StadeumAlertCursor(stadeumURL: stadeumURL)
-
-            do {
-                let result = try await transport.pullAlerts(
-                    link,
-                    since: cursor.lastSeq,
-                    limit: 50,
-                    recordDelivery: true
-                )
-                let now = nowProvider()
-                for alert in result.alerts {
-                    let decision = AlertTriageEngine.evaluate(
-                        alert: alert,
-                        stadeumURL: stadeumURL,
-                        interests: interests,
-                        preferences: preferences,
-                        status: userStatus,
-                        now: now
-                    )
-                    var item = AlertInboxItem(
-                        stadeumURL: stadeumURL,
-                        alertId: alert.alertId,
-                        seq: alert.seq,
-                        system: alert.system,
-                        severity: alert.severity,
-                        title: alert.title,
-                        summary: alert.summary,
-                        receivedAt: now,
-                        triageVerdict: decision.verdict,
-                        triageReason: decision.reason,
-                        surfacedToUser: decision.shouldNotifyUser,
-                        userState: decision.shouldNotifyUser ? .unread : .read,
-                        responseSentAt: nil,
-                        matchedInterestIds: decision.matchedInterestIds
-                    )
-                    let payload = AlertResponsePayload(
-                        alertId: alert.alertId,
-                        verdict: decision.verdict,
-                        reason: decision.reason,
-                        deferUntil: decision.deferUntil.map(Self.isoString),
-                        by: .agent
-                    )
-                    if (try? await transport.respondToAlert(link, payload: payload)) != nil {
-                        item.responseSentAt = nowProvider()
-                    }
-                    upsertInbox(item)
-                    if decision.shouldNotifyUser {
-                        notifier?.alertReceived(item, deliveryStyle: decision.deliveryStyle)
-                    }
-                }
-                cursor.lastSeq = max(cursor.lastSeq, result.cursor)
-                cursor.lastPulledAt = nowProvider()
-                cursor.lastError = nil
-                upsertCursor(cursor)
-            } catch {
-                cursor.lastError = error.localizedDescription
-                upsertCursor(cursor)
-                errors.append("\(link.title): \(error.localizedDescription)")
+            if let err = await pullLink(link, notifier: notifier).error {
+                errors.append("\(link.title): \(err)")
             }
         }
         if !errors.isEmpty {
             lastError = errors.joined(separator: " ")
         }
         persistAndNotifyGraph()
+    }
+
+    // MARK: - Push Wake Registration & Handling
+
+    /// Registers (or unregisters) this device's push-wake target on every linked Stadeum
+    /// via `stadeum/alerts/register-push`, updating `StadeumAlertCursor.pushRegisteredAt`.
+    /// Failures are recorded in `pushRegistrationErrors` without blocking pull fallback.
+    public func registerPushDevice(
+        _ registration: PushRegistration,
+        platform: String = "ios",
+        links: [BoxLink],
+        unregister: Bool = false
+    ) async {
+        pushRegistrationErrors = [:]
+        guard !links.isEmpty else { return }
+
+        for link in links {
+            let stadeumURL = link.url.absoluteString
+            do {
+                _ = try await transport.registerPushDevice(
+                    link,
+                    token: registration.token,
+                    platform: platform,
+                    topic: registration.appID,
+                    unregister: unregister
+                )
+                var cursor = cursors.first(where: { $0.stadeumURL == stadeumURL }) ?? StadeumAlertCursor(stadeumURL: stadeumURL)
+                cursor.pushRegisteredAt = unregister ? nil : nowProvider()
+                upsertCursor(cursor)
+            } catch {
+                pushRegistrationErrors[stadeumURL] = error.localizedDescription
+            }
+        }
+        persistAndNotifyGraph()
+    }
+
+    /// Handles a minimal push-wake signal (`stadeum.alert.wake`) by triggering an immediate
+    /// cursor-deduplicated pull against the matching linked Stadeum box.
+    /// Returns `true` when one or more new alerts were pulled.
+    @discardableResult
+    public func handlePushWake(
+        _ wake: AlertPushWake,
+        links: [BoxLink],
+        notifier: Notifier? = nil
+    ) async -> Bool {
+        let targetKey = AlertPushWake.normalizedURLString(wake.stadeumURL)
+        guard let link = links.first(where: {
+            AlertPushWake.normalizedURLString($0.url.absoluteString) == targetKey
+        }) else {
+            return false
+        }
+
+        let stadeumURL = link.url.absoluteString
+        let currentSeq = cursors.first(where: { $0.stadeumURL == stadeumURL })?.lastSeq ?? 0
+        if currentSeq >= wake.seq {
+            return false
+        }
+
+        guard !isSyncing else { return false }
+        isSyncing = true
+        lastError = nil
+        defer { isSyncing = false }
+
+        // Re-check cursor after acquiring sync guard in case a concurrent pull finished first.
+        let freshSeq = cursors.first(where: { $0.stadeumURL == stadeumURL })?.lastSeq ?? 0
+        if freshSeq >= wake.seq {
+            return false
+        }
+
+        let outcome = await pullLink(link, notifier: notifier)
+        if let err = outcome.error {
+            lastError = "\(link.title): \(err)"
+        }
+        persistAndNotifyGraph()
+        return outcome.pulledCount > 0
+    }
+
+    private func pullLink(_ link: BoxLink, notifier: Notifier?) async -> (pulledCount: Int, error: String?) {
+        let stadeumURL = link.url.absoluteString
+        var cursor = cursors.first(where: { $0.stadeumURL == stadeumURL }) ?? StadeumAlertCursor(stadeumURL: stadeumURL)
+
+        do {
+            let result = try await transport.pullAlerts(
+                link,
+                since: cursor.lastSeq,
+                limit: 50,
+                recordDelivery: true
+            )
+            let now = nowProvider()
+            for alert in result.alerts {
+                let decision = AlertTriageEngine.evaluate(
+                    alert: alert,
+                    stadeumURL: stadeumURL,
+                    interests: interests,
+                    preferences: preferences,
+                    status: userStatus,
+                    now: now
+                )
+                var item = AlertInboxItem(
+                    stadeumURL: stadeumURL,
+                    alertId: alert.alertId,
+                    seq: alert.seq,
+                    system: alert.system,
+                    severity: alert.severity,
+                    title: alert.title,
+                    summary: alert.summary,
+                    receivedAt: now,
+                    triageVerdict: decision.verdict,
+                    triageReason: decision.reason,
+                    surfacedToUser: decision.shouldNotifyUser,
+                    userState: decision.shouldNotifyUser ? .unread : .read,
+                    responseSentAt: nil,
+                    matchedInterestIds: decision.matchedInterestIds
+                )
+                let payload = AlertResponsePayload(
+                    alertId: alert.alertId,
+                    verdict: decision.verdict,
+                    reason: decision.reason,
+                    deferUntil: decision.deferUntil.map(Self.isoString),
+                    by: .agent
+                )
+                if (try? await transport.respondToAlert(link, payload: payload)) != nil {
+                    item.responseSentAt = nowProvider()
+                }
+                upsertInbox(item)
+                if decision.shouldNotifyUser {
+                    notifier?.alertReceived(item, deliveryStyle: decision.deliveryStyle)
+                }
+            }
+            cursor.lastSeq = max(cursor.lastSeq, result.cursor)
+            cursor.lastPulledAt = nowProvider()
+            cursor.lastError = nil
+            upsertCursor(cursor)
+            return (result.alerts.count, nil)
+        } catch {
+            cursor.lastError = error.localizedDescription
+            upsertCursor(cursor)
+            return (0, error.localizedDescription)
+        }
     }
 
     // MARK: - Inbox Actions

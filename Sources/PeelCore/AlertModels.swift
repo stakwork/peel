@@ -400,6 +400,41 @@ public struct MemberStatusResponse: Codable, Sendable, Equatable {
     }
 }
 
+/// Response from `stadeum/alerts/register-push`.
+public struct PushWakeRegistrationResponse: Codable, Sendable, Equatable {
+    public let actor: String
+    public let token: String
+    public let platform: String
+    public let topic: String
+    public let registeredAt: String
+    public let unregistered: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case actor
+        case token
+        case platform
+        case topic
+        case registeredAt = "registered_at"
+        case unregistered
+    }
+
+    public init(
+        actor: String,
+        token: String,
+        platform: String,
+        topic: String,
+        registeredAt: String,
+        unregistered: Bool = false
+    ) {
+        self.actor = actor
+        self.token = token
+        self.platform = platform
+        self.topic = topic
+        self.registeredAt = registeredAt
+        self.unregistered = unregistered
+    }
+}
+
 // MARK: - Peel Personal Data Model (LadybugDB + Local Store)
 
 /// Personal topic, system, or responsibility the user cares about.

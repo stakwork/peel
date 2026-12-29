@@ -49,6 +49,9 @@ struct OnboardingView: View {
             case .restoreName: restoreNameStep
             }
         }
+        // Editing the invite clears what the last check said. Only on the invite step: starting over
+        // after a refused invite empties it on the welcome screen, where the reason must stay.
+        .onChange(of: invite) { _, _ in if step == .invite { problem = nil } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.usesFileSecrets { FileSecretsBanner() }
         }
@@ -93,15 +96,8 @@ struct OnboardingView: View {
                 FormTextField(label: String(localized: "Invite"), prompt: "peel://join?action=i&d=…", text: $invite, axis: .vertical)
             }
         } footer: {
-            footer(next: String(localized: "Continue"), enabled: !invite.trimmed.isEmpty) {
-                // An invite that is not well formed stays on this step, saying why.
-                do {
-                    _ = try Engine.signupInvite(invite)
-                    invite = InviteLink.normalized(invite)
-                    go(.name)
-                } catch {
-                    problem = PeelError.problem(error)
-                }
+            footer(next: String(localized: "Continue"), enabled: !invite.trimmed.isEmpty && !working) {
+                Task { await checkInvite() }
             }
         }
     }
@@ -250,6 +246,21 @@ struct OnboardingView: View {
             name = ""
             words = Array(repeating: "", count: 12)
             go(.welcome)
+        }
+    }
+
+    /// Continue on the invite step: checked here, the problem shown on this screen.
+    private func checkInvite() async {
+        guard !working, !invite.trimmed.isEmpty else { return }
+        working = true
+        defer { working = false }
+        problem = nil
+        do {
+            try await model.checkInvite(invite)
+            invite = InviteLink.normalized(invite)
+            go(.name)
+        } catch {
+            problem = PeelError.problem(error)
         }
     }
 

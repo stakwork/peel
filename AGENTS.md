@@ -548,11 +548,12 @@ is a short plan. Update the status and the journal when you finish something.
     a box's, by `box` and its host `conversation`, its
     entries read as stubs alone, `TribePost.carries`; docs/jamie-tribes.md, "Proposals in a tribe" and
     "From a box", docs/box-proposals.md)
-  - `BiometricUnlock.swift` — Face ID in place of the PIN, opt-in: the
-    PIN kept in a Keychain item behind `.biometryCurrentSet` (this device,
-    a passcode set), released by a face and then used as a typed PIN;
-    removed when it is unreadable or wrong, followed by Change PIN, gone
-    with the profile (`Profile.biometrics`; tested with a fake keeper)
+  - `BiometricUnlock.swift` — Face ID as a check on entering within the PIN
+    timeout, opt-in: a flag in the Keychain (`Profile.biometrics`), which
+    alone says whether Peel asks; a face that can't be asked for now leaves
+    the check to the device passcode. The PIN it opens with is
+    `RememberedPIN`'s. Tested with a fake check; the lock itself in
+    PeelUITests' `LockTests`
   - `Profile.swift`, `SecretStore.swift` — a local account: `.app` profiles keep
     the words in the data-protection Keychain sealed under a six-digit PIN
     (moved there from the login Keychain on first unlock), `.development`
@@ -1560,7 +1561,10 @@ is a short plan. Update the status and the journal when you finish something.
   a Talk call started on a stand-in home, its refusal, and no group call
   left unasked), `InvoiceBlockerTests` (the insufficient-balance notice's
   four cases: full-balance sweep, over-balance, waiting sats and under the
-  minimum fee reserve), `ThreadNavigationTests` (pausing and reopening an
+  minimum fee reserve), `LockTests` (Face ID's check stays while no face
+  can be asked for, and gives way to the PIN past its timeout or on a
+  phone with no passcode; with Face ID off Peel opens unasked),
+  `ThreadNavigationTests` (pausing and reopening an
   open thread across section switches, and clearing it on chat switches or
   other Chats pages), `LongMessageRowTests` (a message too long for a
   list row gets a bounded preview for "Show more" and the reader, and no

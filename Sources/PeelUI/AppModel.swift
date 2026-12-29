@@ -593,11 +593,11 @@ public final class AppModel {
     /// click or scroll in its windows (`noteActivity`). The PIN timeout
     /// counts from here; on the iPhone the PIN is kept until it runs out
     /// (`RememberedPIN`).
-    @ObservationIgnored private var lastActiveAt: Date?
+    @ObservationIgnored var lastActiveAt: Date?
     /// When Peel last went to the background (not merely inactive), until it is back.
     @ObservationIgnored var leftForegroundAt: Date?
     /// The lock screen is Face ID's check (`BiometricUnlock`), not the PIN's: within
-    /// the timeout, a face opens Peel with the kept PIN; typing the PIN still does.
+    /// the timeout, a face (or the device passcode) opens Peel with the kept PIN.
     public internal(set) var lockOffersBiometrics = false
 
     /// When the iPhone asks for the PIN (`PINTimeout`): 0 every time Peel
@@ -942,10 +942,9 @@ public final class AppModel {
         profile?.rememberedPIN?.keep(pin, activeAt: .now, timeoutHours: pinTimeoutHours)
     }
 
-    /// Face ID is on here, and the device can still ask for a face.
-    var biometricCheckIsOn: Bool {
-        biometryName != nil && profile?.biometrics?.isOn == true
-    }
+    /// Face ID is on here. Not whether a face can be asked for now: while it
+    /// can't, the check is the device passcode's (`BiometricUnlock`).
+    var biometricCheckIsOn: Bool { profile?.biometrics?.isOn == true }
 
     /// Removes the account's words and data from this Mac, for when the PIN is
     /// lost. The account itself lives on and can be restored from its words.
@@ -1210,8 +1209,8 @@ public final class AppModel {
 
     /// Back from the background (the iPhone): "When Peel opens" asks for the PIN
     /// every time; within the timeout, Face ID asks for a face every time when it
-    /// is on. Only a real trip to the background counts: Face ID's own sheet makes
-    /// Peel inactive, never backgrounded, so it cannot ask again for itself.
+    /// is on. Only a real trip to the background counts: Face ID's own sheet, and the
+    /// passcode's, make Peel inactive, never backgrounded, so it cannot ask again for itself.
     private func lockOnReturn() {
         guard leftForegroundAt != nil, phase == .ready, profile?.requiresPIN == true,
               !platform.locksOnlyAtLaunch else { return }
@@ -1223,10 +1222,10 @@ public final class AppModel {
     }
 
     /// Peel has gone unused for the PIN timeout, though it may not have
-    /// locked yet; notifications already say nothing. Never on the Mac, which
-    /// asks at launch only.
+    /// locked yet, or waits behind Face ID's check; notifications already say
+    /// nothing. Never on the Mac, which asks at launch only.
     public var isLockDue: Bool {
-        guard phase == .ready, profile?.requiresPIN == true, !platform.locksOnlyAtLaunch,
+        guard phase == .ready || lockOffersBiometrics, profile?.requiresPIN == true, !platform.locksOnlyAtLaunch,
               pinTimeoutHours != PINTimeout.never, pinTimeoutHours > 0, let lastActiveAt else { return false }
         return Date.now.timeIntervalSince(lastActiveAt) > Double(pinTimeoutHours) * 3600
     }
@@ -1888,7 +1887,7 @@ public final class AppModel {
         guard self.engine === engine else { return }
         if wish {
             // Never turned on from the file: Face ID needs a face here.
-            biometricsOffered = !on && BiometricUnlock.available != nil
+            biometricsOffered = !on && biometrics.available != nil
         } else {
             biometricsOffered = false
             // Turning it off is the safe direction; and it writes nothing back.

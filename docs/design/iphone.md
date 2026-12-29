@@ -353,9 +353,15 @@ design.
   "Peel is locked", "Unlock with Face ID"), never the keypad (2026-11-13).
   A face that fails falls back to the device passcode, as the system does
   for other messengers; the Peel PIN shows only when it is due, or when
-  the kept one is gone. The twelve words and Change PIN always take the typed PIN. An
-  account that never chose one gets 24 hours. The Mac asks at launch only,
-  never again while it runs, and has no setting.
+  the kept one is gone. While no face can be asked for (locked out after
+  failed tries, Face ID turned off for Peel in the system's settings, none
+  enrolled) the cover stays, its button says "Unlock", and the check is the
+  device passcode's; on a phone with no passcode it is the PIN's (2026-12-29).
+  You keeps Face ID's switch while it is on, so it can be turned off. A
+  cover left waiting past the timeout asks for the PIN. The twelve words
+  and Change PIN always take the typed PIN. An account that never chose one
+  gets 24 hours. The Mac asks at launch only, never again while it runs,
+  and has no setting.
 
 ### 9. Chats, not connected
 

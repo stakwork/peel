@@ -40,6 +40,13 @@ public enum InviteLink {
     /// invite rides after its `#`.
     private static let joinPath = "/public/join"
 
+    /// The strut join page Stadeum's "Invite worker" flow uses today
+    /// (stakwork/strut `src/public-join.ts`). A shared invite is an https
+    /// link on it, since a `sphinx.chat://` link is not a link in most chat
+    /// apps and opens nothing for someone without the app. Change it here to
+    /// move the page.
+    public static let joinHost = "https://strut.stadeum.stakwork.ai"
+
     /// The section of a worker's invite link that names the app to open.
     private static let appSection = "a="
 
@@ -56,9 +63,9 @@ public enum InviteLink {
     }
 
     /// Any form an invite arrives in, as its `peel://join?…` link: a
-    /// `peel://join` link, strut's join link or a `sphinx.chat://?…` link.
-    /// Text that is none of them comes back trimmed, for the caller's own
-    /// checks to refuse.
+    /// `peel://join` link, strut's join link, a `sphinx.chat://?…` link, or a
+    /// message around one (`fromClipboard`). Text that is none of them comes
+    /// back trimmed, for the caller's own checks to refuse.
     public static func normalized(_ text: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return fromClipboard(trimmed) ?? trimmed
@@ -76,20 +83,66 @@ public enum InviteLink {
         return shared
     }
 
-    /// An invite link on the clipboard, as its `peel://join?…` link: only a
-    /// whole `peel://join?action=i&…` or `sphinx.chat://?action=i&…` link, or
-    /// strut's join link (`fromJoinLink`). Anything else someone copied is
-    /// nil, so it never lands in the invite field. The whole text must be the
-    /// link: no whitespace inside.
+    /// An invite link on the clipboard, as its `peel://join?…` link: a whole
+    /// `peel://join?action=i&…` or `sphinx.chat://?action=i&…` link, or
+    /// strut's join link (`fromJoinLink`); or, when the text is a message
+    /// around one (what `InviteShare` writes), the first invite in it
+    /// (`find(in:)`). Anything else someone copied is nil, so it never lands
+    /// in the invite field. The message is capped at a few invites' length so
+    /// a huge copy is never searched.
     public static func fromClipboard(_ text: String?) -> String? {
-        guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
-        if trimmed.lowercased().hasPrefix(peelPrefix) {
-            return URL(string: trimmed).flatMap(fromPeelLink)
+        guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines),
+              trimmed.utf16.count <= maxLength * 4 else { return nil }
+        if let whole = wholeLink(trimmed) { return whole }
+        // Text that opens with an invite link and goes on is someone's mangled link, not a message about one.
+        if let first = trimmed.split(whereSeparator: \.isWhitespace).first {
+            let lower = first.lowercased()
+            if lower.hasPrefix(peelPrefix) || lower.hasPrefix(linkPrefix) || wholeLink(String(first)) != nil { return nil }
         }
-        if trimmed.lowercased().hasPrefix(linkPrefix) {
-            return peelLink(from: trimmed)
+        return find(in: trimmed)
+    }
+
+    /// The first invite in free text: the first piece between whitespace (with
+    /// the punctuation a sentence puts around a link taken off) that is an
+    /// invite link, as its `peel://join?…` link. Nil when there is none.
+    public static func find(in text: String) -> String? {
+        let edges = CharacterSet(charactersIn: "<>()[]\"'`.,;:!")
+        for piece in text.split(whereSeparator: \.isWhitespace) {
+            let token = String(piece)
+            // Trimmed first: a sentence's full stop after a link is not part of it.
+            if let link = wholeLink(token.trimmingCharacters(in: edges)) { return link }
+            if let link = wholeLink(token) { return link }
         }
-        return fromJoinLink(trimmed).flatMap(peelLink(from:))
+        return nil
+    }
+
+    /// The link a share carries: `link` (a `peel://join?action=i&…` or
+    /// `sphinx.chat://?action=i&…` link) as an https link on strut's join
+    /// page, `<host>/public/join#action=i&…`, which any chat app makes
+    /// tappable and which sends someone without Peel to get it. Mirrors
+    /// strut's `joinLink` (`src/payments/invites.ts`): no `a=` is added. Nil
+    /// unless `link` is an invite with no `#` or whitespace to break the
+    /// address.
+    public static func joinLink(_ link: String, host: String = joinHost) -> String? {
+        let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        let query = sections(of: trimmed) ?? trimmed
+        guard query.hasPrefix("action=i&"), !query.contains("#"), !query.contains(where: \.isWhitespace),
+              query.split(separator: "&", omittingEmptySubsequences: false)
+                  .contains(where: { $0.hasPrefix("d=") && $0.count > 2 }) else { return nil }
+        var base = host
+        while base.hasSuffix("/") { base.removeLast() }
+        return "\(base)\(joinPath)#\(query)"
+    }
+
+    /// `text`, all of it, when it is one invite link (any form), as its
+    /// `peel://join?…` link. Whitespace anywhere means it is not one link
+    /// (`URL(string:)` would percent-encode it into one).
+    private static func wholeLink(_ text: String) -> String? {
+        guard !text.contains(where: \.isWhitespace) else { return nil }
+        let lower = text.lowercased()
+        if lower.hasPrefix(peelPrefix) { return URL(string: text).flatMap(fromPeelLink) }
+        if lower.hasPrefix(linkPrefix) { return peelLink(from: text) }
+        return fromJoinLink(text).flatMap(peelLink(from:))
     }
 
     /// The invite in strut's join link,

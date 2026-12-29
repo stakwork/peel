@@ -120,7 +120,7 @@ enum AppsRoute: Hashable {
 
 /// What You can push.
 enum YouRoute: Hashable {
-    case authenticator, agent, voice, words, changePIN, boostAmount, server, connectedApps, sitePermissions, diagnostics
+    case authenticator, agent, voice, alerts, words, changePIN, boostAmount, server, connectedApps, sitePermissions, diagnostics
 }
 
 /// An external web link shown inside Peel's in-app Safari sheet.

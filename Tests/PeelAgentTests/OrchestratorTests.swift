@@ -250,7 +250,7 @@ struct OrchestratorTests {
     /// with its 2-hour automation created once (off by default), and `pointRunEnds`
     /// updates the bridge callback on both `peel-automation-run` and `track-commitments`.
     @Test func installOrchestratorPublishesTrackCommitmentsAndPointRunEndsCoversIt() async throws {
-        let state = OSAllocatedUnfairLock(initialState: (hasAutomation: false, created: [String](), patched: [String]()))
+        let state = OSAllocatedUnfairLock(initialState: (hasCommitments: false, hasAlertTriage: false, created: [String](), patched: [String]()))
         let stub = try await HTTPStub { _, request in
             let firstLine = request.components(separatedBy: "\r\n").first ?? ""
             let parts = firstLine.split(separator: " ")
@@ -262,7 +262,13 @@ struct OrchestratorTests {
             if method == "POST" && path == "/steps" { return (200, #"{"ok":true}"#) }
             if method == "GET" && path == "/workflows/\(Orchestrator.automationWorkflow)" { return (404, "{}") }
             if method == "GET" && path == "/workflows/\(Orchestrator.commitmentsWorkflow)" {
-                let exists = state.withLock { $0.hasAutomation }
+                let exists = state.withLock { $0.hasCommitments }
+                return exists
+                    ? (200, #"{"active":"v1","versions":{"v1":{"description":"d"}}}"#)
+                    : (404, "{}")
+            }
+            if method == "GET" && path == "/workflows/\(Orchestrator.alertTriageWorkflow)" {
+                let exists = state.withLock { $0.hasAlertTriage }
                 return exists
                     ? (200, #"{"active":"v1","versions":{"v1":{"description":"d"}}}"#)
                     : (404, "{}")
@@ -275,9 +281,15 @@ struct OrchestratorTests {
                 return (200, #"{"ok":true}"#)
             }
             if method == "GET" && path == "/automations?workflow=\(Orchestrator.commitmentsWorkflow)" {
-                let exists = state.withLock { $0.hasAutomation }
+                let exists = state.withLock { $0.hasCommitments }
                 return exists
                     ? (200, #"{"automations":[{"id":"sys-commitments","name":"Track commitments","enabled":false,"workflow":"track-commitments","category":"system","trigger":{"every":"interval","minutes":120},"input":{"name":"Track commitments"}}]}"#)
+                    : (200, #"{"automations":[]}"#)
+            }
+            if method == "GET" && path == "/automations?workflow=\(Orchestrator.alertTriageWorkflow)" {
+                let exists = state.withLock { $0.hasAlertTriage }
+                return exists
+                    ? (200, #"{"automations":[{"id":"sys-alert-triage","name":"Alert triage","enabled":false,"workflow":"peel-alert-triage","category":"system","trigger":{"every":"interval","minutes":1},"input":{"name":"Alert triage"}}]}"#)
                     : (200, #"{"automations":[]}"#)
             }
             if method == "GET" && path == "/automations?workflow=\(Orchestrator.automationWorkflow)" {
@@ -285,10 +297,17 @@ struct OrchestratorTests {
             }
             if method == "POST" && path == "/workflows/\(Orchestrator.commitmentsWorkflow)/automations" {
                 state.withLock {
-                    $0.hasAutomation = true
+                    $0.hasCommitments = true
                     $0.created.append(body)
                 }
                 return (200, #"{"automation":{"id":"sys-commitments","name":"Track commitments","enabled":false,"workflow":"track-commitments","category":"system"}}"#)
+            }
+            if method == "POST" && path == "/workflows/\(Orchestrator.alertTriageWorkflow)/automations" {
+                state.withLock {
+                    $0.hasAlertTriage = true
+                    $0.created.append(body)
+                }
+                return (200, #"{"automation":{"id":"sys-alert-triage","name":"Alert triage","enabled":false,"workflow":"peel-alert-triage","category":"system"}}"#)
             }
             if method == "PATCH" && path.contains("/automations/") {
                 state.withLock { $0.patched.append("\(path) \(body)") }
@@ -300,29 +319,37 @@ struct OrchestratorTests {
         let server = try #require(MemoryServer(base: URL(string: "http://127.0.0.1:\(stub.port)")!, key: "k"))
         let client = AutomationsClient(server: server)
 
-        // First install creates the system workflow (category: system) and its 2-hour automation (enabled: false).
+        // First install creates the system workflows (category: system) and their automations (enabled: false).
         try await client.installOrchestrator()
         let createWorkflow = try #require(stub.requests.first {
             $0.hasPrefix("POST /workflows ") && $0.contains("\"name\":\"track-commitments\"")
         })
         #expect(createWorkflow.contains("\"category\":\"system\""))
+        let createAlertWorkflow = try #require(stub.requests.first {
+            $0.hasPrefix("POST /workflows ") && $0.contains("\"name\":\"peel-alert-triage\"")
+        })
+        #expect(createAlertWorkflow.contains("\"category\":\"system\""))
         let created = state.withLock { $0.created }
-        #expect(created.count == 1)
+        #expect(created.count == 2)
         let createdJSON = try AgentKit.JSONValue(parsing: created[0])
         #expect(createdJSON["name"] == "Track commitments" && createdJSON["enabled"] == false)
         #expect(createdJSON["trigger"] == ["every": "interval", "minutes": 120])
+        let alertCreatedJSON = try AgentKit.JSONValue(parsing: created[1])
+        #expect(alertCreatedJSON["name"] == "Alert triage" && alertCreatedJSON["enabled"] == false)
+        #expect(alertCreatedJSON["trigger"] == ["every": "interval", "minutes": 1])
 
-        // Re-installing once the automation exists never recreates or overwrites it.
+        // Re-installing once the automations exist never recreates or overwrites them.
         try await client.installOrchestrator()
-        #expect(state.withLock { $0.created.count } == 1)
+        #expect(state.withLock { $0.created.count } == 2)
 
-        // pointRunEnds updates the bridge callback on both `peel-automation-run` and `track-commitments`.
+        // pointRunEnds updates the bridge callback on `peel-automation-run`, `track-commitments`, and `peel-alert-triage`.
         let callback = try #require(URL(string: "http://127.0.0.1:4321/bridge/run-end?token=tok"))
         try await client.pointRunEnds(at: callback)
         let patched = state.withLock { $0.patched }
-        #expect(patched.count == 2)
+        #expect(patched.count == 3)
         #expect(patched.contains { $0.hasPrefix("/workflows/peel-automation-run/automations/a-yours ") && $0.contains("http://127.0.0.1:4321/bridge/run-end?token=tok") })
         #expect(patched.contains { $0.hasPrefix("/workflows/track-commitments/automations/sys-commitments ") && $0.contains("http://127.0.0.1:4321/bridge/run-end?token=tok") })
+        #expect(patched.contains { $0.hasPrefix("/workflows/peel-alert-triage/automations/sys-alert-triage ") && $0.contains("http://127.0.0.1:4321/bridge/run-end?token=tok") })
     }
 
     /// The staged strut, run as the app runs it, with Peel's delta: the

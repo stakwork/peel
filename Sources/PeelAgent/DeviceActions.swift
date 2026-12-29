@@ -76,9 +76,6 @@ public struct DeviceActions: Sendable {
     /// A card remembered an "Always allow" or kept a send grant.
     let changed: @Sendable () -> Void
 
-    /// The prefix an automation's message starts with, added here (decision 1
-    /// of automations-and-jobs.md).
-    static let agentPrefix = "[Agent] "
     /// The most a request may say a message pays, or a grant allow.
     static let maxPriceSats = 1_000_000
     /// How far ahead an automation's send may expire: the spec's fire time
@@ -158,8 +155,9 @@ public struct DeviceActions: Sendable {
                 return .denied("This run has posted \(Self.postsPerRun) times already, the most one run may; nothing was sent.")
             }
             cap = min(cap, grant.maxPriceSats)
-            if let text = SphinxTools.optional("text", in: args), !text.hasPrefix(Self.agentPrefix) {
-                input["text"] = .string(Self.agentPrefix + text)
+            // Decision 1 of automations-and-jobs.md.
+            if let text = SphinxTools.optional("text", in: args), !text.hasPrefix(Message.agentPrefix) {
+                input["text"] = .string(Message.agentPrefix + text)
             }
             return await planned(request, .object(input), cap: cap, pricesMsat: grant.pricesMsat) { intent, run in
                 guard let chat = intent.target, grant.chats.contains(where: { $0.id == chat.id }) else {
@@ -250,7 +248,7 @@ public struct DeviceActions: Sendable {
         if let grant {
             let who = grant.name.map { String(localized: "the automation \u{201C}\($0)\u{201D}", table: "Shared") } ?? String(localized: "this automation", table: "Shared")
             let names = ListFormatter.localizedString(byJoining: grant.chats.map(\.name))
-            let prefix = Self.agentPrefix.trimmingCharacters(in: .whitespaces)
+            let prefix = Message.agentPrefix.trimmingCharacters(in: .whitespaces)
             // The Mac's own words first, before the agent's.
             intent.details.insert(String(localized: "Lets \(who) post as you to \(names) without asking, each message starting with \u{201C}\(prefix)\u{201D}", table: "Shared"), at: 0)
             // Always a cost, so a grant is only made by a click, never by Return.

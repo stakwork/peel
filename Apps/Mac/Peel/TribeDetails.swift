@@ -47,6 +47,8 @@ struct TribeDetailsPanel: View {
             }
             ChatTimeZoneSection(conversation: conversation, tribe: tribe)
                 .padding(.top, 18)
+            TribeLinkPreviewsSection(tribe: tribe)
+                .padding(.top, 18)
         } footer: {
             footer
         }
@@ -354,5 +356,37 @@ private struct TribeIdentitySection: View {
             }
         }
         .onAppear { draft.reset(to: tribe) }
+    }
+}
+
+/// Whether this tribe's members' links show their pages' titles and icons
+/// (`AppModel.showsLinkPreviews(in:)`), under a "Link previews" heading:
+/// off unless turned on, since reading a page tells its site this Mac's
+/// address and when the message was read. Never what an agent wrote.
+struct TribeLinkPreviewsSection: View {
+    @Environment(AppModel.self) private var model
+    let tribe: Tribe
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.sm) {
+            SectionHeader(String(localized: "Link previews"))
+            FormSwitchRow(
+                label: String(localized: "Show link previews"),
+                detail: model.autoDownloadsMedia
+                    ? String(localized: "Peel opens each link to show its page's title. The site sees your IP address and when you read the message. Links an agent wrote never open.")
+                    : String(localized: "Auto download media is off, so links show only their address."),
+                isOn: Binding(get: { model.showsLinkPreviews(in: tribe.pubkey) }, set: { on in
+                    problem = nil
+                    Task {
+                        do { try await model.setLinkPreviews(on, in: tribe.pubkey) } catch {
+                            problem = PeelError.problem(error, couldNot: String(localized: "change link previews"))
+                        }
+                    }
+                })
+            )
+            if let problem { ProblemText(problem) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

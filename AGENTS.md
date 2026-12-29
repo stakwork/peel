@@ -598,6 +598,16 @@ is a short plan. Update the status and the journal when you finish something.
     key to a strut only (`isStrut`: http to this Mac, https anywhere),
     following no redirect, through the system's proxy only over https
     (Peel's own strut, or a linked Stadeum server's)
+  - `LinkPreview.swift`, `LinkMetadata.swift` — a link's page title and icon
+    for its block in a message, read unasked: `LinkPreview.load` (a photo's
+    rules: public https for the page, its redirects and its icon; bounded)
+    and the parser, no networking. Which messages' links load is PeelUI's
+    `ChatRow.loadsLinkPreviews` (yours, and those of a contact you have
+    written to, with Auto download media on; a tribe member's only where
+    you turned the tribe's link previews on, `peel.link_previews`; never
+    words an agent chose, `Message.keepsLinksUnread`, nor a message of
+    more than ten); `LinkPreviewCache`
+    keeps them
   - `WebPage.swift` — what the app's web pane may open
     (`WebPage.address`), what an address typed into it opens
     (`WebPage.typed`: http or https, or a search), which attachments it
@@ -1475,7 +1485,7 @@ is a short plan. Update the status and the journal when you finish something.
   `RunApprovalTests` (a server's requests: what is shown is what is signed, and each refusal),
   `RunFixtureTests` (strut-run's own fixtures, `StrutRunVectors`),
   `BaklavaSampleTests` (Baklava's samples, only with `BAKLAVA_SAMPLES`),
-  `ServerAddressTests`, `BiometricUnlockTests`, `PeelErrorTests`, `WebTests`, `WebPageTests`, `GiphyTests`,
+  `ServerAddressTests`, `BiometricUnlockTests`, `PeelErrorTests`, `WebTests`, `WebPageTests`, `GiphyTests`, `LinkMetadataTests`, `LinkPreviewTests`,
   `BoxLinkTests` (a box's link as strut writes it, what Peel won't take or
   sign, the signature as strut's `ln-message` checks it, the list kept
   and removed with the account, the three routes on a stand-in, a server
@@ -1571,7 +1581,9 @@ is a short plan. Update the status and the journal when you finish something.
   open thread across section switches, and clearing it on chat switches or
   other Chats pages), `LongMessageRowTests` (a message too long for a
   list row gets a bounded preview for "Show more" and the reader, and no
-  link card), `AuthenticatorStoreTests` (biometric gate fail-closed,
+  link card), `LinkPreviewRowTests` (whose links show their pages' titles
+  unasked: yours and a contact's, a tribe member's only where its link
+  previews are on, never an agent's), `AuthenticatorStoreTests` (biometric gate fail-closed,
   auto-lock & memory wipe on background/sleep/idle, deep-link queueing without
   secret leakage, conflict-safe CRUD) and `LiveLocationTests` (no message of
   a live location share pays a tribe more than was agreed to, or goes once

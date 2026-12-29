@@ -125,6 +125,16 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     public var location: LocationPayload?
     /// Folded live-location session state when `location?.kind == .live`.
     public var liveLocation: LiveLocationState?
+    /// Whether the links in its words show their pages' titles and icons
+    /// unasked (`LinkPreviewCache`). Reading a page tells its site this
+    /// device's address, and that the message was read. So only yours, and
+    /// those of a contact you have written to, in a direct message
+    /// (`AppModel.loadsContactLinks`): never a tribe member's, who may be a
+    /// stranger, unless you turned the tribe's link previews on
+    /// (`AppModel.showsLinkPreviews(in:)`), nor words an agent chose,
+    /// whoever they are from (`Message.keepsLinksUnread`). In a message with
+    /// more than `mostPreviews` links, none do.
+    public var loadsLinkPreviews = false
     /// A message too long to lay out in a list (`MessageMarkup.isLong`): the
     /// row draws this bounded preview and "Show more", which opens the whole
     /// text in the reader (`AppModel.openReader`), outside any list.
@@ -169,6 +179,10 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     /// Images sent within this long of each other, by one sender, share a grid.
     public static let imageRunGap: TimeInterval = 60
 
+    /// Each link's page is a request from this device, and its answer draws
+    /// the links on screen again.
+    private static let mostPreviews = 10
+
     /// Who the rows name: you, and in a direct message the contact (a
     /// tribe's members name themselves on their messages).
     public struct People: Sendable {
@@ -189,13 +203,16 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
     /// The rows of a chat (`threads` collapsed), or of a thread: with
     /// `threadRoot` set, its `original` (or a note that it is missing) and
     /// "N replies" come first. `newAfter` is the read marker that places "New messages".
+    /// `contactLinks`: a contact's links may load once you have written to
+    /// them (`loadsLinkPreviews`); `tribeLinks`: every member's may, in a
+    /// tribe whose link previews you turned on.
     public static func rows(
         _ messages: [Message], threads: [String: ThreadSummary] = [:], parents: [String: Message],
         boosts: [String: BoostSummary] = [:], requests: [Int64: PaymentRequest] = [:],
         purchases: [Int64: PurchaseState] = [:], liveLocations: [String: LiveLocationState] = [:],
         inTribe: Bool, people: People, callServer: String? = nil,
         threadRoot: String? = nil, original: Message? = nil, newAfter: Int64? = nil,
-        approvals: [String: ToolIntent] = [:], agentDM: Bool = false
+        approvals: [String: ToolIntent] = [:], agentDM: Bool = false, contactLinks: Bool = false, tribeLinks: Bool = false
     ) -> [ChatRow] {
         let foldedLocations: [String: LiveLocationState] = liveLocations.isEmpty
             ? LiveLocationState.fold(from: messages, inTribe: inTribe)
@@ -332,6 +349,16 @@ public struct ChatRow: Identifiable, Equatable, Sendable {
             }
             rows[index].boosts = boostsOn(rows[index].message)
             rows[index].purchase = rows[index].message.id.flatMap { purchases[$0] }
+        }
+        // Someone you have not answered may be a stranger: anyone with your
+        // code can add you, and the core asks nobody. What an agent sent as
+        // you is no answer of yours.
+        let contactLinks = tribeLinks || contactLinks
+            && (messages + [original].compactMap(\.self)).contains { $0.fromMe && $0.isSaid && !$0.keepsLinksUnread }
+        for index in rows.indices {
+            let message = rows[index].message
+            rows[index].loadsLinkPreviews = (message.fromMe || contactLinks) && !message.keepsLinksUnread
+                && !MessageMarkup.mayLink(rows[index].longPreview?.text ?? rows[index].displayText, moreThan: mostPreviews)
         }
         // A boost from someone else, on any message, is new: above the first of those.
         if let after = newAfter, let index = rows.firstIndex(where: { row in

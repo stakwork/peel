@@ -3438,7 +3438,8 @@ download finishes or expires), and the rest is retried on return.
   contact photos (`ImageCache.image(photo:)`, `Web.photo`: public https only,
   2 MB) and Giphy GIFs (Giphy hosts only, 8 MB) do **not** honour the setting
   and tell the sender's host or Giphy this device's address: open. No link
-  previews are fetched; no notification attachments are made.
+  previews are fetched (since 2026-12-29 by the rule in "Link previews" below); no
+  notification attachments are made.
 
 **Decision left.** Auto download media is on when unset (`?? true` in
 `Engine.autoDownloadsMedia`, and in `AppModel` the property's initial value,
@@ -3518,3 +3519,51 @@ through the real core, with and without the tribe-move key, waiting for history;
 after a real register answer), `InvoiceTests` (the server's node by the core's key).
 `Vendor/sphinxrs.lock` and `Vendor/sphinxrs-ios.lock` pin sphinx-rs v0.8.49 (stakwork/sphinx-rs#112),
 whose core is stakwork/sphinx `c04ff18a`.
+
+## Link previews: which links load, and from where (2026-12-29, branch `fix/link-preview-fetches`)
+
+A link in a message is a block with its page's title and icon since 2026-12-18. The rule the parity
+sweep asked to decide first (`docs/reviews/2026-10-09-parity-sweep.md`: "each preview is a fetch from
+your IP"), now decided and built:
+
+- **Whose links load unasked** (`ChatRow.loadsLinkPreviews`): yours, and those of a contact you have
+  written to, in a direct message while Auto download media is on (its caption says so). Anyone with
+  your code can add you, and the core asks nobody, so someone you have not answered is a stranger; a
+  post an agent made there as you is no answer. "Written to" is judged by the messages on screen.
+  Never a tribe member's, nor words an agent chose: this account's agent in its DM (known by its key
+  before the first rows are drawn, `AppModel.agentKey`), or a message an agent sent as you or as a
+  contact (`Message.keepsLinksUnread`). Those show the host and path, as a link does while its title
+  is on its way. Until Peel knows a chat is a direct message, only yours load there. In a message
+  with more than ten links, none load (`ChatRow.mostPreviews`).
+- **An agent's sends are marked** (`MessageMetadata.noPreviews`, `{"peel":{"v":1,"previews":false}}`),
+  every one with a link that answers a device request, on a card, by "Always allow" or by a grant: only
+  the sending Mac knows, and the rule is for your phone and the reader's Peel too. The mark says what
+  not to do, not who wrote it, though only these carry it. Only with a link, because it adds about 50
+  bytes, and a body past some 570 goes in parts that each pay a tribe's price (phase 2, item 6).
+  `[Agent] ` alone counts too, for older Peels.
+- **A tribe you trust** (2026-12-29, Tom): tribe details on the Mac and the iPhone have "Show link
+  previews", off for every tribe until turned on, with what it costs under it (the site sees your
+  address and when you read). On, every member's links load there (`ChatRow.rows(tribeLinks:)`), with
+  no "written to": an agent's words and a message of more than ten links still never do, and Auto
+  download media off still stops them all. It is the account's, on all its devices: a Peel-only
+  `peel.link_previews` item per tribe (`Preference.linkPreviews`, `Engine.setLinkPreviews(_:in:)`,
+  read again on every `.preferencesChanged`). A tribe's alone; a direct message keeps its own rule.
+- **From where** (`LinkPreview`): a photo's rules (`Web.isPublic`, `Web.publicOnly`), for the page,
+  every redirect and the icon: public https hosts only, no cookies, nothing on disk.
+- **How much:** the first 64 KB of the page and an icon of at most 512 KB, in a format sites use,
+  up to 2,048 pixels a side, decoded off the main thread at the size it is drawn
+  (`ImageDecoding.icon`). `LinkMetadata.parse` reads whole tags only, wherever the page is cut. A title is
+  shortened once, as it is read. An SVG icon is passed over for the site's next one, or `/favicon.ico`.
+
+Checked: the tests below, each seen to fail with its rule taken out; real pages over the network,
+and a real public redirect to this Mac, which did not arrive; the Mac app offscreen and the iPhone app on
+a simulator, on the local stack.
+Two independent reviews found the agent's sends and what the mark costs, the stranger, the cut character
+and the message of many links. Tests: `LinkPreviewTests`, `LinkMetadataTests`, `LinkPreviewRowTests`
+(`aTribeYouTrustShowsItsMembersLinks` for the switch), `PreferencesTests` (`peel.link_previews`),
+`SendToolTests` (the mark).
+
+Open: a contact's link still tells its site this device's address, as their photo does (Auto download
+media turns the link off, not the photo). A tribe's members' links load only where you turned its
+link previews on. Previews made by the sender, as Signal makes them, would let every tribe show them
+with no reader's address told: not built.

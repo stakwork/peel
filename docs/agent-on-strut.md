@@ -441,6 +441,10 @@ list, the sats cap, the `[Agent]` prefix), enforced on the Mac. The
 fourth, "each send is in the run's history", holds twice: in strut's run
 and in the DM's result message.
 
+Each such send with a link also carries `metadata.peel.previews: false`
+(`MessageMetadata.noPreviews`): no Peel reads its links' pages by itself
+(phases/03-chat.md, "Link previews").
+
 Send grants live in `agent.sqlite` beside `ApprovalRules`, as records. A
 grant is only made from your own click on the Mac. Account › Agent lists
 them with Revoke.

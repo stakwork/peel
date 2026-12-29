@@ -448,7 +448,7 @@ private struct AutoDownloadMediaRow: View {
                 }
             }))
             .tint(Theme.accent)
-            Text("Off: images, videos, voice messages and files wait for a tap.")
+            Text("Off: images, videos, voice messages and files wait for a tap, and links from contacts show only their address.")
                 .phoneFont(.secondary)
                 .foregroundStyle(Theme.secondaryText)
         }

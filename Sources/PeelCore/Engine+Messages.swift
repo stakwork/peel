@@ -47,12 +47,15 @@ extension Engine {
         _ text: String, to pubkey: String, replyTo: String? = nil, inThread: String? = nil, priceAtMost: UInt64? = nil,
         metadata: String? = nil, for request: DeviceRequest? = nil
     ) async throws -> String? {
-        let body = try textBody(text, to: pubkey, replyTo: replyTo, inThread: inThread, metadata: metadata)
+        let body = try textBody(text, to: pubkey, replyTo: replyTo, inThread: inThread, metadata: metadata, byAgent: request != nil)
         return try await deliver(body: body, to: pubkey, priceAtMost: priceAtMost, replacing: nil, for: request)
     }
 
+    /// The body `text` goes in. `byAgent`, a send an agent asked for: one
+    /// that may hold a link is marked so no Peel reads its pages by itself
+    /// (`MessageMetadata.noPreviews`), and its price counts the mark.
     private func textBody(
-        _ text: String, to pubkey: String, replyTo: String?, inThread: String?, metadata: String? = nil
+        _ text: String, to pubkey: String, replyTo: String?, inThread: String?, metadata: String? = nil, byAgent: Bool = false
     ) throws -> String {
         let links = try links(replyTo: replyTo, inThread: inThread, in: pubkey)
         var fields = ["content": text]
@@ -63,18 +66,22 @@ extension Engine {
                 throw PeelError("a message's metadata is a JSON object of at most \(MessageMetadata.maxLength / 1024) KB")
             }
             fields["metadata"] = metadata
+        } else if byAgent, MessageMarkup.mayLink(text) {
+            // Only then: a longer body may go in more parts, each at a tribe's full price.
+            fields["metadata"] = MessageMetadata.noPreviews
         }
         return try Self.json(fields)
     }
 
-    /// What `text` pays now if sent to `pubkey` (`sendText`), all its parts
-    /// together; nil for a contact. Throws as the send would, for links it
-    /// refuses or a tribe that takes no messages from this account.
+    /// What `text` pays now if an agent sends it to `pubkey` (`sendText(for:)`),
+    /// all its parts together, its mark too (`textBody(byAgent:)`); nil for a
+    /// contact. Throws as the send would, for links it refuses or a tribe that
+    /// takes no messages from this account.
     public func messagePrice(
         of text: String, to pubkey: String, replyTo: String? = nil, inThread: String? = nil
     ) throws -> TribePrice? {
         guard let tribe = try openTribe(pubkey) else { return nil }
-        let body = try textBody(text, to: pubkey, replyTo: replyTo, inThread: inThread)
+        let body = try textBody(text, to: pubkey, replyTo: replyTo, inThread: inThread, byAgent: true)
         return try tribe.messagePrice.paid(times: make(body, to: pubkey, in: tribe).parts)
     }
 

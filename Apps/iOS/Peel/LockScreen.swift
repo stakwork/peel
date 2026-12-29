@@ -40,7 +40,8 @@ struct LockScreen: View {
                 Text("Peel is locked")
                     .phoneFont(PhoneFont(size: 20, weight: .bold, style: .title3))
                     .accessibilityAddTraits(.isHeader)
-                Text(problem ?? name.map { String(localized: "Unlock with \($0) to continue.") } ?? " ")
+                Text(problem ?? name.map { String(localized: "Unlock with \($0) to continue.") }
+                     ?? String(localized: "Unlock with your iPhone's passcode to continue."))
                     .phoneFont(PhoneFont(size: 15, style: .subheadline))
                     .foregroundStyle(Theme.secondaryText)
                     .multilineTextAlignment(.center)

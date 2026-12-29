@@ -263,9 +263,15 @@ public struct Profile: Sendable {
     public var talkHistory: URL { directory.appendingPathComponent("talk") }
 
     /// Where builds before 2026-12-30 kept them, for every account together:
-    /// beside the `Peel` folder an app profile is in. A development profile has none.
-    public var sharedTalkHistory: URL {
-        directory.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("talk_history")
+    /// beside the `Peel` folder the profile is in (`Peel/<name>`, or a named
+    /// development profile's `Peel/dev/<name>`). Nil for a profile anywhere
+    /// else (`init(developmentAt:)`): Forget removes this folder, and must
+    /// never reach outside the account's own.
+    public var sharedTalkHistory: URL? {
+        let parent = directory.deletingLastPathComponent()
+        let peel = parent.lastPathComponent == "dev" ? parent.deletingLastPathComponent() : parent
+        guard peel.lastPathComponent == "Peel" else { return nil }
+        return directory.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("talk_history")
     }
 
     public var hasAccount: Bool { secrets.hasMnemonic }
@@ -334,7 +340,7 @@ public struct Profile: Sendable {
         // After the words: while they are kept, a sandboxed Peel must still stop.
         try heldOutsideSandbox.delete()
         var failure: (any Error)?
-        for folder in [sharedTalkHistory, directory] where FileManager.default.fileExists(atPath: folder.path) {
+        for folder in [sharedTalkHistory, directory].compactMap(\.self) where FileManager.default.fileExists(atPath: folder.path) {
             do { try FileManager.default.removeItem(at: folder) } catch { failure = failure ?? error }
         }
         if let failure { throw failure }

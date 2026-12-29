@@ -2099,8 +2099,8 @@ public final class AppModel {
         }
         try? await engine.forgetPinnedAppRecords()
         let history = profile.map { TalkHistoryStore(folder: $0.talkHistory) }
-        if let profile, let history {
-            await Task.detached { history.take(from: profile.sharedTalkHistory) { try storage.began() } }.value
+        if let shared = profile?.sharedTalkHistory, let history {
+            await Task.detached { history.take(from: shared) { try storage.began() } }.value
         }
         activeLease.isForeground = platform.presence.isFrontmost
         connection = settings.connection

@@ -6,6 +6,8 @@ extension Storage {
     /// removals are left out, as in the Mac app: the tribe's copy does not
     /// say whom they were for. (Only the owner can send them.)
     private static let messagesSQL = messagesSQL(also: "")
+    /// The same without a direct message's control messages (`Message.isControl`).
+    private static let talkSQL = messagesSQL(also: "AND m.isControl = 0")
     /// The same from a message on (`TimelineStart`), oldest first.
     private static let windowSQL = messagesSQL(also: "", from: true)
 
@@ -112,8 +114,10 @@ extension Storage {
     /// `limit` (at least the newest 200) reaches further back for a message
     /// older than those; see `timelineLimit(reaching:)`. With `start`, the
     /// `limit` messages from it on instead (`timelineStart(reaching:)`).
+    /// Without `controls`, the newest that are not control messages, for
+    /// what the agent reads: a request and its answers are three rows.
     public func timeline(
-        in chat: String, from start: TimelineStart? = nil, limit: Int = pageSize
+        in chat: String, from start: TimelineStart? = nil, limit: Int = pageSize, controls: Bool = true
     ) -> some AsyncSequence<Timeline, any Error> {
         // Read once: inside the observation every setting written would emit again.
         let requesterNodes = (try? requesterNodes(chat)) ?? [chat]
@@ -130,7 +134,8 @@ extension Storage {
                     )
                 } else {
                     try Message.fetchAll(
-                        db, sql: isTribe ? Self.tribeTimelineSQL : Self.messagesSQL, arguments: [chat, limit]
+                        db, sql: isTribe ? Self.tribeTimelineSQL : controls ? Self.messagesSQL : Self.talkSQL,
+                        arguments: [chat, limit]
                     )
                 }
                 var threads: [String: ThreadSummary] = [:]

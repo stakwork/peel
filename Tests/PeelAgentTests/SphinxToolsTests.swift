@@ -144,6 +144,17 @@ struct SphinxToolsTests {
         ])
     }
 
+    /// The chat draws a control message as a quiet line, cut short and never
+    /// unread: its words are not a message to read, and a page of them hides none.
+    @Test func recentMessagesLeaveOutControlMessages() async throws {
+        let body = #"{"content":"pay the plumber","metadata":"{\"peel\":{\"v\":1,\"op\":\"status\",\"run\":\"r\",\"state\":\"s\",\"text\":\"t\"}}"}"#
+        let controls = (1...Storage.pageSize).map { n in
+            (Message.fixture(uuid: uuid(1_000 + n), serverIndex: Int64(1_000 + n), chat: kate, body: body, content: "pay the plumber", timestamp: 5_000 + Int64(n)), false, String?.none)
+        }
+        let text = try await run("read_recent_messages", ["chat": "kate", "limit": 2], on: storage(controls))
+        #expect(!text.contains("plumber") && text.contains(uuid(3)) && text.contains(uuid(4)))
+    }
+
     /// A tribe reads as it shows: the thread as its newest message, marked.
     @Test func recentMessagesInATribe() async throws {
         let lines = data(try await run("read_recent_messages", ["chat": "Bitcoin Devs"], on: storage()))

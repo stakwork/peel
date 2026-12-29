@@ -1030,7 +1030,10 @@ account is cheap to replace (open question 2).
   for the rows before; in `message_unread` beside `noWords`) leaves it out
   of `countsAsUnreadSQL`, `Message.countsAsUnread` ("New messages" and the
   pill) and `NotificationPolicy`, on Mac and phone; in a tribe it stays a
-  message. An unanswered request says "Too late, nothing done" once its
+  message. In a direct message the agent reads none as a message either:
+  search and unseen leave it out, and since 2026-12-29 so does
+  `read_recent_messages`, before it counts the ones it was asked for. An
+  unanswered request says "Too late, nothing done" once its
   `not_after` passes (`AgentRequest.outcome(at:)`), the row drawn again
   then and only then (`redrawing(at:)`), on both. The agent's row is found
   by its name as a chat is (`ChatSections.matches`, the Mac's rule too).

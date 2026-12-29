@@ -90,7 +90,8 @@ public struct SphinxTools: Sendable {
                 let query = try Self.required("chat", in: input)
                 let limit = Self.limit(input, Self.recentLimit)
                 let chat = try resolve(query, among: try await chats())
-                guard let timeline = try await first(storage.timeline(in: chat.chat, limit: limit)),
+                // Never a control message, as unseen and search: the chat draws it as a quiet line or not at all.
+                guard let timeline = try await first(storage.timeline(in: chat.chat, controls: false)),
                       case let messages = timeline.messages.suffix(limit), !messages.isEmpty
                 else { return "No messages found in \(ChatData.quoted(chat))." }
                 var data = ChatData("The last \(messages.count) messages in \(ChatData.describe(chat)), most recent last:", cut: .start)

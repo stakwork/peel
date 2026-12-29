@@ -68,14 +68,18 @@ public struct Profile: Sendable {
     }
 
     /// A development profile in a directory of the caller's choosing: the
-    /// integration tests' temporary accounts (`@testable` only).
-    init(developmentAt directory: URL) {
+    /// integration tests' temporary accounts (`@testable` only). Given the
+    /// parts of an app profile's lock, it locks as one does.
+    init(developmentAt directory: URL, words: (any SecretStore)? = nil, biometrics: BiometricUnlock? = nil,
+         rememberedPIN: RememberedPIN? = nil) {
         name = directory.lastPathComponent
         kind = .development
         self.directory = directory
-        (secrets, agentCredential, strutKey, brain) = Self.files(in: directory)
-        biometrics = nil
-        rememberedPIN = nil
+        let files = Self.files(in: directory)
+        secrets = words ?? files.0
+        (agentCredential, strutKey, brain) = (files.1, files.2, files.3)
+        self.biometrics = biometrics
+        self.rememberedPIN = rememberedPIN
     }
 
     /// A development profile's words, agent key, strut's key and where Peel Home

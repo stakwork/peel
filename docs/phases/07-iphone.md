@@ -1639,3 +1639,25 @@ removes the Hive pairing and the push key too (the pairing no longer
 survives it; a restored account pairs again). A worker's invite is read
 from `peel://join`, a join link or `sphinx.chat://` everywhere, and a
 tapped invite on a phone that has an account says so in a notice.
+
+### Face ID's lock while no face can be asked for (2026-12-29, `fix/face-id-lock`)
+
+Whether Peel asks on entering, within the PIN timeout, now depends on Face ID's switch alone
+(`AppModel.biometricCheckIsOn`), no longer also on whether the system can take a face at that moment.
+A switch that cannot be read counts as on.
+
+- **No face to ask for** (locked out after failed tries, Face ID turned off for Peel in the system's
+  settings, none enrolled): the cover stays ("Peel is locked", "Unlock") and the system asks for the
+  iPhone's passcode, as it already did after a failed face. On a phone with no passcode the PIN is typed.
+- **You** keeps the switch while Face ID is on, so it can still be turned off
+  (`AppModel.biometricsSwitchName`).
+- **A cover left waiting past the PIN timeout** asks for the PIN: as Peel comes back to the front, and
+  once the check is answered (`AppModel.isLockDue`).
+
+Checked: `LockTests` and `BiometricUnlockTests`, each seen to fail with its rule taken out; the app on an
+iPhone 18 Pro simulator (iOS 27) with a test account. With no face enrolled it stays locked and iOS asks
+for the passcode, which opens it at launch and on a return, and it stays open (the passcode's sheet makes
+Peel inactive, never backgrounded, as Face ID's does); with one it stays locked after a refused face and
+opens after a match. An independent review found the check answered past the timeout. Not checked on a
+phone: a real lockout, Face ID turned off in Settings, a phone with no passcode. Not changed: Face ID
+turned off on another of the account's iPhones turns it off here (decision 10 of phase 11).

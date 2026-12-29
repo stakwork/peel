@@ -17,7 +17,7 @@ struct YouTab: View {
     /// once, for a few seconds, and never again.
     @State private var justChecked = false
     @AppStorage(VoiceModeSetting.key) private var voiceModeOn = VoiceModeSetting.defaultValue
-    /// What this phone unlocks with, if anything: a system query, made once.
+    /// What this phone's Face ID switch is called, if it has one: a system query, made once.
     @State private var biometryName: String?
 
     var body: some View {
@@ -152,7 +152,7 @@ struct YouTab: View {
             }
             .phoneList(.grouped)
             .phoneFont(.row)
-            .task { biometryName = model.biometryName }
+            .task { biometryName = await model.biometricsSwitchName() }
             .onCallBannerInset()
             .navigationTitle("You")
             .navigationBarTitleDisplayMode(.inline)

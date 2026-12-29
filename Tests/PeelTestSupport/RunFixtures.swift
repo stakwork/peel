@@ -146,6 +146,10 @@ struct RunFixture {
 
     /// Asks for the person as the test says: `present` false is a cancel.
     final class Presence: BiometricChecker, @unchecked Sendable {
+        /// No face to ask for: the check is the device passcode's.
+        let available: String? = nil
+        /// False on a device with no passcode either.
+        var canCheck = true
         var present = true
         private(set) var reasons: [String] = []
         /// What happens while the person is being asked.

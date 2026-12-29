@@ -1584,7 +1584,9 @@ is a short plan. Update the status and the journal when you finish something.
   steps and the move off `peel-automation`), `ConnectionsTests` (an MCP
   server added, tested, granted and removed on a staged strut against a
   stand-in server, `MCPStub`, its key held by name only), `StrutSpeechTests` (dictation's
-  WAV and key sent, refusals, the model list and download), `PeersTests` (a
+  WAV and key sent, refusals, the model list and download), `ProviderModelsTests`
+  (a model list asked for with the key, nothing of it cached, and no redirect
+  followed with it), `PeersTests` (a
   proposal's card from strut's record, or refused; a hand-off carded as a
   linked box's only where strut's record points at it, worded for it, only
   the member's own thread; a call a workflow run waits on, carded,
@@ -2106,7 +2108,9 @@ server until one is named, so local tests cannot reach `memes.sphinx.chat`.
 - Never use `URLSession.shared` (its disk cache records what was fetched and
   its redirects go anywhere): fetch with `Web.get` (size-limited; a public
   https host, or loopback http for the local test stack), or through the memes
-  server. A photo someone else chose goes through `Web.photo`.
+  server. A photo someone else chose goes through `Web.photo`. AgentKit, which
+  has no PeelCore, has one session of its own (`ProviderModels`): no cache, no
+  cookies, no redirects.
 - Swift 6 language mode with strict concurrency in `PeelCore`, `PeelUI` and the apps.
   Actors for shared state, `@MainActor` for UI. `Sources/Sphinxrs` is generated
   and compiles in Swift 5 mode; do not edit it.

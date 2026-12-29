@@ -156,6 +156,34 @@ struct ServerTests {
         #expect(try KeptServer.read(in: item).publicKey() != kept.publicKey())
     }
 
+    /// A Mac that wakes locked, its lid closed, can't read the code for now:
+    /// Peel looks again, and gives up only what is no code.
+    @Test func aCodeThatCantBeReadNowIsLookedForAgain() throws {
+        let item = MemoryItem()
+        func found() -> String {
+            switch KeptServer.find(in: item) {
+            case .nothing: "nothing"
+            case .server(_, let code): code.server
+            case .noCode: "no code"
+            case .unread: "look again"
+            }
+        }
+        #expect(found() == "nothing")
+        // This Mac's key alone, before the person has a code.
+        let key = try KeptServer.read(in: item)
+        #expect(found() == "nothing")
+        try key.with(code: Self.code()).keep(in: item)
+        #expect(found() == "node-1")
+        item.locked = true
+        #expect(found() == "look again")
+        item.locked = false
+        #expect(found() == "node-1")
+        for text in ["?", #"{"privateKey":"AAAA","code":"a code"}"#] {
+            try item.write(Data(text.utf8))
+            #expect(found() == "no code")
+        }
+    }
+
     /// Takes `port` on this Mac for a moment, as any program could.
     private static func listen(on port: Int) throws {
         let socket = socket(AF_INET, SOCK_STREAM, 0)

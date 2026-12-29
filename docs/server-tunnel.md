@@ -46,6 +46,9 @@ app page > strut > 127.0.0.1:port > peel-tunnel == WireGuard ==> the server's do
   is new each time, so the secret is written on each start, and taken out while
   there is no tunnel, also when this start can't open one: another program could
   have the old port by then.
+- The code can't be read while the Mac is locked, and a tunnel lost in its sleep may be
+  made again in a wake with the lid closed. strut has no server then, and Peel looks again
+  every 10 seconds, so it connects by itself soon after the Mac is unlocked.
 - The app is one object in the server's store, `servers/<server>/app.zip`, read
   through the tunnel with the code's token (`ServerTunnel.app`). A new version is a new
   file there and a new code: nothing updates by itself.

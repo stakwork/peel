@@ -88,12 +88,18 @@ extension AppModel {
         server.tunnel?.retire()
         server.owner?.disconnected()
         server.given = false
+        let found = KeptServer.find(in: profile.server)
+        // A Mac that wakes for a moment with its lid closed is locked: tried again until it isn't.
+        if case .unread = found {
+            server.opening?.cancel()
+            server.status = .silent
+            return forgetPort(then: .seconds(10))
+        }
         readServerOwner()
-        let found = Result { try KeptServer.existing(in: profile.server) }
         // None given: strut has none either.
-        if case .success(let none) = found, none?.code == nil { server.tunnel?.stop(); return }
+        if case .nothing = found { server.tunnel?.stop(); return }
         server.opening?.cancel()
-        guard takesServer, let tunnel = server.tunnel, let kept = try? found.get(), let code = kept.code.flatMap(ServerCode.init) else {
+        guard takesServer, let tunnel = server.tunnel, case .server(let kept, let code) = found else {
             // No tunnel now. strut may have the code from the last time, at a
             // port any program could have since.
             return forgetPort()

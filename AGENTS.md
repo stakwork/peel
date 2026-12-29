@@ -1571,9 +1571,11 @@ is a short plan. Update the status and the journal when you finish something.
   open thread across section switches, and clearing it on chat switches or
   other Chats pages), `LongMessageRowTests` (a message too long for a
   list row gets a bounded preview for "Show more" and the reader, and no
-  link card) and `AuthenticatorStoreTests` (biometric gate fail-closed,
+  link card), `AuthenticatorStoreTests` (biometric gate fail-closed,
   auto-lock & memory wipe on background/sleep/idle, deep-link queueing without
-  secret leakage, conflict-safe CRUD)
+  secret leakage, conflict-safe CRUD) and `LiveLocationTests` (no message of
+  a live location share pays a tribe more than was agreed to, or goes once
+  the share or its chat ended)
 - `Tests/PeelTestSupport/` — `Fixtures.swift`, the fixtures PeelCoreTests,
   PeelUITests and PeelAgentTests share (`TempProfile`, `rows`, `uuid`, `dm`,
   `Message.fixture`, `sender`, the keys, `registeredStorage`,

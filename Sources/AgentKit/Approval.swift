@@ -208,8 +208,11 @@ public struct SendGrant: Sendable, Hashable, Identifiable {
     /// The automation's name, as the card showed it.
     public let name: String?
     public let chats: [ToolIntent.Target]
-    /// The most one message may pay (a tribe's price), in sats.
+    /// The most one message may pay (a tribe's price, for each part of a long one), in sats.
     public let maxPriceSats: Int
+    /// What each tribe charged for a message (msat, by chat id) when this was
+    /// allowed with no limit named: one that charges more since needs a new yes.
+    public let pricesMsat: [String: UInt64]
     /// The `approve` request that made it, so that request, asked again,
     /// finds it rather than a second card.
     public var request: String?
@@ -217,14 +220,17 @@ public struct SendGrant: Sendable, Hashable, Identifiable {
     public var created: Date?
 
     /// A grant to keep (`SendGrants.keep`): its id is the record's, once kept.
-    public init(automation: String, name: String?, chats: [ToolIntent.Target], maxPriceSats: Int) {
-        self.init(id: "", automation: automation, name: name, chats: chats, maxPriceSats: maxPriceSats)
+    public init(
+        automation: String, name: String?, chats: [ToolIntent.Target], maxPriceSats: Int, pricesMsat: [String: UInt64] = [:]
+    ) {
+        self.init(id: "", automation: automation, name: name, chats: chats, maxPriceSats: maxPriceSats, pricesMsat: pricesMsat)
     }
 
     init(
-        id: String, automation: String, name: String?, chats: [ToolIntent.Target], maxPriceSats: Int, request: String? = nil,
-        created: Date? = nil
+        id: String, automation: String, name: String?, chats: [ToolIntent.Target], maxPriceSats: Int, pricesMsat: [String: UInt64],
+        request: String? = nil, created: Date? = nil
     ) {
+        self.pricesMsat = pricesMsat
         self.request = request
         self.created = created
         self.id = id
@@ -262,7 +268,9 @@ public struct SendGrants: Sendable {
             return SendGrant(
                 id: record.refId, automation: record.name, name: props["automation_name"]?.string,
                 chats: ids.enumerated().map { ToolIntent.Target(id: $1, name: $0 < names.count ? names[$0] : $1) },
-                maxPriceSats: max(props["max_price_sats"]?.int ?? 0, 0), request: props["request"]?.string,
+                maxPriceSats: max(props["max_price_sats"]?.int ?? 0, 0),
+                pricesMsat: (props["prices_msat"]?.object ?? [:]).mapValues { UInt64(clamping: $0.int ?? 0) },
+                request: props["request"]?.string,
                 created: Date(timeIntervalSince1970: TimeInterval(record.createdMs) / 1000)
             )
         }
@@ -281,6 +289,7 @@ public struct SendGrants: Sendable {
             "chat_names": .array(grant.chats.map { .string($0.name) }),
             "max_price_sats": .number(Double(grant.maxPriceSats)),
         ]
+        if !grant.pricesMsat.isEmpty { props["prices_msat"] = .object(grant.pricesMsat.mapValues { .number(Double($0)) }) }
         if let name = grant.name { props["automation_name"] = .string(name) }
         if let request = grant.request { props["request"] = .string(request) }
         try store.add(type: Self.recordType, name: grant.automation, props: props, createdBy: "user")

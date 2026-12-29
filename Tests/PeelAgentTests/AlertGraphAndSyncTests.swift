@@ -402,7 +402,7 @@ struct AlertGraphAndSyncTests {
         #expect(regSummary.failedByURL[linkB.url.absoluteString] != nil)
 
         let cursorA = try await store.getCursor(stadeumURL: linkA.url.absoluteString)
-        #expect(cursorA?.pushRegisteredAt != nil)
+        #expect(cursorA.pushRegisteredAt != nil)
 
         // Queue alert seq=42 on Box A and send minimal push wake (with trailing slash & uppercase host)
         await transport.setAlerts([
@@ -464,7 +464,7 @@ struct AlertGraphAndSyncTests {
         )
         #expect(unregSummary.succeededURLs == [linkA.url.absoluteString])
         let cursorAfterUnreg = try await store.getCursor(stadeumURL: linkA.url.absoluteString)
-        #expect(cursorAfterUnreg?.pushRegisteredAt == nil)
+        #expect(cursorAfterUnreg.pushRegisteredAt == nil)
     }
 
     @Test func concurrentPullAndPushWakeCoalesceWithoutDuplicateResponses() async throws {

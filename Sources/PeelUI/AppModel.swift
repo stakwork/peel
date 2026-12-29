@@ -2015,6 +2015,7 @@ public final class AppModel {
         myServer = nil
         calls.reset()
         talk.hangUp()
+        talk.history = nil
         money.reset()
         balanceMsat = nil
         wordsConfirmed = true
@@ -2096,12 +2097,17 @@ public final class AppModel {
             }
         }
         try? await engine.forgetPinnedAppRecords()
+        let history = profile.map { TalkHistoryStore(folder: $0.talkHistory) }
+        if let shared = profile?.sharedTalkHistory, let history {
+            await Task.detached { history.take(from: shared) { try storage.began() } }.value
+        }
         activeLease.isForeground = platform.presence.isFrontmost
         connection = settings.connection
         updateActiveLease()
         restoreProgress.restoring = settings.restoring
         // Forgotten while loading.
         guard self.engine === engine else { return }
+        talk.history = history
         if let profile { agentHost?.open(profile, engine: engine, in: self) }
         // With no agent here (the phone), the agent's DM is still the agent
         // chat: the agent is this account's own, from the same words.

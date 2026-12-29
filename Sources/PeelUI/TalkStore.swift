@@ -36,6 +36,8 @@ public final class TalkStore {
     /// its token (`TalkHome.startCall`). `AppModel` sends a box's to
     /// `Boxes.talk`, as the box's member.
     @ObservationIgnored var start: (TalkHome, TalkVoice) async throws -> TalkTicket = { try await $0.startCall(voice: $1) }
+    /// Where a call's transcript is kept as it ends: the open account's; nil with none.
+    @ObservationIgnored public internal(set) var history: TalkHistoryStore?
     /// The goodbye of the rooms left, which a quit waits for.
     @ObservationIgnored public private(set) var leaving: Task<Void, Never>?
 
@@ -118,15 +120,8 @@ public final class TalkStore {
         starting?.cancel()
         starting = nil
         if case .on(let media) = state {
-            // Persist the transcript before the room is left.
-            if let home, !media.transcript.lines.isEmpty {
-                let snapshot = media.transcript
-                let homeId = home.id
-                let homeName = home.name
-                Task.detached(priority: .utility) {
-                    TalkHistoryStore.save(transcript: snapshot, homeId: homeId, homeName: homeName)
-                }
-            }
+            // Kept before the room is left, and before this returns: Forget hangs up, then removes the account.
+            if let home { history?.save(transcript: media.transcript, homeId: home.id, homeName: home.name) }
             leave(media)
         }
         home = nil

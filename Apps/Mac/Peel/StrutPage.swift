@@ -32,11 +32,14 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
 
     /// Where a navigation in the page may go: anywhere on this strut; the
     /// page's own frames (`srcdoc`, and a data or blob frame, never as the
-    /// whole page); a link elsewhere only out to `open`, as a message's link
-    /// opens, and only on the person's own click (`follow`); no other
-    /// scheme. A download only where the host keeps them (`downloads`: the
-    /// web pane, into Downloads), and only from strut's own page, never from
-    /// a frame in it, which is a peer's or a model's.
+    /// whole page); a page of the web in a frame strut's own page puts up
+    /// (its side panel), which then goes where it likes in that frame but
+    /// never to strut, where the person is signed in; any other link
+    /// elsewhere only out to `open`, as a message's link opens, and only on
+    /// the person's own click (`follow`); no other scheme. A download only
+    /// where the host keeps them (`downloads`: the web pane, into Downloads),
+    /// and only from strut's own page, never from a frame in it, which is a
+    /// peer's, a model's or the web's.
     @MainActor func policy(
         for action: WKNavigationAction, in webView: WKWebView, open: OpenURLAction, downloads: Bool
     ) -> WKNavigationActionPolicy {
@@ -52,7 +55,8 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
         if action.shouldPerformDownload { return downloads && action.sourceFrame.isMainFrame ? .download : .cancel }
         guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return .cancel }
         let mainFrame = action.targetFrame?.isMainFrame ?? true
-        if serves(url) { return .allow }
+        let fromWeb = !mainFrame && action.isFromWeb(in: webView)
+        if serves(url) { return fromWeb ? .cancel : .allow }
         switch scheme {
         case "about":
             // The page's own frame (`srcdoc`).
@@ -60,6 +64,8 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
         case "data", "blob":
             return mainFrame ? .cancel : .allow
         case "http", "https":
+            // Never an app's own frame: an address can carry what the app read.
+            if !mainFrame, fromWeb || action.sourceFrame.isMainFrame { return .allow }
             if action.navigationType == .linkActivated { follow(url, from: webView, open: open) }
             return .cancel
         case _ where Self.isPeels(url):
@@ -96,7 +102,8 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
     /// file strut serves (its viewer's "open in a new tab", for a file it
     /// has no view of) is saved with `download` where the host keeps
     /// downloads; anything else of strut's UI (a run, a job: Peel has no
-    /// view of them) nowhere. All only on the person's own click: WebKit
+    /// view of them), or anything of strut's from a page of the web in its
+    /// side panel, nowhere. All only on the person's own click: WebKit
     /// lets the page's script open one only then, and the page is a peer's
     /// or a model's.
     @MainActor func newWindow(
@@ -110,6 +117,8 @@ struct StrutPage: Equatable, CustomStringConvertible, CustomDebugStringConvertib
         }
         if !server.serves(url) {
             Self.follow(url, from: webView, open: open)
+        } else if action.isFromWeb(in: webView) {
+            return
         } else if server.servesPage(url) {
             if Self.personActed(in: webView), let shown = shownApp, let link = server.appLink(url, from: shown.peer) { openApp(link) }
         } else if let download, Self.personActed(in: webView) {

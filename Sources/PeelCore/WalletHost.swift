@@ -758,6 +758,10 @@ public actor WalletHost {
         guard problems.isEmpty, let request = SignInRequest(m), let challenge = VisitorChallenge(request.challenge) else {
             throw WalletError(.badRequest, "Peel does not sign that: \(problems.first ?? "it is not a sign-in").")
         }
+        // One that names a person links Peel to them, which is asked in those words (`StadeumSignInController`), never by a page.
+        guard challenge.person == nil else {
+            throw WalletError(.badRequest, "Peel does not sign that: it links Peel to someone, and is not a sign-in.")
+        }
         // The Mac: the page is Peel's own strut UI, and names the seller Peel opened.
         if case .remote(let seller, _) = caller.scope, Seller.base(request.seller)?.absoluteString != seller.absoluteString {
             throw WalletError(.badRequest, "That is not the server this page shows.")

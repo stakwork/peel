@@ -99,6 +99,12 @@ public struct BoxLinkOffer: Sendable, Equatable, Identifiable {
     /// The box's host as the person reads it, and as its challenge names it.
     public var host: String { Seller.host(of: box) ?? "" }
 
+    /// Whether a yes to linking `host` is one to this box too: it is that
+    /// host, or under it (`strut.acme.com` under `acme.com`).
+    public func isCovered(by host: String) -> Bool {
+        self.host == host || self.host.hasSuffix(".\(host)")
+    }
+
     /// Why Peel will not sign it at `now`, in words; nil when it may ask.
     /// It must link someone, be for this box's own host, not have run out,
     /// and be at an address Peel sends a token to (`BoxLink.reachable`).
@@ -139,8 +145,14 @@ public struct BoxLink: Codable, Sendable, Equatable, Identifiable, CustomStringC
     public var linkedAt: Date
     /// When the token was last made: at linking, or renewed.
     public var renewedAt: Date
+    /// Whether this account's profile picture is synced to the box.
+    public var syncPhoto: Bool
+    /// The last profile picture URL successfully pushed to the box (nil when
+    /// none was pushed or the synced picture was cleared).
+    public var syncedPhotoURL: String?
 
-    public init(url: URL, actor: String, name: String?, token: String, exp: Date, linkedAt: Date, renewedAt: Date) {
+    public init(url: URL, actor: String, name: String?, token: String, exp: Date, linkedAt: Date, renewedAt: Date,
+                syncPhoto: Bool = false, syncedPhotoURL: String? = nil) {
         self.url = url
         self.actor = actor
         self.name = name
@@ -148,6 +160,36 @@ public struct BoxLink: Codable, Sendable, Equatable, Identifiable, CustomStringC
         self.exp = exp
         self.linkedAt = linkedAt
         self.renewedAt = renewedAt
+        self.syncPhoto = syncPhoto
+        self.syncedPhotoURL = syncedPhotoURL
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case url, actor, name, token, exp, linkedAt, renewedAt, syncPhoto, syncedPhotoURL
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = try c.decode(URL.self, forKey: .url)
+        actor = try c.decode(String.self, forKey: .actor)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        token = try c.decode(String.self, forKey: .token)
+        exp = try c.decode(Date.self, forKey: .exp)
+        linkedAt = try c.decode(Date.self, forKey: .linkedAt)
+        renewedAt = try c.decode(Date.self, forKey: .renewedAt)
+        syncPhoto = try c.decodeIfPresent(Bool.self, forKey: .syncPhoto) ?? false
+        syncedPhotoURL = try c.decodeIfPresent(String.self, forKey: .syncedPhotoURL)
+    }
+
+    /// A profile picture URL as strut accepts it: an `https://` URL of at most
+    /// 2048 characters; nil for anything else.
+    public static func validPhotoURL(_ raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
+              trimmed.count <= 2048,
+              let https = trimmed.httpsOnly,
+              let parsed = URL(string: https),
+              let host = parsed.host, !host.isEmpty else { return nil }
+        return https
     }
 
     /// How often the token is renewed: it lasts a week.
@@ -255,9 +297,11 @@ public struct BoxClient: Sendable {
 
     /// Links this account's key to the member `challenge` names
     /// (`POST /people/link`), with the account's `signed` signature over it,
-    /// its `name` (its alias) and its Sphinx address. Answers the link to keep.
+    /// its `name` (its alias), its Sphinx address, and optionally its
+    /// `photoURL` when `syncPhoto` is enabled. Answers the link to keep.
     public func link(
-        _ challenge: BoxChallenge, signed: VisitorSignature, name: String?, now: Date = Date()
+        _ challenge: BoxChallenge, signed: VisitorSignature, name: String?,
+        photoURL: String? = nil, syncPhoto: Bool = false, now: Date = Date()
     ) async throws -> BoxLink {
         var body: [String: String] = ["challenge": challenge.text, "key": signed.key, "sig": signed.sig]
         // One line of at most 80 characters, as strut keeps a name.
@@ -265,11 +309,60 @@ public struct BoxClient: Sendable {
             body["name"] = name
         }
         if let address = signed.address { body["address"] = address }
-        let (status, data) = try await request("POST", "people/link", body, naming: host)
+        var sentPhoto = syncPhoto ? BoxLink.validPhotoURL(photoURL) : nil
+        if let sentPhoto { body["photoUrl"] = sentPhoto }
+        var (status, data) = try await request("POST", "people/link", body, naming: host)
+        // A picture the box won't take (not a host it allows) never stops the link: strut checks it before the
+        // signature, so the challenge is unspent and goes again without it; the picture stays unsynced.
+        if status == 400, sentPhoto != nil, Self.refusesPhoto(data) {
+            body["photoUrl"] = nil
+            sentPhoto = nil
+            (status, data) = try await request("POST", "people/link", body, naming: host)
+        }
         guard status == 200 else { throw failure(status, data, linking: true) }
         let answer = try Self.answer(data, now: now, host: host)
         return BoxLink(url: box, actor: answer.actor, name: answer.name, token: answer.token, exp: answer.exp,
-                       linkedAt: now, renewedAt: now)
+                       linkedAt: now, renewedAt: now, syncPhoto: syncPhoto, syncedPhotoURL: sentPhoto)
+    }
+
+    /// What updating the synced profile picture (`PUT /people/photo`) comes to.
+    public enum PhotoUpdate: Sendable, Equatable {
+        /// The box accepted the new picture (or cleared it).
+        case updated
+        /// The box is an older strut without `PUT /people/photo` (404, or
+        /// the 403 it answers a person's token on a route it doesn't take).
+        case unsupported
+        /// The member removed the link (403 `not_linked:`): the box is let go.
+        case unlinked
+    }
+
+    private struct PhotoBody: Encodable {
+        let photoUrl: String?
+        enum CodingKeys: String, CodingKey { case photoUrl }
+        func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(photoUrl, forKey: .photoUrl)
+        }
+    }
+
+    /// Updates or clears the synced profile picture on `link`'s box
+    /// (`PUT /people/photo`). Sends `{"photoUrl":"https://…"}` or
+    /// `{"photoUrl":null}`. A 401 throws `TokenRefused`.
+    public func setPhoto(_ link: BoxLink, photoUrl: String?) async throws -> PhotoUpdate {
+        let normalized = BoxLink.validPhotoURL(photoUrl)
+        let body = try JSONEncoder.strut.encode(PhotoBody(photoUrl: normalized))
+        let (status, data) = try await asPerson("PUT", "people/photo", link, body)
+        switch status {
+        case 200: return .updated
+        // Only strut's `not_linked:` lets the box go: any other 403 is a strut
+        // from before the route, where a person's token may not PUT there.
+        case 403: return Self.saysNotLinked(data) ? .unlinked : .unsupported
+        case 404: return .unsupported
+        case 429: throw busy
+        default:
+            let said = Self.said(data)
+            throw PeelError("\(title) could not update your profile picture: \(said ?? "HTTP \(status)").")
+        }
     }
 
     /// What a renewal comes to.
@@ -331,6 +424,30 @@ public struct BoxClient: Sendable {
         return try WorkspaceApp.listing(data, box: box)
     }
 
+    /// The package `name` as the server keeps it now, a `.zip`: what its
+    /// catalog holds as the latest (`main`). Nil when it keeps none. A 401
+    /// is `TokenRefused`.
+    public func package(_ name: String, _ link: BoxLink) async throws -> Data? {
+        func read(_ path: String, _ query: [URLQueryItem] = [], limit: Int) async throws -> Data? {
+            var url = box.appending(path: path)
+            if !query.isEmpty { url.append(queryItems: query) }
+            let (status, data) = try await Web.requestStrut("GET", url, bearer: link.token, limit: limit, what: title, timeout: 60)
+            if status == 401 { throw TokenRefused() }
+            if status == 404 { return nil }
+            guard status == 200 else {
+                throw PeelError(String(localized: "\(title) could not send the app: \(Self.said(data) ?? "HTTP \(status)").", table: "Shared"))
+            }
+            return data
+        }
+        guard let catalog = try await read("packages/catalog", limit: 16 << 20),
+              case .object(let card)? = JSON.decode(JSONValue.self, from: String(decoding: catalog, as: UTF8.self)),
+              case .object(let channels)? = card["channels"], case .object(let latest)? = channels["main"],
+              let digest = latest[name]?.string else { return nil }
+        // strut holds a package's zip to 64 MB.
+        return try await read("packages/\(name)/archive", [URLQueryItem(name: "digest", value: digest), URLQueryItem(name: "format", value: "zip")],
+                              limit: 64 << 20)
+    }
+
     private func appList(_ link: BoxLink) async throws -> (Int, Data) {
         try await Web.requestStrut("GET", box.appending(path: "apps"), bearer: link.token,
                                    limit: 4 * 1024 * 1024, what: title, timeout: 20)
@@ -357,6 +474,20 @@ public struct BoxClient: Sendable {
     }
 
     /// strut's own words for a refusal (its `error`), cleaned to a line.
+    /// Whether strut's 400 is about the picture (`photoUrl must be …`).
+    static func refusesPhoto(_ data: Data) -> Bool {
+        rawError(data)?.hasPrefix("photoUrl") == true
+    }
+
+    /// Whether strut's 403 says the account is no longer linked (`not_linked: …`).
+    static func saysNotLinked(_ data: Data) -> Bool {
+        rawError(data)?.hasPrefix("not_linked:") == true
+    }
+
+    private static func rawError(_ data: Data) -> String? {
+        (try? JSONDecoder.strut.decode([String: String].self, from: data))?["error"]
+    }
+
     static func said(_ data: Data) -> String? {
         (try? JSONDecoder.strut.decode([String: String].self, from: data))?["error"].map { TextLine.clean($0, max: 200) }
     }

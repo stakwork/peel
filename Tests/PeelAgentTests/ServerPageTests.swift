@@ -13,7 +13,7 @@ struct ServerPageTests {
         let catalog = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appending(path: "Apps/Mac/Peel/Localizable.xcstrings"))) as? [String: Any]
         let shown = try #require(catalog?["strings"] as? [String: Any])
         for name in ["Private server", "Set up a server", "Connect private server", "Continue", "Copy line", "Approve", "Open", "Show the line",
-                     "Renew", "Copy public key", "Add a person", "Copy their code", "Remove", "Update app…", "Cancel"] {
+                     "Renew", "Copy public key", "Add a person", "Copy their code", "Remove", "Add", "Add app…", "Update app…", "Cancel", "New code", "Use here"] {
             #expect(shown[name] != nil, "\(name) is no button")
             let words = ServerPage.page.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             #expect(words.contains("**\(name)**") || words.contains("[\(name)]") || words.contains("**\(name).**"), "\(name)")
@@ -28,6 +28,13 @@ struct ServerPageTests {
     @Test(.enabled(if: FileManager.default.fileExists(atPath: BundledStrut.staged.appending(path: "build/steps/lib/automation/create.js").path)),
           .timeLimit(.minutes(3)), arguments: [false, true])
     func onlyPeelsOwnPageIsReplaced(theirs: Bool) async throws {
+        // An older strut fails here in ways that say nothing (no such step).
+        let repo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let pinned = try String(contentsOf: repo.appending(path: "Vendor/strut.lock"), encoding: .utf8)
+            .split(separator: "\n").first { !$0.hasPrefix("#") }.map(String.init)
+        let desktop = try JSONSerialization.jsonObject(with: Data(contentsOf: BundledStrut.staged.appending(path: "desktop.json"))) as? [String: Any]
+        try #require(desktop?["strut"] as? String == pinned,
+                     "The strut staged at \(BundledStrut.staged.path) is not the one in Vendor/strut.lock: run scripts/stage-strut.sh, or point PEEL_STRUT_STAGE at one that is")
         let root = FileManager.default.temporaryDirectory.appending(path: "peel-page-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let strut = try #require(BundledStrut(folder: BundledStrut.staged, data: root.appending(path: "data"),

@@ -15,7 +15,7 @@ import WebKit
 /// The script is JSON lines, one step each (blank and `//` lines skipped):
 /// `{"select": "a chat's name"}` (or its chat id, or an app's id,
 /// `WorkspaceApp.id`; sets the destination a click on its chat list row or rail button sets), `{"open": "send-sats"}` (what a button with no
-/// shortcut opens), `{"key": "f", "mods": ["cmd"]}`, `{"type": "text"}`, `{"wait": 0.5}`,
+/// shortcut opens; `"app-run-here"`, `"app-run-here-add"`, `"app-more"` and `"app-remove-here"` for the app selected before), `{"page": "keys"}` (what follows is typed in the web page on screen), `{"key": "f", "mods": ["cmd"]}`, `{"type": "text"}`, `{"wait": 0.5}`,
 /// `{"snapshot": "name"}`, `{"notification": "a chat's name"}` (a click on
 /// the notification for its newest message from someone else).
 ///
@@ -68,7 +68,7 @@ final class OffscreenDriver {
     private struct Step: Decodable {
         var select, open, notification, key, type, snapshot, link: String?
         var probe, thread, close, expect, signal, list, note, reveal, appearance, agent, unread, server: String?
-        var mcp, name, url, token, proposal, approval, file: String?
+        var mcp, name, url, token, proposal, approval, file, page, on: String?
         var mods: [String]?
         var wait, duration, scroll, overscroll, width, over, back, next, wheel: Double?
         var scrollTo, steps, hover, turns: Int?
@@ -77,7 +77,7 @@ final class OffscreenDriver {
 
         enum CodingKeys: String, CodingKey {
             case select, open, notification, key, type, snapshot, link, probe, thread, close, expect, signal, note, reveal
-            case appearance, agent, wheel, turns, unread, mcp, name, url, token, proposal, approval, file, server
+            case appearance, agent, wheel, turns, unread, mcp, name, url, token, proposal, approval, file, server, page, on
             case mods, wait, scroll, overscroll, width, over, back, scrollTo, jump, steps, next, hover
             case list = "in", duration = "for", submit = "return"
         }
@@ -118,6 +118,8 @@ final class OffscreenDriver {
     /// See `offerKeyEquivalents`.
     private var keyEquivalents: Any?
     private var probe: Probe?
+    /// The step of a `{"server": "do"}`, waiting for the person.
+    private var doing: Task<Void, Never>?
     private var probeTimer: Timer?
     /// Held while a probe runs: the app is never active offscreen, and App
     /// Nap would otherwise stretch its timers to a few a second.
@@ -175,7 +177,7 @@ final class OffscreenDriver {
         } catch {
             Offscreen.log("drive: failed at line \(line): \(error)")
         }
-        NSApp.terminate(nil)
+        NSApp.terminateFromTask()
     }
 
     private var main: NSWindow? { NSApp.windows.first { $0.isVisible && $0.canBecomeMain } }
@@ -205,6 +207,10 @@ final class OffscreenDriver {
             try await notification(name)
         } else if let key = step.key {
             try post(key, modifiers: try modifiers(step.mods ?? []))
+        } else if step.page != nil {
+            // `{"page": "keys"}`: what is typed next goes to the web page on screen, as after a click in it.
+            guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }), let view = window.contentView,
+                  let web = webViews(in: view).first, window.makeFirstResponder(web) else { throw Failure(description: "no page to type in") }
         } else if let link = step.link {
             // As macOS hands Peel a `peel://` link it was opened with.
             // Through SwiftUI's own delegate, which hands it to `AppDelegate`.
@@ -392,39 +398,65 @@ final class OffscreenDriver {
     /// Account › Connections › Private server (`ServerSection`): `{"server":
     /// "key"}` opens the form there and logs this Mac's key, `"add"` submits the
     /// form with the code in the file `url`, `"app"` picks the app's file
-    /// `url` in Add app… (All apps', while it shows), `"app-add"` its Add, `"ready"` waits up to two minutes for strut, `"open"` its Open, `"remove"` its Remove once confirmed.
+    /// `url` in Add app… (All apps', while it shows), `"app-add"` its Add, `"app-server"` presses Add app… for the app the code names, `"app-offered"` waits up to two minutes for Peel to offer it by itself, `"ready"` waits up to two minutes for strut, `"open"` its Open, `"remove"` its Remove once confirmed.
     /// One set up from here (`ServerSetupViews`): `"set-up"` picks the app's file `url`,
     /// `"start"` types the address `name` and writes the line to the file `file`, `"code"` pastes
     /// the code in the file `url`, `"review"` waits up to two minutes for what there is to approve,
-    /// `"approve"`, `"renew"`, `"line"` (Show the line), `"cancel"`, `"details"` opens what an approval covers, `"person-add"` and `"person-close"` its form, `"person"` lets in the Mac whose key is in the file
+    /// `"approve"`, `"renew"`, `"line"` (Show the line, written to `file` when given), `"cancel"`, `"details"` opens what an approval covers, `"person-add"` and `"person-close"` its form, `"person"` lets in the Mac whose key is in the file
     /// `url` as `name`, `"person-code"` writes their code to `file`, `"person-remove"` takes `name` out, `"done"` waits for the app.
+    /// The assistant looking closer (`ServerLookViews`): `"look"` waits up to two minutes for the
+    /// question, `"look-allow"` and `"look-decline"` are its buttons, `"look-hour"` waits for the hour, `"look-stop"` ends it.
+    /// Its asking for a change: `"do"` runs strut's step for it with the JSON in the file `url`, up to
+    /// where the request can be read (then `approval`), and `"do-done"` waits for what the step answers.
+    /// With several, `on` names the one a step is for; else it is the last. `"add"` with
+    /// `on` is its New code, `"use"` its Use here; `name` is what `"add"` and `"code"` call it.
     private func server(_ what: String, _ step: Step) async throws {
         guard let model = model() else { throw Failure(description: "no account open") }
+        let servers = model.servers
+        func named() throws -> ServerState? {
+            guard let on = step.on else { return nil }
+            guard let one = servers.all.first(where: { $0.name == on }) else { throw Failure(description: "no server \(on)") }
+            return one
+        }
+        func the() throws -> ServerState {
+            guard let one = try named() ?? servers.all.last else { throw Failure(description: "no server") }
+            return one
+        }
+        func took(_ taken: AppModel.CodeTaken) -> String? {
+            let asked = taken.asked
+            return asked.problem ?? (asked.naming ? "the name is taken" : nil)
+        }
         let file = step.url.map { URL(filePath: $0) }
         switch what {
         case "key":
             model.openAccount(.connections)
-            model.server.adding = true
+            servers.adding = true
             model.prepareServer()
-            Offscreen.log("drive: server key \(model.server.publicKey ?? "none")")
+            Offscreen.log("drive: server key \(servers.publicKey ?? "none")")
         case "ready":
             for _ in 0..<480 where model.memoryServer == nil { try await Task.sleep(for: .milliseconds(250)) }
             guard model.memoryServer != nil else { throw Failure(description: "strut did not start") }
         case "add":
             guard let file else { throw Failure(description: "server add needs a url") }
-            if let problem = model.addServer(try String(contentsOf: file, encoding: .utf8)) { throw Failure(description: problem) }
+            if let problem = took(model.addServer(try String(contentsOf: file, encoding: .utf8), name: step.name, for: try named())) { Offscreen.log("drive: code problem \(problem)") }
         case "app":
             guard let file else { throw Failure(description: "server app needs a url") }
-            await model.readApp(file, from: model.destination == .apps ? .apps : .server)
+            await model.readApp(file, from: model.destination == .apps ? .apps : .server(try the().id))
             if let problem = model.addingApp.problem { Offscreen.log("drive: app problem \(problem)") }
             Offscreen.log("drive: app \(model.addingApp.app?.package ?? "none") \(model.addingApp.app?.digest ?? "")")
+        case "app-server", "app-offered":
+            if what == "app-server" { await model.readServerApp(try the()) } else {
+                for _ in 0..<480 where model.addingApp.app == nil && model.addingApp.problem == nil { try await Task.sleep(for: .milliseconds(250)) }
+            }
+            Offscreen.log("drive: app \(model.addingApp.app?.package ?? "none") \(model.addingApp.app?.digest ?? "")\(model.addingApp.problem.map { " · \($0)" } ?? "")")
         case "app-add":
             let added = await model.addApp()
             Offscreen.log("drive: app \(added ? "added" : "not added: \(model.addingApp.problem ?? "no app to add")")")
         case "open":
-            guard let page = model.serverAppPage else { throw Failure(description: "the server has no app") }
+            guard let page = model.appPage(of: try the()) else { throw Failure(description: "the server has no app") }
             model.destination = .app(peer: nil, name: page.name)
-        case "remove": await model.removeServer()
+        case "remove": await model.removeServer(try the())
+        case "use": await model.useApp(on: try the())
         case "set-up":
             guard let file else { throw Failure(description: "server set-up needs a url") }
             model.openAccount(.connections)
@@ -432,35 +464,63 @@ final class OffscreenDriver {
             if let problem = model.addingApp.problem { Offscreen.log("drive: app problem \(problem)") }
         case "start":
             if let problem = model.startServer(at: step.name ?? "") { throw Failure(description: problem) }
-            if let out = step.file { try model.server.owner?.setup?.line?.write(toFile: out, atomically: true, encoding: .utf8) }
+            if let out = step.file { try the().owner?.setup?.line?.write(toFile: out, atomically: true, encoding: .utf8) }
         case "code":
             guard let file else { throw Failure(description: "server code needs a url") }
-            if let problem = model.takeServerCode(try String(contentsOf: file, encoding: .utf8)) { Offscreen.log("drive: code problem \(problem)") }
+            if let problem = took(model.takeServerCode(try String(contentsOf: file, encoding: .utf8), name: step.name, for: try the())) { Offscreen.log("drive: code problem \(problem)") }
         case "review":
-            for _ in 0..<480 where model.server.owner?.review == nil { try await Task.sleep(for: .milliseconds(250)) }
+            let one = try the()
+            for _ in 0..<480 where one.owner?.review == nil { try await Task.sleep(for: .milliseconds(250)) }
         case "done":
-            for _ in 0..<480 where model.server.owner?.setup?.stage != .done || model.server.status != .connected { try await Task.sleep(for: .milliseconds(250)) }
-        case "approve": Offscreen.log("drive: approved \(await model.asServerOwner { await $0.approve() })")
-        case "renew": Offscreen.log("drive: renewed \(await model.asServerOwner { await $0.renew() })")
-        case "line": model.showServerLine()
-        case "cancel": model.leaveServerUpdate()
-        case "person-add": model.server.addingPerson = true
-        case "person-close": model.server.addingPerson = false
-        case "details": model.server.showingDetails.toggle()
+            let one = try the()
+            for _ in 0..<480 where one.owner?.setup.map({ $0.stage != .done }) == true || one.status != .connected { try await Task.sleep(for: .milliseconds(250)) }
+        case "approve": Offscreen.log("drive: approved \(await model.asServerOwner(try the()) { await $0.approve() })")
+        case "renew": Offscreen.log("drive: renewed \(await model.asServerOwner(try the()) { await $0.renew() })")
+        case "line":
+            model.showServerLine(try the())
+            if let out = step.file { try the().owner?.setup?.line?.write(toFile: out, atomically: true, encoding: .utf8) }
+        case "look":
+            for _ in 0..<480 where model.runApprovals.look == nil { try await Task.sleep(for: .milliseconds(250)) }
+            guard model.runApprovals.look != nil else { throw Failure(description: "nothing asked to look") }
+        case "look-allow": model.runApprovals.look?.allow()
+        case "look-decline": model.runApprovals.look?.decline()
+        case "look-hour":
+            let looks = try the().run.looks
+            for _ in 0..<40 where looks.hour == nil { try await Task.sleep(for: .milliseconds(250)) }
+            Offscreen.log("drive: hour \(looks.hour == nil ? "none" : "open"), \(looks.question?.problem ?? "no problem")")
+        case "look-stop": try the().run.looks.stop()
+        case "do":
+            guard let file, let strut = model.memoryServer else { throw Failure(description: "server do needs a url and strut") }
+            let change = try JSONValue(parsing: String(contentsOf: file, encoding: .utf8))
+            doing = Task {
+                do { Offscreen.log("drive: do \(try await strut.run(step: "server/do", change).jsonString)") } catch { Offscreen.log("drive: do failed: \(error)") }
+            }
+            for _ in 0..<80 {
+                if case .asking = model.runApprovals.stage { break }
+                try await Task.sleep(for: .milliseconds(250))
+            }
+        case "do-done": await doing?.value
+        case "cancel": model.leaveServerUpdate(try the())
+        case "person-add": try the().addingPerson = true
+        case "person-close": try the().addingPerson = false
+        case "details": try the().showingDetails.toggle()
         case "person":
             guard let file, let name = step.name else { throw Failure(description: "server person needs a url and a name") }
             let key = try String(contentsOf: file, encoding: .utf8)
-            Offscreen.log("drive: let in \(await model.asServerOwner { await $0.add(person: key, name: name) })")
+            Offscreen.log("drive: let in \(await model.asServerOwner(try the()) { await $0.add(person: key, name: name) })")
         case "person-code", "person-remove":
-            guard let owner = model.server.owner, let person = owner.setup?.people.first(where: { $0.name == step.name }) else { throw Failure(description: "no such person") }
+            guard let owner = try the().owner, let person = owner.setup?.people.first(where: { $0.name == step.name }) else { throw Failure(description: "no such person") }
             if what == "person-remove" {
-                Offscreen.log("drive: taken out \(await model.asServerOwner { await $0.remove(person) })")
+                Offscreen.log("drive: taken out \(await model.asServerOwner(try the()) { await $0.remove(person) })")
             } else if let out = step.file { try owner.code(for: person)?.write(toFile: out, atomically: true, encoding: .utf8) }
         default: throw Failure(description: "no server step \(what)")
         }
-        let stage = model.server.owner?.setup.map { " · \($0.stage)" } ?? ""
-        let problem = model.server.problem ?? model.server.owner?.problem
-        Offscreen.log("drive: server \(what), \(model.server.status), \(model.server.app?.package ?? "no app")\(stage)\(problem.map { " · \($0)" } ?? "")")
+        guard !servers.all.isEmpty else { return Offscreen.log("drive: server \(what), none") }
+        for one in servers.all {
+            let stage = one.owner?.setup.map { " · \($0.stage)" } ?? ""
+            let problem = one.problem ?? one.owner?.problem
+            Offscreen.log("drive: server \(what), \(one.name), \(one.status), \(one.app?.package ?? "no app")\(stage)\(problem.map { " · \($0)" } ?? "")")
+        }
     }
 
     /// What a click on a button with no shortcut opens: `send-sats`, the
@@ -585,6 +645,27 @@ final class OffscreenDriver {
                     await model.makeLive(app, .version(waiting), done: "\(waiting) is live")
                 }
             }
+        case "app-more":
+            // The open app's ••• menu.
+            guard case .app(nil, let name) = model.destination, let menu = model.app(peer: nil, name: name).flatMap(model.moreMenu),
+                  let presenter = model.mainPresenter as? MenuPresenter, let window = main else { throw Failure(description: "no app open with a menu") }
+            presenter.show(menu, at: CGPoint(x: window.frame.maxX - 200, y: window.frame.maxY - 70), in: window, source: "app-more")
+        case "app-run-here", "app-run-here-add", "app-remove-here":
+            // The open app's Run on this Mac (a linked server's), then Add in its panel; or the
+            // copy here's Remove from this Mac, once confirmed. Each logs how it ended.
+            let adding = model.addingApp
+            Task {
+                switch (name, model.destination) {
+                case ("app-run-here", .boxApp(let box, let app)?):
+                    guard let link = model.boxes.links.first(where: { $0.url == box }), let app = model.boxes.app(on: box, name: app),
+                          model.offersToRunHere(app, on: link) else { return Offscreen.log("drive: no Run on this Mac") }
+                    await model.readApp(app, on: link)
+                case ("app-run-here-add", _): await model.addApp()
+                case (_, .app(nil, let app)?): if let app = model.app(peer: nil, name: app) { await model.removeApp(app) }
+                default: return Offscreen.log("drive: no app open for \(name)")
+                }
+                Offscreen.log("drive: \(name) \(adding.app?.package ?? "none here") \(adding.problem ?? "no problem"), showing \(model.destination.map { "\($0)" } ?? "nothing"), listed \(model.apps.map(\.id))")
+            }
         case "favorite":
             // The open app's star, in its header: yours, a peer's or a linked Stadeum server's.
             let shown: WorkspaceApp? = switch model.destination {
@@ -660,6 +741,9 @@ final class OffscreenDriver {
             guard model.boxes.asking != nil else { throw Failure(description: "no box link waiting") }
             model.boxes.accept()
             model.openAccount(.connections)
+        case "stadeum-sign-in":
+            // Yes on the card of a `peel://stadeum/signin` link, to sign in or to link.
+            guard model.stadeumSignIn.accept() != nil else { throw Failure(description: "no sign-in waiting") }
         case "box-talk":
             // Talk to Jamie on the first linked box whose Jamie takes calls, as its row's button does
             // (the Talk window is not opened: `{"note": "talk"}` logs where the call stands).
@@ -1008,32 +1092,11 @@ final class OffscreenDriver {
     /// the one who decides it does (a box's is decided on the box).
     /// `"tribe-open"` opens every card under a post in the open tribe, as a
     /// click on each title does.
-    /// `"accept"` and `"reject"` answer the first card waiting at the end
-    /// of the agent chat, as its buttons do; `"input"` opens the full input
-    /// of the first card whose fields leave it out, as its link does;
-    /// `"poll"` reads again now. Debug builds only.
+    /// Debug builds only.
     private func proposal(_ what: String) async throws {
         #if DEBUG
         guard let model = model() else { throw Failure(description: "no account open") }
         switch what {
-        case "poll":
-            model.proposals.cameToFront()
-        case "input":
-            // As a click on "Show the full input" of the first card whose fields leave the input out.
-            guard let card = model.proposals.orgCards.first(where: { !$0.kept.record.shownCard.full }),
-                  let engine = ListProbe.geometry(kind: "agent") as? MessageTableEngine<AgentListRow> else {
-                throw Failure(description: "no workspace proposal with more than its card shows")
-            }
-            AgentDisclosures(rowID: AgentListRow.rowID(card), rows: model.agentOpenRows).open("input").toggle(expanding: engine.expanding)
-            Offscreen.log("drive: the full input of \(card.kept.record.id) opened")
-        case "accept", "reject":
-            guard let card = model.proposals.orgCards.first(where: { !$0.kept.isOver }) else {
-                throw Failure(description: "no workspace proposal waiting")
-            }
-            await model.proposals.decide(card.key, accept: what == "accept")
-            Offscreen.log("drive: \(what)ed \(card.kept.record.id): now \(card.key.id) "
-                + "\(model.proposals.kept[card.key]?.record.status.rawValue ?? "?")"
-                + (model.proposals.notes[card.key].map { " · \($0)" } ?? ""))
         case "tribe-open":
             // As a click on the title of every card under a post in the open tribe.
             for row in model.chatRows {

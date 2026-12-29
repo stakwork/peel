@@ -10,7 +10,7 @@ enum ServerPage {
     static let title = "Your Own Server"
     static let package = "peel/your-own-server"
     /// Only read by people: strut goes by the digest.
-    static let version = "1.0.0"
+    static let version = "1.3.0"
 
     static let zip = PackageZip.make([
         "strut.yaml": Data("package: \(package)\nversion: \(version)\ndescription: How a person connects a server of their own to Peel.\n".utf8),
@@ -20,7 +20,16 @@ enum ServerPage {
     /// The orchestrator's line about it.
     static let prompt = """
         For anything about the user's own server (setting one up, connecting to it, letting someone else use it, renewing it, \
-        a server that does not answer), first read the Concept page "\(title)" and go by it, not by what you remember.
+        a server that does not answer), first read the Concept page "\(title)" and go by it, not by what you remember. \(asking)
+        """
+
+    /// The orchestrator's and a job's: a job doesn't read the orchestrator's lines.
+    static let asking = """
+        When the question is what happened or failed on the user's own server, or how something there stands, search for the page on its \
+        kind of server, and ask the server itself with server/questions and server/ask before you answer. Its app and that app's steps show \
+        only part of it, so finding nothing there is no answer. Say what the server's answers don't show. To change something there, \
+        use server/do, also where that page has you give the user a link to approve: Peel asks them itself. They may have several \
+        servers: say which one you asked, and when you can't tell which they mean, ask them.
         """
 
     static let page = """
@@ -30,7 +39,13 @@ enum ServerPage {
         ---
         A person can connect a server they run themselves. An app they add to Peel
         then shows what is on it. Peel on their Mac keeps a private connection to the
-        server. The server does only what the person approved with Touch ID.
+        server, and can ask it only for what the person approved with Touch ID.
+
+        They can have several, each with its own app and its own approval. What they approve
+        for one counts on that one alone. Account, Connections, Private server lists them all,
+        and its last row adds another. If two go by one name, Peel asks what to call the second
+        on this Mac. An app works with one server at a time: **Use here** beside another
+        server moves it there, and it stops working with the one before.
 
         Each kind of server comes with its own app, and most apps bring a page of their
         own: search for "<kind> Server" and read it too. Before that app is added there is
@@ -43,8 +58,12 @@ enum ServerPage {
         server. An app you write that shows more is only for a server already connected.
 
         When they ask how to connect one, answer with the place in Peel, what they will do,
-        in a few steps, and what it can see: only what the approve screen says, which they
-        read before anything runs. It asks for no password and no key.
+        in a few steps, and what Peel can then see and do there: only what the approve screen
+        says. It asks for no password and no key.
+
+        If they ask whether it is safe: the line installs its maker's program on their server,
+        before the approve screen. What that program could do there, the approve screen doesn't
+        limit. They should go on only if they trust who gave them the app's file.
 
         ## Set one up
 
@@ -53,7 +72,8 @@ enum ServerPage {
         Setting up can't be done on the iPhone.
 
         They need the app's file (a .zip from whoever makes it) and a Linux server with
-        an address of its own. One at home needs its UDP port forwarded by the router.
+        Docker and an address of its own. One at home needs its UDP port forwarded by the
+        router.
 
         1. **Set up a server**, and choose the app's file. Peel shows who the file says
            made it, its fingerprint and where the server's program is downloaded from.
@@ -67,7 +87,9 @@ enum ServerPage {
            `srun1_`. If it stops on the way, they can paste the same line again, as often
            as they like.
         5. Paste the code in Peel, then **Continue**.
-        6. Peel shows what the server can do, what it will do, and until when.
+        6. Peel shows what the server can do, what it will do by itself, what it asks them
+           about first each time, and until when. In brackets is the step's own name: the words
+           before it are the app maker's.
            **Approve** asks for Touch ID. Then the app is added, and **Open** shows it.
 
         Quitting Peel midway is fine: the same screen goes on where they were.
@@ -92,17 +114,34 @@ enum ServerPage {
           server** on their Mac, then **Copy public key**, and sends it. The owner chooses **Add a
           person**, pastes it, types a name, and approves with Touch ID. Then **Copy their
           code**, and send it. The other person pastes it and adds the same app. Only the
-          Mac that set the server up can do this.
+          Mac that set the server up can do this. The key is the same for every server they
+          connect that Mac to.
+        - **A new code** for a server someone else set up goes in **New code** beside it.
+          **Connect private server** adds one more.
+        - **A code from someone who set the server up without Peel** may bring the app. Then
+          Peel asks to add it once the code is pasted, and **Add** opens it. If they closed
+          that, **Add app…** asks again.
         - **Take someone out.** **Remove** beside their name, with Touch ID. Until the server
-          confirms it, Peel says "Not removed yet". After two minutes it shows a command to run
-          on the server instead: until then that person may still get in.
+          confirms it, Peel says "Not removed yet", and that person may still get in. After two
+          minutes, or at once when the approval has ended, it shows a command to run on the
+          server instead. Cut off that way, they can't be let in from Peel again with the
+          same key: they need a new one.
         - **After the line was pasted again** every old code stops working. The person pastes
           the new one, and sends a new one (**Copy their code**) to everyone they let in.
         - **A new version of the app.** **Update app…**. If the server will do something
           new, they approve it first. If its program changed, Peel shows a new line to paste.
-        - **Requests.** When something on the server waits for a yes, its link opens in
-          Peel, which shows it and asks for Touch ID.
-        - **Remove** beside the server forgets it on this Mac. It doesn't stop the server.
+          What the new version left out shows as "Still allowed", with the day it ends.
+        - **You looking closer.** When you use server/ask, Peel asks them once for each server,
+          with Touch ID, and you may then look at that one for an hour. It changes nothing on the server. Peel shows the
+          time left at the bottom, with **Stop**. Everyone let in to the server can read the
+          answers there for 30 days. A job you start can look too.
+        - **You changing something.** With server/do, Peel shows them exactly what would be
+          done, and it is done once they approve it with Touch ID. Every one is asked for.
+        - **Requests.** When something in the server's app waits for a yes, its button opens
+          Peel, which shows it and asks for Touch ID. If Peel says one ran out and may have been
+          done, look on the server's app first: asked for again, it could be done twice.
+        - **Remove** beside a server forgets that one on this Mac. It doesn't stop the server, and
+          people they let in can still use it: they should take those out first.
 
         ## What you may do, and what stays theirs
 

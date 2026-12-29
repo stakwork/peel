@@ -25,16 +25,25 @@ public final class ServerOwner {
     @ObservationIgnored private var link: (code: ServerCode, port: Int)?
     @ObservationIgnored private var closed = false
 
-    public convenience init(_ profile: Profile) {
-        self.init(kept: profile.server, item: profile.serverSetup, keeper: profile.serverOwner,
-                  appFile: profile.directory.appendingPathComponent("server-app.zip"))
+    /// The one whose items are kept under `id` (`ServerList`).
+    public convenience init(_ profile: Profile, _ id: String) {
+        self.init(kept: profile.server(id), item: profile.serverSetup(id), keeper: profile.serverOwner(id), appFile: profile.serverApp(id))
     }
 
     init(kept: any SecretItem, item: any SecretItem, keeper: any ApprovalKeeper, appFile: URL) {
         (self.kept, self.item, self.keeper, self.appFile) = (kept, item, keeper, appFile)
-        do { setup = try ServerSetup.read(item) } catch {
+        do { setup = try read() } catch {
             problem = PeelError.noted(error, couldNot: String(localized: "read your server's setup", table: "Shared"))
         }
+    }
+
+    /// The setup kept here. One whose code went is what is left of a removal cut
+    /// short: that is finished first, and until it can be, it is no setup.
+    private func read() throws -> ServerSetup? {
+        let found = try ServerSetup.read(item)
+        guard found?.needsCode == false, try KeptServer.existing(in: kept)?.code == nil else { return found }
+        try forget()
+        return nil
     }
 
     /// The account closed: whatever is still under way changes nothing any more.
@@ -79,10 +88,10 @@ public final class ServerOwner {
 
     /// Makes the keys and the line. The app is added at the end, from `file`.
     public func start(_ app: AppPackage, _ file: Data, sets up: ServerFile, at place: ServerPlace) throws {
-        guard setup == nil, !closed else { return }
+        guard setup == nil, !closed, try read() == nil else { return }
         let mac = try KeptServer.read(in: kept).publicKey()
         var next = ServerSetup(package: app.package, file: up, place: place, owner: try keeper.make(), mac: mac)
-        try keep(file, app, in: &next)
+        try keep(file, app, up, in: &next)
         try next.write(to: item)
         setup = next
         problem = nil
@@ -98,13 +107,15 @@ public final class ServerOwner {
     public func update(_ app: AppPackage, _ file: Data, sets up: ServerFile) throws {
         try change { setup in
             setup.update(to: up)
-            try keep(file, app, in: &setup)
+            try keep(file, app, up, in: &setup)
         }
         review = nil
         problem = nil
     }
 
-    private func keep(_ file: Data, _ app: AppPackage, in setup: inout ServerSetup) throws {
+    private func keep(_ file: Data, _ app: AppPackage, _ up: ServerFile, in setup: inout ServerSetup) throws {
+        // The very file that was read: it is what goes in at the end.
+        guard try Self.serverFile(in: file, app) == up else { throw ServerProblem.badFile }
         guard !app.isHere else { return setup.waitingApp = nil }
         try file.write(to: appFile, options: .atomic)
         setup.waitingApp = SHA256.hash(data: file).hex
@@ -118,7 +129,10 @@ public final class ServerOwner {
         return file
     }
 
-    public func addedApp() throws {
+    /// The app is there, from `file`: one picked while that went in still waits.
+    /// Nil for one the person added just now, whichever waited.
+    public func addedApp(_ file: Data? = nil) throws {
+        if let file, SHA256.hash(data: file).hex != setup?.waitingApp { return }
         try change { $0.waitingApp = nil }
         try? FileManager.default.removeItem(at: appFile)
     }
@@ -210,7 +224,7 @@ public final class ServerOwner {
         // screen: someone taken off the list is out only once it has it.
         if let setup, setup.hasUnsent, let link, allows(link.code), await !send() { return false }
         switch setup?.stage {
-        case .approve where review == nil: return await read()
+        case .approve where review == nil: return await readOffers()
         default: return await seeWhoIsOut()
         }
     }
@@ -225,13 +239,13 @@ public final class ServerOwner {
         return (try? change { $0 = next }) != nil
     }
 
-    private func read() async -> Bool {
+    private func readOffers() async -> Bool {
         await work(again: true) {
             let (code, store) = try reach()
             guard let setup else { return }
             let review = try await setup.approval(on: store, server: code.server, signKey: code.signKey)
-            // Another file, or no more, meanwhile.
-            guard self.setup == setup, !closed else { return }
+            // Another file or another server's code, or no more, meanwhile.
+            guard self.setup == setup, link?.code == code, !closed else { return }
             self.review = review
         }
     }

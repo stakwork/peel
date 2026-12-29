@@ -47,10 +47,13 @@ struct ServerSetUpForm: View {
 /// The line and the code (`ServerSetup.Stage.line`).
 struct ServerLineForm: View {
     @Environment(AppModel.self) private var model
+    let server: ServerState
     let owner: ServerOwner
     let setup: ServerSetup
     @State private var code = ""
     @State private var problem: String?
+    @State private var naming = false
+    @State private var name = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -69,27 +72,31 @@ struct ServerLineForm: View {
                 FormTextField(label: String(localized: "Code"), prompt: "srun1_…", text: $code, problem: problem != nil, secure: true)
                     .onSubmit(take)
             }
+            if naming { ServerNameField(name: $name, submit: take) }
             FormFooter(problem: nil) {
-                ServerCancelButton(setup: setup)
+                ServerCancelButton(server: server, setup: setup)
                 Button("Continue", action: take)
                     .buttonStyle(.peel(.primary))
                     .keyboardShortcut(.defaultAction)
-                    .disabled(code.trimmed.isEmpty)
+                    .disabled(code.trimmed.isEmpty || (naming && name.trimmed.isEmpty))
             }
         }
         .padding(settingsRowPadding)
-        .onChange(of: code) { problem = nil }
+        .onChange(of: code) { (problem, naming) = (nil, false) }
     }
 
     private var port: String { ServerPlace(setup.place).map { String($0.port) } ?? "" }
 
-    private func take() { problem = model.takeServerCode(code) }
+    private func take() {
+        (problem, naming) = model.takeServerCode(code, name: naming ? name : nil, for: server).asked
+    }
 }
 
 /// What the server will do, to approve with Touch ID; until it answered, what
 /// Peel waits for (`ServerSetup.Stage.approve`).
 struct ServerApproveForm: View {
     @Environment(AppModel.self) private var model
+    let server: ServerState
     let owner: ServerOwner
     let setup: ServerSetup
 
@@ -99,18 +106,25 @@ struct ServerApproveForm: View {
             if let review = owner.review {
                 FactList(labelWidth: 110) {
                     ServerTextFact(String(localized: "It can"), review.can.joined(separator: "\n"))
-                    ForEach(review.actions) { action in
-                        ServerTextFact(String(localized: "It will"), ([action.title] + action.effects).joined(separator: "\n"))
+                    let will = review.actions.filter { !$0.asksFirst }.flatMap(\.does), asks = review.actions.filter(\.asksFirst).flatMap(\.does)
+                    if !will.isEmpty { ServerTextFact(String(localized: "It will"), will.joined(separator: "\n")) }
+                    if !asks.isEmpty { ServerTextFact(String(localized: "Asks you first"), asks.joined(separator: "\n")) }
+                    if !review.left.isEmpty {
+                        // Its own day each: more than one update may have left something out.
+                        ServerTextFact(String(localized: "Still allowed"), review.left.flatMap { left in
+                            left.does.map { String(localized: "\($0), until \(left.until.formatted(date: .abbreviated, time: .omitted))") }
+                        }.joined(separator: "\n"))
                     }
+                    if !review.people.isEmpty { ServerTextFact(String(localized: "People"), review.people.joined(separator: "\n")) }
                     ServerTextFact(String(localized: "Until"), review.until.formatted(date: .abbreviated, time: .omitted))
                     // Whatever its maker's words above say, this is all it can use.
                     Fact(String(localized: "In detail")) {
-                        if model.server.showingDetails {
+                        if server.showingDetails {
                             Text(verbatim: review.bounds.joined(separator: "\n\n")).muted().fixedSize(horizontal: false, vertical: true)
                         }
                     } trailing: {
-                        Button(model.server.showingDetails ? String(localized: "Hide details") : String(localized: "Show details")) {
-                            model.server.showingDetails.toggle()
+                        Button(server.showingDetails ? String(localized: "Hide details") : String(localized: "Show details")) {
+                            server.showingDetails.toggle()
                         }
                         .buttonStyle(.peel(.outline))
                     }
@@ -123,11 +137,11 @@ struct ServerApproveForm: View {
             }
             if let problem = owner.problem ?? refused { ServerProblemLine(problem) }
             FormFooter(problem: nil) {
-                ServerCancelButton(setup: setup)
+                ServerCancelButton(server: server, setup: setup)
                 if owner.review == nil {
-                    Button("Show the line") { model.showServerLine() }.buttonStyle(.peel(.outline))
+                    Button("Show the line") { model.showServerLine(server) }.buttonStyle(.peel(.outline))
                 }
-                Button { Task { await model.asServerOwner { await $0.approve() } } } label: {
+                Button { Task { await model.asServerOwner(server) { await $0.approve() } } } label: {
                     Text("Approve").buttonProgress(owner.working && owner.review != nil)
                 }
                 .buttonStyle(.peel(.primary))
@@ -137,12 +151,13 @@ struct ServerApproveForm: View {
         .padding(settingsRowPadding)
     }
 
-    private var refused: String? { model.server.status == .refused ? ServerProblem.refused.description : nil }
+    private var refused: String? { server.status == .refused ? ServerProblem.refused.description : nil }
 }
 
 /// Leaves the setup: an update alone, or all of it when nothing was approved yet.
 private struct ServerCancelButton: View {
     @Environment(AppModel.self) private var model
+    let server: ServerState
     let setup: ServerSetup
     @State private var removing = false
 
@@ -151,15 +166,16 @@ private struct ServerCancelButton: View {
             if setup.ends != nil, !setup.canCancel {
                 // A new code after an approval: there is no going back to the old one.
                 InlineConfirm(trigger: String(localized: "Remove"), prompt: String(localized: "Remove \(setup.place)?"),
-                              confirm: String(localized: "Remove"), alignment: .trailing, confirming: $removing) { await model.removeServer() }
+                              explanation: ServerWords.removing(setup, listed: false),
+                              confirm: String(localized: "Remove"), alignment: .trailing, confirming: $removing) { await model.removeServer(server) }
             } else {
                 Button("Cancel") {
-                    if setup.ends == nil { Task { await model.removeServer() } } else { model.leaveServerUpdate() }
+                    if setup.ends == nil { Task { await model.removeServer(server) } } else { model.leaveServerUpdate(server) }
                 }
                 .buttonStyle(.peel(.outline))
             }
         }
-        .disabled(model.server.owner?.working == true)
+        .disabled(server.owner?.working == true)
     }
 }
 
@@ -167,11 +183,12 @@ private struct ServerCancelButton: View {
 /// Renew, and the people let in.
 struct ServerOwnerRows: View {
     @Environment(AppModel.self) private var model
+    let server: ServerState
     let owner: ServerOwner
     let setup: ServerSetup
 
     var body: some View {
-        let adding = model.server.addingPerson
+        let adding = server.addingPerson
         if let ends = setup.ends {
             Fact(String(localized: "Approved")) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -184,23 +201,21 @@ struct ServerOwnerRows: View {
                 }
             } trailing: {
                 if setup.stage == .send {
-                    Button { Task { await model.asServerOwner { await $0.send() } } } label: { Text("Try again").buttonProgress(owner.working) }
+                    Button { Task { await model.asServerOwner(server) { await $0.send() } } } label: { Text("Try again").buttonProgress(owner.working) }
                         .buttonStyle(.peel(.outline))
                         .disabled(owner.working)
                 } else if setup.needsRenewal() {
-                    Button { Task { await model.asServerOwner { await $0.renew() } } } label: { Text("Renew").buttonProgress(owner.working && !adding) }
+                    Button { Task { await model.asServerOwner(server) { await $0.renew() } } } label: { Text("Renew").buttonProgress(owner.working && !adding) }
                         .buttonStyle(.peel(.primary))
-                        .disabled(owner.working || model.server.status != .connected)
+                        .disabled(owner.working || server.status != .connected)
                 }
             }
         }
-        ForEach(setup.people) { ServerPersonRow(owner: owner, person: $0) }
-        ForEach(setup.notOutYet, id: \.self) { name in
-            ServerLeavingRow(name: name, outBy: setup.outBy)
-        }
+        ForEach(setup.people) { ServerPersonRow(server: server, owner: owner, person: $0) }
+        ForEach(setup.notOutYet) { ServerLeavingRow(leaving: $0, outBy: setup.outBy()) }
         if adding {
-            AddServerPersonForm(owner: owner) {
-                model.server.addingPerson = false
+            AddServerPersonForm(server: server, owner: owner) {
+                server.addingPerson = false
                 owner.clearProblem()
             }
         } else {
@@ -209,10 +224,10 @@ struct ServerOwnerRows: View {
             } trailing: {
                 Button("Add a person") {
                     owner.clearProblem()
-                    model.server.addingPerson = true
+                    server.addingPerson = true
                 }
                 .buttonStyle(.peel(.outline))
-                .disabled(owner.working || setup.stage != .done || model.server.status != .connected)
+                .disabled(owner.working || setup.stage != .done || server.status != .connected)
             }
         }
     }
@@ -220,6 +235,7 @@ struct ServerOwnerRows: View {
 
 private struct ServerPersonRow: View {
     @Environment(AppModel.self) private var model
+    let server: ServerState
     let owner: ServerOwner
     let person: ServerPerson
     @State private var removing = false
@@ -235,9 +251,9 @@ private struct ServerPersonRow: View {
                 }
                 InlineConfirm(trigger: String(localized: "Remove"), prompt: String(localized: "Remove \(person.name)?"),
                               confirm: String(localized: "Remove"), alignment: .trailing, confirming: $removing) {
-                    _ = await model.asServerOwner { await $0.remove(person) }
+                    _ = await model.asServerOwner(server) { await $0.remove(person) }
                 }
-                .disabled(owner.working || model.server.status != .connected)
+                .disabled(owner.working || server.status != .connected)
             }
         }
     }
@@ -246,18 +262,17 @@ private struct ServerPersonRow: View {
 /// Someone taken off the list who may still get in, until the server says
 /// it has the new one; after a while, how to do it there.
 private struct ServerLeavingRow: View {
-    let name: String
+    let leaving: ServerSetup.Leaving
     let outBy: Date
     @State private var late = false
 
     var body: some View {
-        let command = ServerSetup.removal(of: name)
-        Fact(name) {
+        Fact(leaving.name) {
             VStack(alignment: .leading, spacing: 4) {
                 if late {
-                    Text("Not removed. Your server hasn't confirmed it. Run this there:").foregroundStyle(Theme.attention)
+                    Text("Not removed yet. Run this on your server:").foregroundStyle(Theme.attention)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: command)
+                    Text(verbatim: leaving.command)
                         .font(.system(size: 12, design: .monospaced))
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -266,7 +281,7 @@ private struct ServerLeavingRow: View {
                 }
             }
         } trailing: {
-            if late { CopyButton(String(localized: "Copy"), text: command).buttonStyle(.peel(.outline)) }
+            if late { CopyButton(String(localized: "Copy"), text: leaving.command).buttonStyle(.peel(.outline)) }
         }
         .task(id: outBy) {
             late = outBy <= .now
@@ -278,6 +293,7 @@ private struct ServerLeavingRow: View {
 
 private struct AddServerPersonForm: View {
     @Environment(AppModel.self) private var model
+    let server: ServerState
     let owner: ServerOwner
     let done: () -> Void
     @State private var key = ""
@@ -304,7 +320,7 @@ private struct AddServerPersonForm: View {
     }
 
     private func add() {
-        Task { if await model.asServerOwner({ await $0.add(person: key, name: name) }) { done() } }
+        Task { if await model.asServerOwner(server, { await $0.add(person: key, name: name) }) { done() } }
     }
 }
 

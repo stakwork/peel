@@ -160,6 +160,10 @@ final class Transport: Sendable {
     var isReleased: Bool { released.isSet }
     /// The clients alive now, of every transport.
     static var liveCount: Int { LiveClients.shared.count }
+    /// How long `subscribe` and `publish` may wait before throwing `serverTimedOut`.
+    static let operationTimeout: Duration = .seconds(20)
+    /// How long this transport's `subscribe` / `publish` waits; tests shorten it.
+    private let operationLimit = Mutex(Transport.operationTimeout)
     /// How long this transport's `close` waits; tests shorten it.
     private let closeLimit = Mutex(Transport.closeTimeout)
     /// Tests only: how long the client's disconnect takes before it starts.
@@ -168,6 +172,9 @@ final class Transport: Sendable {
     func setCloseForTesting(limit: Duration? = nil, delay: Duration? = nil) {
         if let limit { closeLimit.withLock { $0 = limit } }
         testCloseDelay.withLock { $0 = delay }
+    }
+    func setOperationTimeoutForTesting(_ limit: Duration) {
+        operationLimit.withLock { $0 = limit }
     }
     #endif
     /// Whether a read failed on this connection: it is dead whatever its socket says.
@@ -224,6 +231,8 @@ final class Transport: Sendable {
                 // one that still looks open is never noticed.
                 disablePing: true,
                 keepAliveInterval: .seconds(15),
+                // How long TCP/TLS connect may take before failing.
+                connectTimeout: .seconds(15),
                 // How long the broker may take to acknowledge a connect or a
                 // subscribe; without one a connect to a dead network hangs
                 // in "connecting" for good.
@@ -280,16 +289,65 @@ final class Transport: Sendable {
 
     func subscribe(_ topics: [String]) async throws {
         if testWrite != nil { return }
+        let client = client
         try await whileConnected {
-            _ = try await client.subscribe(to: topics.map { MQTTSubscribeInfo(topicFilter: $0, qos: .atMostOnce) })
+            try await withinOperationTimeout {
+                _ = try await client.subscribe(to: topics.map { MQTTSubscribeInfo(topicFilter: $0, qos: .atMostOnce) })
+            }
         }
     }
 
     func publish(_ topic: String, _ payload: Data) async throws {
+        let client = client
+        let testWrite = testWrite
         try await whileConnected {
-            if let testWrite { return try await testWrite(topic, payload) }
-            try await client.publish(to: topic, payload: ByteBuffer(data: payload), qos: .atMostOnce)
+            if let testWrite {
+                #if DEBUG
+                if operationLimit.withLock({ $0 }) != Self.operationTimeout {
+                    try await withinOperationTimeout { try await testWrite(topic, payload) }
+                    return
+                }
+                #endif
+                try await testWrite(topic, payload)
+                return
+            }
+            try await withinOperationTimeout {
+                try await client.publish(to: topic, payload: ByteBuffer(data: payload), qos: .atMostOnce)
+            }
         }
+    }
+
+    /// Runs `work`, throwing `Engine.Failure.serverTimedOut` if it does not finish
+    /// within `operationLimit`. Bounds `subscribe` and QoS 0 `publish` against a
+    /// half-open NIOTS socket that neither completes nor closes.
+    private func withinOperationTimeout(_ work: @escaping @Sendable () async throws -> Void) async throws {
+        let limit = operationLimit.withLock { $0 }
+        let (results, sink) = AsyncStream.makeStream(of: Result<Void, Error>?.self)
+        let op = Task {
+            let result: Result<Void, Error>
+            do {
+                try await work()
+                result = .success(())
+            } catch {
+                result = .failure(error)
+            }
+            sink.yield(result)
+        }
+        let timer = Task {
+            try? await Task.sleep(for: limit)
+            sink.yield(nil)
+        }
+        defer {
+            op.cancel()
+            timer.cancel()
+            sink.finish()
+        }
+        for await outcome in results {
+            guard let outcome else { throw Engine.Failure.serverTimedOut }
+            try outcome.get()
+            return
+        }
+        throw CancellationError()
     }
 
     /// Whether the broker answers a ping within `timeout`, or sent anything

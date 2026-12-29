@@ -1620,7 +1620,8 @@ and #308).
   (`.nonPersistent()`), so the key goes with the view; it is limited as
   the web pane is (`WebPane.limit`: no window without a click, no sound
   until clicked, no WebRTC). It navigates only to Peel's own strut,
-  `about:` (the page's `srcdoc` frame) and data/blob frames; a link to
+  `about:` (the page's `srcdoc` frame), data/blob frames and the page of
+  the web in strut's side panel ("One set of rules" below); a link to
   anywhere else, or a new window strut opens for one, opens in the web
   pane beside the app (`WebPane.follow`), and only within a second of the
   person's own click or key in the view (`AppWebView`): a script's
@@ -1752,7 +1753,12 @@ org and draws it.
   nothing it reports while it stops is read as the next page's address.
 - **One set of rules.** `StrutPage.policy` (actions and responses) and
   `newWindow` are #368's app view rules, moved so the app view and the pane
-  both use them: Peel's own strut, `about:` and data or blob frames, a link
+  both use them: Peel's own strut, `about:` and data or blob frames, a page
+  of the web in a frame strut's own page puts up (its side panel, strut#1494:
+  that page then goes where it likes in its frame, never to strut, where the
+  person is signed in; an app's own frame still loads nothing of the web,
+  since an address can carry what the app read; `OrgPageSheet` on the iPhone
+  keeps the same rule, `OrgPageRules.isWeb`), a link
   out only within a second of the person's own click or key
   (`InputWebView`, which the pane's `PaneWebView` now is too), and
   downloads only where the host keeps them (`downloads`: the pane; an app's

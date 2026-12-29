@@ -11,6 +11,8 @@ public enum RunProblem: Error, Equatable, Sendable, LocalizedError, CustomString
     case unreadable
     /// The request's own time ran out before it was approved.
     case ranOut
+    /// The same, for one that was approved and may have reached the server.
+    case ranOutUnconfirmed
     /// The action in the store is not the one that was asked for.
     case actionChanged
     /// The action is signed for another server.
@@ -49,6 +51,7 @@ public enum RunProblem: Error, Equatable, Sendable, LocalizedError, CustomString
         case .noRequest: String(localized: "This request is no longer there.", table: "Shared")
         case .unreadable: String(localized: "Peel can't read this request.", table: "Shared")
         case .ranOut: String(localized: "This request ran out. Ask for it again.", table: "Shared")
+        case .ranOutUnconfirmed: String(localized: "This request ran out. It may have been done: check before you ask again.", table: "Shared")
         case .actionChanged: String(localized: "This action changed after it was asked for. Ask for it again.", table: "Shared")
         case .actionForOtherServer: String(localized: "This action is for another server.", table: "Shared")
         case .actionNotTrusted: String(localized: "This action isn't signed by anyone you trust.", table: "Shared")

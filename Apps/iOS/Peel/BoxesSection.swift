@@ -16,20 +16,29 @@ struct BoxesSection: View {
         let boxes = model.boxes
         Section {
             ForEach(boxes.links) { box in
-                Button { open(box) } label: {
-                    HStack {
-                        // Its name, and its whole address under it: the one place a person reads that.
-                        LabeledContent {
-                            Text(box.person)
-                        } label: {
-                            Text(box.title)
-                            Text(box.host)
+                VStack(alignment: .leading, spacing: Theme.Space.sm) {
+                    Button { open(box) } label: {
+                        HStack {
+                            // Its name, and its whole address under it: the one place a person reads that.
+                            LabeledContent {
+                                Text(box.person)
+                            } label: {
+                                Text(box.title)
+                                Text(box.host)
+                            }
+                            if opening == box.url { ProgressView() }
                         }
-                        if opening == box.url { ProgressView() }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .disabled(opening != nil)
+                    .accessibilityHint("Opens \(box.title) as \(box.person)")
+                    Toggle(BoxWords.syncPhotoLabel, isOn: Binding(
+                        get: { box.syncPhoto },
+                        set: { boxes.setSyncPhoto($0, for: box) }
+                    ))
+                    .phoneFont(.secondary)
                 }
-                .disabled(opening != nil)
-                .accessibilityHint("Opens \(box.title) as \(box.person)")
                 .swipeActions { Button("Forget", role: .destructive) { boxes.forget(box) } }
                 .contextMenu { Button("Forget", systemImage: "trash", role: .destructive) { boxes.forget(box) } }
             }
@@ -69,5 +78,41 @@ struct BoxesSection: View {
             defer { opening = nil }
             if let page = await model.boxes.page(of: box) { router.orgPage = page }
         }
+    }
+}
+
+/// Confirmation sheet for `peel://strut/link` on iOS (`Boxes.asking`):
+/// asks whether to link Peel to the server and whether to sync the profile
+/// picture. Nothing is signed without tapping Link.
+struct BoxLinkConfirmSheet: View {
+    @Environment(AppModel.self) private var model
+    let offer: BoxLinkOffer
+    @State private var syncPhoto = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.lg) {
+            Text(BoxWords.title(offer))
+                .font(Theme.font(20, .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+            Toggle(BoxWords.syncPhotoLabel, isOn: $syncPhoto)
+                .font(Theme.font(15))
+            Spacer(minLength: Theme.Space.sm)
+            VStack(spacing: Theme.Space.sm) {
+                Button {
+                    model.boxes.accept(syncPhoto: syncPhoto)
+                } label: {
+                    Text("Link").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.peel(.primary, size: .touch))
+                Button {
+                    model.boxes.decline()
+                } label: {
+                    Text("Cancel").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.peel(.outline, size: .touch))
+            }
+        }
+        .padding(24)
+        .onChange(of: offer.id) { syncPhoto = true }
     }
 }

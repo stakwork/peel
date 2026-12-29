@@ -474,8 +474,11 @@ public final class AppModel {
     /// The strut boxes this account is linked to (`Boxes`).
     public let boxes = Boxes()
     public let stadeumSignIn = StadeumSignInController()
-    /// A server's requests waiting for this person's approval (docs/strut-run.md).
-    public let runApprovals = RunApprovals()
+    /// The person's private servers: their requests waiting for approval, and
+    /// the assistant looking closer (docs/strut-run.md).
+    public let runApprovals: RunApprovals
+    /// The assistant asking for a change on one of those servers.
+    public let serverDoes: ServerDoes
     /// The proposals shown as cards: in the agent chat, Peel's own strut's
     /// and the person's on each linked box; in a tribe, under Jamie's
     /// post; as last read (`ProposalWatch`).
@@ -625,6 +628,8 @@ public final class AppModel {
 
     init(platform: Platform, profile: Profile?, initialNotice: String? = nil) {
         self.platform = platform
+        runApprovals = RunApprovals()
+        serverDoes = ServerDoes(runApprovals)
         notifier = Notifier(presence: platform.presence)
         calls = CallStore(provider: platform.calls)
         talk = TalkStore(provider: platform.calls)
@@ -644,9 +649,6 @@ public final class AppModel {
         if let home = talk.developmentHome, UserDefaults.standard.bool(forKey: "talkAtLaunch") { talk.talk(to: home) }
         notifier.model = self
         proposals.boxes = boxes
-        // The phone draws a tribe's proposal cards alone: no lists to poll (docs/box-proposals.md, D6).
-        proposals.listsPending = agentHost != nil
-        proposals.inFront = { [weak self] in self?.platform.presence.isFrontmost ?? false }
         calls.chatTitle = { [weak self] chat in self?.chatTitle(chat) ?? String(localized: "Call", table: "Shared") }
         calls.boxCall = { [weak self] box, link, record in
             guard let self else { throw PeelError(String(localized: "Peel is closing.", table: "Shared")) }
@@ -791,8 +793,8 @@ public final class AppModel {
     /// The connection was closed after a background fetch; it comes back when
     /// the app does.
     @ObservationIgnored private var needsReconnect = false
-    /// The ping and catch-up made as the app comes to the front, while one runs.
-    @ObservationIgnored private var verifyTask: Task<Void, Never>?
+    /// The ping and catch-up made as the app comes to the front (or wakes from sleep), while one runs.
+    @ObservationIgnored var verifyTask: Task<Void, Never>?
 
     /// Joins a start in flight, so a background start and the one at launch
     /// or tap never open the account twice.
@@ -1132,7 +1134,6 @@ public final class AppModel {
             Task { await engine?.start() }
         }
         if phase == .ready {
-            proposals.cameToFront()
             // A connection that looks alive after the app was away may be
             // dead (the bolt would be green and nothing would arrive): ping
             // it, then fetch what came, or connect again.
@@ -1163,7 +1164,7 @@ public final class AppModel {
     /// Has the engine decide whether its connection can be trusted as the app comes to the
     /// front (`Engine.appBecameActive`): verified by a real round trip when it was away briefly,
     /// rebuilt when it was away long or the network changed, connected now when it is offline.
-    private func verifyConnection(_ engine: Engine) async {
+    func verifyConnection(_ engine: Engine) async {
         await engine.appBecameActive(reason: .foreground)
     }
 
@@ -1517,15 +1518,16 @@ public final class AppModel {
         await attempt(String(localized: "change notifications", table: "Shared"), in: chat) { try await $0.setMute(chat, level: level) }
     }
 
-    /// The connection panel's action: ping online, skip the retry wait offline.
+    /// The connection panel's action: ping online, skip the retry wait (or
+    /// restart a stalled connect) offline or connecting.
     public func checkConnection() async {
-        guard !checkingConnection, connection != .connecting, let engine else { return }
+        guard !checkingConnection, let engine else { return }
         checkingConnection = true
         defer { checkingConnection = false }
         if connection == .connected {
             _ = await engine.checkConnection()
         } else {
-            await engine.reconnectNow()
+            await engine.reconnectNow(force: true)
         }
     }
 
@@ -1940,6 +1942,8 @@ public final class AppModel {
         closeWallet()
         boxes.close()
         boxes.sign = nil
+        boxes.accountPhotoURL = nil
+        serverDoes.close()
         runApprovals.close()
         stadeumSignIn.close()
         stadeumSignIn.sign = nil
@@ -2062,9 +2066,12 @@ public final class AppModel {
         )
         boxes.sign = { try await engine.signBoxLink($0) }
         boxes.accountName = { [weak self] in self?.myAlias }
+        boxes.accountPhotoURL = { [weak self] in self?.myPhotoURL }
         stadeumSignIn.sign = { try await engine.signStadeumSignIn($0) }
         stadeumSignIn.accountName = { [weak self] in self?.myAlias }
         stadeumSignIn.allowsLoopback = { [weak self] in self?.profile?.kind == .development }
+        stadeumSignIn.link = { [weak self] in await self?.boxes.link($0) }
+        stadeumSignIn.ask = { [weak self] in self?.boxes.take($0) }
         if let profile {
             boxes.open(profile)
             runApprovals.open(profile)
@@ -2211,12 +2218,15 @@ public final class AppModel {
                 notifier.historyEnded()
                 // A safety net: a missed `.profile` must not leave the header stale.
                 let settings = await engine.settings()
+                let photoChanged = myPhotoURL != settings.photoURL
                 myAlias = settings.alias.nilIfEmpty
                 myPhotoURL = settings.photoURL
+                if photoChanged { boxes.syncPhotosIfNeeded() }
                 rebuildRows()
             case .profile(let alias, let photoURL):
                 myAlias = alias.nilIfEmpty
                 myPhotoURL = photoURL
+                boxes.syncPhotosIfNeeded()
                 refreshMentionAliases()
                 rebuildRows()
             case .echoedAliases(let echoed):

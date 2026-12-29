@@ -68,7 +68,9 @@ final class StrutWalletBridge: NSObject, WKScriptMessageHandlerWithReply {
             return (.remote(seller: remote.seller, name: remote.name), place)
         }
         guard let app = server.appLink(url, from: nil)?.app, let name = app.app?.name else { return nil }
-        return (.app(peer: app.peer, name: name), app.peer.map { "@\($0)" } ?? WorkspaceApp.yours)
+        // One added from a linked server is that server's, though it runs here.
+        let home = app.peer == nil ? model?.app(peer: nil, name: name)?.home : nil
+        return (.app(peer: app.peer, name: name), app.peer.map { "@\($0)" } ?? home ?? WorkspaceApp.yours)
     }
 
     func userContentController(

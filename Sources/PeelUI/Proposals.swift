@@ -6,20 +6,17 @@ import PeelCore
 /// "Built: proposal cards"; `AppModel.proposals`): Peel's own strut's, which the
 /// bridge brings to the Mac as `approve` device requests and the Mac reads
 /// from its strut's record (`readLocal`, kept here by `DeviceActions`
-/// through `keep`), and the person's own on each box linked here (`boxes`,
-/// docs/box-proposals.md), read with the person token Peel holds there and
-/// decided with it here (`decide`), and those a box Jamie's posts in a
-/// tribe name (`noticed`, docs/jamie-tribes.md, "Proposals in a tribe"),
-/// whose state comes from the tribe's posts and from the box's strut, read
+/// through `keep`), and those a box Jamie's posts in a tribe name
+/// (`noticed`, docs/jamie-tribes.md, "Proposals in a tribe"), read and
+/// decided on the box with the person token Peel holds there (`boxes`,
+/// `decide`, docs/box-proposals.md), whose state comes from the tribe's posts and from the box's strut, read
 /// at a few moments (`fillCard`), and which the person strut's record names
 /// decides on the box itself (`answerInTribe`). Each is kept as last
 /// read (`Storage.keepProposal`), so a restart draws the cards as they
-/// stood before the next read. No one pushes a change, so this polls: the
-/// boxes' pending lists while Peel is in front (the Mac only,
-/// `listsPending`: the iPhone draws a tribe's cards alone), every open record
-/// after an answer until it is over, and once more when Peel comes to the
-/// front or a hand-off to a linked server went through (that is when the
-/// server is most likely to propose something).
+/// stood before the next read. No one pushes a change, so this polls every
+/// open record after an answer until it is over. A box's own pending list
+/// is not read: its proposals are decided in its Jamie app, or on a
+/// tribe's post, never at the end of the agent chat.
 @MainActor @Observable
 public final class ProposalWatch {
     /// Every proposal kept, by where it is and its id.
@@ -37,13 +34,6 @@ public final class ProposalWatch {
     /// did not answer, or gave one its post's conversation did not make.
     /// Each stays the post's title (`tribeNote`).
     private var unreadHere: Set<ProposalKey> = []
-    /// The boxes whose strut refused the person's token at the last read,
-    /// with what to do.
-    public private(set) var refused: [ProposalSource: String] = [:]
-    /// The cards drawn at the end of the agent chat, oldest first: a linked
-    /// box's open proposals, and those over for less than `shownAfterOver`,
-    /// each with what its card shows beside the record.
-    public private(set) var orgCards: [OrgCard] = []
     /// The boxes whose strut, at its last answer here, said the person is
     /// an admin there (`viewer.admin`, strut#1362: Peel's link was made as
     /// an admin's), whose cards only an admin accepts then offer Accept
@@ -60,16 +50,9 @@ public final class ProposalWatch {
     /// The boxes linked here (`AppModel.boxes`), whose proposals are read and
     /// decided as their member, only at a kept link's own address.
     @ObservationIgnored public var boxes: Boxes?
-    /// Whether this device draws the cards at the end of the agent chat and
-    /// so reads the boxes' pending lists: the Mac; the iPhone has none
-    /// (docs/box-proposals.md, D6) and keeps a tribe's cards alone. Set
-    /// once, as `AppModel` is made.
-    @ObservationIgnored public var listsPending = true
     /// Whether a chat is a tribe, from the account (`AppModel`): strut's
     /// entries count only on a tribe's posts.
     @ObservationIgnored public var isTribe: @MainActor (String) -> Bool = { _ in false }
-    /// Whether Peel is in front: the boxes are listed often then, seldom otherwise.
-    @ObservationIgnored var inFront: @MainActor () -> Bool = { true }
     @ObservationIgnored var now: @MainActor () -> Date = { Date() }
 
     @ObservationIgnored private var storage: Storage?
@@ -84,20 +67,10 @@ public final class ProposalWatch {
     /// before (its tail): what is read back is never older than what was
     /// written, and a reopen reads after every write.
     @ObservationIgnored private var writes: Task<Void, Never>?
-    @ObservationIgnored private var listedAt = Date.distantPast
-    @ObservationIgnored private var listSoon = false
-    /// Until when the boxes are listed often: a hand-off just went through.
-    @ObservationIgnored private var burstUntil = Date.distantPast
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var nap: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
 
-    /// How often the boxes' pending lists are read while Peel is in front, and behind.
-    static let listEvery: TimeInterval = 45
-    static let listEveryBehind: TimeInterval = 300
-    /// After a hand-off went through: often, for a while.
-    static let listBurst: TimeInterval = 15
-    static let burstFor: TimeInterval = 90
     /// An open card not yet answered here: a decision made elsewhere (strut's UI) shows within this.
     static let reReadEvery: TimeInterval = 30
     /// An accepted proposal: its step runs.
@@ -105,10 +78,6 @@ public final class ProposalWatch {
     /// After an answer here, until the bridge's decide lands on the record; then every `reReadAfter`.
     static let answeredSteps: [TimeInterval] = [2, 4, 8, 15, 30]
     static let reReadAfter: TimeInterval = 10
-    /// How long a box's card stays at the end of the chat once over.
-    public static let shownAfterOver: TimeInterval = 10 * 60
-    /// How long a box's listed proposal that is over is kept at all.
-    static let keptAfterOver: TimeInterval = 7 * 24 * 3600
     /// Reads of a box's record with no answer in a row after which Peel gives up on it.
     static let givenUpAfter = 5
 
@@ -136,11 +105,11 @@ public final class ProposalWatch {
         self.storage = storage
         let generation = generation
         let now = now()
-        let cutoff = now.addingTimeInterval(-Self.keptAfterOver)
         let tail = writes
         let (loaded, posts) = await Task.detached {
             await tail?.value
-            try? storage.forgetOrgProposals(endedBefore: cutoff)
+            // A box's listed proposals were cards at the end of the agent chat, which shows none now.
+            try? storage.forgetListedProposals()
             let loaded = (try? storage.proposals()) ?? []
             // The tribes' posts stored since the last look, those naming a proposal.
             var posts: [Message] = []
@@ -151,15 +120,13 @@ public final class ProposalWatch {
             return (loaded, posts)
         }.value
         guard generation == self.generation, self.storage === storage else { return }
-        for proposal in loaded where proposal.source == .local || !proposal.fromStrut || (proposal.ending?.at ?? now) >= cutoff {
+        for proposal in loaded where proposal.source == .local || !proposal.fromStrut {
             guard kept[proposal.key] == nil else { continue }
             kept[proposal.key] = proposal
             if let request = proposal.request { byRequest[request] = proposal.key }
             schedule(proposal, at: now)
         }
         for post in posts { takeUp(post) }
-        listSoon = true
-        refreshCards(at: now)
         loop = Task { await run(generation) }
     }
 
@@ -180,12 +147,7 @@ public final class ProposalWatch {
         deciding = [:]
         unreachable = []
         unreadHere = []
-        refused = [:]
-        orgCards = []
         admins = []
-        listedAt = .distantPast
-        listSoon = false
-        burstUntil = .distantPast
     }
 
     // MARK: - What is kept
@@ -302,21 +264,6 @@ public final class ProposalWatch {
         wake()
     }
 
-    /// Dismisses a finished proposal's card from the end of the agent chat,
-    /// keeping that choice across polls and restarts. Open proposals are ignored.
-    public func dismiss(_ key: ProposalKey) {
-        guard var proposal = kept[key], proposal.isOver, !proposal.isDismissed else { return }
-        let now = now()
-        proposal.dismissedAt = now
-        store(proposal, at: now)
-    }
-
-    /// Peel came to the front: the boxes are listed now.
-    public func cameToFront() {
-        listSoon = true
-        wake()
-    }
-
     // MARK: - In a tribe
 
     /// A post in a tribe arrived (live, or from history): what it says of
@@ -411,12 +358,8 @@ public final class ProposalWatch {
         guard deciding[key] == nil else { return false }
         deciding[key] = accept
         if notes[key] != nil { notes[key] = nil }
-        refreshCards(at: now())
         let generation = generation
-        defer {
-            deciding[key] = nil
-            refreshCards(at: now())
-        }
+        defer { deciding[key] = nil }
         do {
             try await work()
         } catch {
@@ -460,10 +403,9 @@ public final class ProposalWatch {
         for (key, note) in notes where key.source == source && note == said { notes[key] = nil }
     }
 
-    /// Keeps `proposal` in memory and, off the main actor, in the store;
-    /// sets its next read; and, for a hand-off just gone through, lists the
-    /// boxes often for a while. One read again and the same but for
-    /// when is only given its next read.
+    /// Keeps `proposal` in memory and, off the main actor, in the store, and
+    /// sets its next read. One read again and the same but for when is only
+    /// given its next read.
     private func store(_ proposal: KeptProposal, at now: Date) {
         let key = proposal.key
         let before = kept[key]
@@ -476,12 +418,7 @@ public final class ProposalWatch {
         if let request = proposal.request { byRequest[request] = key }
         schedule(proposal, at: now)
         guard !unchanged else { return }
-        if proposal.source == .local, proposal.record.isHandOff, proposal.record.status == .applied, before?.record.status != .applied {
-            burstUntil = now.addingTimeInterval(Self.burstFor)
-            listSoon = true
-        }
         write(proposal)
-        refreshCards(at: now)
         wake()
     }
 
@@ -561,24 +498,6 @@ public final class ProposalWatch {
         store(proposal, at: now)
     }
 
-    private func refreshCards(at now: Date) {
-        guard listsPending else { return }
-        // A tribe's card is under its post, never here too: one place to decide it.
-        let cards = kept.values.filter { proposal in
-            proposal.fromStrut && remote(proposal.source) != nil
-                && !proposal.isDismissed
-                && (proposal.ending.map { now.timeIntervalSince($0.at) < Self.shownAfterOver } ?? true)
-        }.sorted { ($0.record.createdAt ?? $0.readAt, $0.record.id) < ($1.record.createdAt ?? $1.readAt, $1.record.id) }
-            .map { proposal in
-                let name = orgName(proposal.source) ?? ""
-                let silent = unreachable.contains(proposal.source)
-                    ? String(localized: "\(name) is not answering; shown as last read.", table: "Shared") : nil
-                return OrgCard(kept: proposal, org: name, deciding: deciding[proposal.key],
-                               note: notes[proposal.key] ?? refused[proposal.source] ?? silent)
-            }
-        if cards != orgCards { orgCards = cards }
-    }
-
     // MARK: - Deciding with the person's token
 
     /// Decides a box's proposal as the person, with their token (at its
@@ -598,7 +517,6 @@ public final class ProposalWatch {
         // strut refuses the accept of one only an admin accepts unless the box said you are one: never sent (D5).
         if accept, onlyAdminAccepts(key) != nil {
             notes[key] = Self.adminOnly(name)
-            refreshCards(at: now())
             return
         }
         var outcome: ProposalDecided?
@@ -634,7 +552,6 @@ public final class ProposalWatch {
             notes[key] = String(localized: "\(name) no longer has this proposal.", table: "Shared")
             finish(proposal, .gone(now), at: now)
         }
-        refreshCards(at: now)
     }
 
     /// strut's record after a decision here: kept as read for a card of a
@@ -668,120 +585,25 @@ public final class ProposalWatch {
         nap?.cancel()
     }
 
-    /// Seconds until something is due: a list, or a record's read; an hour
-    /// at most, a second at least.
+    /// Seconds until a record's read is due; an hour at most, a second at least.
     private func nextDelay() -> TimeInterval {
         let now = now()
-        var next = due.values.min() ?? .distantFuture
-        if hasLists { next = min(next, listedAt.addingTimeInterval(listInterval(at: now))) }
-        if listSoon { next = now }
+        let next = due.values.min() ?? .distantFuture
         return min(max(next.timeIntervalSince(now), 1), 3600)
     }
 
-    private func listInterval(at now: Date) -> TimeInterval {
-        if now < burstUntil { return Self.listBurst }
-        return inFront() ? Self.listEvery : Self.listEveryBehind
-    }
-
-    /// One pass: the pending lists when due, then every record due a read.
+    /// One pass: every record due a read.
     /// A read is claimed before it starts, so two passes never read one
     /// record at once.
     func tick() async {
         let generation = generation
-        var now = now()
-        let lists = lists()
-        // With nothing to list there is no list to read: nothing to do soon.
-        if lists.isEmpty { listSoon = false }
-        if !lists.isEmpty, listSoon || now.timeIntervalSince(listedAt) >= listInterval(at: now) {
-            listSoon = false
-            listedAt = now
-            await listPending(lists)
-            guard generation == self.generation else { return }
-            now = self.now()
-        }
+        let now = now()
         for key in due.filter({ $0.value <= now }).keys.sorted(by: { $0.id < $1.id }) {
             due[key] = nil
             // A card whose time ran out meanwhile is over here, whatever strut would say.
             guard let proposal = kept[key], !proposal.isExpired(at: now) else { continue }
             if proposal.fromStrut { await reRead(key) } else { await fillCard(key) }
             guard generation == self.generation else { return }
-        }
-        refreshCards(at: self.now())
-    }
-
-    /// One pending list: where it is, and the person's actor there.
-    private typealias PendingList = (source: ProposalSource, remote: Remote, actor: String)
-
-    /// The lists read for the cards at the end of the agent chat (`listsPending`):
-    /// each box's linked here, as its member; a box that refused even a
-    /// renewed token only when Peel comes to the front, so it is not signed
-    /// for every 45 s.
-    private func lists() -> [PendingList] {
-        guard listsPending else { return [] }
-        return boxes.map { boxes in
-            boxes.links.filter { listSoon || refused[.box($0.url)] == nil }
-                .map { (ProposalSource.box($0.url), Remote.box($0.url, boxes), $0.actor) }
-        } ?? []
-    }
-
-    /// Whether there is a list to read.
-    private var hasLists: Bool { !lists().isEmpty }
-
-    /// Each box's pending proposals of the person, read at once; one that
-    /// does not answer keeps what was shown, its records' own reads put off,
-    /// and is asked again next time; one that refuses the token says so. A
-    /// pending one no longer listed was decided elsewhere: read by itself
-    /// now.
-    private func listPending(_ lists: [PendingList]) async {
-        let generation = generation
-        let results = await withTaskGroup(of: (ProposalSource, Result<(mine: [ProposalRecord], others: Int, admin: Bool), Error>).self) { group in
-            for (source, remote, actor) in lists {
-                group.addTask {
-                    do { return (source, .success(try await remote.call { try await $0.pending(actor: actor) })) } catch { return (source, .failure(error)) }
-                }
-            }
-            var results: [(ProposalSource, Result<(mine: [ProposalRecord], others: Int, admin: Bool), Error>)] = []
-            for await result in group { results.append(result) }
-            return results
-        }
-        guard generation == self.generation else { return }
-        let now = now()
-        for (source, result) in results {
-            let listed: (mine: [ProposalRecord], others: Int, admin: Bool)
-            switch result {
-            case .success(let read):
-                listed = read
-                heard(admin: read.admin, from: source)
-                if unreachable.contains(source) { unreachable.remove(source) }
-                if refused[source] != nil { refused[source] = nil }
-            case .failure(let refusal as StrutRefusal) where refusal.isAuth:
-                refused[source] = String(localized: "\(refusal.name) did not accept your sign-in.", table: "Shared")
-                if unreachable.contains(source) { unreachable.remove(source) }
-                continue
-            case .failure(let refusal as PeelError) where source.box != nil:
-                // The box's own words: a token refused even renewed, a box let go.
-                if let box = source.box, boxes?.link(at: box) == nil { continue }
-                refused[source] = PeelError.problem(refusal)
-                if unreachable.contains(source) { unreachable.remove(source) }
-                continue
-            case .failure:
-                // A box let go meanwhile (its member removed the link) is not said to be silent.
-                if let box = source.box, boxes?.link(at: box) == nil { continue }
-                unreachable.insert(source)
-                // Its records' own reads would wait on the same silence: put off.
-                for proposal in kept.values where proposal.source == source && due[proposal.key] != nil {
-                    due[proposal.key] = now.addingTimeInterval(60)
-                }
-                continue
-            }
-            var ids: Set<String> = []
-            for record in listed.mine {
-                ids.insert(record.id)
-                keep(record, source: source)
-            }
-            for proposal in kept.values where proposal.source == source && !proposal.isOver && !ids.contains(proposal.record.id) {
-                readNow(proposal.key)
-            }
         }
     }
 
@@ -865,25 +687,6 @@ public final class ProposalWatch {
     private static func backoff(after failed: Int) -> TimeInterval {
         min(60, 5 * pow(2, Double(failed - 1)))
     }
-}
-
-/// One box's proposal as its card at the end of the agent chat draws it:
-/// the record as kept, the box by name, whether it is being decided (and
-/// which way), and the one line the record does not say.
-public struct OrgCard: Equatable, Sendable {
-    public let kept: KeptProposal
-    public let org: String
-    public let deciding: Bool?
-    public let note: String?
-
-    public init(kept: KeptProposal, org: String, deciding: Bool? = nil, note: String? = nil) {
-        self.kept = kept
-        self.org = org
-        self.deciding = deciding
-        self.note = note
-    }
-
-    public var key: ProposalKey { kept.key }
 }
 
 /// Where the watch asks strut with the person's token (`ProposalWatch.remote`):

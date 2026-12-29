@@ -43,9 +43,9 @@ struct ServerFixture: Sendable {
         return try signed(body, server: server, kind: kind, signer: signer)
     }
 
-    /// What the server says of itself: which list of people it has.
-    static func info(macs: Int64, signer: Curve25519.Signing.PrivateKey = runner) throws -> Data {
-        try signed(.object(["macs": .int(macs)]), server: "garden", kind: "info", signer: signer)
+    /// What the server says of itself at `at`: which list of people it has.
+    static func info(macs: Int64, at: Date = Date(), signer: Curve25519.Signing.PrivateKey = runner) throws -> Data {
+        try signed(.object(["macs": .int(macs), "at": .string(RunReview.text(at))]), server: "garden", kind: "info", signer: signer)
     }
 
     private static func signed(_ body: SignedJSON, server: String, kind: String, signer: Curve25519.Signing.PrivateKey) throws -> Data {

@@ -35,7 +35,7 @@ struct RunApprovalCard: View {
                 }
             case .sent(let review):
                 heading(String(localized: "Approved"))
-                Text("Sent to \(review.server).")
+                Text("Sent to \(review.shownServer).")
                 button(String(localized: "Done"), .primary)
             case .refused(let why):
                 heading(String(localized: "Can't approve this"))
@@ -55,6 +55,8 @@ struct RunApprovalCard: View {
         .accessibilityElement(children: .contain)
         // Never taller than the window: a request scrolls inside it.
         .padding(.vertical, 24)
+        // The assistant asked for it, and Peel may be behind another app.
+        .onAppear { if model.runApprovals.isAssistants, !Offscreen.isOn { NSApp.requestUserAttention(.informationalRequest) } }
     }
 
     private var problem: String? { if case .asking(_, let problem) = stage { problem } else { nil } }
@@ -106,7 +108,7 @@ private struct RunApprovalRequest: View {
             if atEnd { readAll = true }
         }
         VStack(alignment: .leading, spacing: Theme.Space.md) {
-            if let problem = ranOut && !approving ? RunProblem.ranOut.description : problem {
+            if let problem = ranOut && !approving ? model.runApprovals.ranOut(review.link).description : problem {
                 Text(verbatim: problem)
                     .foregroundStyle(Theme.attention)
                     .fixedSize(horizontal: false, vertical: true)
@@ -136,7 +138,8 @@ private struct RunApprovalRequest: View {
     /// What Peel itself says of the request.
     private var facts: some View {
         FactList(labelWidth: 110) {
-            row(String(localized: "Server"), review.server)
+            if model.runApprovals.isAssistants, let name = model.agent?.name { row(String(localized: "Asked by"), name) }
+            row(String(localized: "Server"), review.shownServer)
             if !review.effects.isEmpty { row(String(localized: "What it does"), review.effects.joined(separator: "\n")) }
             if let payment = review.payment {
                 Fact(String(localized: "Amount")) {

@@ -48,6 +48,8 @@ struct BundledStrutTests {
         #expect(environment["STRUT_WORKSPACE"] == "/tmp/peel-strut/workspace")
         #expect(environment["STRUT_WORKSPACE_BACKEND"] == "ladybug")
         #expect(environment["STRUT_HOST_CONFIG"] == "/tmp/peel-strut/host-config.json")
+        // A linked server's app run here keeps its data there.
+        #expect(environment["STRUT_SHARED_DATA"] == "home")
         // An MCP server on this Mac only for a development profile's test server.
         #expect(environment["STRUT_MCP_LOCAL"] == "0")
         #expect(BundledStrut.environment([:], key: key, secretKey: secretKey, data: data, hostConfig: data.appending(path: "h"),

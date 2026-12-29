@@ -120,18 +120,27 @@ struct MainTabs: View {
             router.evictUnlistedBoxApps(listed: Set(listed))
         }
         // A box's link waiting for the person's yes (`Boxes.asking`): nothing
-        // is signed without it. The alert's buttons answer it; no other way shuts it.
-        .alert(
-            model.boxes.asking.map(BoxWords.title) ?? "",
-            isPresented: Binding(get: { model.boxes.asking != nil }, set: { _ in })
-        ) {
-            Button("Link") { model.boxes.accept() }
-            Button("Cancel", role: .cancel) { model.boxes.decline() }
+        // is signed without it.
+        .sheet(item: Binding(
+            get: { model.boxes.asking },
+            set: { if $0 == nil { model.boxes.decline() } }
+        )) { offer in
+            BoxLinkConfirmSheet(offer: offer)
+                .environment(model)
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: Binding(
             get: { model.stadeumSignIn.isPresented },
             set: { if !$0 { model.stadeumSignIn.dismiss() } }
-        )) {
+        ), onDismiss: {
+            model.stadeumSignIn.askNext()
+            // Asked over You, as a scanned box's link is: what came of it shows there.
+            if model.boxes.asking != nil {
+                router.tab = .you
+                router.you = []
+            }
+        }) {
             StadeumSignInSheet()
                 .environment(model)
                 .presentationDetents([.medium])

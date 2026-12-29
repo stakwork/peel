@@ -11,11 +11,18 @@ public struct RunApprovalLink: Sendable, Equatable {
 
     public init?(peelLink link: URL) {
         guard let values = PeelLink.values(link, host: "strut-run", path: "/approve", names: ["store", "server", "proposal"]),
-              values["store"] == "private-server", let server = values["server"], RunNames.isName(server),
-              let proposal = values["proposal"], RunNames.isID(proposal) else { return nil }
+              values["store"] == "private-server" else { return nil }
+        self.init(server: values["server"], proposal: values["proposal"])
+    }
+
+    init?(server: String?, proposal: String?) {
+        guard let server, RunNames.isName(server), let proposal, RunNames.isID(proposal) else { return nil }
         self.server = server
         self.proposal = proposal
     }
+
+    /// Where the store has the request.
+    var key: String { "servers/\(server)/proposals/\(proposal).json" }
 
     /// Whether `url` is meant for this screen at all, well formed or not.
     public static func isMeant(by url: URL) -> Bool {
@@ -35,20 +42,25 @@ public struct RunStore: Codable, Sendable, Equatable {
     /// The last requests approved from here, `<server>/<id>`: not asked again.
     var approved: [String] = []
     /// Where the server is now; never kept.
-    private var door: Door?
+    private(set) var door: Door?
 
     private enum CodingKeys: String, CodingKey { case trustJSON, grantJSON, approved }
 
     /// The server through its tunnel: the port on this Mac, new each time, and
-    /// the token of the code Peel connected with.
+    /// what the code Peel connected with says: its token, the server's name
+    /// and the key it signs with.
     public struct Door: Sendable, Equatable {
         public let url: URL
         let token: String
+        public let server: String?
+        public let signKey: String?
 
-        public init?(port: Int, token: String) {
+        public init?(port: Int, token: String, server: String? = nil, signKey: String? = nil) {
             guard let url = Seller.base("http://127.0.0.1:\(port)") else { return nil }
             self.url = url
             self.token = token
+            self.server = server
+            self.signKey = signKey
         }
     }
 
@@ -96,6 +108,9 @@ public struct RunStore: Codable, Sendable, Equatable {
 
     public func covers(server: String) -> Bool { runPermission?.covers(server: server) ?? false }
 
+    /// Who runs the server: whose signature counts there.
+    public var organization: String? { trust?.organization }
+
     func check(_ permission: RunPermission, key: Data, now: Date) throws(RunProblem) {
         guard let trust else { throw .permissionNotTrusted }
         do {
@@ -132,9 +147,13 @@ public struct RunStore: Codable, Sendable, Equatable {
         try item.write(JSONEncoder().encode([store]))
     }
 
-    /// The request `link` names, read from here and checked (`RunReview.load`).
-    public func review(_ link: RunApprovalLink, key: Data?) async throws(RunProblem) -> RunReview {
-        try await RunReview.load(link, store: self, key: key) { path throws(RunProblem) in try await get(path) }
+    /// The request `link` names, read from here and checked (`RunReview.load`);
+    /// `draft` when it was made on this Mac.
+    public func review(_ link: RunApprovalLink, key: Data?, draft: RunDraft? = nil) async throws(RunProblem) -> RunReview {
+        try await RunReview.load(link, store: self, key: key) { path throws(RunProblem) in
+            if let draft, path == draft.link.key { return draft.data }
+            return try await get(path)
+        }
     }
 
     /// Hands an approved request over; sending the same one again is harmless.

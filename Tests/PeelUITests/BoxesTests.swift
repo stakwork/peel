@@ -201,6 +201,78 @@ struct BoxesTests {
         #expect(boxes.apps.isEmpty && boxes.listedApps.isEmpty && boxes.app(on: box.url, name: "canvas") == nil)
     }
 
+    /// A box's app that keeps its data there, added to this Mac, is listed
+    /// once, as the Mac's, with its star and its place in Recent; any other
+    /// app stays listed beside one of the same name here.
+    @Test func anAppRunOnThisMacIsListedOnce() async throws {
+        let stub = try await Self.strut(token: { _ in (200, BoxFixture.answer(exp: BoxFixture.later)) }, apps: { _ in
+            (200, #"{"apps":[{"name":"acme/film/creator","title":"Creator","shared":true},{"name":"acme/shop/till","title":"Till"}]}"#)
+        })
+        defer { stub.stop() }
+        let profile = try profile()
+        let base = "http://127.0.0.1:\(stub.port)"
+        try BoxLink.write([BoxFixture.box(base, renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))], to: profile.boxes)
+        let model = AppModel(platform: .stub(), profile: profile)
+        model.boxes.open(profile)
+        defer { model.boxes.close() }
+        await model.boxes.readApps().value
+        let box = try #require(model.boxes.links.first)
+        let there = try #require(model.boxes.app(on: box.url, name: "acme/film/creator"))
+        #expect(there.shared && there.package == "acme/film" && model.apps.count == 2)
+        model.setPinned(there, true)
+        model.noteOpenedApp(there.id)
+        model.destination = AppModel.Destination.showing(there)
+
+        func here(_ name: String, from home: String?, shared: Bool = false) throws -> WorkspaceApp {
+            try #require(WorkspaceApp(peer: nil, entry: Data(#"{"name":"\#(name)","title":"Here"}"#.utf8))).added(from: home, shared: shared)
+        }
+        // One of the same name made here, or added from another server, is another app.
+        for home in [nil, "elsewhere"] {
+            model.localApps.apps = [try here(there.name, from: home)]
+            #expect(model.apps.count == 3 && model.copy(of: there) == nil)
+            model.moveToCopies()
+            #expect(model.isPinned(there))
+        }
+        // The till keeps its data where it runs: two apps.
+        let mine = try here(there.name, from: box.peerID, shared: true)
+        model.localApps.apps = [mine, try here("acme/shop/till", from: box.peerID)]
+        #expect(model.copy(of: there) == mine && model.server(of: mine) == box)
+        let listed: [String] = model.apps.map(\.id).sorted()
+        #expect(listed == ["acme/film/creator", "acme/shop/till", WorkspaceApp.id(box: box.url, name: "acme/shop/till")])
+
+        model.moveToCopies()
+        #expect(model.favoriteApps == [mine] && model.recentApps == [mine])
+        #expect(model.destination == AppModel.Destination.showing(mine))
+        model.move(mine, to: there)
+        #expect(model.isPinned(there) && !model.isPinned(mine))
+        #expect(model.destination == AppModel.Destination.showing(there))
+    }
+
+    /// A package is what the box's catalog holds as its latest, read with
+    /// the member's token; none there, or no catalog, is nil.
+    @Test func aBoxsPackageIsItsLatest() async throws {
+        let catalog = OSAllocatedUnfairLock(initialState: (200, #"{"channels":{"stable":{"acme/film":"sha256:01"},"main":{"acme/film":"sha256:02"}}}"#))
+        let stub = try await HTTPStub { _, request in
+            let line = request.components(separatedBy: "\r\n").first ?? ""
+            guard request.contains("Bearer ") else { return (401, "{}") }
+            if line.contains(" /packages/catalog ") { return catalog.withLock { $0 } }
+            if line.contains(" /packages/acme/film/archive?digest=sha256:02&format=zip ") { return (200, "the zip") }
+            return (404, "{}")
+        }
+        defer { stub.stop() }
+        let profile = try profile()
+        try BoxLink.write([BoxFixture.box("http://127.0.0.1:\(stub.port)", renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))], to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+        let box = try #require(boxes.links.first)
+        #expect(try await boxes.package("acme/film", on: box) == Data("the zip".utf8))
+        #expect(try await boxes.package("acme/other", on: box) == nil)
+        catalog.withLock { $0 = (404, #"{"error":"published nothing yet"}"#) }
+        #expect(try await boxes.package("acme/film", on: box) == nil)
+        catalog.withLock { $0 = (500, #"{"error":"disk full"}"#) }
+        await #expect(throws: PeelError.self) { try await boxes.package("acme/film", on: box) }
+    }
+
     /// A box's places (docs/jamie-tribes.md, "From a box") are read, added
     /// to and removed from as its member, with the token kept; one the box
     /// no longer takes (401) is renewed once and the call made again with
@@ -592,15 +664,115 @@ struct BoxesTests {
         await #expect(throws: PeelError.self) { _ = try await calling.value }
     }
 
+    /// Profile picture sync: linking with sync enabled sends `photoUrl`,
+    /// toggling per-server sync on pushes immediately, profile updates push
+    /// changes and clears (`null`) with 401 token renewal, 403 drops the box,
+    /// 404 (older server) leaves the link intact, and offline failures catch up
+    /// on the next sync or open.
+    @Test func profilePictureSyncsOnLinkToggleUpdateAndCatchUp() async throws {
+        let photoStatus = OSAllocatedUnfairLock(initialState: 200)
+        let photoError = OSAllocatedUnfairLock(initialState: "")
+        let needsRenewal = OSAllocatedUnfairLock(initialState: false)
+        let receivedPhotos = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let stub = try await Self.strut(
+            token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) },
+            photo: { request in
+                if needsRenewal.withLock({ $0 }), !request.contains("Bearer strut-person.renewed") {
+                    return (401, #"{"error":"unauthorized"}"#)
+                }
+                let status = photoStatus.withLock { $0 }
+                if status == 200 {
+                    let body = request.components(separatedBy: "\r\n\r\n").last ?? ""
+                    receivedPhotos.withLock { $0.append(body) }
+                    return (200, #"{"ok":true,"photoUrl":null}"#)
+                }
+                let message = photoError.withLock { $0 }
+                return (status, #"{"error":"\#(message.isEmpty ? "status \(status)" : message)"}"#)
+            }
+        )
+        defer { stub.stop() }
+        let profile = try profile()
+        var currentPhoto: String? = "https://memes.example.com/public/v1.jpg"
+        let signed = OSAllocatedUnfairLock(initialState: 0)
+        let boxes = boxes(on: profile, signed: signed)
+        boxes.accountPhotoURL = { currentPhoto }
+        defer { boxes.close() }
+
+        // 1. Link with syncPhoto: true sends photoUrl and records syncedPhotoURL.
+        let offer = try #require(BoxLinkOffer(box: "http://127.0.0.1:\(stub.port)",
+                                              challenge: BoxFixture.challenge(host: "127.0.0.1", exp: BoxFixture.later)))
+        boxes.take(offer)
+        await boxes.accept(syncPhoto: true)?.value
+        let linked = try #require(boxes.links.first)
+        #expect(linked.syncPhoto && linked.syncedPhotoURL == currentPhoto)
+        let linkReq = try #require(stub.requests.first { $0.hasPrefix("POST /people/link ") })
+        #expect(HTTPStub.jsonBody(of: linkReq)?["photoUrl"] == currentPhoto)
+
+        // 2. Profile photo change with 401 renews once and pushes v2.
+        needsRenewal.withLock { $0 = true }
+        currentPhoto = "https://memes.example.com/public/v2.jpg"
+        await boxes.syncPhotosIfNeeded().value
+        #expect(boxes.links.first?.token == "strut-person.renewed")
+        #expect(boxes.links.first?.syncedPhotoURL == currentPhoto)
+        #expect(receivedPhotos.withLock { $0.last?.contains("v2.jpg") == true })
+
+        // 3. Clearing profile photo sends {"photoUrl":null} and clears syncedPhotoURL.
+        currentPhoto = nil
+        await boxes.syncPhotosIfNeeded().value
+        #expect(boxes.links.first?.syncedPhotoURL == nil)
+        #expect(receivedPhotos.withLock { $0.last?.contains(#""photoUrl":null"#) == true })
+
+        // 4. Offline failure leaves syncedPhotoURL stale so catch-up retries on next sync.
+        photoStatus.withLock { $0 = 503 }
+        currentPhoto = "https://memes.example.com/public/v3.jpg"
+        await boxes.syncPhotosIfNeeded().value
+        #expect(boxes.links.first?.syncedPhotoURL == nil && boxes.problem == nil)
+
+        photoStatus.withLock { $0 = 200 }
+        await boxes.syncPhotosIfNeeded().value
+        #expect(boxes.links.first?.syncedPhotoURL == currentPhoto)
+
+        // 5. Turning sync off stops pushes; turning it back on pushes immediately.
+        boxes.setSyncPhoto(false, for: try #require(boxes.links.first))
+        #expect(boxes.links.first?.syncPhoto == false)
+        let beforeOff = receivedPhotos.withLock { $0.count }
+        currentPhoto = "https://memes.example.com/public/v4.jpg"
+        await boxes.syncPhotosIfNeeded().value
+        #expect(receivedPhotos.withLock { $0.count } == beforeOff)
+
+        await boxes.setSyncPhoto(true, for: try #require(boxes.links.first))?.value
+        #expect(boxes.links.first?.syncPhoto == true && boxes.links.first?.syncedPhotoURL == currentPhoto)
+        #expect(receivedPhotos.withLock { $0.count } == beforeOff + 1)
+
+        // 6. Older server (404) is handled gracefully without dropping the link.
+        photoStatus.withLock { $0 = 404 }
+        currentPhoto = "https://memes.example.com/public/v5.jpg"
+        await boxes.syncPhotosIfNeeded().value
+        #expect(boxes.links.count == 1 && boxes.notice == nil && boxes.problem == nil)
+
+        // Older server refusing PUT /people/photo with 403 forbidden: also keeps the link.
+        photoStatus.withLock { $0 = 403 }
+        photoError.withLock { $0 = "forbidden: a peer may read, launch a run" }
+        await boxes.syncPhotosIfNeeded().value
+        #expect(boxes.links.count == 1 && boxes.notice == nil && boxes.problem == nil)
+
+        // 7. Unlinked server (403 not_linked:) lets the box go.
+        photoError.withLock { $0 = "not_linked: sphinx:02ab is no longer linked to ada-3f9a here" }
+        await boxes.syncPhotosIfNeeded().value
+        #expect(boxes.links.isEmpty && boxes.notice?.contains("removed Peel's link") == true)
+    }
+
     /// A stand-in strut: a renewal's challenge for 127.0.0.1, a link's
     /// answer to `POST /people/link`, `token`'s answer to `POST
     /// /people/token`, `apps`' to `GET /apps`, `places`' to
-    /// `/people/places`, and `voice`'s to `/voice/calls` and its ticket.
+    /// `/people/places`, `photo`'s to `PUT /people/photo`, and `voice`'s to
+    /// `/voice/calls` and its ticket.
     private static func strut(
         token: @escaping @Sendable (String) -> (Int, String),
         apps: @escaping @Sendable (String) -> (Int, String) = { _ in (200, #"{"apps":[]}"#) },
         places: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) },
-        voice: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) }
+        voice: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) },
+        photo: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) }
     ) async throws -> HTTPStub {
         try await HTTPStub(respond: { _, request in
             // The request line alone ("\r\n" is one Character, so it is split on as a string).
@@ -612,6 +784,7 @@ struct BoxesTests {
             if line.contains("/people/link") { return (200, BoxFixture.answer(exp: BoxFixture.later)) }
             if line.contains("/people/token") { return token(request) }
             if line.contains("/people/places") { return places(request) }
+            if line.contains("/people/photo") { return photo(request) }
             if line.contains("/voice/calls") { return voice(request) }
             if line.contains("/apps") { return apps(request) }
             return (404, #"{"error":"not here"}"#)

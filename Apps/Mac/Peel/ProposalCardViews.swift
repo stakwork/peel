@@ -35,9 +35,6 @@ struct ProposalCardView: View {
     /// said the person is an admin there (`ProposalWatch.onlyAdminAccepts`).
     /// Nil offers both, and Return accepts as on any card.
     var adminOnly: String?
-    /// Dismisses a finished card from the end of the agent chat; nil where
-    /// the card stays on its line or post, or while it is still open.
-    var dismiss: (() -> Void)?
 
     @Environment(\.listRowExpanding) private var expanding
 
@@ -168,10 +165,6 @@ struct ProposalCardView: View {
             } else {
                 row
             }
-            if let dismiss {
-                IconButton("xmark", help: String(localized: "Dismiss", table: "Shared"), size: .sm, action: dismiss)
-                    .padding(.vertical, -4)
-            }
         }
     }
 }
@@ -260,29 +253,6 @@ private struct ProposalFullInput: View {
     }
 }
 
-/// A box's proposal at the end of the agent chat
-/// (`AgentListRow.proposal`): its card as the watch hands it (`OrgCard`),
-/// decided there with the person's token (`ProposalWatch.decide`).
-struct OrgProposalRow: View {
-    @Environment(AppModel.self) private var model
-    let card: OrgCard
-    let rowID: String
-
-    var body: some View {
-        let watch = model.proposals
-        ProposalCardView(
-            proposal: card.kept, org: card.org, stance: card.deciding.map { .deciding(accept: $0) } ?? .waiting, note: card.note,
-            input: AgentDisclosures(rowID: rowID, rows: model.agentOpenRows).open("input"),
-            answer: card.deciding != nil || card.kept.isOver ? nil : { accept in Task { await watch.decide(card.key, accept: accept) } },
-            adminOnly: watch.onlyAdminAccepts(card.key),
-            dismiss: card.kept.isOver ? { watch.dismiss(card.key) } : nil
-        )
-        .padding(.horizontal, Theme.Space.xl)
-        .padding(.vertical, Theme.Space.sm)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 /// strut's proposals a member's (a box's Jamie's) post in a tribe made,
 /// each as its card under the post (`ChatRow.strutProposals`,
 /// docs/box-proposals.md), as the watch keeps it from the tribe's posts
@@ -331,14 +301,7 @@ struct TribeProposalCards: View {
 }
 
 extension ProposalRecord {
-    /// A first guess at its card's height, for a row not yet measured
-    /// (`AgentListRow`): the header and the buttons or badge, a
-    /// row per field, the summary and the reason when there are any.
-    var estimatedCardHeight: CGFloat {
-        let shown = shownCard
-        return 110 + CGFloat(shown.fields.count) * 37 + (shown.summary == nil ? 0 : 50) + (rationale == nil ? 0 : 20)
-    }
-
-    /// The same for a card shut to its title (a tribe's, `ChatRow`).
+    /// A first guess at the height of a card shut to its title (a tribe's,
+    /// `ChatRow`), for a row not yet measured.
     static let estimatedShutCardHeight: CGFloat = 56
 }

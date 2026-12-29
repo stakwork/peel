@@ -18,13 +18,32 @@ enum BoxFixture {
                                            "exp": .int(exp)]
         if let actor { claims["actor"] = .string(actor) }
         if let name { claims["name"] = .string(name) }
-        // Keys in order: the same text every run, so a signature over it is a vector.
+        return text(BoxChallenge.prefix, claims, hmac: "Xk2bYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo")
+    }
+
+    /// A Stadeum server's sign-in challenge, which links Peel to `name` when it has one.
+    static func signInChallenge(host: String, visitorKey: String = "root", nonce: String = "n-1234", exp: Int64,
+                                name: String? = nil) -> String {
+        var claims: [String: JSONValue] = ["host": .string(host), "visitorKey": .string(visitorKey), "nonce": .string(nonce),
+                                           "exp": .int(exp)]
+        if let name { claims["name"] = .string(name) }
+        return text(VisitorChallenge.prefix, claims, hmac: "dGVzdGhtYWM")
+    }
+
+    /// Keys in order: the same text every run, so a signature over it is a vector.
+    private static func text(_ prefix: String, _ claims: [String: JSONValue], hmac: String) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let json = try! encoder.encode(JSONValue.object(claims))
-        let claimsPart = json.base64EncodedString().replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-        return BoxChallenge.prefix + claimsPart + ".Xk2bYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo"
+        return "\(prefix)\(AuthenticatorCrypto.base64URLEncodeNoPad(json)).\(hmac)"
+    }
+
+    /// The link strut's `accountsCapability` makes: both values with
+    /// `encodeURIComponent`, which leaves `-_.!~*'()` as they are.
+    static func link(_ base: String, _ challenge: String) -> URL {
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
+        func encoded(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: allowed)! }
+        return URL(string: "peel://strut/link?url=\(encoded(base))&challenge=\(encoded(challenge))")!
     }
 
     /// What strut answers a link or a renewal with.

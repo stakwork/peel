@@ -175,8 +175,9 @@ struct ProposalTests {
         try storage.keepProposal(later)
         kept = try storage.proposals()
         #expect(kept.count == 5 && kept.first { $0.record.id == "p3f9aKq2xy" }?.record.status == .applied)
-        try storage.forgetOrgProposals(endedBefore: readAt.addingTimeInterval(-7 * 24 * 3600))
-        #expect(Set(try storage.proposals().map(\.record.id)) == ["p3f9aKq2xy", "acme-record-01", "acme-record-03", "local-record-02"])
+        // A box's listed ones go, open or over: the agent chat shows none now. Peel's own stay.
+        try storage.forgetListedProposals()
+        #expect(Set(try storage.proposals().map(\.record.id)) == ["p3f9aKq2xy", "local-record-02"])
     }
 
     /// A box's strut asked with the person's token: only their own
@@ -456,7 +457,7 @@ extension ProposalTests {
     }
 
     /// A tribe's proposal comes back from the store with its post and the
-    /// person's answer, and is never forgotten with a box's old ones.
+    /// person's answer, and is never forgotten with a box's listed ones.
     @Test func aTribesProposalIsKeptWithItsPostAndAnswer() throws {
         let profile = TempProfile()
         let made = try #require(Self.post(proposals: Self.proposedEntries).strutProposals).proposed[0]
@@ -477,7 +478,7 @@ extension ProposalTests {
         let storage = try profile.storage()
         let kept = try #require(try storage.proposals().first { $0.record.id == "p-install-1" })
         #expect(kept.post == post && kept.answer == false && kept.answeredAt == t0.addingTimeInterval(5))
-        try storage.forgetOrgProposals(endedBefore: t0)
+        try storage.forgetListedProposals()
         #expect(Set(try storage.proposals().map(\.record.id)) == ["p-install-1", "p-old-tribe"], "a tribe's stays with its post")
     }
 

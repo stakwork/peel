@@ -144,11 +144,11 @@ struct ServerOwnerTests {
         #expect(await !owner.connected())
         #expect(await !says(try F.info(macs: 1)))
         #expect(await !says(try F.info(macs: 2, signer: RunFixture.key(22))))
-        #expect(self.owner().setup?.notOutYet == ["ana"])
+        #expect(self.owner().setup?.notOutYet.map(\.name) == ["ana"])
         // Not waited for longer than that: then the person does it there.
-        let wait = try #require(self.owner().setup?.outBy.timeIntervalSinceNow)
+        let wait = try #require(self.owner().setup?.outBy().timeIntervalSinceNow)
         #expect(wait > 60 && wait <= 120)
-        #expect(ServerSetup.removal(of: "ana") == "cd ~/strut-run && docker compose exec door mac remove ana")
+        #expect(self.owner().setup?.notOutYet.first?.command.hasPrefix("cd ~/strut-run && docker compose exec door sh -c '") == true)
         #expect(try await says( F.info(macs: 2)))
         #expect(self.owner().setup?.notOutYet == [])
         // It has gone past ours: the next is above it.
@@ -181,6 +181,8 @@ struct ServerOwnerTests {
         #expect(owner.setup?.stage == .approve && owner.allows(code))
         #expect(try !owner.cancel())
         #expect(await owner.connected())
+        // Those let in before are let in again, and are on the screen.
+        #expect(owner.review?.people == ["ana"])
         #expect(await owner.approve())
         #expect(server.objects.withLock { $0.keys.sorted() } == ["servers/garden/macs.json", "servers/garden/offers/read.json", "servers/garden/secrets/read.json", "servers/garden/workflows/watch.json"])
 
@@ -225,6 +227,171 @@ struct ServerOwnerTests {
         let list = try RunSigned(try #require(server.objects.withLock { $0["servers/garden/macs.json"] })).action.body
         #expect(list == RunFixture.json(#"{"version":2,"macs":[]}"#))
         try owner.forget()
+    }
+
+    /// Picked while the first one was still going in: the end of that one is not the end of this.
+    @Test func anUpdatePickedMeanwhileStillWaits() async throws {
+        let server = try await RunStoreStub()
+        let (owner, _) = try await offered(server)
+        defer { try? owner.forget() }
+        #expect(await owner.approve())
+        let first = try owner.waitingApp()
+        let next = PackageZip.make(["strut.yaml": Data("b".utf8), "server.json": Data(F.file(workflows: "[\(F.watch),\(F.water)]").utf8)])
+        let app = try app(next)
+        try owner.update(app, next, sets: try #require(try ServerOwner.serverFile(in: next, app)))
+        try owner.addedApp(first)
+        #expect(await owner.connected())
+        #expect(await owner.approve())
+        #expect(owner.setup?.stage == .app)
+        #expect(try owner.waitingApp() == next)
+        try owner.addedApp(next)
+        #expect(owner.setup?.stage == .done)
+    }
+
+    /// Another server's code pasted while the first one's offer was being read: that offer is not shown.
+    @Test func anOfferOfTheServerBeforeIsNotShown() async throws {
+        let owner = owner()
+        try start(owner)
+        defer { try? owner.forget() }
+        try owner.take(code: Self.code())
+        let offer = try F.offer(for: try #require(owner.setup))
+        let (asked, answer) = (AsyncStream<Void>.makeStream(), DispatchSemaphore(value: 0))
+        let slow = try await HTTPStub { _, request in
+            guard request.contains("/offers/") else { return (404, "") }
+            asked.continuation.yield()
+            answer.wait()
+            return (200, String(decoding: offer, as: UTF8.self))
+        }
+        defer { slow.stop() }
+        owner.opened(try #require(try ServerCode(Self.code())), port: Int(slow.port))
+        async let read = owner.connected()
+        for await _ in asked.stream { break }
+        let other = try Self.code(key: String(repeating: "ab", count: 32))
+        try owner.showLine()
+        try owner.take(code: other)
+        owner.opened(try #require(ServerCode(other)), port: Int(slow.port))
+        answer.signal()
+        _ = await read
+        #expect(owner.review == nil && owner.setup?.stage == .approve)
+    }
+
+    /// What the command does on the server, by a shell here: its key stays out, also of who was let in
+    /// there by hand, and nobody else does. Twice is the same as once.
+    @Test func theCommandCutsOffOneKeyAlone() async throws {
+        let server = try await RunStoreStub()
+        let (owner, _) = try await offered(server)
+        defer { try? owner.forget() }
+        #expect(await owner.approve())
+        try owner.addedApp()
+        let key = Data(repeating: 1, count: 32).base64EncodedString(), other = Data(repeating: 2, count: 32).base64EncodedString()
+        #expect(await owner.add(person: key, name: "Ana"))
+        #expect(await owner.remove(try #require(owner.setup?.people.first)))
+        let command = try #require(owner.setup?.notOutYet.first?.command)
+        #expect(!command.contains("\n") && !command.contains("ana"))
+
+        let folder = FileManager.default.temporaryDirectory.appending(path: "peel-out-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let macs = folder.appending(path: "macs"), out = folder.appending(path: "out"), wg = folder.appending(path: "wg")
+        try Data("#!/bin/sh\necho \"$@\" >>\(folder.path)/asked\n".utf8).write(to: wg)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: wg.path)
+        let inner = try #require(command.split(separator: "'").last).replacing("/tunnel/", with: folder.path + "/")
+        func run(stops: Bool = false) throws {
+            let shell = Process()
+            shell.executableURL = URL(filePath: "/bin/sh")
+            shell.arguments = ["-c", String(inner)]
+            shell.environment = ["PATH": folder.path + ":/usr/bin:/bin"]
+            try shell.run()
+            shell.waitUntilExit()
+            #expect((shell.terminationStatus != 0) == stops)
+        }
+        // By hand under another name; and "ana" there is someone else.
+        let mine = "my-mac \(F.mac) 2\nana \(other) 3\n"
+        try Data((mine + "old \(key) 4\n").utf8).write(to: macs)
+        for _ in 0..<2 {
+            try run()
+            #expect(try String(contentsOf: macs, encoding: .utf8) == mine)
+            #expect(Set(try String(contentsOf: out, encoding: .utf8).split(separator: "\n").map(String.init)) == [key])
+        }
+        #expect(try String(contentsOf: folder.appending(path: "asked"), encoding: .utf8) == String(repeating: "set wg0 peer \(key) remove\n", count: 2))
+        // Nobody else there: grep finds nothing to keep.
+        try Data("old \(key) 4\n".utf8).write(to: macs)
+        try run()
+        #expect(try Data(contentsOf: macs).isEmpty)
+        // The new list could not be written: the old one stays.
+        try Data((mine + "old \(key) 4\n").utf8).write(to: macs)
+        try FileManager.default.createSymbolicLink(at: folder.appending(path: "macs.new"), withDestinationURL: URL(filePath: "/dev/null"))
+        try run()
+        #expect(try String(contentsOf: macs, encoding: .utf8).hasPrefix(mine))
+        try FileManager.default.removeItem(at: folder.appending(path: "macs.new"))
+        // The list can't be read, or is gone: it stops, and nothing is changed. An empty list would keep the owner out.
+        let asked = folder.appending(path: "asked"), before = try [Data(contentsOf: macs), Data(contentsOf: out), Data(contentsOf: asked)]
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: macs.path)
+        try run(stops: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: macs.path)
+        #expect(try [Data(contentsOf: macs), Data(contentsOf: out), Data(contentsOf: asked)] == before)
+        try FileManager.default.removeItem(at: macs)
+        try run(stops: true)
+        #expect(!FileManager.default.fileExists(atPath: macs.path) && !FileManager.default.fileExists(atPath: folder.appending(path: "macs.new").path))
+        #expect(try [Data(contentsOf: out), Data(contentsOf: asked)] == Array(before.dropFirst()))
+    }
+
+    /// The panel was closed while Peel asked strut, so its file was gone: nothing begins with another file than the one read.
+    @Test func anUpdateNeverBeginsWithoutItsFile() async throws {
+        let server = try await RunStoreStub()
+        let (owner, _) = try await offered(server)
+        defer { try? owner.forget() }
+        #expect(await owner.approve())
+        try owner.addedApp()
+        let next = PackageZip.make(["strut.yaml": Data("b".utf8), "server.json": Data(F.file(workflows: "[\(F.watch),\(F.water)]").utf8)])
+        let app = try app(next), up = try #require(try ServerOwner.serverFile(in: next, app))
+        for file in [Data(), zip] { #expect(throws: ServerProblem.badFile) { try owner.update(app, file, sets: up) } }
+        #expect(owner.setup?.stage == .done && self.owner().setup?.stage == .done)
+    }
+
+    /// The Keychain was locked as Peel started: the rest of a removal waits, is said, and
+    /// neither shows as a setup nor is written over.
+    @Test func aRemovalThatCannotBeFinishedYetIsNoSetup() async throws {
+        let server = try await RunStoreStub()
+        let (first, _) = try await offered(server)
+        #expect(await first.approve())
+        try kept.delete()
+        let stuck = Stuck(item)
+        func again() -> ServerOwner { ServerOwner(kept: kept, item: stuck, keeper: FileApprovalKey(file: key, checker: presence), appFile: appFile) }
+        let owner = again()
+        #expect(owner.setup == nil && owner.problem != nil)
+        #expect(throws: PeelError.self) { try start(owner) }
+        #expect(item.data != nil && self.kept.data == nil)
+        stuck.locked = false
+        #expect(again().problem == nil && item.data == nil)
+        try start(again())
+        try self.owner().forget()
+    }
+
+    private final class Stuck: SecretItem, @unchecked Sendable {
+        let item: RunFixture.Item
+        var locked = true
+        init(_ item: RunFixture.Item) { self.item = item }
+        func read() throws -> Data? { try item.read() }
+        func write(_ data: Data) throws { try item.write(data) }
+        func delete() throws {
+            if locked { throw PeelError("Locked.") }
+            try item.delete()
+        }
+    }
+
+    /// Peel ended between forgetting the code and the rest: what is left goes, or no server could be set up again.
+    @Test func aRemovalCutShortIsFinished() async throws {
+        let server = try await RunStoreStub()
+        let (owner, _) = try await offered(server)
+        #expect(await owner.approve())
+        #expect(self.owner().setup != nil)
+        try kept.delete()
+        #expect(self.owner().setup == nil && item.data == nil && key.data == nil)
+        // One whose code is yet to come stays.
+        try start(self.owner())
+        #expect(self.owner().setup?.stage == .line)
+        try self.owner().forget()
     }
 
     @Test func anUpdateCanBeLeft() async throws {

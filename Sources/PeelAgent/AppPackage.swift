@@ -81,8 +81,9 @@ extension AutomationsClient {
     /// strut holds a package's zip to 64 MB.
     public static let appFileLimit = 64 << 20
 
-    /// What is in `file`. Nothing is installed.
-    public func readApp(_ file: Data) async throws -> AppPackage {
+    /// What is in `file`. Nothing is installed. `named`: the digest a server's
+    /// code names, and then no other app is read from it.
+    public func readApp(_ file: Data, named: String? = nil) async throws -> AppPackage {
         let info: AgentKit.JSONValue
         do {
             info = try await upload(file, "packages/import")
@@ -91,30 +92,35 @@ extension AutomationsClient {
         }
         let here = try await call("GET", "packages", what: "the apps")["packages"]?.array ?? []
         guard let app = AppPackage(info, installed: here) else { throw PeelError("strut's reply was unreadable.") }
-        guard !app.needsOthers else { throw PeelError(String(localized: "This app needs other apps to be added with it. Peel can't add those from a file yet.", table: "Shared")) }
+        guard named == nil || app.digest == named else {
+            throw PeelError(String(localized: "Your server has another app than your code names. Ask for a new code.", table: "Shared"))
+        }
+        guard !app.needsOthers else { throw PeelError(String(localized: "This app needs other apps to be added with it. Peel can't add those yet.", table: "Shared")) }
         return app
     }
 
-    /// Installs `file`, which `readApp` read as `app`. strut takes no other
-    /// version over one that is there: the old one is removed first, with what
-    /// it saved, and put back when the new one is not there in the end.
     /// Why an app whose `Installed` is not `replaceable` stays as it is.
     public static var keepsItsOwn: PeelError {
         PeelError(String(localized: "The one here was changed or is kept up to date some other way, so it can't be replaced.", table: "Shared"))
     }
 
+    /// Throws why `app` can't take the place of the one that is there, if there is one.
+    public func checkReplaceable(_ app: AppPackage, ours: Bool = false) async throws {
+        guard let old = app.installed, !app.isHere else { return }
+        guard ours ? old.untouched : old.replaceable else { throw Self.keepsItsOwn }
+        guard try await !holdsOthers(under: old.pages) else {
+            throw PeelError(String(localized: "You have pages of your own under this app's. Ask your assistant to move them, then try again.", table: "Shared"))
+        }
+    }
+
+    /// Installs `file`, which `readApp` read as `app`. strut takes no other
+    /// version over one that is there: the old one is removed first, with what
+    /// it saved, and put back when the new one is not there in the end.
     /// `patience`: how long strut may say nothing. `ours`: a page Peel put
     /// there itself, for which strut keeps no word of how it came.
     public func addApp(_ file: Data, _ app: AppPackage, ours: Bool = false, patience: Duration = .seconds(30)) async throws {
         guard !app.isHere else { return }
-        if let old = app.installed {
-            guard ours ? old.untouched : old.replaceable else {
-                throw Self.keepsItsOwn
-            }
-        }
-        guard try await !holdsOthers(under: app.installed?.pages ?? []) else {
-            throw PeelError(String(localized: "You have pages of your own under this app's. Ask your assistant to move them, then try again.", table: "Shared"))
-        }
+        try await checkReplaceable(app, ours: ours)
         var held = false
         do {
             if app.installed != nil {
@@ -146,8 +152,8 @@ extension AutomationsClient {
 
     /// strut stopped answering, or is still at it: nobody knows yet how an
     /// install ended, so nothing may be put in its place.
-    struct Unsure: Error, CustomStringConvertible {
-        var description: String { String(localized: "The app is still installing. Look in Apps in a minute.", table: "Shared") }
+    public struct Unsure: Error, CustomStringConvertible {
+        public var description: String { String(localized: "The app is still installing. Look in Apps in a minute.", table: "Shared") }
     }
 
     /// Starts an install and waits for its end: its app is built as it goes in,

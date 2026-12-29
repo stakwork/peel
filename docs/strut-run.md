@@ -1,14 +1,15 @@
 # Approving a server's requests (strut-run)
 
 strut-run runs signed workflows on a server. A person approves each action by
-signing that exact request; an agent may only look. Peel is where the person
+signing that exact request; an agent may only look, and only for the time a
+person gave it ("An hour of looking", below). Peel is where the person
 signs: a page can ask for an approval, but it can neither show one nor give
 one. What is signed is Baklava (`stakwork/baklava`), a format for signed
 permission that knows no app; strut-run adds its own terms and actions
 (`docs/FORMATS.md` in its repo). This is what Peel does with them.
 
-Built for the Mac, for one server: the person's private server
-(docs/server-tunnel.md). One set up from Peel is approved for the same way, with its own
+Built for the Mac, for each of the person's private servers
+(docs/server-tunnel.md, "Several servers"). One set up from Peel is approved for the same way, with its own
 key ([server-setup.md](server-setup.md), "Approvals"). The iPhone has the engine and the model, no
 screens yet; before it gets any, a PIN lock must close `RunApprovals` as
 closing the account does (the Mac locks only at launch).
@@ -17,8 +18,8 @@ closing the account does (the Mac locks only at launch).
 
 An Ed25519 key made at random by Peel (`ApprovalKey.swift`), one per account
 on one device. It has nothing to do with the twelve words or the wallet, is
-never synced or backed up, and goes with the server (Remove) or the account
-(Forget). A new device makes its own and is given its own permission.
+never synced or backed up, and goes with the last server (Remove) or the account
+(Forget). It is the same for every server that gave a code. A new device makes its own and is given its own permission.
 
 - In the app the private half is a data-protection Keychain item behind
   `.userPresence`, `WhenPasscodeSetThisDeviceOnly`: the Keychain itself gives
@@ -51,12 +52,14 @@ the same server's last code gave. **New code** takes another at any time, for a
 new permission or a new connection. The row says what this Mac may approve and
 until when, or "View only".
 
-`RunStore` (`Profile.runStores`) keeps the `approval` and the ids approved last.
-Where the server is and its token are the tunnel's, given to `RunApprovals.door`
-while there is one.
+`RunApprovals` has a `RunServer` for each server: its `RunStore` (`Profile.runStores`) keeps
+the `approval` and the ids approved last, and where it is and its token are its tunnel's, given to
+`RunServer.door` while there is one.
 
 `peel://strut-run/approve?store=private-server&server=<name>&proposal=<32 hex>`
-then only says which request. It is read through the tunnel, at the port that
+then only says which request. Only a server whose own name that is, and whose permission
+covers it, is asked; of two by one name, the one that has the request. What is signed goes to the
+server it was read from and no other. The request is read through the tunnel, at the port that
 has now: a page is never told the port, an address in a link is refused, and
 with no tunnel nobody is asked. No link adds or changes what Peel trusts, not
 even with a question: a yes to a stranger's organization would make every later
@@ -97,6 +100,92 @@ format says, so its result is found under it and two people approving one propos
 cause one run. If the store does not answer, **Send again** sends the same
 bytes; after Close the link can be approved again, which is harmless, since an
 id runs at most once. One the store took is not asked about again. Decline signs nothing and leaves `declined/<id>.json`, a hint.
+
+## An hour of looking
+
+The assistant can look closer at the server (why a payment failed, say) without
+one Touch ID for each look. The person allows it once, for an hour.
+
+1. Its step `server/ask` (`ServerStep`, with `server/questions` for the list) asks
+   Peel through `LookDoor`: `POST /look` on 127.0.0.1, at a port and with a token new
+   each time, in strut's secrets while there is a server. With several, the step names the one it
+   asks, and the list has each one's questions under its name.
+2. Peel reads which looks there are from what the server itself signed, and checks
+   each one's own signature. A look is a workflow of level `look` that doesn't run by itself.
+3. With no hour open, `ServerLooks` asks: which server, what can be seen, for how
+   long (1 hour; up to 8 when asked; less when this Mac's own permission ends before),
+   which model reads it and how long the answers stay. Looks asked at once share the
+   question. After about four minutes with no answer it closes.
+4. Allow asks for Touch ID. What is signed is a permission (`LookPlan`) for a key
+   made for it: `look` alone, those workflows alone, that server, `pass: 0`, until then.
+5. Each look is a request signed with that key, good once and for two minutes.
+   Peel sends it and gives the step only an answer the server signed.
+
+A bar on every page shows the time left and **Stop**. Each server has its own hour, key and
+bar: a yes to look at one says nothing of another.
+
+- **The assistant and its jobs** have the steps: a long question is a job's work. Both
+  are told when to ask (`ServerPage.asking`): a job sees none of the assistant's lines,
+  and one with the steps alone read only the app's and found nothing. An
+  automation can start a job too. With nobody at the Mac its question closes with no
+  answer; while an hour is on it can look, which changes nothing.
+- **The hour is for what the question said.** Another model (a model or a coding agent
+  picked for a turn, or a new connected model) is a new question, with an hour of its
+  own; so is a look signed since. The bar shows the one that ends last, and Stop ends
+  them all. What the assistant then writes in the conversation, or in a job's brief,
+  goes to whatever model reads that.
+- **A no holds for the turn**, and so does Stop: asked again there, or in a turn a job's
+  end wakes, Peel says no without a question. A job is a turn of its own, so it may ask
+  once more. The bridge's wakes are known by how their prompt begins (`ServerStep.woken`).
+- **The key** is in Peel's memory and nowhere else. It goes at the end, on Stop, when
+  the server is removed, the account closes or Peel quits. strut never has it.
+- **Stop** drops the key first, then takes the permission back on the server with
+  `revokes/<id>.json`, signed by that key, so with no Touch ID. With no connection it
+  tries again until the hour would have ended. Removing the server tells it first, for
+  up to five seconds. Quitting or closing the account only drops the key, as does a
+  code for another server. A look under way is not handed over.
+- **Peel signs only what comes through the door.** It reads no proposal for this: anyone
+  let in to the server can write one there.
+- **Anything in strut that has the token can ask**, the code its builder writes among
+  it. It gets a question on the screen, or a look while the hour is on.
+- **The answers** stay in the server's store for 30 days, where everyone let in can read
+  them; the question says so. They are also in the conversation and its run on this Mac, as
+  anything the assistant read. Each goes to the model marked as data, never instructions.
+
+**Who can allow it.** On a server set up from this Mac, its key signs for the organization,
+so it always can. A Mac let in with a code needs a permission made with `pass: 1`
+that covers the looks (`strut-run-dev permit --pass 1`). Someone added with **Add a
+person** has no permission, so can't yet.
+
+## The assistant asks for a change
+
+Asked to change something on the server, the assistant uses its step `server/do`, for
+any action of any server: `server/questions` lists them (`actions`), with what each step
+does in its author's words. There is no hour for this. Each one is a request the person
+reads and approves with Touch ID, on the same screen as one from a link.
+
+1. The step asks through `LookDoor`'s other route, `POST /do`. `ServerDoes` answers it. With
+   several servers the step names the one it is for, as a look does.
+2. Peel finds the action in what the server itself signed, checks its author's signature
+   and holds every value to its limits (`DoAsk`). What this Mac's code can't approve, or
+   is no change, the assistant is told at once and the person is not asked.
+3. Peel writes the proposal in the store, so the server's app lists it, and puts it on
+   screen. **What is shown and signed is the copy made here** (`RunDraft`), never the
+   store's: anyone let in to the server can write another in its place. The screen says who asked.
+4. Approve sends the request and closes the screen. The step waits for the server's
+   signed answer, for a minute, and the assistant says how it went.
+
+- **One at a time.** A request on screen, or a question to look, is never replaced: the
+  next waits for it. After three and a half minutes with no answer it closes: strut's step
+  waits under five, for the person and the server together.
+- **A no holds for the turn**, as for a look, and leaves the same `declined/<id>.json`.
+- **No answer is never told as a no.** Approved and then not sent, not answered, answered
+  by someone else, or ended badly halfway, it may have been done: the assistant is told to
+  look before it asks again.
+- **Anything in strut that has the token can ask**, as for a look. All it can do is put a
+  request on screen.
+
+A link still works, for an app's own button and for a person's other Mac.
 
 ## A new kind of server
 

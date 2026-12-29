@@ -887,11 +887,13 @@ struct ConnectionDropTests {
         }
     }
 
-    /// Routes are tried one at a time: none begins while one is alive, and the last has the client's own timeout.
+    /// Routes are tried one at a time: none begins while one is alive, the primary gets
+    /// `nextRouteAfter` (>= 5 s) before fallback, and the last has `routeConnectTimeout`.
     @Test func routesAreTriedOneAtATime() {
         var turns = Engine.RouteTurns(count: 2)
+        #expect(Engine.nextRouteAfter >= .seconds(5))
         #expect(turns.window(of: 0) == Engine.nextRouteAfter)
-        #expect(turns.window(of: 1) == nil)
+        #expect(turns.window(of: 1) == Engine.routeConnectTimeout)
         let first = turns.begin()
         #expect(first == 0)
         #expect(turns.live == 0)
@@ -907,10 +909,10 @@ struct ConnectionDropTests {
         #expect(none == nil)
     }
 
-    /// A single route has the client's own timeout.
-    @Test func aSingleRouteHasNoWindow() {
+    /// A single route is still bounded by `routeConnectTimeout`.
+    @Test func aSingleRouteStillHasConnectTimeout() {
         let turns = Engine.RouteTurns(count: 1)
-        #expect(turns.window(of: 0) == nil)
+        #expect(turns.window(of: 0) == Engine.routeConnectTimeout)
     }
 
     /// A stall report for a page history has moved past is not a stall.
@@ -1034,6 +1036,50 @@ struct ConnectionDropTests {
             #expect(coreErrors.isEmpty)
             #expect(serverErrors.isEmpty)
             #expect(wentOffline)
+        }
+    }
+
+    /// A stalled QoS 0 publish on a half-open socket times out with `serverTimedOut`
+    /// instead of hanging `establish()` or sends forever.
+    @Test func transportPublishTimesOutOnStalledSocket() async throws {
+        let stalled = Transport(publishing: { _, _ in
+            try await Task.sleep(for: .seconds(60))
+        })
+        stalled.setOperationTimeoutForTesting(.milliseconds(50))
+        await #expect(throws: Engine.Failure.serverTimedOut) {
+            try await stalled.publish("test/topic", Data([1, 2, 3]))
+        }
+        await stalled.close()
+    }
+
+    /// `reconnectNow()` leaves a fresh `.connecting` attempt alone, replaces one
+    /// that has exceeded `stuckEstablish`, and `reconnectNow(force: true)` replaces
+    /// any stalled `.connecting` attempt immediately.
+    @Test func reconnectNowReplacesStuckOrForcedConnectingAttempt() async throws {
+        try await withEngine { engine, _ throws in
+            let freshTask = Task { _ = try? await Task.sleep(for: .seconds(60)) }
+            await engine.setStuckConnectingForTesting(age: .seconds(1), task: freshTask)
+            await engine.reconnectNow()
+            #expect(!freshTask.isCancelled)
+
+            await engine.reconnectNow(force: true)
+            #expect(freshTask.isCancelled)
+
+            let stuckTask = Task { _ = try? await Task.sleep(for: .seconds(60)) }
+            await engine.setStuckConnectingForTesting(age: Engine.stuckEstablish + .seconds(1), task: stuckTask)
+            await engine.reconnectNow()
+            #expect(stuckTask.isCancelled)
+        }
+    }
+
+    /// Foreground/wake recovery (`appBecameActive(reason: .foreground)`) cancels a
+    /// pre-sleep `.connecting` attempt rather than leaving it wedged.
+    @Test func appBecameActiveForcesRestartOfStalledConnectingAttempt() async throws {
+        try await withEngine { engine, _ throws in
+            let preSleepTask = Task { _ = try? await Task.sleep(for: .seconds(60)) }
+            await engine.setStuckConnectingForTesting(age: .seconds(5), task: preSleepTask)
+            await engine.appBecameActive(reason: .foreground)
+            #expect(preSleepTask.isCancelled)
         }
     }
 }

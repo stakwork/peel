@@ -11,7 +11,7 @@ enum RunNames {
     }
     static func isField(_ name: String) -> Bool { name.wholeMatch(of: /[a-z][a-z0-9_]{0,39}/) != nil }
     /// A name for people: one short line, nothing hidden in it.
-    static func isLabel(_ text: String) -> Bool { (1...80).contains(text.utf8.count) && !TextLine.hides(text) }
+    static func isLabel(_ text: String, kept: Bool = false) -> Bool { text.utf8.count <= 80 && (kept || !TextLine.isBlank(text)) && !TextLine.hides(text) }
     /// A value's text: what cannot be shown whole is never signed.
     static func isInput(_ text: String) -> Bool { text.utf8.count <= 4096 && !TextLine.hides(text) }
     /// A request's id: 32 lowercase hex characters.
@@ -32,6 +32,21 @@ struct RunAction: Sendable, Equatable {
         let name: String
         let label: String
         let kind: Kind
+
+        /// It as a reader is told of it, limits and all.
+        var json: SignedJSON {
+            var json: [String: SignedJSON] = ["label": .string(label)]
+            switch kind {
+            case .pattern(let regex):
+                json["type"] = .string("string")
+                // As its author wrote it: without what makes it match the whole.
+                json["pattern"] = .string(String(regex.pattern.dropFirst("\\A(?:".count).dropLast(")\\z".count)))
+            case .options(let options): (json["type"], json["enum"]) = (.string("string"), .array(options.map(SignedJSON.string)))
+            case .int(let min, let max): (json["type"], json["min"], json["max"]) = (.string("int"), .int(min), .int(max))
+            case .bool: json["type"] = .string("bool")
+            }
+            return .object(json)
+        }
     }
 
     let name: String
@@ -39,6 +54,8 @@ struct RunAction: Sendable, Equatable {
     let hash: String
     let level: RunLevel
     let steps: [String]
+    /// How many seconds apart it runs by itself; nil for one that runs when asked.
+    let every: Int64?
     let title: String
     let fields: [Field]
     private let titleParts: [Part]
@@ -49,7 +66,9 @@ struct RunAction: Sendable, Equatable {
     /// The runner's own steps: they reach nothing but its notes and reports.
     private static let plainSteps: Set = ["if", "foreach", "wait", "log", "state/get", "state/set", "report", "alert"]
 
-    init(_ body: SignedJSON) throws {
+    /// `kept` is one approved here before. Words that show nothing, and a look that
+    /// says what it changes, are refused only since: it can still be renewed, and shown.
+    init(_ body: SignedJSON, kept: Bool = false) throws {
         hash = SHA256.hash(data: body.canonical).hex
         var top = try SignedFields(body)
         name = try top.string("name")
@@ -63,29 +82,34 @@ struct RunAction: Sendable, Equatable {
         guard let inputs = try manifest.value("input").object, inputs.keys.allSatisfy(RunNames.isField) else { throw SignedJSON.Unreadable() }
         if let every = manifest.optional("every") {
             guard level == .look, inputs.isEmpty, let seconds = every.int, seconds >= 10 else { throw SignedJSON.Unreadable() }
+            self.every = seconds
+        } else {
+            self.every = nil
         }
         steps = try SignedFields.names(manifest.value("steps"), RunNames.isStep)
         var does: [String: String] = [:]
         if let words = manifest.optional("does") {
             guard let words = words.object else { throw SignedJSON.Unreadable() }
             for (step, said) in words {
-                guard steps.contains(step), let said = said.string, RunNames.isLabel(said) else { throw SignedJSON.Unreadable() }
+                guard steps.contains(step), let said = said.string, RunNames.isLabel(said, kept: kept) else { throw SignedJSON.Unreadable() }
                 does[step] = said
             }
         }
+        // It only looks, and names what it changes: no runner takes it, so nobody is asked to.
+        guard kept || level != .look || does.isEmpty else { throw SignedJSON.Unreadable() }
         self.does = does
         let secrets = try manifest.value("secrets")
         if secrets != .array([]) { _ = try SignedFields.names(secrets, RunNames.isName) }
         title = try manifest.string("title")
-        fields = try inputs.map(Self.field).sorted { $0.name < $1.name }
+        fields = try inputs.map { try Self.field(name: $0, json: $1, kept: kept) }.sorted { $0.name < $1.name }
         try manifest.done()
-        guard title.utf8.count <= 200, !TextLine.hides(title), let parts = Self.parts(of: title, fields: inputs.keys) else {
+        guard title.utf8.count <= 200, kept || !TextLine.isBlank(title), !TextLine.hides(title), let parts = Self.parts(of: title, fields: inputs.keys) else {
             throw SignedJSON.Unreadable()
         }
         titleParts = parts
     }
 
-    private static func field(name: String, json: SignedJSON) throws -> Field {
+    private static func field(name: String, json: SignedJSON, kept: Bool) throws -> Field {
         var fields = try SignedFields(json)
         let label = try fields.string("label")
         let kind: Field.Kind
@@ -105,7 +129,7 @@ struct RunAction: Sendable, Equatable {
         default: throw SignedJSON.Unreadable()
         }
         try fields.done()
-        guard RunNames.isLabel(label) else { throw SignedJSON.Unreadable() }
+        guard RunNames.isLabel(label, kept: kept) else { throw SignedJSON.Unreadable() }
         return Field(name: name, label: label, kind: kind)
     }
 
@@ -181,6 +205,24 @@ struct RunAction: Sendable, Equatable {
     /// them change something. So a new kind of server needs nothing new here.
     var effects: [String] {
         steps.filter { !Self.plainSteps.contains($0) }.map { step in does[step].map { "\($0) (\(step))" } ?? step }
+    }
+
+    /// The title before anyone asked for it: its values are yet to come.
+    var openTitle: String {
+        titleParts.map { if case .text(let text) = $0 { text } else { "…" } }.joined()
+    }
+
+    /// What the assistant needs to ask for it, and to say what it does.
+    var json: SignedJSON {
+        var json: [String: SignedJSON] = ["name": .string(name), "title": .string(openTitle),
+                                          "input": .object(Dictionary(uniqueKeysWithValues: fields.map { ($0.name, $0.json) }))]
+        if level != .look { json["does"] = .array(effects.map(SignedJSON.string)) }
+        return .object(json)
+    }
+
+    /// Its title, its steps by name and how often it runs, as one text.
+    var bounds: String {
+        ([openTitle] + steps + (every.map { [String(localized: "Every \($0) seconds", table: "Shared")] } ?? [])).joined(separator: "\n")
     }
 
     private enum Part: Equatable { case text(String), field(String) }

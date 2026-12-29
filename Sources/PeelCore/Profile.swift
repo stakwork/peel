@@ -148,35 +148,52 @@ public struct Profile: Sendable {
         }
     }
 
-    /// The person's own server (PeelAgent's `KeptServer`,
+    /// The person's own servers (`ServerList`): which there are, and whose each app is.
+    public var servers: any SecretItem {
+        switch kind {
+        case .app: KeychainItem(service: "dev.peel.servers", account: name)
+        case .development: FileItem(file: directory.appendingPathComponent("servers"))
+        }
+    }
+
+    /// Where an item of the server `id` is. The first one's id is empty: its
+    /// items are where they were when Peel knew one server. No name has a "/" (`init`).
+    private func account(of id: String) -> String { id.isEmpty ? name : "\(name)/\(id)" }
+    private func file(_ item: String, of id: String, _ ending: String = "") -> URL {
+        directory.appendingPathComponent((id.isEmpty ? item : "\(item)-\(id)") + ending)
+    }
+
+    /// One of the person's own servers (PeelAgent's `KeptServer`,
     /// docs/server-tunnel.md): this Mac's key for the tunnel to it, and the
     /// code the server gave. In the Keychain for an app profile.
-    public var server: any SecretItem {
+    public func server(_ id: String) -> any SecretItem {
         switch kind {
-        case .app: KeychainItem(service: "dev.peel.server", account: name)
-        case .development: FileItem(file: directory.appendingPathComponent("server"))
+        case .app: KeychainItem(service: "dev.peel.server", account: account(of: id))
+        case .development: FileItem(file: file("server", of: id))
         }
     }
 
     /// The key of a server set up from this Mac (docs/server-setup.md): whose
     /// approval counts there, for that one server, used only after Touch ID
     /// or the passcode.
-    public var serverOwner: any ApprovalKeeper {
+    public func serverOwner(_ id: String) -> any ApprovalKeeper {
         switch kind {
-        case .app: KeychainApprovalKey(service: "dev.peel.server-owner", account: name)
-        case .development: FileApprovalKey(file: FileItem(file: directory.appendingPathComponent("server-owner")),
-                                           checker: SystemBiometricChecker())
+        case .app: KeychainApprovalKey(service: "dev.peel.server-owner", account: account(of: id))
+        case .development: FileApprovalKey(file: FileItem(file: file("server-owner", of: id)), checker: SystemBiometricChecker())
         }
     }
 
     /// What Peel keeps of setting it up (`ServerSetup`): no secret, but it
     /// says whose key the server obeys, so it is kept where the keys are.
-    public var serverSetup: any SecretItem {
+    public func serverSetup(_ id: String) -> any SecretItem {
         switch kind {
-        case .app: KeychainItem(service: "dev.peel.server-setup", account: name)
-        case .development: FileItem(file: directory.appendingPathComponent("server-setup"))
+        case .app: KeychainItem(service: "dev.peel.server-setup", account: account(of: id))
+        case .development: FileItem(file: file("server-setup", of: id))
         }
     }
+
+    /// The app's file while a server is being set up.
+    public func serverApp(_ id: String) -> URL { file("server-app", of: id, ".zip") }
 
     /// The strut boxes this account's key is linked to (`BoxLink`, strut's
     /// plans/people-and-hosts.md §2.1): each box's address, the member and
@@ -214,12 +231,29 @@ public struct Profile: Sendable {
         }
     }
 
-    /// What Peel may approve on the person's private server (`RunStore`).
-    public var runStores: any SecretItem {
+    /// What Peel may approve on the person's private server `id` (`RunStore`).
+    public func runStores(_ id: String) -> any SecretItem {
         switch kind {
-        case .app: KeychainItem(service: "dev.peel.run-stores", account: name)
-        case .development: FileItem(file: directory.appendingPathComponent("run-stores"))
+        case .app: KeychainItem(service: "dev.peel.run-stores", account: account(of: id))
+        case .development: FileItem(file: file("run-stores", of: id))
         }
+    }
+
+    /// Removes every server's items and the list of them, the list last: while
+    /// one could not be removed, it still says where that is.
+    func deleteServers() throws {
+        let list: ServerList
+        do { list = try ServerList.read(servers) } catch is DecodingError { list = .one }
+        // The first one's may be there without it: this Mac's key, made before there was a code.
+        for id in Set(list.servers.map(\.id) + [""]) {
+            try server(id).delete()
+            try serverOwner(id).delete()
+            try serverSetup(id).delete()
+            // What this device could approve with goes too: it is made again, never restored.
+            try runStores(id).delete()
+        }
+        try approvalKey.delete()
+        try servers.delete()
     }
 
     /// Where the agent's database lives, beside the account's.
@@ -273,16 +307,11 @@ public struct Profile: Sendable {
         try strutKey.delete()
         try brain.delete()
         try homePeer.delete()
-        try server.delete()
-        try serverOwner.delete()
-        try serverSetup.delete()
+        try deleteServers()
         // The boxes' links are this account key's: a restore links again from the box.
         try boxes.delete()
         // Authenticator secrets live only in the hardware-backed item and go with the account.
         try authenticator.delete()
-        // What this device could approve with goes too: it is made again, never restored.
-        try runStores.delete()
-        try approvalKey.delete()
         // An earlier build's Hive pairing goes too: one that could not be removed is reported, as the rest.
         try deleteLegacyHive()
         #if canImport(Security)

@@ -480,10 +480,10 @@ public struct AutomationsClient: Sendable {
     }
 
     /// Takes `names` out of strut's secret store; one never stored, or taken
-    /// out before, is already as wanted.
-    func deleteSecrets(_ names: [String], what: String) async throws {
+    /// out before, is already as wanted. With `package`, only that one's own values.
+    func deleteSecrets(_ names: [String], of package: String? = nil, what: String) async throws {
         for name in names {
-            let (status, data) = try await request("DELETE", "secrets/\(name)", nil, what: what)
+            let (status, data) = try await request("DELETE", (package.map { "packages/\($0)/" } ?? "") + "secrets/\(name)", nil, what: what)
             if status != 404 { _ = try Self.read(status, data) }
         }
     }
@@ -495,12 +495,13 @@ public struct AutomationsClient: Sendable {
 
     // MARK: HTTP
 
-    func call(_ method: String, _ path: String, _ body: AgentKit.JSONValue? = nil, what: String) async throws -> AgentKit.JSONValue {
-        let (status, data) = try await request(method, path, body, what: what)
+    /// `slow`: for what takes minutes, such as an app going in.
+    func call(_ method: String, _ path: String, _ body: AgentKit.JSONValue? = nil, what: String, slow: Bool = false) async throws -> AgentKit.JSONValue {
+        let (status, data) = try await request(method, path, body, what: what, slow: slow)
         return try Self.read(status, data)
     }
 
-    func request(_ method: String, _ path: String, _ body: AgentKit.JSONValue?, what: String) async throws -> (Int, Data) {
+    func request(_ method: String, _ path: String, _ body: AgentKit.JSONValue?, what: String, slow: Bool = false) async throws -> (Int, Data) {
         // server.base has no path (http://127.0.0.1:<port>); resolving a
         // relative reference against it directly already gives /<path>.
         // `.appending(path: "/")` here doubled that slash (http://host//<path>),
@@ -512,7 +513,7 @@ public struct AutomationsClient: Sendable {
         }
         do {
             return try await Web.requestStrut(method, url, json: body.map { Data($0.jsonString.utf8) }, bearer: server.key,
-                                             limit: MemoryServer.replyLimit, what: what)
+                                             limit: MemoryServer.replyLimit, what: what, slow: slow)
         } catch {
             throw PeelError(PeelError.problem(error, couldNot: String(localized: "reach strut at \(server.base.absoluteString)", table: "Shared"))
                 + " Check that strut is running there.")

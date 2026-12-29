@@ -108,6 +108,13 @@ struct YouTab: View {
                 .phoneRows(.grouped)
                 .environment(\.surface, .raised)
                 Section {
+                    AppearanceRow()
+                } header: {
+                    PhoneSectionHeader(String(localized: "Appearance"))
+                }
+                .phoneRows(.grouped)
+                .environment(\.surface, .raised)
+                Section {
                     NavigationLink("Diagnostics", value: YouRoute.diagnostics)
                     LabeledContent("Server") {
                         VStack(alignment: .trailing, spacing: 2) {
@@ -462,6 +469,22 @@ private struct CompressVideosRow: View {
                 .phoneFont(.secondary)
                 .foregroundStyle(Theme.secondaryText)
         }
+    }
+}
+
+/// Manual light/dark appearance override: Default follows the OS setting,
+/// Light and Dark pin it. Device-local (`@AppStorage`).
+private struct AppearanceRow: View {
+    @AppStorage(AppearanceMode.key) private var appearance = AppearanceMode.defaultValue
+
+    var body: some View {
+        Picker("Theme", selection: $appearance) {
+            ForEach(AppearanceMode.allCases, id: \.self) { mode in
+                Text(mode.label).tag(mode)
+            }
+        }
+        .pickerStyle(.menu)
+        .tint(Theme.quietText(on: .raised))
     }
 }
 

@@ -349,13 +349,13 @@ extension Storage {
         try set(Self.proposalPostsVersion, for: .proposalPostsScanVersion)
     }
 
-    /// Forgets a box's listed proposals over since before `date`: their
-    /// cards have no line in a chat to stay on. Peel's own strut's are kept
-    /// with their lines, and a tribe's with their posts.
-    public func forgetOrgProposals(endedBefore date: Date) throws {
+    /// Forgets every box's listed proposal: those were cards at the end of
+    /// the agent chat, which shows none now (a box's proposals are decided
+    /// in its Jamie app). Peel's own strut's are kept with their lines, and
+    /// a tribe's with their posts.
+    public func forgetListedProposals() throws {
         try pool.write { db in
-            try db.execute(sql: "DELETE FROM proposal WHERE source != '' AND tribe IS NULL AND endedAt IS NOT NULL AND endedAt < ?",
-                           arguments: [date.millisecondsSince1970])
+            try db.execute(sql: "DELETE FROM proposal WHERE source != '' AND tribe IS NULL")
         }
     }
 }

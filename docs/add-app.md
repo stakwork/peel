@@ -3,9 +3,11 @@
 Puts an app someone gave the person, as a file, on Peel's own strut. The file is
 a strut package's `.zip`.
 
-**Status (2026-12-22).** Built: from a file, on the Mac, in All apps and in
-Private server (`docs/server-tunnel.md`). Later: from a link or a repository,
-removing an app, sharing one from Peel.
+**Status (2026-12-25).** Built: from a file, on the Mac, in All apps and in
+Private server, which can also get its app from the server (`docs/server-tunnel.md`). A linked Stadeum server's app has a
+button of its own ([box-apps.md](box-apps.md), "Run on this Mac"), with the
+same panel. Later: from a link or a repository, removing an app that came in a
+file, sharing one from Peel.
 
 ## What the person does
 
@@ -26,6 +28,10 @@ A file is not signed. Only strut's catalogs are, with their publisher's key. So:
   refused: strut would install those too, and the panel would not have shown
   what they can use.
 - What is added is the bytes that were read, not the file read again.
+- A private server's app must have the fingerprint its code names, and the panel says
+  it does.
+- An app reaches one private server at a time. Added at another than its own, the panel says
+  which it stops working with (docs/server-tunnel.md, "Several servers").
 
 ## Replacing
 

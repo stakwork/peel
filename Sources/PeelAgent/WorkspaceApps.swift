@@ -12,10 +12,30 @@ import PeelCore
 
 extension AutomationsClient {
     /// The person's own apps, every one on this strut, in the order it
-    /// lists them.
+    /// lists them, each with the linked server it was added from; one that
+    /// was says whether it keeps its data there.
     public func ownApps() async throws -> [WorkspaceApp] {
         let answer = try await call("GET", "apps", what: "your apps")
-        return try WorkspaceApp.listing(Data(answer.jsonString.utf8), peer: nil)
+        let apps = try WorkspaceApp.listing(Data(answer.jsonString.utf8), peer: nil)
+        // Unread, they are listed all the same, as the person's own.
+        guard apps.contains(where: { $0.package != nil }),
+              let packages = try? await call("GET", "packages?light=1", what: "your apps")["packages"]?.array else { return apps }
+        let homes = Dictionary(packages.compactMap { package in
+            package["package"]?.string.flatMap { name in package["home"]?["peer"]?.string.map { (name, $0) } }
+        }, uniquingKeysWith: { first, _ in first })
+        var own: [WorkspaceApp] = []
+        for app in apps {
+            let home = app.package.flatMap { homes[$0] }
+            // A strut from before #1491 says so on the app's own record alone.
+            let shares = home == nil || app.shared ? app.shared : await sharesData(app.name)
+            own.append(app.added(from: home, shared: shares))
+        }
+        return own
+    }
+
+    private func sharesData(_ name: String) async -> Bool {
+        let record = try? await call("GET", "apps/\(Self.escaped(path: name))", what: "your apps")
+        return record?["manifest"]?["data"]?["shared"] == .bool(true)
     }
 
     /// One of the person's own apps' versions and releases

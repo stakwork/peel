@@ -8,9 +8,10 @@ import SwiftUI
 /// its member (`Boxes.page(of:app:title:)`, the token checked first), in
 /// `KeptBoxPage` (sharing `BoxPageView`'s web view and rules, kept alive in
 /// `AppModel.appPages` while another destination shows so switching to Chats
-/// and back never reloads the page). Its title, where it comes from, the star
-/// and Reload; no versions, Share or window of its own, and no app wallet (the
-/// Mac's is for Peel's own strut's pages).
+/// and back never reloads the page). Its title, where it comes from, the star,
+/// Reload, and Run on this Mac for one that keeps its data there; no versions,
+/// Share or window of its own, and no app wallet (the Mac's is for Peel's own
+/// strut's pages).
 struct BoxAppView: View {
     @Environment(AppModel.self) private var model
     let app: WorkspaceApp
@@ -31,6 +32,7 @@ struct BoxAppView: View {
             DetailHeader(title: app.title, subtitle: app.version, tag: app.serverTag) {
                 WorkspaceApp.headerIcon(app.icon)
             } trailing: {
+                if model.offersToRunHere(app, on: link) { RunHereButton(app: app, link: link) }
                 FavoriteButton(app: app)
                 IconButton("arrow.clockwise", help: String(localized: "Reload")) { reload() }
             }

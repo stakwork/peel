@@ -631,7 +631,8 @@ extension AppModel {
             if let before {
                 let now = error is AutomationsClient.Unsure ? nil : try? await client.serverApps().first { $0.package == package }?.digest
                 servers.moving.remove(package)
-                if let now, now == was {
+                // Not when it was removed meanwhile: the next server may have its place.
+                if let now, now == was, servers.all.contains(where: { $0 === before }) {
                     try? keepServers { $0.use(package, on: before.id) }
                     try? await giveServer(before)
                 }

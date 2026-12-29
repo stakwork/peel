@@ -207,28 +207,6 @@ struct RunApprovalTests {
         #expect(await refusal(fixture.objects(), fixture, at: F.now.addingTimeInterval(86_401)) == .permissionExpired)
     }
 
-    /// Two records are one organization's by who signs, or by the record each
-    /// names before it: never by a name alone, which anyone may pick.
-    @Test func organizationsAreToldApartByTheirKeys() throws {
-        func trust(_ people: [Curve25519.Signing.PrivateKey], need: Int64 = 1, seq: Int64 = 1, prev: String = "", org: String = "demo") throws -> BaklavaTrust {
-            try BaklavaTrust(F.trust(org, people, need: need, seq: seq, prev: prev))
-        }
-        let mine = try trust([F.alice, F.bob]), theirs = try trust([F.stranger])
-        let cases: [(BaklavaTrust, Bool, String)] = [
-            (mine, true, "itself"),
-            (theirs, false, "one name, other keys"),
-            (try trust([F.alice, F.bob], org: "garden"), false, "the same keys under another name"),
-            (try trust([F.bob, F.stranger]), true, "one who signs for both"),
-            (try trust([F.bob, F.stranger], need: 2), false, "one of two who must sign together"),
-            (try trust([F.stranger], seq: 2, prev: mine.id), true, "its next record, every key changed"),
-            (try trust([F.stranger], seq: 2, prev: theirs.id), false, "another's next record"),
-            (try trust([F.stranger], seq: 3, prev: theirs.id), true, "too far on to tell"),
-        ]
-        for (other, same, what) in cases {
-            #expect(mine.isMistakable(for: other) == same && other.isMistakable(for: mine) == same, "\(what)")
-        }
-    }
-
     @Test func onlyAPermissionForThisKeyFromThisOrganizationIsAdded() throws {
         func add(_ change: (inout F) -> Void) -> RunProblem? {
             var fixture = F()

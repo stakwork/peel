@@ -26,9 +26,8 @@ struct RunFixture {
     var date = Self.now
     /// Who runs the server, and its name.
     var org = "stakwork", server = "lsp"
-    /// Who signs for it, any one enough; and its record, when it is not the first.
+    /// Who signs for it, any one enough.
     var people = [Self.alice, Self.bob]
-    var seq: Int64 = 1, prev = ""
     /// Every server the permission names; nil for that one.
     var servers: [String]?
     var levels = ["look", "fix"]
@@ -49,16 +48,15 @@ struct RunFixture {
 
     /// The organization's record: Alice or Bob signs for it.
     static let trust = trust("stakwork")
-    static func trust(_ org: String, _ people: [Curve25519.Signing.PrivateKey] = [alice, bob], need: Int64 = 1,
-                      seq: Int64 = 1, prev: String = "") -> SignedJSON {
-        let people = SignedJSON.object(["need": .int(need), "of": .array(people.map(pub))])
-        return .object(["v": .int(1), "org": .string(org), "seq": .int(seq), "prev": .string(prev),
+    static func trust(_ org: String, _ people: [Curve25519.Signing.PrivateKey] = [alice, bob]) -> SignedJSON {
+        let people = SignedJSON.object(["need": .int(1), "of": .array(people.map(pub))])
+        return .object(["v": .int(1), "org": .string(org), "seq": .int(1), "prev": .string(""),
                         "grants": people, "changes": people])
     }
 
     /// What a server's code says this Mac may approve.
     var approval: String {
-        String(decoding: SignedJSON.object(["trust": Self.trust(org, people, seq: seq, prev: prev), "permission": Self.json(permission)]).canonical, as: UTF8.self)
+        String(decoding: SignedJSON.object(["trust": Self.trust(org, people), "permission": Self.json(permission)]).canonical, as: UTF8.self)
     }
 
     static func seconds(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970) }

@@ -384,14 +384,13 @@ struct RunApprovalsTests {
         #expect(next.shownServer == "shop")
     }
 
-    /// Two that go by one name, run by two organizations, which may share a
-    /// name too: the link names no more than that, so the one that has the
-    /// request is found, and what is signed for it holds only there.
-    @Test(arguments: [F(org: "garden"), F(people: [F.stranger], grantSigner: F.stranger)])
-    func ofTwoServersByOneNameTheOneThatAskedIsFound(_ theirs: F) async throws {
+    /// Two that go by one name, run by two organizations: the link names no
+    /// more than that, so the one that has the request is found, and what is
+    /// signed for it holds only there.
+    @Test func ofTwoServersByOneNameTheOneThatAskedIsFound() async throws {
         let approvals = RunApprovals()
         approvals.open(keeper: keeper)
-        let one = F(date: Date()), other = F(date: Date(), org: theirs.org, people: theirs.people, grantSigner: theirs.grantSigner)
+        let one = F(date: Date()), other = F(date: Date(), org: "garden")
         let (mine, first) = try await join(approvals, "lsp", one), (_, second) = try await join(approvals, "Theirs", other)
         approvals.take(F.link())
         #expect(try await settled(approvals) == .refused(RunProblem.noRequest.description))
@@ -410,24 +409,24 @@ struct RunApprovalsTests {
         #expect(!mine.isMistakable(for: "shop", F(date: Date(), server: "shop").approval))
     }
 
-    /// One organization stays one when its keys changed since the first code,
-    /// though neither permission counts under the other's record, and when what
-    /// this Mac may approve there ended.
-    @Test func aServerOfAnOrganizationThatIsHereIsKnownLater() throws {
-        let key = F.mine.publicKey.rawRepresentation, before = F(date: Date())
-        let first = try BaklavaTrust(F.trust(before.org))
-        let after = F(date: Date(), people: [F.stranger], seq: 2, prev: first.id, grantSigner: F.stranger)
-        let (old, new) = (try RunStore(before.approval, server: "lsp", key: key), try RunStore(after.approval, server: "lsp", key: key))
-        #expect(throws: BaklavaRefusal.badSignature) { try #require(old.runPermission).check(#require(new.trust), now: Date()) }
-        #expect(throws: BaklavaRefusal.badSignature) { try #require(new.runPermission).check(#require(old.trust), now: Date()) }
-        #expect(old.isMistakable(for: new) && new.isMistakable(for: old))
-
-        // Its permission is over: made two days ago, for one.
-        let long = Date(timeIntervalSinceNow: -2 * 86_400), item = F.Item()
-        try RunStore.write(RunStore(F(date: long).approval, server: "lsp", key: key, now: long), to: item)
-        let (_, server) = one(kept: item)
-        #expect(try #require(server.store?.permission).expires < Date())
-        #expect(server.isMistakable(for: "lsp", before.approval) && server.isMistakable(for: "lsp", after.approval))
+    /// Why a name counts, though anyone may pick one: what is signed holds the
+    /// permission's id, which has the organization's name in it but not who
+    /// signed it. Someone who read this Mac's permission can sign the same one
+    /// as their own organization, and what is approved there counts here too.
+    @Test func aCopiedPermissionIsRefusedByItsName() async throws {
+        let approvals = RunApprovals()
+        approvals.open(keeper: keeper)
+        let date = Date(), one = F(date: date), copy = F(date: date, people: [F.stranger], grantSigner: F.stranger)
+        let (mine, _) = try await join(approvals, "lsp", one), (_, store) = try await join(approvals, "Theirs", copy)
+        store.objects.withLock { $0 = copy.objects() }
+        approvals.take(F.link())
+        guard case .asking = try await settled(approvals) else { Issue.record("\(String(describing: approvals.stage))"); return }
+        approvals.approve()
+        _ = try await settled(approvals)
+        let sent = try SignedJSON(#require(store.objects.withLock { objects in objects.first { $0.key.contains("/requests/") }?.value }))
+        let swapped = SignedJSON.object(["action": try #require(sent.object?["action"]), "grant": F.json(one.permission)])
+        try RunSigned(swapped.canonical).check(.request, server: "lsp", trust: #require(mine.store?.trust), now: Date())
+        #expect(mine.isMistakable(for: "lsp", copy.approval))
     }
 
     /// A permission may name more servers than the one it came with: what is

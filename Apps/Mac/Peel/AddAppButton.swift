@@ -129,8 +129,11 @@ struct AddAppPanel: View {
 extension AddAppPanel {
     private func canAdd(_ app: AppPackage) -> Bool { !app.isHere || model.onlyMoves(app) }
 
-    /// An app works with one server at a time.
+    /// An app works with one server at a time: which, when there are several.
     @ViewBuilder private func leaves(_ app: AppPackage) -> some View {
+        if model.servers.all.count > 1, let server = model.serverFor(app) {
+            Text("It will work with \(server.name).").fixedSize(horizontal: false, vertical: true)
+        }
         if let other = model.serverLeft(by: app) {
             Text("It stops working with \(other.name).")
                 .foregroundStyle(Theme.attention)

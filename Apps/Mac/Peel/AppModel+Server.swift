@@ -70,7 +70,7 @@ final class ServerState: Identifiable {
     enum Status { case connecting, connected, refused, silent }
 
     /// Where its items are kept (`ServerList`).
-    var id: String { run.id }
+    let id: String
     /// Approving there, and the assistant looking closer.
     let run: RunServer
     var code: ServerCode?
@@ -99,7 +99,7 @@ final class ServerState: Identifiable {
     /// The connecting under way, and which one it is: an older one's end changes nothing.
     @ObservationIgnored var opening: Task<Void, Never>?
 
-    init(_ run: RunServer) { self.run = run }
+    init(_ run: RunServer) { (id, self.run) = (run.id, run) }
 
     /// What the person knows it by: its name, and before it has one, where it is.
     var name: String { run.name ?? owner?.setup?.place ?? String(localized: "Private server") }
@@ -475,8 +475,9 @@ extension AppModel {
             let server = try newServer()
             do {
                 try server.owner?.start(app, addingApp.file, sets: file, at: place)
-                // Picked for this server: its own, unless it reaches another already.
-                let isFree = servers.reached(by: app.package) == nil
+                // Picked for this server: its own, unless it reaches another. Not a copy that
+                // is here and is not the one picked: that may be anyone's.
+                let isFree = app.isHere && servers.reached(by: app.package) == nil
                 try keepServers { if isFree { $0.use(app.package, on: server.id) } else { $0.note(app.package, for: server.id) } }
             } catch {
                 drop(server)
@@ -605,8 +606,9 @@ extension AppModel {
     }
 
     /// `package` reaches `server` once `change` is done, and none until then:
-    /// the server it reached is taken from it first. If that fails, it gets it
-    /// back only while it is what it was: what goes in later may be another's.
+    /// the server it reached is taken from it first, on the list too, as Peel may
+    /// quit meanwhile. If that fails, it gets it back only while it is what it
+    /// was: what goes in later may be another's.
     func moveApp(_ package: String, to server: ServerState, on client: AutomationsClient, _ change: () async throws -> Void) async throws {
         guard servers.moving.insert(package).inserted else { throw PeelError(String(localized: "Its app is being added. Try again in a moment.")) }
         let before = servers.reached(by: package).flatMap { $0 === server ? nil : $0 }
@@ -618,6 +620,7 @@ extension AppModel {
                     before.given.remove(package)
                     try await client.removeServer(from: [package])
                 }
+                try keepServers { $0.leave(package) }
             }
             try await change()
             // Removed meanwhile, or the account closed.
@@ -627,10 +630,11 @@ extension AppModel {
         } catch {
             if let before {
                 let now = error is AutomationsClient.Unsure ? nil : try? await client.serverApps().first { $0.package == package }?.digest
+                servers.moving.remove(package)
                 if let now, now == was {
-                    servers.moving.remove(package)
+                    try? keepServers { $0.use(package, on: before.id) }
                     try? await giveServer(before)
-                } else { try? keepServers { $0.leave(package) } }
+                }
             }
             servers.moving.remove(package)
             throw error

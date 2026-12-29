@@ -58,18 +58,25 @@ public enum TextLine {
     /// blank that takes no space or reads as one (a joiner, a filler).
     /// For a value that must be shown exactly as it is or not at all (what a
     /// signature will be over), where `clean` would show something else.
-    static func hides(_ text: String) -> Bool {
-        text.unicodeScalars.contains { scalar in
-            switch scalar.properties.generalCategory {
-            case .control, .format, .lineSeparator, .paragraphSeparator: true
-            // U+2800, the empty Braille pattern, is a symbol with nothing in it.
-            default: scalar.properties.isDefaultIgnorableCodePoint || scalar.value == 0x2800
-            }
+    static func hides(_ text: String) -> Bool { text.unicodeScalars.contains(where: isUnseen) }
+
+    /// Whether `text` shows nothing at all: empty, or only spaces of any
+    /// kind, what `hides` finds and characters that stand for none (a font
+    /// may draw nothing for one).
+    static func isBlank(_ text: String) -> Bool {
+        text.unicodeScalars.allSatisfy { scalar in
+            scalar.properties.isWhitespace || isUnseen(scalar) || scalar.value == 0xFFFC
+                || [.privateUse, .unassigned].contains(scalar.properties.generalCategory)
         }
     }
 
-    /// Whether `text` shows nothing at all: empty, or only spaces of any kind.
-    static func isBlank(_ text: String) -> Bool { text.unicodeScalars.allSatisfy(\.properties.isWhitespace) }
+    private static func isUnseen(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .control, .format, .lineSeparator, .paragraphSeparator: true
+        // U+2800, the empty Braille pattern, is a symbol with nothing in it.
+        default: scalar.properties.isDefaultIgnorableCodePoint || scalar.value == 0x2800
+        }
+    }
 
     /// The marks, embeddings, overrides and isolates of the bidirectional
     /// algorithm, and the invisible characters that could split a marker

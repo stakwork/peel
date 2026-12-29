@@ -111,6 +111,12 @@ public enum SandboxedData {
                 defaults.set(true, forKey: doneKey)
                 return false
             }
+            // No account was left inside: the words are of the only one there is, outside. Replacing it would lose them.
+            if outsideHasDB, hasAccount(), try fileType(at: peel.appending(path: "default/peel.sqlite")) == nil {
+                log.info("bringOut: no account in the container; keeping the one outside")
+                defaults.set(true, forKey: doneKey)
+                return false
+            }
             guard outsideKind == S_IFDIR, !outsideHasDB else {
                 log.error(
                     "bringOut: stopping with otherDataOutside (outsideKind=\(outsideKind, privacy: .public), hasMarker=\(hasMarker, privacy: .public), outsideHasDB=\(outsideHasDB, privacy: .public))"
@@ -248,6 +254,18 @@ public enum SandboxedData {
             return try Data(contentsOf: url)
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return nil
+        }
+    }
+
+    /// Whether `backupOutside` moved the database `folder` held aside. The
+    /// build it belongs to has the words, in a Keychain of its own, and the
+    /// backup opens with nothing else.
+    static func isSetAside(_ folder: URL) -> Bool {
+        let support = folder.deletingLastPathComponent().deletingLastPathComponent()
+        let backups = try? FileManager.default.contentsOfDirectory(at: support, includingPropertiesForKeys: nil)
+        return (backups ?? []).contains {
+            $0.lastPathComponent.hasPrefix("Peel.backup-")
+                && Storage.exists(in: $0.appending(path: folder.lastPathComponent, directoryHint: .isDirectory))
         }
     }
 

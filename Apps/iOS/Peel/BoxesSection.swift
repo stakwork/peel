@@ -82,8 +82,8 @@ struct BoxesSection: View {
 }
 
 /// Confirmation sheet for `peel://strut/link` on iOS (`Boxes.asking`):
-/// asks whether to link Peel to the server and whether to sync the profile
-/// picture. Nothing is signed without tapping Link.
+/// asks whether to link Peel to the server, as whom, and whether to sync the
+/// profile picture. Nothing is signed without tapping Link.
 struct BoxLinkConfirmSheet: View {
     @Environment(AppModel.self) private var model
     let offer: BoxLinkOffer
@@ -91,17 +91,19 @@ struct BoxLinkConfirmSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.lg) {
-            Text(BoxWords.title(offer))
-                .font(Theme.font(20, .semibold))
-                .fixedSize(horizontal: false, vertical: true)
-            Toggle(BoxWords.syncPhotoLabel, isOn: $syncPhoto)
-                .font(Theme.font(15))
-            Spacer(minLength: Theme.Space.sm)
+            SheetWords {
+                Text(BoxWords.title(offer))
+                    .font(Theme.font(20, .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                LinkDetail(person: offer.challenge.person, caution: BoxWords.caution, size: 15)
+                Toggle(BoxWords.syncPhotoLabel, isOn: $syncPhoto)
+                    .font(Theme.font(15))
+            }
             VStack(spacing: Theme.Space.sm) {
                 Button {
                     model.boxes.accept(syncPhoto: syncPhoto)
                 } label: {
-                    Text("Link").frame(maxWidth: .infinity)
+                    Text("Link", tableName: "Shared").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.peel(.primary, size: .touch))
                 Button {

@@ -140,6 +140,24 @@ struct FreshInstallTests {
         #expect(deleted == 0)
     }
 
+    /// The Mac download moved the folder of a build from the repository aside.
+    /// Opened next, that build keeps its words: the backup needs them.
+    @Test func wordsWhoseFolderWasSetAsideAreNoLeftovers() throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "fresh-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let folder = home.appending(path: "Library/Application Support/Peel/default", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("db".utf8).write(to: folder.appendingPathComponent("peel.sqlite"))
+        _ = try SandboxedData.backupOutside(home: home)
+        var deleted = 0
+        #expect(!FreshInstall.clearLeftovers(
+            kind: .app, hasAccount: true, directory: folder,
+            home: home, bundleID: "test.peel.fresh", sandboxed: false,
+            delete: { deleted += 1 }
+        ))
+        #expect(deleted == 0)
+    }
+
     @Test func clearLeftoversWipesWhenSandboxedOrWithoutContainerDatabase() throws {
         let bundleID = "test.peel.fresh-\(UUID().uuidString)"
         let home = try homeWithContainerDatabase(bundleID: bundleID)

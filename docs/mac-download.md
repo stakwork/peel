@@ -49,7 +49,17 @@ copying nothing, whenever the copy cannot be made safely:
   aside (`mv ~/Library/Application\ Support/Peel …/Peel-debug-backup`) lets
   the download bring TestFlight's out. From then on Xcode Debug builds and
   the download open the same folder: never both at once. (First seen on
-  2026-12-18, on a Mac that had run Debug builds.)
+  2026-12-18, on a Mac that had run Debug builds.) The alert offers the same:
+  **Use TestFlight data** moves the folder aside (`Peel.backup-<time>`) and
+  brings TestFlight's out; **Sign up or restore** moves it aside and starts
+  with no account, removing the shared Keychain's words and other keys, which
+  the alert says, since without the words written down that account is lost.
+  Where TestFlight left no account and the shared Keychain has words, they
+  can only be the folder's, so nothing is asked and the download opens it. A
+  build with a Keychain of its own (`run-app.sh`) whose folder was moved
+  aside keeps its words when it opens next. Before opening it, quit Peel,
+  move the new `Peel` folder out of the way and rename the backup to `Peel`:
+  then it is as it was. Opened sooner, it uses whatever is in `Peel`.
 
 TestFlight installs its app owned by the system, so Finder cannot drag the
 download over it ("some items had to be skipped"): move TestFlight's Peel to

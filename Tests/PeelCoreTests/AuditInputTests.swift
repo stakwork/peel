@@ -195,6 +195,8 @@ struct AuditLinkLabelTests {
         #expect(try label("https://\u{0430}pple.com/login") == "https://xn--pple-43d.com/login")
         #expect(try label("https://\u{0430}pple.com/a/very/long/path/that/exceeds/the/fifty/character/limit/123456")
             == "xn--pple-43d.com/…123456")
+        // A public app's link is said as what it opens.
+        #expect(try label("peel://open?url=https%3A%2F%2F%D0%B0pple.com") == "Open xn--pple-43d.com")
     }
 
     @Test func aLongHostIsNeverCut() throws {

@@ -21,10 +21,7 @@ struct StadeumSignInConfirm: View {
                         .padding(.top, -4)
                         .padding(.trailing, -6)
                 }
-                Text(offer.detail)
-                    .font(Theme.font(13))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                LinkDetail(person: offer.person, caution: offer.caution, size: 13)
                 VStack(spacing: Theme.Space.sm) {
                     Button {
                         controller.accept()

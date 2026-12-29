@@ -20760,41 +20760,6 @@
         }
       }
     },
-    "Link" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vincular"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "链接"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "連結"
-          }
-        }
-      }
-    },
     "Link copied" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -49028,41 +48993,6 @@
         }
       }
     },
-    "Another Peel's data is in ~/Library/Application Support/Peel. Either option below keeps a backup copy of that folder." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In ~/Library/Application Support/Peel liegen die Daten eines anderen Peel. Beide Optionen unten behalten eine Sicherungskopie dieses Ordners."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Another Peel's data is in ~/Library/Application Support/Peel. Either option below keeps a backup copy of that folder."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hay datos de otro Peel en ~/Library/Application Support/Peel. Cualquiera de las opciones a continuación guarda una copia de respaldo de esa carpeta."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "~/Library/Application Support/Peel 中已有另一个 Peel 的数据。下面的任一选项都会保留该文件夹的备份副本。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "~/Library/Application Support/Peel 中已有另一個 Peel 的資料。下方的任一選項都會保留該資料夾的備份副本。"
-          }
-        }
-      }
-    },
     "Use TestFlight data" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -54370,6 +54300,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更改連結預覽"
+          }
+        }
+      }
+    },
+    "Another Peel's data is in ~/Library/Application Support/Peel. Either option below keeps a backup copy of that folder. Sign up or restore also removes the twelve words and other keys Peel keeps on this Mac. Without the words written down, their account can't be brought back." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In ~/Library/Application Support/Peel liegen die Daten eines anderen Peel. Beide Optionen unten behalten eine Sicherungskopie dieses Ordners. „Neu anmelden oder wiederherstellen“ entfernt außerdem die zwölf Wörter und die anderen Schlüssel, die Peel auf diesem Mac aufbewahrt. Hast du die Wörter nicht aufgeschrieben, kann ihr Konto nicht wiederhergestellt werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another Peel's data is in ~/Library/Application Support/Peel. Either option below keeps a backup copy of that folder. Sign up or restore also removes the twelve words and other keys Peel keeps on this Mac. Without the words written down, their account can't be brought back."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hay datos de otro Peel en ~/Library/Application Support/Peel. Cualquiera de las opciones a continuación guarda una copia de respaldo de esa carpeta. Registrarse o restaurar también elimina de este Mac las doce palabras y las demás claves que Peel guarda aquí. Si no tienes las palabras anotadas, la cuenta de esas palabras no se puede recuperar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~/Library/Application Support/Peel 中已有另一个 Peel 的数据。下面的任一选项都会保留该文件夹的备份副本。“注册或恢复”还会从此 Mac 上移除 Peel 保存的十二个助记词和其他密钥。如果你没有把助记词写下来，对应的账户将无法恢复。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~/Library/Application Support/Peel 中已有另一個 Peel 的資料。下方的任一選項都會保留該資料夾的備份副本。「註冊或回復」還會從此 Mac 移除 Peel 保存的十二個助記詞和其他金鑰。如果你沒有把助記詞寫下來，對應的帳戶將無法恢復。"
           }
         }
       }

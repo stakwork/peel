@@ -6,7 +6,7 @@ import PeelDiagnostics
 /// The strut boxes this account is linked to (strut's
 /// plans/people-and-hosts.md §2.1; `BoxLink`), one model for the Mac and the
 /// iPhone alike (`AppModel.boxes`): a box's `peel://strut/link` waits for
-/// the person's yes ("Link Peel to <host> as <name>?"), is signed with the
+/// the person's yes (`BoxWords.title`), is signed with the
 /// account's key and kept (`Profile.boxes`), its token renewed by signing
 /// again about daily while the account is open.
 /// A box whose member removed the link (`403 not_linked`) is let go and
@@ -942,6 +942,9 @@ public enum BoxWords {
     public static func title(_ offer: BoxLinkOffer) -> String {
         String(localized: "Do you want to link your Peel account to \"\(offer.host)\"?", table: "Shared")
     }
+
+    /// When to say yes: a link someone else sent would link Peel to them.
+    public static var caution: String { String(localized: "Link only if you just asked for this.", table: "Shared") }
 
     /// Where a box is linked from, for the rows.
     public static var howToLink: String { String(localized: "To link Peel to a Stadeum server, choose Link Peel in Connect in its Jamie app.", table: "Shared") }

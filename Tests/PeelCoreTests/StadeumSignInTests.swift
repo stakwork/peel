@@ -80,13 +80,21 @@ struct StadeumSignInTests {
         }
     }
 
-    /// A challenge that names someone links Peel to them; any other signs in.
+    /// A challenge with someone's name or id links Peel to them; any other
+    /// signs in. One that doesn't show whom it links is not signed, and never
+    /// asked about as a sign-in.
     @Test func aChallengeThatNamesSomeoneLinksThem() throws {
-        func person(_ name: String?) -> String? {
-            StadeumSignInOffer(server: "https://box.example.com", challenge: Self.visitorChallenge(host: "box.example.com", name: name))?.person
+        func offer(_ name: String?, keepFor: String?) throws -> StadeumSignInOffer {
+            try #require(StadeumSignInOffer(server: "https://box.example.com", challenge: BoxFixture.signInChallenge(
+                host: "box.example.com", exp: Self.nowMs + 600_000, name: name, keepFor: keepFor)))
         }
-        #expect(person("Ada Lovelace") == "Ada Lovelace")
-        #expect(person(nil) == nil && person(" ") == nil)
+        let ada = try offer("Ada Lovelace", keepFor: "u1"), signsIn = try offer(nil, keepFor: nil)
+        #expect(ada.links && ada.person == "Ada Lovelace" && ada.problem(at: Self.now, allowsLoopback: false) == nil)
+        #expect(!signsIn.links && signsIn.problem(at: Self.now, allowsLoopback: false) == nil)
+        for (name, keepFor) in [(" ", nil), ("\u{200B}", "u1"), ("\u{2800}", "u1"), (nil, "u1")] as [(String?, String?)] {
+            let nobody = try offer(name, keepFor: keepFor)
+            #expect(nobody.links && nobody.problem(at: Self.now, allowsLoopback: false)?.contains("doesn't show who") == true)
+        }
     }
 
     /// The box an answer names to link next: read as its QR code is, and

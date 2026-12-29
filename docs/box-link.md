@@ -22,8 +22,14 @@ them, as a QR code and an **Open in Peel** link:
 
     peel://strut/link?url=<the box's base, mount path included>&challenge=strut-link.<claims>.<hmac>
 
-Peel shows the box and the name and asks **"Link Peel to `<host>` as
-`<name>`?"**. On the person's click or tap it signs the challenge with the
+Peel asks **"Do you want to link your Peel account to "`<host>`"?"**, and
+under it says as whom ("You'll be linked as:" and `<name>`) and when to say
+yes ("Link only if you just asked for this.") (`BoxWords`, `LinkDetail`). The
+name is the member's own words, so it stands on lines of its own, three at
+most; one that shows nothing gives way to the actor, and when that shows
+nothing either Peel won't sign. The host reads as its address names it, an
+international one in its `xn--` form.
+On the person's click or tap it signs the challenge with the
 account's own key and posts it; the box links that key to the member and
 answers a seven-day person token. Then:
 
@@ -47,8 +53,9 @@ Connect ends the token at once.
 - `BoxLinkOffer`: the link (`init?(peelLink:)`), the box's base as strut
   names one (`Seller.base`: https, or http to this machine), and
   `problem(at:allowsLoopback:)`: Peel refuses a challenge for another host
-  than the link's address, one run out, one naming nobody (a renewal's), and
-  an address on this machine outside a development profile.
+  than the link's address, one run out, one naming nobody (a renewal's) or
+  nobody who shows, and an address on this machine outside a development
+  profile.
 - `BoxLink`: what is kept, `{ url, actor, name?, token, exp, linkedAt,
   renewedAt }`, several at once, never described with its token; `due`
   (a day since the last renewal, or the token within a day of its end);
@@ -99,8 +106,8 @@ own strut's pages keep, on the box's `serves`). The page ends when its box
 is forgotten or let go.
 
 **iPhone**: `router.open(peelLink:)` takes it (the system camera scanning
-the QR opens the same link) and goes to You; an alert asks the question
-once unlocked (Link or Cancel, nothing else shuts it); You › Stadeum servers
+the QR opens the same link) and goes to You; a sheet asks the question
+once unlocked (Link or Cancel, and pulling it down is Cancel); You › Stadeum servers
 (`BoxesSection`) lists each box, a tap opens it in `OrgPageSheet` as an
 org's page opens, a swipe or long press forgets it. The sheet closes when
 its box goes.
@@ -123,10 +130,13 @@ key that signs the person in, strut the key that opens its apps. One scan
 does both (2026-12).
 
 - **The question.** Stadeum's `peel://stadeum/signin?url=&challenge=` signs a
-  person in ("Sign in to `<host>`?"). When its `strut-visitor.` challenge
-  carries a `name`, it links Peel to that person there, so Peel asks **"Link
-  Peel to `<host>` as `<name>`?"** (`VisitorChallenge.person`,
-  `StadeumSignInOffer`).
+  person in ("Sign in to `<host>`?", and that it is the browser that asked
+  which gets signed in as them). When its `strut-visitor.` challenge
+  carries a `name`, or the person's id in `keepFor`, it links Peel to that
+  person there (`VisitorChallenge.links`), so Peel asks **"Link Peel to
+  `<host>`?"**, and says as whom the way a box's question does
+  (`VisitorChallenge.person`, `StadeumSignInOffer`). One that doesn't show
+  whom it links is refused, never asked about as a sign-in.
 - **What comes next.** Peel posts `follows: true` with its signature to
   `/api/signin/peel/verify`: it does the link an answer names next. The
   answer may then carry `next`, a `peel://strut/link?…` as a QR code holds it
@@ -141,8 +151,8 @@ does both (2026-12).
   own once the outcome is dismissed (`StadeumSignInController.askNext`).
   Every check of a box's link still runs (`BoxLinkOffer.problem`). A box
   Peel won't sign for is said in the outcome.
-- **Only asked in those words.** A challenge that names a person is never
-  signed for a web page's `sign_in` (`WalletHost`): strut's own never name one.
+- **Only asked in those words.** A challenge that links Peel to a person is
+  never signed for a web page's `sign_in` (`WalletHost`): strut's own never do.
 - **When the second fails**, Peel says "Couldn't link Peel" and why. The
   first stays done: scanning again does both again, which is harmless.
 
@@ -150,7 +160,7 @@ Only a box's link can come next, and only this answer is read for one:
 nothing sends any other.
 
 Left from the reviews: `askNext` stays a hook each app calls, since the
-iPhone can't put up the box's alert until the sheet has gone; and a linking
+iPhone can't put up the box's sheet until this one has gone; and a linking
 challenge that ran out still says "This sign-in link has expired" under
 "Couldn't link Peel".
 

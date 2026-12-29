@@ -10,14 +10,12 @@ struct StadeumSignInSheet: View {
         let controller = model.stadeumSignIn
         VStack(alignment: .leading, spacing: Theme.Space.lg) {
             if let offer = controller.asking {
-                Text(offer.question)
-                    .font(Theme.font(20, .semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(offer.detail)
-                    .font(Theme.font(15))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: Theme.Space.sm)
+                SheetWords {
+                    Text(offer.question)
+                        .font(Theme.font(20, .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    LinkDetail(person: offer.person, caution: offer.caution, size: 15)
+                }
                 VStack(spacing: Theme.Space.sm) {
                     Button {
                         controller.accept()

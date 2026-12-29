@@ -161,7 +161,7 @@ public struct DeviceActions: Sendable {
             if let text = SphinxTools.optional("text", in: args), !text.hasPrefix(Self.agentPrefix) {
                 input["text"] = .string(Self.agentPrefix + text)
             }
-            return await planned(request, .object(input), cap: cap) { intent, run in
+            return await planned(request, .object(input), cap: cap, pricesMsat: grant.pricesMsat) { intent, run in
                 guard let chat = intent.target, grant.chats.contains(where: { $0.id == chat.id }) else {
                     return .denied("This automation's grant does not cover \(intent.target?.name ?? "that chat"); nothing was sent.")
                 }
@@ -176,14 +176,14 @@ public struct DeviceActions: Sendable {
 
     /// The send tool's plan for `input`, then `act` on its card and run; a
     /// plan with nothing to approve (a name that matches two chats, a price
-    /// over `cap`) is the answer, as `failed`.
+    /// over `cap` or a tribe's in `pricesMsat`) is the answer, as `failed`.
     private func planned(
-        _ request: DeviceRequest, _ input: AgentKit.JSONValue, cap: Int,
+        _ request: DeviceRequest, _ input: AgentKit.JSONValue, cap: Int, pricesMsat: [String: UInt64] = [:],
         act: (ToolIntent, @Sendable () async throws -> Tool.Output) async -> DeviceAnswer?
     ) async -> DeviceAnswer? {
         let plan: Tool.Plan
         do {
-            plan = try await tools.send(through: engine, for: request, maxPriceSats: cap).plan(input)
+            plan = try await tools.send(through: engine, for: request, maxPriceSats: cap, pricesMsat: pricesMsat).plan(input)
         } catch {
             return .failed(error.localizedDescription)
         }
@@ -254,9 +254,13 @@ public struct DeviceActions: Sendable {
             // The Mac's own words first, before the agent's.
             intent.details.insert(String(localized: "Lets \(who) post as you to \(names) without asking, each message starting with \u{201C}\(prefix)\u{201D}", table: "Shared"), at: 0)
             // Always a cost, so a grant is only made by a click, never by Return.
-            intent.cost = grant.maxPriceSats > 0
-                ? String(localized: "Up to \(grant.maxPriceSats) sats a message, paid from your balance.", table: "Shared")
-                : String(localized: "No sats: only chats that cost nothing to post in.", table: "Shared")
+            intent.cost = if grant.maxPriceSats == 0 {
+                String(localized: "No sats: only chats that cost nothing to post in.", table: "Shared")
+            } else if let each = grant.pricesMsat.values.max() {
+                String(localized: "Up to \(grant.maxPriceSats) sats a message: \(Sats.exact(msat: each)) for a short one, more for a longer one. Paid from your balance.", table: "Shared")
+            } else {
+                String(localized: "Up to \(grant.maxPriceSats) sats a message, paid from your balance.", table: "Shared")
+            }
         }
         if let refusal = await decide(request, tool: "approve", intent: intent) { return refusal.answer }
         if let dropped {
@@ -562,8 +566,10 @@ public struct DeviceActions: Sendable {
     }
 
     /// A grant's automation, name, chats (each found on this Mac) and cap.
-    /// With no cap asked, the dearest of its chats' prices now (a tribe's;
-    /// a contact costs nothing), so the card shows what a message costs.
+    /// With no cap asked, what 4,000 plain letters to the dearest of its
+    /// chats cost now, all their parts (a contact costs nothing), and what
+    /// each tribe charges for one, which a send is then held to as well: the
+    /// card shows both, and a tribe that raises its price needs a new yes.
     private func grant(_ value: AgentKit.JSONValue) async throws -> SendGrant {
         guard let automation = SphinxTools.optional("automation", in: value), automation.count <= 128 else {
             throw ToolFailure(errorDescription: "grant.automation is required")
@@ -579,6 +585,7 @@ public struct DeviceActions: Sendable {
             throw ToolFailure(errorDescription: "grant.max_price_sats must be a whole number of sats from 0 to \(Self.maxPriceSats)")
         }
         let priced = value["max_price_sats"] == nil
+        var pricesMsat: [String: UInt64] = [:]
         let all = try await tools.chats()
         var chats: [ToolIntent.Target] = []
         for query in asked {
@@ -591,16 +598,18 @@ public struct DeviceActions: Sendable {
             if !chats.contains(where: { $0.id == chat.chat }) {
                 chats.append(ToolIntent.Target(id: chat.chat, name: TextLine.clean(chat.name, max: ChatData.maxName)))
                 if priced, chat.isTribe {
-                    guard let price = try await engine.messagePrice(to: chat.chat) else {
+                    let long = String(repeating: "x", count: SphinxTools.maxMessage)
+                    guard let price = try await engine.messagePrice(of: long, to: chat.chat) else {
                         throw ToolFailure(errorDescription: "\(ChatData.quoted(chat))'s price is not known on this Mac yet; name grant.max_price_sats")
                     }
                     // Whole sats, rounded up, at most the Mac's most: a tribe's price is the network's word.
                     let sats = price.msat / Sats.msatPerSat + (price.msat % Sats.msatPerSat > 0 ? 1 : 0)
                     cap = max(cap, Int(min(sats, UInt64(Self.maxPriceSats))))
+                    pricesMsat[chat.chat] = price.eachMsat
                 }
             }
         }
-        return SendGrant(automation: automation, name: name, chats: chats, maxPriceSats: cap)
+        return SendGrant(automation: automation, name: name, chats: chats, maxPriceSats: cap, pricesMsat: pricesMsat)
     }
 
     /// Whole sats from 0 to `maxPriceSats`; nil (left out) is 0.

@@ -377,9 +377,11 @@ extension AppModel {
 
     /// Sends a shared location from `composer` (preserving any reply or thread
     /// target set on the composer). Returns whether it went; why not is the
-    /// chat's notice.
+    /// chat's notice. A live share's start says the most it may pay a tribe
+    /// (`priceAtMost`, msat), as its updates do; one that never left goes from
+    /// the chat, as the share must not pay for updates nobody can place.
     @discardableResult
-    public func sendLocation(_ location: LocationPayload, from composer: ComposerID) async -> Bool {
+    public func sendLocation(_ location: LocationPayload, from composer: ComposerID, priceAtMost: UInt64? = nil) async -> Bool {
         guard let engine, let chat = composer.chat else { return false }
         guard myAlias?.nilIfEmpty != nil else {
             conversationNotices[chat] = String(localized: "Set your name before sending messages", table: "Shared")
@@ -393,7 +395,12 @@ extension AppModel {
         replyTargets[composer] = nil
         conversationNotices[chat] = nil
         do {
-            try await engine.sendLocation(location, to: chat, replyTo: replyTo, inThread: inThread)
+            let tag = try await engine.sendLocation(location, to: chat, replyTo: replyTo, inThread: inThread, priceAtMost: priceAtMost)
+            if let priceAtMost, priceAtMost > 0, let start = try tag.flatMap({ try engine.storage.message(tag: $0) }),
+               start.delivery == .failed, let id = start.id {
+                try await engine.discard(messageID: id)
+                throw Engine.Failure.notConnected
+            }
             sent(in: chat)
             return true
         } catch {
@@ -403,27 +410,39 @@ extension AppModel {
         }
     }
 
+    /// Whether `chat` is still this account's and takes messages from it: a
+    /// contact, or a tribe it is in and accepted by.
+    public func takesMessages(in chat: String) -> Bool {
+        conversations.contains { $0.chat == chat } && tribes[chat]?.canPost != false
+    }
+
     /// Sends a live-location update or stop payload directly to `chat`
     /// without altering composer reply state, reconnecting first if offline.
     /// Safe to call while backgrounded or PIN-locked (`Engine` stays active).
-    @discardableResult
+    /// `isWanted` is asked once connected: a share that ended meanwhile sends
+    /// no more. Nobody confirms these one by one, so a tribe is never paid
+    /// more for one than `priceAtMost` (msat), what a message cost when
+    /// sharing was agreed to: once it charges more this throws `tribePriceRose`.
     public func sendLiveLocationEvent(
-        _ location: LocationPayload, to chat: String, inThread: String? = nil
-    ) async -> Bool {
-        guard let engine else { return false }
+        _ location: LocationPayload, to chat: String, inThread: String? = nil, priceAtMost: UInt64,
+        if isWanted: () -> Bool = { true }
+    ) async throws {
+        guard let engine else { throw Engine.Failure.notConnected }
         if connection != .connected {
             await engine.reconnectNow()
             for _ in 0..<32 where connection != .connected && !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
             }
-            guard connection == .connected else { return false }
+            guard connection == .connected else { throw Engine.Failure.notConnected }
         }
-        do {
-            try await engine.sendLocation(location, to: chat, inThread: inThread)
-            return true
-        } catch {
-            return false
-        }
+        guard isWanted() else { return }
+        try await engine.sendLocation(location, to: chat, inThread: inThread, priceAtMost: priceAtMost)
+    }
+
+    /// Says above `chat`'s composer that a live share there ended for the
+    /// tribe's price, with nobody told: that would cost the same.
+    public func liveLocationCostsMore(in chat: String) {
+        conversationNotices[chat] = String(localized: "Live location stopped: this tribe now charges more per message. Others see your last place until the time runs out.", table: "Shared")
     }
 
     /// A text on its own to `chat`, as voice mode sends what was said: none

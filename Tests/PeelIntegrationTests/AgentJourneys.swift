@@ -76,9 +76,10 @@ extension Journeys {
         }
 
         /// Alice's agent posts in Bob's paid tribe. The card says the price
-        /// and that is exactly what leaves her balance. When Bob raises the
-        /// price while a second card waits, allowing it pays nothing: the
-        /// send is refused at the price on the card, and nothing arrives.
+        /// and that is exactly what leaves her balance, also for a long post,
+        /// whose every part pays it. When Bob raises the price while a card
+        /// waits, allowing it pays nothing: the send is refused at the price
+        /// on the card, and nothing arrives.
         @Test func aTribeSendPaysWhatTheCardSaidAndNeverMore() async throws {
             let alice = try await Person.create("alice")
             let bob = try await Person.create("bob")
@@ -92,7 +93,7 @@ extension Journeys {
 
             let paid = "gm from the agent \(tag)", refused = "second post \(tag)"
             let send = PeelAgent.SphinxTools(storage: alice.storage).send(through: alice.engine)
-            let price = try #require(try await alice.engine.messagePrice(to: club.pubkey))
+            let price = try #require(try await alice.engine.messagePrice(of: paid, to: club.pubkey))
             #expect(price.msat == 10_000)
 
             let before = try #require(try await alice.settledBalance())
@@ -103,8 +104,20 @@ extension Journeys {
             try await eventually("Bob to see the agent's post") {
                 try bob.messages(in: club.pubkey).contains { $0.content == paid && !$0.fromMe }
             }
-            let after = try await alice.balance(settlingAt: before - price.msat / 1000)
-            #expect(after == before - price.msat / 1000)
+            let short = try await alice.balance(settlingAt: before - price.msat / 1000)
+            #expect(short == before - price.msat / 1000)
+
+            let long = String(repeating: "word ", count: 250) + tag
+            let inParts = try #require(try await alice.engine.messagePrice(of: long, to: club.pubkey))
+            #expect(inParts.msat > price.msat && inParts.eachMsat == price.msat)
+            let (longCard, runLong) = try await Self.card(send, ["chat": .string(clubName), "text": .string(long)])
+            #expect(longCard.cost == "Costs \(inParts.described). Paid from your balance.")
+            _ = try await runLong()
+            try await eventually("Bob to see the long post") {
+                try bob.messages(in: club.pubkey).contains { $0.content == long && !$0.fromMe }
+            }
+            let after = try await alice.balance(settlingAt: before - (price.msat + inParts.msat) / 1000)
+            #expect(after == before - (price.msat + inParts.msat) / 1000)
 
             // A second post; while its card waits, Bob doubles the price and
             // Alice's Mac learns it as the tribe's refresh would.
@@ -115,7 +128,7 @@ extension Journeys {
             try await bob.engine.updateTribe(club.pubkey, settings: settings)
             try await eventually("Alice's Mac to know the new price", every: .seconds(1)) {
                 _ = try await alice.engine.tribeDetails(club.pubkey)
-                return try await alice.engine.messagePrice(to: club.pubkey)?.msat == 20_000
+                return try await alice.engine.messagePrice(of: refused, to: club.pubkey)?.msat == 20_000
             }
             // Refused in the engine's words, which the agent reads.
             await #expect { _ = try await runSecond() } throws: { "\($0)".contains("charges more per message") }

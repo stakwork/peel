@@ -36270,111 +36270,6 @@
         }
       }
     },
-    "Link Peel to %@ as %@?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peel mit %1$@ als %2$@ verknüpfen?"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link Peel to %1$@ as %2$@?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Vincular Peel a %1$@ como %2$@?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将 Peel 以 %2$@ 的身份关联到 %1$@？"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "將 Peel 以 %2$@ 的身分連結到 %1$@？"
-          }
-        }
-      }
-    },
-    "Approve signing in to %@ with your Peel account." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bestätige die Anmeldung bei %@ mit deinem Peel-Konto."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Approve signing in to %@ with your Peel account."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aprueba el inicio de sesión en %@ con tu cuenta de Peel."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确认使用你的 Peel 账户登录 %@。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "確認使用你的 Peel 帳戶登入 %@。"
-          }
-        }
-      }
-    },
-    "Link only if you just asked for this there." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verknüpfe nur, wenn du das gerade dort angefordert hast."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link only if you just asked for this there."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vincula solo si acabas de pedirlo allí."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "仅当你刚刚在那里发起此请求时才关联。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "僅當你剛剛在那裡提出此要求時才連結。"
-          }
-        }
-      }
-    },
     "Link" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36721,6 +36616,181 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更改 %@ 的大頭貼同步"
+          }
+        }
+      }
+    },
+    "Link only if you just asked for this." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verknüpfe nur, wenn du das gerade angefordert hast."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link only if you just asked for this."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vincula solo si acabas de pedirlo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅当你刚刚发起此请求时才关联。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅當你剛剛提出此要求時才連結。"
+          }
+        }
+      }
+    },
+    "Link Peel to %@?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel mit %@ verknüpfen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link Peel to %@?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Vincular Peel a %@?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 Peel 关联到 %@？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "將 Peel 連結到 %@？"
+          }
+        }
+      }
+    },
+    "The browser that asked will be signed in as you. Sign in only if you just asked for this." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der anfragende Browser wird mit deinem Konto angemeldet. Melde dich nur an, wenn du das gerade angefordert hast."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The browser that asked will be signed in as you. Sign in only if you just asked for this."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El navegador que lo pidió iniciará sesión como tú. Inicia sesión solo si acabas de pedirlo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发起请求的浏览器将以你的身份登录。仅当你刚刚发起此请求时才登录。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提出要求的瀏覽器將以你的身分登入。僅當你剛剛提出此要求時才登入。"
+          }
+        }
+      }
+    },
+    "This link doesn't show who it links Peel to, so Peel won't sign it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Link zeigt nicht, mit wem er Peel verknüpft, daher signiert Peel ihn nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This link doesn't show who it links Peel to, so Peel won't sign it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este enlace no muestra con quién vincula Peel, así que Peel no lo firmará."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此链接未显示要将 Peel 关联到谁，因此 Peel 不会签名。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此連結未顯示要將 Peel 連結到誰，因此 Peel 不會簽章。"
+          }
+        }
+      }
+    },
+    "You'll be linked as:" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du wirst verknüpft als:"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll be linked as:"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se te vinculará como:"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你将以此身份关联："
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你將以此身分連結："
           }
         }
       }

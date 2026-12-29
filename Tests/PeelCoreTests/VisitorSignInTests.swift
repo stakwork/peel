@@ -134,9 +134,11 @@ struct VisitorSignInTests {
         let other = await host.handle(signIn(challenge("evil.example.net"), seller: "https://evil.example.net"),
                                       from: caller(person))
         #expect(code(other) == "BAD_REQUEST")
-        // A challenge that links Peel to someone, not one that signs in: a page never gets it signed.
-        let linking = BoxFixture.signInChallenge(host: "shop.example.com", exp: Self.now * 1000 + 60_000, name: "Ada")
-        #expect(code(await host.handle(signIn(.string(linking)), from: caller(person))) == "BAD_REQUEST")
+        // A challenge that links Peel to someone, not one that signs in: a page never gets it signed, whether the name shows or not.
+        for name in ["Ada", "\u{200B}"] {
+            let linking = BoxFixture.signInChallenge(host: "shop.example.com", exp: Self.now * 1000 + 60_000, name: name)
+            #expect(code(await host.handle(signIn(.string(linking)), from: caller(person))) == "BAD_REQUEST")
+        }
         #expect(wallet.calls == ["sign_in root"])
     }
 

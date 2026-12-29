@@ -217,6 +217,22 @@ struct SandboxedDataTests {
         #expect(home.defaults.bool(forKey: SandboxedData.doneKey))
     }
 
+    /// A container left with no account has nothing to choose: the shared
+    /// Keychain's words are the outside account's, and it stays. With no words
+    /// either, whose data that is stays a question.
+    @Test func theOnlyAccountStaysWhereItIs() throws {
+        let home = try Home()
+        defer { home.remove() }
+        try FileManager.default.removeItem(at: home.container.appending(path: "Application Support/Peel/default/peel.sqlite"))
+        try FileManager.default.createDirectory(at: home.outside.appending(path: "default"), withIntermediateDirectories: true)
+        try Data("other-db".utf8).write(to: home.outside.appending(path: "default/peel.sqlite"))
+
+        #expect(throws: SandboxedData.Stop.otherDataOutside) { try home.bringOut(hasAccount: false) }
+        #expect(try !home.bringOut(hasAccount: true))
+        #expect(FileManager.default.contents(atPath: home.outside.appending(path: "default/peel.sqlite").path) == Data("other-db".utf8))
+        #expect(home.defaults.bool(forKey: SandboxedData.doneKey))
+    }
+
     /// "Use TestFlight data" backs up the conflicting outside folder to a
     /// timestamped sibling, migrates TestFlight's data cleanly, and marks done.
     @Test func useTestFlightDataBacksUpOutsideAndMigrates() throws {

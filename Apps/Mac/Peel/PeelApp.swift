@@ -74,9 +74,9 @@ struct PeelApp: App {
     private static func resolveOtherDataOutside(othersRunning: Bool) {
         let alert = NSAlert()
         alert.messageText = String(localized: "Existing Peel data found")
-        alert.informativeText = String(localized: "Another Peel's data is in ~/Library/Application Support/Peel. Either option below keeps a backup copy of that folder.")
+        alert.informativeText = String(localized: "Another Peel's data is in ~/Library/Application Support/Peel. Either option below keeps a backup copy of that folder. Sign up or restore also removes the twelve words and other keys Peel keeps on this Mac. Without the words written down, their account can't be brought back.")
         alert.addButton(withTitle: String(localized: "Use TestFlight data"))
-        alert.addButton(withTitle: String(localized: "Sign up or restore"))
+        alert.addButton(withTitle: String(localized: "Sign up or restore")).hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Quit"))
         NSApplication.shared.activate()
         switch alert.runModal() {

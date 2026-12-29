@@ -220,3 +220,17 @@ struct PhoneCard<Content: View>: View {
         }
     }
 }
+
+/// A question's words in a half-height sheet, above its buttons: where they
+/// don't fit they scroll, and the buttons stay in view.
+struct SheetWords<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Space.lg) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+}

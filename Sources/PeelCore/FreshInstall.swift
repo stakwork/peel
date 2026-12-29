@@ -153,7 +153,8 @@ public enum FreshInstall {
     /// Words, PIN and links with no database beside them are what a deleted
     /// app left (or a removal that stopped half way): removes them all. False
     /// when there was nothing of the kind, the removal failed, or (unsandboxed
-    /// on macOS) the sandboxed container still holds `default/peel.sqlite`.
+    /// on macOS) their database is elsewhere: in the sandboxed container, or
+    /// set aside by the Mac download (`SandboxedData.isSetAside`).
     public static func clearLeftovers(of profile: Profile) -> Bool {
         #if os(macOS)
         return clearLeftovers(
@@ -170,7 +171,7 @@ public enum FreshInstall {
             kind: profile.kind,
             hasAccount: profile.hasAccount,
             directory: profile.directory,
-            sandboxedDatabasePresent: false,
+            databaseElsewhere: false,
             delete: { try profile.delete() }
         )
         #endif
@@ -190,7 +191,8 @@ public enum FreshInstall {
             kind: kind,
             hasAccount: hasAccount,
             directory: directory,
-            sandboxedDatabasePresent: hasSandboxedDatabase(home: home, bundleID: bundleID, sandboxed: sandboxed),
+            databaseElsewhere: hasSandboxedDatabase(home: home, bundleID: bundleID, sandboxed: sandboxed)
+                || SandboxedData.isSetAside(directory),
             delete: delete
         )
     }
@@ -200,13 +202,13 @@ public enum FreshInstall {
         kind: Profile.Kind,
         hasAccount: Bool,
         directory: URL,
-        sandboxedDatabasePresent: Bool,
+        databaseElsewhere: Bool,
         delete: () throws -> Void
     ) -> Bool {
         guard kind == .app, hasAccount, !Storage.exists(in: directory) else { return false }
-        if sandboxedDatabasePresent {
+        if databaseElsewhere {
             #if os(macOS)
-            log.warning("FreshInstall.clearLeftovers: refusing to wipe Keychain while sandboxed container database exists")
+            log.warning("FreshInstall.clearLeftovers: refusing to wipe Keychain while its database is in the container or set aside")
             #endif
             return false
         }

@@ -1058,7 +1058,8 @@ is a short plan. Update the status and the journal when you finish something.
   `AppStatus`'s header icon (over PeelUI's `WorkspaceAppIcon`), and
   `StrutWallet`, the app wallet handler's rules both apps keep (the main
   frame at the origin Peel loaded, the message read as JSON, a notification
-  pushed as an argument to strut's own function);
+  pushed as an argument to strut's own function), and `LinkDetail`, what
+  stands under a link's question (who a yes makes the person there);
   they must build for AppKit and UIKit. `Mac/` is the Mac app (below, as
   `Apps/Mac/Peel/`, a synchronized folder), `Mac/Peel.entitlements` (the
   Keychain access group, microphone and camera) and `Mac/Info.plist` (the
@@ -1085,14 +1086,14 @@ is a short plan. Update the status and the journal when you finish something.
   list and its rows), `Glass` (`GlassCapsule`, `GlassCapsuleButton`,
   `GlassButton`, `.floatingBar`, `.scrollEdges`: Liquid Glass on chrome
   only), `PhoneComponents` (`CountBadge`, `PhoneSectionHeader`,
-  `ChatListRow`, `PhoneCard`), `PhonePlatform` (`Platform.phone()`:
+  `ChatListRow`, `PhoneCard`, `SheetWords`), `PhonePlatform` (`Platform.phone()`:
   `UIApplication` presence and badge, `Clipboard`; files, playback and the
   web pane do nothing and are never offered; the web pane and calls throw
   their words), `BoxesSection`
   (You › Stadeum servers, over `AppModel.boxes`: each box linked and who
   Peel is there, opened in `OrgPageSheet`, forgotten by a swipe or a long
   press, and how to link one; the
-  question is `MainTabs`' alert), `AppsScreen`
+  question is `MainTabs`' sheet, `BoxLinkConfirmSheet`), `AppsScreen`
   (the Apps tab: Talk to Jamie on each linked box that
   takes calls, its screen a full-screen cover; Recent, the apps opened
   last, one tap each; then the linked

@@ -6,7 +6,7 @@ import Foundation
 ///
 /// Unlike `BoxLinkOffer`, approving this signs the user into Stadeum once
 /// without saving the server as a linked box. One that names a person
-/// (`person`) links Peel to them instead, and its answer may name a box to
+/// (`links`) links Peel to them instead, and its answer may name a box to
 /// link next (`StadeumSignInClient.verify`).
 public struct StadeumSignInOffer: Sendable, Equatable, Identifiable {
     /// The Stadeum server's base URL (`Seller.base`): where Peel posts `/api/signin/peel/verify`.
@@ -18,7 +18,10 @@ public struct StadeumSignInOffer: Sendable, Equatable, Identifiable {
     /// The Stadeum server's lowercase host name, no port.
     public var host: String { Seller.host(of: server) ?? "" }
 
-    /// Who it links Peel to there; nil when it only signs in.
+    /// Whether it links Peel to someone there, rather than signing in.
+    public var links: Bool { challenge.links }
+
+    /// Who it links Peel to.
     public var person: String? { challenge.person }
 
     /// `peel://stadeum/signin?url=…&challenge=…` and nothing else.
@@ -40,6 +43,9 @@ public struct StadeumSignInOffer: Sendable, Equatable, Identifiable {
         let host = host
         guard challenge.visitorKey == .root else {
             return String(localized: "This sign-in link requests an unsupported key type for \(host).", table: "Shared")
+        }
+        guard !links || person != nil else {
+            return String(localized: "This link doesn't show who it links Peel to, so Peel won't sign it.", table: "Shared")
         }
         guard challenge.host.lowercased() == host else {
             return String(localized: "This sign-in link is for \(TextLine.clean(challenge.host, max: 80)), not \(host), so Peel won't sign it.", table: "Shared")

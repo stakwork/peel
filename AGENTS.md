@@ -548,11 +548,12 @@ is a short plan. Update the status and the journal when you finish something.
     a box's, by `box` and its host `conversation`, its
     entries read as stubs alone, `TribePost.carries`; docs/jamie-tribes.md, "Proposals in a tribe" and
     "From a box", docs/box-proposals.md)
-  - `BiometricUnlock.swift` — Face ID in place of the PIN, opt-in: the
-    PIN kept in a Keychain item behind `.biometryCurrentSet` (this device,
-    a passcode set), released by a face and then used as a typed PIN;
-    removed when it is unreadable or wrong, followed by Change PIN, gone
-    with the profile (`Profile.biometrics`; tested with a fake keeper)
+  - `BiometricUnlock.swift` — Face ID as a check on entering within the PIN
+    timeout, opt-in: a flag in the Keychain (`Profile.biometrics`), which
+    alone says whether Peel asks; a face that can't be asked for now leaves
+    the check to the device passcode. The PIN it opens with is
+    `RememberedPIN`'s. Tested with a fake check; the lock itself in
+    PeelUITests' `LockTests`
   - `Profile.swift`, `SecretStore.swift` — a local account: `.app` profiles keep
     the words in the data-protection Keychain sealed under a six-digit PIN
     (moved there from the login Keychain on first unlock), `.development`
@@ -567,8 +568,9 @@ is a short plan. Update the status and the journal when you finish something.
     `strutKey` (its strut's `STRUT_SECRET_KEY`: Keychain `dev.peel.strut`,
     or `strut-key` on a development profile; gone with the profile),
     `brain` (where Peel Home is, `Brain`: Keychain
-    `dev.peel.brain`, or `brain` on a development profile) and
-    `agentDatabase` (`agent.sqlite`). `Profile.delete` (Forget) removes
+    `dev.peel.brain`, or `brain` on a development profile),
+    `agentDatabase` (`agent.sqlite`) and `talkHistory` (Talk's saved
+    conversations, `talk/`). `Profile.delete` (Forget) removes
     all of it: the words, the PIN, the boxes' links (`boxes`, Keychain
     `dev.peel.boxes`) and the push key (`peel-push`). An earlier build's
     Hive pairing is removed on sight: `Profile.deleteLegacyHive` (Keychain
@@ -752,7 +754,8 @@ is a short plan. Update the status and the journal when you finish something.
   `AppModel.talkHomes`, the development home then the boxes'; `TalkPhase`, what the screen says from the room and
   `lk.agent.state`; `TalkTranscript`, the live text folded from
   `lk.transcription`; `TalkCardAnchor`, where Jamie's cards go in it;
-  docs/talk.md);
+  `TalkHistoryStore` (`TalkStore.history`), each call's words kept as it ends,
+  in the account's own folder; docs/talk.md);
   `Platform` (what the app supplies at init: `AppPresence` (in front,
   activate, the badge, notification settings), `MenuHosting` (for
   `takesCommands`), `FilePicking`, `Pasteboard`, `Playback`,
@@ -1568,17 +1571,23 @@ is a short plan. Update the status and the journal when you finish something.
   an edit to dictated text is done) and `TalkTests` (the live text, where
   Jamie's cards go in it, and the phase from what LiveKit Agents publish;
   a Talk call started on a stand-in home, its refusal, and no group call
-  left unasked), `InvoiceBlockerTests` (the insufficient-balance notice's
+  left unasked; a call's words kept with the account, deleted alone and
+  gone with it, and what earlier builds kept), `InvoiceBlockerTests` (the insufficient-balance notice's
   four cases: full-balance sweep, over-balance, waiting sats and under the
-  minimum fee reserve), `ThreadNavigationTests` (pausing and reopening an
+  minimum fee reserve), `LockTests` (Face ID's check stays while no face
+  can be asked for, and gives way to the PIN past its timeout or on a
+  phone with no passcode; with Face ID off Peel opens unasked),
+  `ThreadNavigationTests` (pausing and reopening an
   open thread across section switches, and clearing it on chat switches or
   other Chats pages), `LongMessageRowTests` (a message too long for a
   list row gets a bounded preview for "Show more" and the reader, and no
   link card), `LinkPreviewRowTests` (whose links show their pages' titles
-  unasked: yours and a contact's, never a tribe member's or an agent's) and
-  `AuthenticatorStoreTests` (biometric gate fail-closed,
+  unasked: yours and a contact's, a tribe member's only where its link
+  previews are on, never an agent's), `AuthenticatorStoreTests` (biometric gate fail-closed,
   auto-lock & memory wipe on background/sleep/idle, deep-link queueing without
-  secret leakage, conflict-safe CRUD)
+  secret leakage, conflict-safe CRUD) and `LiveLocationTests` (no message of
+  a live location share pays a tribe more than was agreed to, or goes once
+  the share or its chat ended)
 - `Tests/PeelTestSupport/` — `Fixtures.swift`, the fixtures PeelCoreTests,
   PeelUITests and PeelAgentTests share (`TempProfile`, `rows`, `uuid`, `dm`,
   `Message.fixture`, `sender`, the keys, `registeredStorage`,
@@ -1596,7 +1605,9 @@ is a short plan. Update the status and the journal when you finish something.
   steps and the move off `peel-automation`), `ConnectionsTests` (an MCP
   server added, tested, granted and removed on a staged strut against a
   stand-in server, `MCPStub`, its key held by name only), `StrutSpeechTests` (dictation's
-  WAV and key sent, refusals, the model list and download), `PeersTests` (a
+  WAV and key sent, refusals, the model list and download), `ProviderModelsTests`
+  (a model list asked for with the key, nothing of it cached, and no redirect
+  followed with it), `PeersTests` (a
   proposal's card from strut's record, or refused; a hand-off carded as a
   linked box's only where strut's record points at it, worded for it, only
   the member's own thread; a call a workflow run waits on, carded,
@@ -2118,7 +2129,9 @@ server until one is named, so local tests cannot reach `memes.sphinx.chat`.
 - Never use `URLSession.shared` (its disk cache records what was fetched and
   its redirects go anywhere): fetch with `Web.get` (size-limited; a public
   https host, or loopback http for the local test stack), or through the memes
-  server. A photo someone else chose goes through `Web.photo`.
+  server. A photo someone else chose goes through `Web.photo`. AgentKit, which
+  has no PeelCore, has one session of its own (`ProviderModels`): no cache, no
+  cookies, no redirects.
 - Swift 6 language mode with strict concurrency in `PeelCore`, `PeelUI` and the apps.
   Actors for shared state, `@MainActor` for UI. `Sources/Sphinxrs` is generated
   and compiles in Swift 5 mode; do not edit it.

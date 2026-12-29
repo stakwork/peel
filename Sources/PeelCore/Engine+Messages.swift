@@ -32,9 +32,9 @@ extension Engine {
     /// set as the Mac app sets them: a reply joins its parent's thread, or
     /// starts one at the parent; `inThread` may name any message of the
     /// thread, and a reply given with it must be in that thread. Returns the
-    /// tag the server will confirm. With `priceAtMost` (msat), a tribe whose
-    /// price is now above it is refused (`tribePriceRose`) rather than paid:
-    /// the price someone agreed to is the most the send pays. `for`, the
+    /// tag the server will confirm. With `priceAtMost` (msat), a tribe message
+    /// that now pays more (`messagePrice`) is refused (`tribePriceRose`): the
+    /// price someone agreed to is the most the send pays. `for`, the
     /// agent's send request it answers: sent at most once, refused
     /// (`requestClosed`) once past its time or already being sent, and
     /// throwing `SendUnconfirmed` when it is stored but its publish failed
@@ -47,6 +47,16 @@ extension Engine {
         _ text: String, to pubkey: String, replyTo: String? = nil, inThread: String? = nil, priceAtMost: UInt64? = nil,
         metadata: String? = nil, for request: DeviceRequest? = nil
     ) async throws -> String? {
+        let body = try textBody(text, to: pubkey, replyTo: replyTo, inThread: inThread, metadata: metadata, byAgent: request != nil)
+        return try await deliver(body: body, to: pubkey, priceAtMost: priceAtMost, replacing: nil, for: request)
+    }
+
+    /// The body `text` goes in. `byAgent`, a send an agent asked for: one
+    /// that may hold a link is marked so no Peel reads its pages by itself
+    /// (`MessageMetadata.noPreviews`), and its price counts the mark.
+    private func textBody(
+        _ text: String, to pubkey: String, replyTo: String?, inThread: String?, metadata: String? = nil, byAgent: Bool = false
+    ) throws -> String {
         let links = try links(replyTo: replyTo, inThread: inThread, in: pubkey)
         var fields = ["content": text]
         fields["replyUuid"] = links.replyTo
@@ -56,24 +66,36 @@ extension Engine {
                 throw PeelError("a message's metadata is a JSON object of at most \(MessageMetadata.maxLength / 1024) KB")
             }
             fields["metadata"] = metadata
-        } else if request != nil, MessageMarkup.mayLink(text) {
+        } else if byAgent, MessageMarkup.mayLink(text) {
             // Only then: a longer body may go in more parts, each at a tribe's full price.
             fields["metadata"] = MessageMetadata.noPreviews
         }
-        return try await deliver(body: try Self.json(fields), to: pubkey, priceAtMost: priceAtMost, replacing: nil, for: request)
+        return try Self.json(fields)
+    }
+
+    /// What `text` pays now if an agent sends it to `pubkey` (`sendText(for:)`),
+    /// all its parts together, its mark too (`textBody(byAgent:)`); nil for a
+    /// contact. Throws as the send would, for links it refuses or a tribe that
+    /// takes no messages from this account.
+    public func messagePrice(
+        of text: String, to pubkey: String, replyTo: String? = nil, inThread: String? = nil
+    ) throws -> TribePrice? {
+        guard let tribe = try openTribe(pubkey) else { return nil }
+        let body = try textBody(text, to: pubkey, replyTo: replyTo, inThread: inThread, byAgent: true)
+        return try tribe.messagePrice.paid(times: make(body, to: pubkey, in: tribe).parts)
     }
 
     /// Sends a location message to a contact or a tribe as a standard text
     /// message with `metadata.peel.location` and a human-readable fallback.
+    /// With `priceAtMost` a tribe is paid once, that at most (`deliver`).
     @discardableResult
     public func sendLocation(
         _ location: LocationPayload, to pubkey: String, replyTo: String? = nil, inThread: String? = nil, priceAtMost: UInt64? = nil
     ) async throws -> String? {
-        let metadata = try location.metadataJSON()
-        return try await sendText(
-            location.fallbackText, to: pubkey, replyTo: replyTo, inThread: inThread,
-            priceAtMost: priceAtMost, metadata: metadata
-        )
+        let body = try textBody(
+            location.fallbackText, to: pubkey, replyTo: replyTo, inThread: inThread, metadata: location.metadataJSON())
+        return try await deliver(
+            body: body, to: pubkey, priceAtMost: priceAtMost, inOnePart: priceAtMost != nil, replacing: nil)
     }
 
     /// A control message to the contact `pubkey` (docs/agent-on-strut.md,
@@ -158,11 +180,12 @@ extension Engine {
     /// Sends an undelivered message again. The core gives every send a new uuid
     /// and tag, so the same row takes them over and moves to now; the server's
     /// echo then matches that row rather than adding a second one. A tribe
-    /// message pays the tribe's current price, as a first send would, but
-    /// never more than the price it last went at (the row takes each send's
-    /// sats): a raise since then shows in the tribe's header, and the
-    /// message must be sent anew. One that went free (no sats) has no price
-    /// to hold to, and goes at the current one.
+    /// message pays the tribe's current price, as a first send would, unless
+    /// it rose above what the message last went at (the row takes each send's
+    /// sats, one part's; a file's is looked at before its upload): a raise
+    /// since then shows in the tribe's header, and the message must be sent
+    /// anew. One that went free (no sats) has no price to hold to, and goes
+    /// at the current one.
     /// Anything that carried sats (a payment, a boost, or a tribe message,
     /// which paid the price) goes again only once it failed (`isRetryable`):
     /// an unconfirmed one may have paid. A payment or boost goes again for
@@ -302,11 +325,43 @@ extension Engine {
     /// A tribe this account knows, as last stored.
     func knownTribe(_ pubkey: String) -> Tribe? { tribes[pubkey] }
 
-    /// What a text message to `pubkey` pays now: a tribe's price
-    /// (`Tribe.messagePrice`), nil for a contact. Throws as a send would
-    /// for a tribe that takes no messages from this account.
-    public func messagePrice(to pubkey: String) throws -> TribePrice? {
-        try openTribe(pubkey)?.messagePrice
+    /// One message as the core made it (`make`), nothing of it stored or sent.
+    private struct Made {
+        let result: RunReturn
+        let time: String
+        let body: String
+        /// The time zone offset this chat gets.
+        let offset: String?
+        /// What each part pays, in msat: the core sends a longer message in
+        /// parts (`chunk.rs`), and each carries the whole amount.
+        let sats: UInt64
+        var parts: Int { result.topics.count }
+    }
+
+    /// `body` through the core as `deliver` sends it: with this chat's time
+    /// zone, and in a `tribe` your name and photo there. A payment goes in one
+    /// part (`fittingPayment`), as does what must pay a tribe once (`inOnePart`).
+    private func make(
+        _ body: String, to pubkey: String, type: Int = MessageType.text, amountMsat: UInt64? = nil, inOnePart: Bool = false,
+        in tribe: Tribe?
+    ) throws -> Made {
+        // By what is stored: a send never waits on the network, so sends go
+        // at once and in order (`TimeZones.swift`).
+        let offset = try offsetShared(in: pubkey, type: type)
+        var body = try TimeZoneOffset.setting(offset, in: body)
+        let myAlias = tribe?.sentAlias(account: alias) ?? alias
+        var photoURL = tribe?.sentPhoto(account: photoURL) ?? photoURL
+        if amountMsat != nil || (inOnePart && tribe != nil) {
+            (body, photoURL) = try Self.fittingPayment(body, alias: myAlias, photoURL: photoURL)
+        }
+        let sats = amountMsat ?? tribe?.messageAmountMsat(type: type) ?? 0
+        let time = clock.next()
+        let result = try Sphinxrs.send(
+            seed: seed, uniqueTime: time, to: pubkey, msgType: UInt8(type), msgJson: body,
+            state: StateCodec.encode(state), myAlias: myAlias, myImg: photoURL,
+            amtMsat: sats, isTribe: tribe != nil
+        )
+        return Made(result: result, time: time, body: body, offset: offset, sats: sats)
     }
 
     /// One message through the core: text, an attachment, a delete, a
@@ -322,33 +377,29 @@ extension Engine {
     /// once anything went out it may have paid, so it stays pending, never to
     /// be sent again, until the server says.
     /// `auto` (a reconnect's own resend) leaves a failure to the row alone.
-    /// `priceAtMost` (msat) refuses a tribe's price above it
-    /// (`tribePriceRose`) rather than pay it. `request`, an agent's send
-    /// request: marked sending, with the message's uuid, in the commit that
-    /// stores the row (`sendText(for:)`).
+    /// `priceAtMost` (msat) refuses a tribe message that would pay more, all
+    /// its parts together (`tribePriceRose`); one in parts goes only if the
+    /// balance covers them all (`insufficientBalance`); `inOnePart`, see `make`.
+    /// `request`, an agent's send request: marked sending, with the message's
+    /// uuid, in the commit that stores the row (`sendText(for:)`).
     func deliver(
         body: String, to pubkey: String, type: Int = MessageType.text, amountMsat: UInt64? = nil,
-        priceAtMost: UInt64? = nil, replacing id: Int64?, auto: Bool = false, for request: DeviceRequest? = nil
+        priceAtMost: UInt64? = nil, inOnePart: Bool = false, replacing id: Int64?, auto: Bool = false,
+        for request: DeviceRequest? = nil
     ) async throws -> String? {
         let tribe = try openTribe(pubkey)
-        if let priceAtMost, amountMsat == nil, let tribe, tribe.messageAmountMsat(type: type) > priceAtMost {
-            throw Failure.tribePriceRose(boost: false)
+        let made = try make(body, to: pubkey, type: type, amountMsat: amountMsat, inOnePart: inOnePart, in: tribe)
+        if tribe != nil, made.offset != nil || priceAtMost != nil { recheckIfStale(pubkey) }
+        if tribe != nil, amountMsat == nil {
+            let total = TribePrice(msat: made.sats, reason: nil).paid(times: made.parts).msat
+            if let priceAtMost, total > priceAtMost { throw Failure.tribePriceRose(boost: false) }
+            // The server takes each part's sats by itself: a balance short of
+            // them all would pay for some and leave a message no one can read.
+            if made.parts > 1, let spendable = try storage.spendableMsat(), total > spendable {
+                throw Failure.insufficientBalance
+            }
         }
-        // By what is stored: a send never waits on the network, so sends go
-        // at once and in order (`TimeZones.swift`).
-        let offset = try offsetShared(in: pubkey, type: type)
-        var body = try TimeZoneOffset.setting(offset, in: body)
-        if tribe != nil, offset != nil { recheckIfStale(pubkey) }
-        let myAlias = tribe?.sentAlias(account: alias) ?? alias
-        var photoURL = tribe?.sentPhoto(account: photoURL) ?? photoURL
-        if amountMsat != nil { (body, photoURL) = try Self.fittingPayment(body, alias: myAlias, photoURL: photoURL) }
-        let sats = amountMsat ?? tribe?.messageAmountMsat(type: type) ?? 0
-        let time = clock.next()
-        let result = try Sphinxrs.send(
-            seed: seed, uniqueTime: time, to: pubkey, msgType: UInt8(type), msgJson: body,
-            state: StateCodec.encode(state), myAlias: myAlias, myImg: photoURL,
-            amtMsat: sats, isTribe: tribe != nil
-        )
+        let (result, time, body, sats) = (made.result, made.time, made.body, made.sats)
         let sent = result.msgs.first
         let now = Date().millisecondsSince1970
         var outgoing: Message?

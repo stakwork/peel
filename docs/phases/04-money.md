@@ -2449,3 +2449,45 @@ Left raw on purpose: the `peel` CLI, a developer's tool, and the wallet
 answer's `failure_reason`, which an app page reads as data.
 
 Tests: `PaymentFailureTests`, `PaymentFailureWordsTests`.
+
+## A tribe is paid no more than was agreed (2026-12-29, branch `fix/live-location-price`)
+
+Two kinds of message go to a tribe on a yes given before: a live location share's (one as it starts, at
+most one a minute while the person moves, one as it stops, for up to eight hours) and the agent's. The
+core sends a longer message in parts that each pay the tribe's price ("Chunks and sats" above), so what
+was agreed to now covers all of a message's parts, counted by the core before anything is stored or
+sent (`Engine.make`): `priceAtMost` is the most a message pays in all, `messagePrice(of:to:)` what it
+would pay now.
+
+- **Live location.** The price in the question (`LocationSharing`'s `PendingTribeShare`) goes with the
+  share (`LiveLocationManager.ActiveSession.priceAtMost`) into every send of it; in a direct message
+  the most is nothing. Each goes in one part, like a payment: without the time zone, then without the
+  photo, if it must (`fittingPayment`). Once the tribe charges more, the update is refused before
+  anything is paid (`tribePriceRose`), the share ends on this iPhone and the chat says so. No stop
+  message goes, as it would cost the same: others see the last place until the share's time runs out.
+  A start that never left a tribe starts nothing and is dropped (`AppModel.sendLocation`), and the sheet
+  says why a start did not go. The share a new one replaces ends only once the new one has started.
+- **It ends with its chat** too: a tribe left or that takes no more messages from you, a contact deleted
+  (`AppModel.takesMessages`). Being let back in starts nothing again. An update that waited for a
+  connection does not go once its share ended, and the sheet cannot be closed while a share is starting.
+- **The agent's sends.** The card says what a message costs in all ("Costs 12 sats, 3 sats for each of
+  its 4 parts"), and `max_price_sats` and an automation's grant ("Up to N sats a message") are held to
+  that. A grant asked with no cap is now worth a message of 4,000 plain letters to its dearest chat
+  (other alphabets and links take more room, so a shorter post may reach it), and holds each tribe to
+  what it charges for one message now (`SendGrant.pricesMsat`): a price raised since needs a new yes, as
+  before. The card says both: "Up to 39 sats a message: 3 sats for a short one, more for a longer one".
+  A grant given before keeps its number: a longer post over it is refused, and the run says why and what
+  to do.
+- A price is read again after such a send when the last reading is over five minutes old
+  (`recheckIfStale`). A message sent at the old price meanwhile pays that, and the tribe may drop it.
+- **Any message in parts**, by hand too, goes only when the balance covers all of them
+  (`insufficientBalance`): the server takes each part's sats by itself, so one it ran out in the middle of
+  was paid for in part and read by no one.
+
+Open: the core names only a message's last part, so one that fails after some of its parts went shows as
+not delivered, and Retry pays for all of them again.
+
+Checked: `LiveLocationTests` and `SendToolTests`, by the amounts published, each rule taken out once to
+see them fail, and by the balance on a local stack (`AgentJourneys`); the rest is in the pull request.
+Unchanged: a message sent by hand pays the tribe's price of the moment for each part. Not in the limit:
+what the network charges on top to reach a tribe on another server, as for every message.

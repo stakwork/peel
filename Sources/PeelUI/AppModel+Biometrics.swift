@@ -9,11 +9,16 @@ import PeelCore
 /// wish: another device's "on" is offered here (`biometricsOffered`), never
 /// turned on without a face; its "off" turns it off here.
 extension AppModel {
-    /// "Face ID" when this device can unlock with a face (or "Touch ID"),
-    /// and the account has a PIN to stand in for; nil otherwise.
-    public var biometryName: String? {
-        guard profile?.biometrics != nil else { return nil }
-        return BiometricUnlock.available
+    /// "Face ID" when this device can ask for a face now (or "Touch ID"),
+    /// and the account has a PIN to stand in for; nil otherwise. It says how
+    /// to ask, never whether to: that is `biometricCheckIsOn`.
+    public var biometryName: String? { profile?.biometrics?.available }
+
+    /// What You's switch is called: also while Face ID is on but can't be
+    /// asked for, so that it can still be turned off.
+    public func biometricsSwitchName() async -> String? {
+        if let biometryName { return biometryName }
+        return await biometricsOn() ? BiometricUnlock.name : nil
     }
 
     /// Whether Face ID is on for this account here. A Keychain lookup that
@@ -43,10 +48,16 @@ extension AppModel {
 
     /// Face ID's check on the lock screen (`lockOffersBiometrics`): a face
     /// opens Peel, with the kept PIN if the account is not open yet. False when
-    /// no face matched, or the kept PIN is gone or wrong: the PIN is typed then.
+    /// no face matched. With nothing here to ask for, the PIN due by the time
+    /// it is answered, or the kept PIN gone or wrong, the PIN is typed instead.
     public func unlockWithBiometrics() async throws -> Bool {
         guard lockOffersBiometrics, let profile, let biometrics = profile.biometrics else { return false }
-        guard await biometrics.check(reason: String(localized: "Unlock Peel", table: "Shared")) else { return false }
+        guard await biometrics.check(reason: String(localized: "Unlock Peel", table: "Shared")) else {
+            if !biometrics.canCheck { lockOffersBiometrics = false }
+            return false
+        }
+        lockIfDue()
+        guard lockOffersBiometrics else { return false }
         if engine == nil {
             guard let pin = profile.rememberedPIN?.pin() else {
                 lockOffersBiometrics = false

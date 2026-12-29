@@ -7,7 +7,9 @@ import SwiftUI
 /// which confirms Forget in place. When the lock is Face ID's check within
 /// the PIN timeout (`AppModel.lockOffersBiometrics`), no keypad shows: a cover
 /// asks for a face as it appears and again from its button, and the system
-/// falls back to the device passcode. Past the timeout only the PIN opens Peel.
+/// falls back to the device passcode, or asks for it alone while a face can't
+/// be asked for; on a phone with no passcode, the PIN is typed. Past the
+/// timeout only the PIN opens Peel.
 struct LockScreen: View {
     @Environment(AppModel.self) private var model
     @State private var pin = ""
@@ -20,15 +22,16 @@ struct LockScreen: View {
     @State private var holdsSats = false
 
     var body: some View {
-        if model.lockOffersBiometrics, let name = model.biometryName {
-            biometricCover(name)
+        if model.lockOffersBiometrics {
+            biometricCover(model.biometryName)
         } else {
             pinScreen
         }
     }
 
     /// Face ID's check while the PIN is not due: the icon and a button, never the keypad.
-    private func biometricCover(_ name: String) -> some View {
+    /// Without a `name` (no face can be asked for now) the button asks for the device passcode.
+    private func biometricCover(_ name: String?) -> some View {
         VStack(spacing: 28) {
             Spacer()
             AppIcon(size: 64)
@@ -37,7 +40,8 @@ struct LockScreen: View {
                 Text("Peel is locked")
                     .phoneFont(PhoneFont(size: 20, weight: .bold, style: .title3))
                     .accessibilityAddTraits(.isHeader)
-                Text(problem ?? String(localized: "Unlock with \(name) to continue."))
+                Text(problem ?? name.map { String(localized: "Unlock with \($0) to continue.") }
+                     ?? String(localized: "Unlock with your iPhone's passcode to continue."))
                     .phoneFont(PhoneFont(size: 15, style: .subheadline))
                     .foregroundStyle(Theme.secondaryText)
                     .multilineTextAlignment(.center)
@@ -46,7 +50,7 @@ struct LockScreen: View {
             Button {
                 Task { await useBiometrics() }
             } label: {
-                Text("Unlock with \(name)").buttonProgress(working)
+                Text(name.map { String(localized: "Unlock with \($0)") } ?? String(localized: "Unlock")).buttonProgress(working)
             }
             .buttonStyle(.peel(.primary, size: .touch))
             .disabled(working)
@@ -118,8 +122,8 @@ struct LockScreen: View {
     }
 
     /// Face ID's check, with the device passcode as the system's fallback;
-    /// cancelled, the cover stays for another try. When the kept PIN is gone
-    /// (or wrong), the model drops the check and the keypad asks for the PIN.
+    /// cancelled, the cover stays for another try. When the model drops the
+    /// check (`unlockWithBiometrics`), the keypad asks for the PIN.
     private func useBiometrics() async {
         guard !working else { return }
         working = true

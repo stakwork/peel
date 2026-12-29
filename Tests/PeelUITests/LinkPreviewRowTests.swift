@@ -90,9 +90,11 @@ struct LinkPreviewRowTests {
     /// Off again, or with Auto download media off, none do. The choice is the
     /// account's (`peel.link_previews`), and is a tribe's alone.
     @Test func aTribeYouTrustShowsItsMembersLinks() async throws {
-        let storage = try registeredStorage(profile), engine = try testEngine(storage)
+        let storage = try registeredStorage(profile)
         let (tribe, friend) = (key2G, key3G)
+        // Before the engine starts: it knows the tribes stored then.
         try storage.save([Tribe(pubkey: tribe, host: "tribes.test")])
+        let engine = try testEngine(storage)
         var said: [Message] = []
         func say(_ text: String, metadata: String? = nil) throws {
             let n = said.count + 1

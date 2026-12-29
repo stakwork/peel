@@ -501,9 +501,11 @@ run had only memory and your chats, and the agent declined web tasks.
 
 The run reads your chats and a job has the web, so an unattended run can
 hand chat content to a job. That path exists in your own turns too; the
-difference is nobody is watching. Next: once a turn or run has read
-other people's messages, starting a job needs your card
-(`agent-on-strut.md`, "an automation can do anything you can").
+difference is nobody is watching. Since 2026-12-29 a run that has read
+other people's messages asks you before it starts a job
+(`agent-on-strut.md`, "Built: a run that has read messages asks before
+it starts a job"). Next: the same for your own turns, which is strut's to
+build.
 
 ### The card
 

@@ -60,19 +60,20 @@ public enum Orchestrator {
 
     /// What an automation's run is granted: memory, the reads, posting as
     /// the user (`DeviceStep.post`), which the Mac allows only to the chats
-    /// of the automation's send grant, starting a job (strut's `job/start`)
-    /// for the web, files or a workflow, and calling linked Stadeum servers
+    /// of the automation's send grant, starting a job (`JobStep`: strut's
+    /// `job/start`, asked first once the run has read messages) for the web,
+    /// files or a workflow, and calling linked Stadeum servers
     /// (`peerTools`, host-gated behind the Mac `workflowCall` card and its
     /// one-time "Always allow" rule); no schedules. Never `sphinx/attachment`:
     /// the files of the user's DM are for the chat's agent.
     static let automationRunTools: [String] =
         memoryTools + DeviceStep.reads.filter { $0.kind != DeviceStep.attachment.kind }.map(\.type)
-        + [DeviceStep.post.type, "job/start"] + peerTools
+        + [DeviceStep.post.type, JobStep.type] + peerTools
 
     /// What the built-in `track-commitments` system automation is granted:
     /// workspace graph memory, Sphinx chat reads, and linked Stadeum peer
     /// reads; never `sphinx/post`, `sphinx/send`, `sphinx/attachment`, or
-    /// `job/start`.
+    /// a job (`JobStep`).
     static let commitmentsTools: [String] =
         memoryTools + DeviceStep.reads.filter { $0.kind != DeviceStep.attachment.kind }.map(\.type) + peerTools
 
@@ -166,8 +167,9 @@ public enum Orchestrator {
             You can set up automations: a prompt Peel runs on its own, on a schedule or once, with its result \
             delivered to this chat. A reminder ("remind me tomorrow at 8 to…", "text me the score on Saturday") is an \
             automation that runs once. When it fires, its prompt is a turn of yours with no one watching: it has \
-            memory, the chat reads and job/start, so it can start a job for what has to be found out or made (the \
-            web included); it cannot send on a card, continue a job or build a workflow. So never decline a \
+            memory and the chat reads, and can start a job for what has to be found out or made (the web included). \
+            Once it has read messages, their Mac asks them before the job starts: say so when you set up one that \
+            needs both. It cannot send on a card, continue a job or build a workflow. So never decline a \
             schedule for want of the web, and never build a workflow just to schedule something. A workflow the \
             person had built runs on a schedule the same way: an automation whose prompt says to run that \
             workflow, by name, and tell them what it found. When they want a workflow built and run on a \
@@ -308,12 +310,15 @@ public enum Orchestrator {
     /// sends the end of a job no DM started), so the run then says nothing.
     static let jobsPrompt = """
         Anything to be found out or made that your other tools cannot do (searching the web, reading a page, \
-        running a workflow by name) is a job's: start one with job/start, with the whole task in its prompt \
+        running a workflow by name) is a job's: start one with \(JobStep.type), with the whole task in its prompt \
         (and the last run's time, written out, when the task says "since the last run"), the automation's \
-        name as its title, and a line asking it to begin its answer with that name in bold. Then reply with \
-        only \(nothingToReport): the job's result reaches the person by itself when it ends. If job/start \
-        fails, reply with what you could not start and why instead. Never start a job with workflow builder: \
-        building or changing a workflow is the person's to ask for.
+        name as its title, and a line asking it to begin its answer with that name in bold. Once you have read \
+        messages or a linked server's answer, the user is asked on their Mac before a job starts: start one that \
+        needs neither before you read anything, put in its prompt only what the task needs of what you read, and \
+        post first what the task has you post: a run may post only in its first \(DeviceStep.postWindow / 60) minutes. \
+        Then reply with only \(nothingToReport): the job's result reaches the person by itself when it ends. If it \
+        was not started, reply with what you could not start and why instead, or as its answer says. Never have a \
+        job build or change a workflow: that is the person's to ask for.
         """
 
     // MARK: The host delta
@@ -438,7 +443,8 @@ public enum Orchestrator {
     /// The run's message, from the input.
     static let runPrompt = """
         This is a scheduled automation, "{{ input.name }}", running on its own at {{ input.now || 'a time not given' }} (UTC). \
-        No one is watching and no one can answer a question or approve an action. The last run finished at \
+        No one is watching and no one can answer a question or approve an action, except the start of a job, which \
+        \(JobStep.type) asks about itself. The last run finished at \
         {{ input.since || 'no time yet: this is its first run, so "new" means the last 7 days' }}; after a run, "new" means since it. \
         Peel keeps each run's time for you, so keep nothing about the run itself in memory.
 
@@ -673,7 +679,7 @@ struct DeviceStep: Sendable {
         input: """
             z.object({ chat: \(chat), text: z.string().min(1).max(\(SphinxTools.maxMessage)).describe("The message as it should be sent."), thread_uuid: z.string().optional().describe("A tribe thread's root uuid, or any message in it, to post in that thread."), reply_to_uuid: z.string().optional().describe("The uuid of a message in this chat to reply to."), max_price_sats: z.number().int().min(0).max(1000000).optional().describe("Only when the user named the most a tribe message may cost them, in sats.") })
             """,
-        wait: 300, lifetime: 3600)
+        wait: personWait, lifetime: 3600)
 
     /// A post as the user from an automation's run (docs/agent-on-strut.md,
     /// "Sends as you"): a `send` naming the automation that fired the run,
@@ -693,25 +699,31 @@ struct DeviceStep: Sendable {
         input: """
             z.object({ chat: \(chat), text: z.string().min(1).max(\(SphinxTools.maxMessage)).describe("The message as it should be sent."), thread_uuid: z.string().optional().describe("A tribe thread's root uuid, or any message in it, to post in that thread."), reply_to_uuid: z.string().optional().describe("The uuid of a message in this chat to reply to.") })
             """,
-        wait: 300, lifetime: 600)
+        wait: personWait, lifetime: 600)
+
+    /// How long one ask waits for the person before the bridge says `pending`:
+    /// strut's http gives up at 300 s, the bridge's wait for the Mac's ack included.
+    static let personWait = 240
 
     /// How long after its fire a run may still post (`input.now`): a post
     /// belongs to the fire that made it, not a run resumed later.
     static let postWindow = 600
 
-    /// The card strut's `automation/*` steps ask before acting: their
-    /// `{ intent, grant? }`, answered `{ approved }`. A grant (the
+    /// The card strut's `automation/*` steps, and a run's `JobStep`, ask before
+    /// acting: their `{ intent, grant? }`, answered `{ approved }`. A grant (the
     /// automation's id, minted by strut before the card, its name, the chats
     /// it may post to and its cap) is worded and kept by the Mac
     /// (`DeviceActions.approve`); one with no chats names the automation a
     /// change, run or delete is for, whose grant on file the card names.
+    /// `unattended`: an automation's run asks, so Stop in the chat, which ends
+    /// the turn there, leaves its card up (`AppModel.stopAgentTurn`).
     static let approve = DeviceStep(
         type: "sphinx/approve", kind: "approve",
-        description: "Ask the user on their Mac to allow an action, on a card showing it. Called by strut's automation steps, never as a tool.",
+        description: "Ask the user on their Mac to allow an action, on a card showing it. Called by strut's automation steps and \(JobStep.type), never as a tool.",
         input: """
-            z.object({ intent: z.object({ action: z.string(), content: z.string().optional(), details: z.array(z.string()).optional() }), grant: z.object({ automation: z.string(), name: z.string().optional(), chats: z.array(z.string()).min(1).max(20).optional(), max_price_sats: z.number().int().min(0).max(\(DeviceActions.maxPriceSats)).optional() }).optional() })
+            z.object({ intent: z.object({ action: z.string(), content: z.string().optional(), details: z.array(z.string()).optional() }), grant: z.object({ automation: z.string(), name: z.string().optional(), chats: z.array(z.string()).min(1).max(20).optional(), max_price_sats: z.number().int().min(0).max(\(DeviceActions.maxPriceSats)).optional() }).optional(), unattended: z.boolean().optional() })
             """,
-        wait: 300, lifetime: 3600)
+        wait: personWait, lifetime: 3600)
 
     static let all = reads + [diagnostics, send, post, approve]
 
@@ -805,7 +817,8 @@ extension AutomationsClient {
     /// bridge runs at once never posts to an old one.
     public func installOrchestrator() async throws {
         try await forgetBridge()
-        for step in DeviceStep.all.map({ ($0.type, $0.source, $0.description) }) + ServerStep.all.map({ ($0.type, $0.source, $0.description) }) {
+        for step in DeviceStep.all.map({ ($0.type, $0.source, $0.description) }) + ServerStep.all.map({ ($0.type, $0.source, $0.description) })
+            + [(JobStep.type, JobStep.source, JobStep.description)] {
             _ = try await call("POST", "steps", ["name": .string(step.0), "code": .string(step.1), "description": .string(step.2)],
                                what: "the \(step.0) step")
         }

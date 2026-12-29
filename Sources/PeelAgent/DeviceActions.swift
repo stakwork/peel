@@ -84,6 +84,10 @@ public struct DeviceActions: Sendable {
     static let automationWindow: TimeInterval = 15 * 60
     /// The send tool's name, which the "Always allow" rules are kept under.
     static let sendTool = "send_sphinx_message"
+    /// Why no send or grant names the chat that asks: what you write there is
+    /// your own word to the agent, so the agent never writes there as you.
+    static let ownChat = "That is your own chat with the user, so you may not write there as them: "
+        + "your reply, and an automation's result, reach it by themselves."
     /// The most posts one automation run may ask for: a run steered by a
     /// message it read can loop, and each post may pay.
     static let postsPerRun = 5
@@ -187,6 +191,7 @@ public struct DeviceActions: Sendable {
         }
         switch plan {
         case .result(let output): return .failed(output.text)
+        case .action(let intent, _) where intent.target?.id == request.agent: return .failed(Self.ownChat)
         case .action(let intent, let run): return await act(intent, run)
         }
     }
@@ -226,7 +231,7 @@ public struct DeviceActions: Sendable {
             intent = try Self.intent(args["intent"])
             // A proposal takes no send grant.
             if !proposal, let asked = args["grant"], asked["chats"] != nil {
-                grant = try await self.grant(asked)
+                grant = try await self.grant(asked, for: request)
             } else if !proposal, let id = args["grant"].flatMap({ SphinxTools.optional("automation", in: $0) }),
                       let kept = try grants.grant(for: id) {
                 // The grant it has, named on the card: a changed prompt posts where the
@@ -541,7 +546,8 @@ public struct DeviceActions: Sendable {
         return .done("Allowed.")
     }
 
-    /// The card's words from the request, each one shown in full.
+    /// The card's words from the request, each one shown in full: the action
+    /// and each detail on one line, since a line of its own is Peel's to add.
     static func intent(_ value: AgentKit.JSONValue?) throws -> ToolIntent {
         func text(_ key: String, max: Int, in value: AgentKit.JSONValue) throws -> String? {
             guard let field = value[key] else { return nil }
@@ -551,15 +557,18 @@ public struct DeviceActions: Sendable {
             }
             return text
         }
-        guard let value, case .object = value, let action = try text("action", max: 200, in: value) else {
+        func line(_ key: String, max: Int, in value: AgentKit.JSONValue) throws -> String? {
+            try text(key, max: max, in: value)?.split(whereSeparator: \.isNewline).joined(separator: " ")
+        }
+        guard let value, case .object = value, let action = try line("action", max: 200, in: value) else {
             throw ToolFailure(errorDescription: "intent is required, with an action")
         }
         let details = value["details"]?.array ?? []
         guard details.count <= 10 else { throw ToolFailure(errorDescription: "intent.details takes at most 10 lines") }
         return ToolIntent(
             action: action, content: try text("content", max: SphinxTools.maxMessage, in: value),
-            details: try details.map { try text("line", max: 300, in: ["line": $0]) ?? "" },
-            cost: try text("cost", max: 200, in: value)
+            details: try details.map { try line("line", max: 300, in: ["line": $0]) ?? "" },
+            cost: try line("cost", max: 200, in: value)
         )
     }
 
@@ -568,7 +577,7 @@ public struct DeviceActions: Sendable {
     /// chats cost now, all their parts (a contact costs nothing), and what
     /// each tribe charges for one, which a send is then held to as well: the
     /// card shows both, and a tribe that raises its price needs a new yes.
-    private func grant(_ value: AgentKit.JSONValue) async throws -> SendGrant {
+    private func grant(_ value: AgentKit.JSONValue, for request: DeviceRequest) async throws -> SendGrant {
         guard let automation = SphinxTools.optional("automation", in: value), automation.count <= 128 else {
             throw ToolFailure(errorDescription: "grant.automation is required")
         }
@@ -593,6 +602,7 @@ public struct DeviceActions: Sendable {
             } catch let notFound as SphinxTools.NotFound {
                 throw ToolFailure(errorDescription: notFound.text)
             }
+            guard chat.chat != request.agent else { throw ToolFailure(errorDescription: Self.ownChat) }
             if !chats.contains(where: { $0.id == chat.chat }) {
                 chats.append(ToolIntent.Target(id: chat.chat, name: TextLine.clean(chat.name, max: ChatData.maxName)))
                 if priced, chat.isTribe {

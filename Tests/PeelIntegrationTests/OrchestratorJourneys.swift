@@ -350,20 +350,23 @@ extension Journeys {
         /// "automations wake the agent"): its run starts a job, which has the
         /// web, and says nothing itself; the job's result reaches Alice's DM
         /// on its own, as the bridge sends the end of a job no DM started.
+        /// One that read her chats first starts its job once she allows it on
+        /// her Mac, and its result reaches the DM the same way.
         @Test(.enabled(if: staged))
         @MainActor
         func anAutomationStartsAJobWhoseResultReachesTheDM() async throws {
             let (alice, other) = try await Journeys.Payments.pair()
-            let found = "Top 3 padel videos this week: \(UUID().uuidString.prefix(6))"
+            let found = "Top 3 padel videos this week: \(UUID().uuidString.prefix(6))", results = "The padel results: \(UUID().uuidString.prefix(6))"
             let model = try await HTTPStub(contentType: "text/event-stream") { _, request in
                 let body = String(request[(request.range(of: "\r\n\r\n")?.upperBound ?? request.endIndex)...])
-                let answered = body.contains(#""type":"tool_result""#)
-                if body.contains("scheduled automation") {
-                    return answered ? Self.toolUse("final_answer", ["text": PeelAgent.Orchestrator.nothingToReport])
-                        : Self.toolUse("job_start", ["prompt": "Find the top 3 YouTube videos about padel", "title": "Padel videos"])
+                guard body.contains("scheduled automation") else { // a job
+                    return Self.toolUse("final_answer", ["text": body.contains("Find the padel results") ? results : found, "artifacts": []])
                 }
-                // The job.
-                return Self.toolUse("final_answer", ["text": found, "artifacts": []])
+                let turns = body.contains("Look up what my chats ask")
+                    ? [Self.toolUse("sphinx_chats", [:]), Self.toolUse("sphinx_job", ["prompt": "Find the padel results", "title": "Padel results"])]
+                    : [Self.toolUse("sphinx_job", ["prompt": "Find the top 3 YouTube videos about padel", "title": "Padel videos"])]
+                let answers = body.components(separatedBy: #""type":"tool_result""#).count - 1
+                return answers < turns.count ? turns[answers] : Self.toolUse("final_answer", ["text": PeelAgent.Orchestrator.nothingToReport])
             }
             let root = FileManager.default.temporaryDirectory.appending(path: "peel-automation-job-journey-\(UUID().uuidString)")
             setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:\(model.port)", 1)
@@ -384,23 +387,35 @@ extension Journeys {
             let agent = try await bridge.setUp(on: alice.engine, beside: server, alias: "Agent", pair: true).pubkey
             let running = try #require(bridge.server)
             try await setup.useBridge(running)
-            await alice.engine.answerDeviceRequests(with: DeviceReads(storage: alice.storage, myAlias: { nil }).handler)
+            let cards = OSAllocatedUnfairLock(initialState: [ToolIntent]())
+            let actions = DeviceActions(engine: alice.engine, rules: ApprovalRules(store: try SQLiteAgentStore.inMemory(device: "mac"))) { _, approval in
+                cards.withLock { $0.append(approval.intent) }
+                return .allowOnce
+            }
+            await alice.engine.answerDeviceRequests(with: actions.handler)
             try await alice.engine.setDeviceAgent(agent)
 
             let client = AutomationsClient(server: server, yours: PeelAgent.Orchestrator.automationWorkflow, callback: running.runEnds)
-            let padel = try #require(Automation(try await client.make(
-                name: "Padel videos", trigger: ["every": "week", "on": ["sun"], "at": ["09:00"], "tz": "UTC"], enabled: true,
-                input: AutomationsClient.input(name: "Padel videos", prompt: "Send me the top 3 YouTube videos about padel"),
-                what: "the automation")["automation"] ?? .null))
-            try await client.runNow(padel)
-            try await eventually("the job's result in the DM", timeout: .seconds(90)) {
-                try alice.messages(in: agent).contains { !$0.fromMe && $0.content == found }
+            /// The agent's messages once an automation asking `prompt` has run and its job's `result` is one of them.
+            func said(after name: String, prompt: String, result: String) async throws -> [String] {
+                let automation = try #require(Automation(try await client.make(
+                    name: name, trigger: ["every": "week", "on": ["sun"], "at": ["09:00"], "tz": "UTC"], enabled: true,
+                    input: AutomationsClient.input(name: name, prompt: prompt), what: "the automation")["automation"] ?? .null))
+                try await client.runNow(automation)
+                try await eventually("\(name)'s job's result in the DM", timeout: .seconds(90)) {
+                    try alice.messages(in: agent).contains { !$0.fromMe && $0.content == result }
+                }
+                let fire = try #require(try await client.runs(of: automation).first)
+                #expect(fire.status == "success" && fire.nothing, "\(fire)")
+                return try alice.messages(in: agent).filter { !$0.fromMe && $0.control == nil }.compactMap(\.content)
             }
-            let fire = try #require(try await client.runs(of: padel).first)
-            #expect(fire.status == "success" && fire.nothing, "\(fire)")
-            // The run itself said nothing: the job's result is the agent's one message.
-            let said = try alice.messages(in: agent).filter { !$0.fromMe && $0.control == nil }.compactMap(\.content)
-            #expect(said == [found], "\(said)")
+            // The run itself says nothing: the job's result is the agent's one message.
+            #expect(try await said(after: "Padel videos", prompt: "Send me the top 3 YouTube videos about padel", result: found) == [found])
+            #expect(cards.withLock { $0 }.isEmpty)
+
+            #expect(try await said(after: "Padel results", prompt: "Look up what my chats ask", result: results) == [found, results])
+            let card = try #require(cards.withLock { $0 }.first)
+            #expect(cards.withLock { $0 }.count == 1 && card.action.contains("Padel results") && card.content == "Find the padel results", "\(card)")
 
             for person in [alice, other] { await person.close() }
         }

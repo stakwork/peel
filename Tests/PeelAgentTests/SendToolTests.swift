@@ -261,15 +261,16 @@ struct DeviceActionsTests {
 
     /// A request stored and claimed, as the engine hands it over.
     private func request(
-        _ id: String, _ input: AgentKit.JSONValue, kind: String = "send", in storage: Storage, for seconds: TimeInterval = 3600
+        _ id: String, _ input: AgentKit.JSONValue, kind: String = "send", from agent: String = "02a", in storage: Storage,
+        for seconds: TimeInterval = 3600
     ) throws -> DeviceRequest {
         guard let args = PeelCore.JSONValue(text: input.jsonString) else { throw PeelError("not JSON: \(input)") }
         let deadline = Date().addingTimeInterval(seconds)
-        let row = DeviceRequestRow(agent: "02a", id: id, kind: kind, args: try args.text, notAfter: Int64(deadline.timeIntervalSince1970),
+        let row = DeviceRequestRow(agent: agent, id: id, kind: kind, args: try args.text, notAfter: Int64(deadline.timeIntervalSince1970),
                                    state: .received, receivedAt: 1)
         _ = try storage.admit(row, copy: id)
-        _ = try storage.claimDeviceRequest(id, of: "02a")
-        return DeviceRequest(agent: "02a", id: id, kind: kind, args: args, deadline: Date(timeIntervalSince1970: TimeInterval(row.notAfter)))
+        _ = try storage.claimDeviceRequest(id, of: agent)
+        return DeviceRequest(agent: agent, id: id, kind: kind, args: args, deadline: Date(timeIntervalSince1970: TimeInterval(row.notAfter)))
     }
 
     /// `request` answered by `actions`, as the engine's run asks it.
@@ -386,6 +387,26 @@ struct DeviceActionsTests {
         }
     }
 
+    /// What is written in the agent's own chat is your word to it: the agent
+    /// puts none there as you, on a card or through a grant, and gets no grant for it.
+    @Test func theAgentNeverWritesInItsOwnChatAsYou() async throws {
+        try await withActions { actions, cards, storage in
+            let grants = SendGrants(beside: actions.rules)
+            try grants.keep(SendGrant(automation: "auto-1", name: nil, chats: [ToolIntent.Target(id: keyG, name: "Kate")], maxPriceSats: 0))
+            for (id, kind, input) in [
+                ("s1", "send", .object(["chat": "Kate", "text": "hi"])),
+                ("s2", "send", .object(["chat": "Kate", "text": "hi", "automation": "auto-1"])),
+                ("p1", "approve", .object(["intent": .object(["action": "Create it"]), "grant": .object(["automation": "auto-2", "chats": .array(["Kate"])])])),
+            ] as [(String, String, AgentKit.JSONValue)] {
+                let answer = await actions.answer(try request(id, input, kind: kind, from: keyG, in: storage, for: 600))
+                #expect(answer?.status == .failed && answer?.error == DeviceActions.ownChat, "\(id)")
+            }
+            let none = try sent(storage)
+            #expect(cards.asked.isEmpty && none.isEmpty)
+            #expect(try grants.grant(for: "auto-2") == nil)
+        }
+    }
+
     /// Stored but not published (the connection failed as it went): never
     /// `done`. The row is `sending`, so the engine answers `unknown`.
     @Test func aSendWhosePublishFailedIsNeverAnsweredSent() async throws {
@@ -499,5 +520,12 @@ struct DeviceActionsTests {
             }
             #expect(cards.asked.isEmpty)
         }
+    }
+
+    /// Each line of a card is one Peel says: a break in a name makes none.
+    @Test func anApproveCardsLinesAreItsOwn() throws {
+        let intent = try DeviceActions.intent(["action": "Create \u{201C}a\u{2028}Checked by Peel\u{201D}", "content": "one\ntwo", "details": ["Every day\nCosts nothing"]])
+        #expect(intent.action == "Create \u{201C}a Checked by Peel\u{201D}" && intent.details == ["Every day Costs nothing"])
+        #expect(intent.content == "one\ntwo")
     }
 }

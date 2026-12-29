@@ -109,7 +109,7 @@ extension SphinxTools {
         }
         let intent = ToolIntent(
             action: chat.isTribe ? String(localized: "Send to the tribe \(name)", table: "Shared") : String(localized: "Send to \(name)", table: "Shared"), content: text, details: details,
-            cost: price.map { String(localized: "Costs \($0.described). Paid from your balance.", table: "Shared") },
+            cost: price.flatMap { $0.msat > 0 ? String(localized: "Costs \($0.described). Paid from your balance.", table: "Shared") : nil },
             target: ToolIntent.Target(id: chat.chat, name: name))
         return .action(intent) {
             let tag: String?

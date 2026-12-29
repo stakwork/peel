@@ -299,11 +299,12 @@ extension Engine {
     /// A tribe this account knows, as last stored.
     func knownTribe(_ pubkey: String) -> Tribe? { tribes[pubkey] }
 
-    /// What a text message to `pubkey` pays now: a tribe's price
-    /// (`Tribe.messagePrice`), nil for a contact. Throws as a send would
-    /// for a tribe that takes no messages from this account.
+    /// What a text message to `pubkey` pays now: 0 for a tribe this account
+    /// owns, else the tribe's price (`Tribe.messagePrice`), nil for a contact.
+    /// Throws as a send would for a tribe that takes no messages from this account.
     public func messagePrice(to pubkey: String) throws -> TribePrice? {
-        try openTribe(pubkey)?.messagePrice
+        guard let tribe = try openTribe(pubkey) else { return nil }
+        return tribe.isOwner ? TribePrice(msat: 0, reason: nil) : tribe.messagePrice
     }
 
     /// One message through the core: text, an attachment, a delete, a

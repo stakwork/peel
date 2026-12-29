@@ -92,11 +92,11 @@ extension Engine {
     }
 
     /// Joins the tribe a `peel://tribe` (or old `sphinx.chat://?action=tribeV2`) link points to, paying
-    /// its price to join (1 sat if it has none, as the official apps do). The
+    /// its price to join (0 for a free tribe). The
     /// tribe is recorded before the join goes out, so the history it replays
     /// is filed under the tribe. Joining a tribe already joined does nothing.
     /// `agreedJoinMsat` is the price the person was shown; the join fails
-    /// rather than pay anything else. The price goes through the usual
+    /// rather than pay anything else. A non-zero price goes through the usual
     /// balance and threshold checks (`checkPayment`): over the threshold it
     /// throws `needsConfirmation`, and the second call, with that amount as
     /// `confirmedMsat`, joins.
@@ -121,7 +121,9 @@ extension Engine {
         if let agreedJoinMsat, info.joinAmountMsat != agreedJoinMsat {
             throw Failure.joinPriceChanged
         }
-        try checkPayment(info.joinAmountMsat, .threshold(confirmedMsat))
+        if info.joinAmountMsat > 0 {
+            try checkPayment(info.joinAmountMsat, .threshold(confirmedMsat))
+        }
         // Offline, the core would take the join into its state and nothing would go.
         guard transport != nil else { throw Failure.notConnected }
         guard let routeHint = info.routeHint else { throw Failure.noRouteToTribe }
@@ -389,7 +391,7 @@ extension Engine {
             try Sphinxrs.pinMessageOnion(
                 seed: seed, uniqueTime: time, state: state,
                 tribePubkey: pubkey, pin: uuid,
-                amtMsat: tribe.pinAmountMsat, alias: tribe.sentAlias(account: alias)
+                amtMsat: 0, alias: tribe.sentAlias(account: alias)
             )
         }
         _ = try await poll(timeout: .seconds(15), failure: .tribeServerTimedOut) { tribeWork.updated.remove(pubkey) }

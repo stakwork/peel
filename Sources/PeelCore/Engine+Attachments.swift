@@ -54,9 +54,10 @@ extension Engine {
             replyTo: links.replyTo, thread: links.thread, draftPrice: priceSats,
             metadata: vision ? MessageMetadata.vision : nil
         )
+        let msat = tribe.map(\.messageAmountMsat).flatMap { $0 > 0 ? Int64(clamping: $0) : nil }
         let draft = Message(
             type: MessageType.attachment, chat: pubkey, fromMe: true, body: body, content: text,
-            msat: tribe.map { Int64(clamping: $0.messageAmountMsat) }, timestamp: Date().millisecondsSince1970,
+            msat: msat, timestamp: Date().millisecondsSince1970,
             status: Message.Delivery.pending.rawValue, replyUUID: links.replyTo, threadUUID: links.thread,
             mediaType: outgoing.mediaType, fileName: outgoing.fileName,
             fileSize: Int64(plain.count), upload: Message.Upload.pending.rawValue

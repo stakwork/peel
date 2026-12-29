@@ -324,7 +324,7 @@ struct LocationConfirmSheet: View {
                                     }
                                     .pickerStyle(.segmented)
 
-                                    if let tribe {
+                                    if let tribe, tribe.messageAmountMsat > 0 {
                                         tribeCostNotice(for: tribe)
                                     } else {
                                         Text("Updates your location in the background until the timer ends or you tap Stop.")
@@ -445,7 +445,7 @@ struct LocationConfirmSheet: View {
                 if ok { dismiss() }
             }
         case .live:
-            if tribe != nil {
+            if let tribe, tribe.messageAmountMsat > 0 {
                 pendingTribeLiveFix = fix
             } else {
                 startLive(fix)

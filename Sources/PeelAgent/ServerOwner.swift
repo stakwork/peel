@@ -25,9 +25,9 @@ public final class ServerOwner {
     @ObservationIgnored private var link: (code: ServerCode, port: Int)?
     @ObservationIgnored private var closed = false
 
-    public convenience init(_ profile: Profile) {
-        self.init(kept: profile.server, item: profile.serverSetup, keeper: profile.serverOwner,
-                  appFile: profile.directory.appendingPathComponent("server-app.zip"))
+    /// The one whose items are kept under `id` (`ServerList`).
+    public convenience init(_ profile: Profile, _ id: String) {
+        self.init(kept: profile.server(id), item: profile.serverSetup(id), keeper: profile.serverOwner(id), appFile: profile.serverApp(id))
     }
 
     init(kept: any SecretItem, item: any SecretItem, keeper: any ApprovalKeeper, appFile: URL) {

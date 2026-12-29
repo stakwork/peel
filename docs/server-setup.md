@@ -46,6 +46,10 @@ off first. It says so wherever it is (on the approve screen without "Remove them
 aren't listed there), and when someone removed may still get in. One cut short
 by a quit is finished at the next start, or as soon as the Keychain can be read.
 
+There can be several (server-tunnel.md, "Several servers"): each has a line, a key and an
+approval of its own. When its app already works with another server it stays there, and
+**Use here** moves it. With another version of it, that one shows first, to replace the one that is there.
+
 Only the Mac that set the server up can do any of this. A lost Mac: set it up again
 from the new one, with a new line on the same server. Any new code, even from the same
 server, is approved again before an app gets it.
@@ -84,8 +88,8 @@ tunnels strut forgets the code first, and only then the old one ends. strut gets
 approved (`ServerOwner.allows`). A server connected by hand has no
 owner here, and works as before.
 
-**Approvals.** `RunApprovals.own` is this server while there is one, with its own key;
-`RunApprovals.door` is the way to it, only while Peel's own tunnel runs. A link says
+**Approvals.** `RunServer.own` is what was set up here, with its own key;
+`RunServer.door` is the way to it, only while Peel's own tunnel runs. A link says
 which request, never where.
 A request approved and sent with no answer may have been done. Once its time has ended Peel says
 so, while it runs, instead of only asking for another: that one could be done twice.

@@ -52,7 +52,7 @@ public struct RunStore: Codable, Sendable, Equatable {
     public struct Door: Sendable, Equatable {
         public let url: URL
         let token: String
-        let server: String?
+        public let server: String?
         public let signKey: String?
 
         public init?(port: Int, token: String, server: String? = nil, signKey: String? = nil) {
@@ -107,6 +107,9 @@ public struct RunStore: Codable, Sendable, Equatable {
     }
 
     public func covers(server: String) -> Bool { runPermission?.covers(server: server) ?? false }
+
+    /// Who runs the server: whose signature counts there.
+    public var organization: String? { trust?.organization }
 
     func check(_ permission: RunPermission, key: Data, now: Date) throws(RunProblem) {
         guard let trust else { throw .permissionNotTrusted }

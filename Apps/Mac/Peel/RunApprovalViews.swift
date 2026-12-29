@@ -35,7 +35,7 @@ struct RunApprovalCard: View {
                 }
             case .sent(let review):
                 heading(String(localized: "Approved"))
-                Text("Sent to \(review.server).")
+                Text("Sent to \(review.shownServer).")
                 button(String(localized: "Done"), .primary)
             case .refused(let why):
                 heading(String(localized: "Can't approve this"))
@@ -139,7 +139,7 @@ private struct RunApprovalRequest: View {
     private var facts: some View {
         FactList(labelWidth: 110) {
             if model.runApprovals.isAssistants, let name = model.agent?.name { row(String(localized: "Asked by"), name) }
-            row(String(localized: "Server"), review.server)
+            row(String(localized: "Server"), review.shownServer)
             if !review.effects.isEmpty { row(String(localized: "What it does"), review.effects.joined(separator: "\n")) }
             if let payment = review.payment {
                 Fact(String(localized: "Amount")) {

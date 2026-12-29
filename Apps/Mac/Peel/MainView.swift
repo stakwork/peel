@@ -56,7 +56,9 @@ struct MainView: View {
                         .padding(.vertical, Theme.Space.sm)
                         .background(Theme.background)
                 }
-                if let hour = model.serverLooks.hour { LookHourBar(hour: hour) }
+                ForEach(model.runApprovals.servers) { server in
+                    if let hour = server.looks.hour { LookHourBar(looks: server.looks, hour: hour) }
+                }
                 if model.usesFileSecrets {
                     FileSecretsBanner()
                 }
@@ -188,20 +190,21 @@ struct MainView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: model.runApprovals.stage == nil)
-        // The assistant asks to look closer at the person's server (`LookCard`); a request to approve goes first.
+        // The assistant asks to look closer at one of the person's servers (`LookCard`); a request to approve goes first.
         .overlay {
-            if let question = model.serverLooks.question, model.runApprovals.stage == nil {
+            if let looks = model.runApprovals.look, let question = looks.question, model.runApprovals.stage == nil {
                 ZStack {
                     Color.black.opacity(0.45)
                         .ignoresSafeArea()
                         .contentShape(Rectangle())
                         .onTapGesture {}
-                    LookCard(question: question)
+                    LookCard(looks: looks, question: question)
+                        .id(question.id)
                 }
                 .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: model.serverLooks.question == nil)
+        .animation(.easeOut(duration: 0.15), value: model.runApprovals.look == nil)
         // A call being joined that is on another device of yours too: asked
         // here, before anything connects, since the call window is not up yet.
         .overlay(alignment: .top) {

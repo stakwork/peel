@@ -20,7 +20,7 @@ public struct RunLook: Sendable, Equatable, Identifiable {
 public struct LookProblem: Error, Equatable, CustomStringConvertible {
     public let description: String
 
-    init(_ description: String) { self.description = description }
+    public init(_ description: String) { self.description = description }
 
     public static let away = LookProblem("No server of the user's own is connected to Peel now, or it is not answering.")
     static let notAllowed = LookProblem("""
@@ -153,9 +153,9 @@ extension RunStore {
     }
 
     /// What the assistant can ask, and what it can ask the person to approve.
-    func offers() async throws -> SignedJSON {
+    func offers() async throws -> [String: SignedJSON] {
         let all = try await authored()
-        return .object(["questions": .array(looks(in: all).map(\.json)), "actions": .array(all.filter(mayApprove).map(\.json))])
+        return ["questions": .array(looks(in: all).map(\.json)), "actions": .array(all.filter(mayApprove).map(\.json))]
     }
 
     /// What the server itself says it runs, each one's own signature checked. By name.
@@ -235,6 +235,10 @@ public struct LookAsk: Sendable {
     private let look: String?
     private let input: SignedJSON
     private let hours: Int
+    /// The server it is for, by its name on this Mac; nil when none was named.
+    public let server: String?
+    /// It asks which looks there are.
+    public var isList: Bool { look == nil }
     /// The turn that asks, so that a no holds for all of it.
     public let turn: String?
     /// The turn is strut's own, a job having ended: the person said nothing.
@@ -248,8 +252,10 @@ public struct LookAsk: Sendable {
     public init?(_ data: Data) {
         guard var fields = try? SignedFields(SignedJSON(data)) else { return nil }
         let (look, input, hours) = (fields.optional("question"), fields.optional("input"), fields.optional("hours"))
+        let server = fields.optional("server")
         let (turn, wake, agent, model) = (fields.optional("turn"), fields.optional("wake"), fields.optional("agent"), fields.optional("model"))
-        guard [turn, agent, model].allSatisfy({ $0 == nil || $0?.string != nil }) else { return nil }
+        guard [server, turn, agent, model].allSatisfy({ $0 == nil || $0?.string != nil }) else { return nil }
+        self.server = server?.string
         (self.turn, isWake, self.agent, self.model) = (turn?.string, wake == .bool(true), agent?.string, model?.string)
         guard (try? fields.done()) != nil, look == nil || look?.string != nil, hours == nil || hours?.int != nil else { return nil }
         self.look = look?.string
@@ -257,21 +263,19 @@ public struct LookAsk: Sendable {
         self.hours = Int(min(max(hours?.int ?? 1, 1), Int64(LookPlan.mostHours)))
     }
 
-    /// The look it asks for on `store`'s server, checked, or the list of them.
-    /// Throws for one there is none of, or with a value outside its limits:
-    /// before anyone is asked, so nobody says yes to what can't be sent.
-    public func find(on store: RunStore) async throws -> Found {
-        guard let look else { return .list(.done(try await store.offers().canonical)) }
+    /// The look it asks for on `store`'s server, checked. Throws for none, one
+    /// there is none of, or with a value outside its limits: before anyone is
+    /// asked, so nobody says yes to what can't be sent.
+    public func find(on store: RunStore) async throws -> Ready {
         let looks = try await store.looks()
+        guard let look else { throw LookProblem("Name a question.") }
         guard let one = looks.first(where: { $0.id == look }) else {
             throw LookProblem(looks.isEmpty ? "There is nothing more this Mac may look at on the server."
                 : "There is no question \(TextLine.clean(look, max: 60)). There are: \(looks.map(\.id).joined(separator: ", ")).")
         }
         _ = try one.action.values(input)
-        return .look(Ready(look: one, input: input, looks: looks, hours: hours))
+        return Ready(look: one, input: input, looks: looks, hours: hours)
     }
-
-    public enum Found: Sendable { case list(LookReply), look(Ready) }
 
     public struct Ready: Sendable {
         let look: RunLook
@@ -297,6 +301,26 @@ public enum LookReply: Sendable, Equatable {
     /// The person said no, pressed Stop, or did not answer.
     case denied, stopped, unanswered
     case failed(String)
+
+    /// What there is to ask each of `servers`, and what it can do, by its name on this Mac; one
+    /// with no store is away. One that fails says so beside the others.
+    public static func questions(of servers: [(name: String, store: RunStore?)]) async -> LookReply {
+        await withTaskGroup(of: (Int, SignedJSON).self) { group in
+            for (place, server) in servers.enumerated() {
+                group.addTask {
+                    do {
+                        guard let store = server.store else { throw LookProblem.away }
+                        return (place, .object(try await store.offers().merging(["server": .string(server.name)]) { $1 }))
+                    } catch {
+                        return (place, .object(["server": .string(server.name), "error": .string("\(error)")]))
+                    }
+                }
+            }
+            var all: [(Int, SignedJSON)] = []
+            for await one in group { all.append(one) }
+            return .done(SignedJSON.object(["servers": .array(all.sorted { $0.0 < $1.0 }.map(\.1))]).canonical)
+        }
+    }
 
     public var data: Data {
         switch self {

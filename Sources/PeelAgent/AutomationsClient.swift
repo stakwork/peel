@@ -480,10 +480,10 @@ public struct AutomationsClient: Sendable {
     }
 
     /// Takes `names` out of strut's secret store; one never stored, or taken
-    /// out before, is already as wanted.
-    func deleteSecrets(_ names: [String], what: String) async throws {
+    /// out before, is already as wanted. With `package`, only that one's own values.
+    func deleteSecrets(_ names: [String], of package: String? = nil, what: String) async throws {
         for name in names {
-            let (status, data) = try await request("DELETE", "secrets/\(name)", nil, what: what)
+            let (status, data) = try await request("DELETE", (package.map { "packages/\($0)/" } ?? "") + "secrets/\(name)", nil, what: what)
             if status != 404 { _ = try Self.read(status, data) }
         }
     }

@@ -152,8 +152,8 @@ extension AutomationsClient {
 
     /// strut stopped answering, or is still at it: nobody knows yet how an
     /// install ended, so nothing may be put in its place.
-    struct Unsure: Error, CustomStringConvertible {
-        var description: String { String(localized: "The app is still installing. Look in Apps in a minute.", table: "Shared") }
+    public struct Unsure: Error, CustomStringConvertible {
+        public var description: String { String(localized: "The app is still installing. Look in Apps in a minute.", table: "Shared") }
     }
 
     /// Starts an install and waits for its end: its app is built as it goes in,

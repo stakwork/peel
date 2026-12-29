@@ -1,2 +1,2 @@
-# stakwork/strut main at #1511 (3f42117), 2026-12-27: after #1490, 13 merged PRs, among them #1496 (Jamie's own app reads the person's private pages, and links that open Peel can be clicked), #1492 (an update never replaces a package from somewhere else) and #1511 (a web link leaves only on the person's click).
-3f421179f47901eb96f7d5279fb03e0de8d4dad4
+# stakwork/strut main at #1523 (ea92af6), 2026-12-29: after #1511, 18 merged PRs, among them #1523 (a secret's value for one package alone, which several private servers need), #1508 (Ladybug's prepared statements no longer grow memory) and #1514 (the working card in a Jamie chat).
+ea92af62b05109a4841b51f7e06973ca94d58e00

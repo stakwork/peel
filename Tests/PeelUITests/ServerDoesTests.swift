@@ -13,24 +13,26 @@ struct ServerDoesTests {
     typealias F = RunFixture
     typealias L = LookFixture
 
-    private struct Mac { let does: ServerDoes, looks: ServerLooks, approvals: RunApprovals, store: RunStoreStub }
+    private struct Mac { let does: ServerDoes, approvals: RunApprovals, server: RunServer, store: RunStoreStub }
 
     private let presence = F.Presence()
     private static let open = #"{"action":"open-channel","input":\#(F.openInput)}"#
     private static let done = LookReply.done(Data(#"{"dry":true}"#.utf8))
 
-    private func mac(_ change: (inout F) -> Void = { _ in }) async throws -> Mac {
+    /// This Mac with a server; with `beside`, that one's Mac with one more.
+    private func mac(_ name: String = "lsp", beside: Mac? = nil, _ change: (inout F) -> Void = { _ in }) async throws -> Mac {
         let store = try await RunStoreStub()
         store.objects.withLock { $0 = L.objects() }
-        let approvals = RunApprovals()
-        approvals.open(kept: F.Item(), keeper: FileApprovalKey(file: F.Item(F.mine.rawRepresentation), checker: presence))
-        approvals.door = store.door
+        let approvals = beside?.approvals ?? RunApprovals()
+        let keeper = FileApprovalKey(file: F.Item(F.mine.rawRepresentation), checker: presence)
+        let server = approvals.add(RunServer(id: name, name: name, kept: F.Item(), approvalKey: keeper))
+        approvals.open(keeper: keeper)
+        server.door = store.door
         var fixture = F(date: Date())
         fixture.pass = 1
         change(&fixture)
-        try approvals.set(fixture.approval, server: "lsp")
-        let looks = ServerLooks(approvals)
-        return Mac(does: ServerDoes(approvals, looks), looks: looks, approvals: approvals, store: store)
+        try server.set(fixture.approval, server: "lsp")
+        return Mac(does: beside?.does ?? ServerDoes(approvals), approvals: approvals, server: server, store: store)
     }
 
     /// The runner, for as long as `body` goes on.
@@ -111,17 +113,46 @@ struct ServerDoesTests {
         }
         #expect(mac.approvals.stage == nil && proposals(mac).isEmpty)
         for change in [{ $0.levels = ["look"] }, { $0.workflows = ["list-beds"] }] as [(inout F) -> Void] {
-            let mac = try await self.mac(change)
+            let mac = try await self.mac("lsp", change)
             guard case .failed(let why) = await ask(mac) else { Issue.record("taken"); continue }
             #expect(why.contains("open-channel") && mac.approvals.stage == nil && proposals(mac).isEmpty)
         }
     }
 
+    /// A change is for the server it names, by its name on this Mac, and a no there is none elsewhere.
+    @Test func ofSeveralItIsTheOneNamed() async throws {
+        let first = try await mac(), second = try await mac("Shop", beside: first)
+        #expect(await ask(first) == .failed("Say which server: lsp, Shop."))
+        #expect(first.approvals.stage == nil && proposals(first).isEmpty && proposals(second).isEmpty)
+        async let no = ask(first, turn: "a", more: #","server":"lsp""#)
+        let one = try await shown(first).shownServer
+        #expect(one == "lsp")
+        first.approvals.decline()
+        #expect(await no == .denied)
+        try await running(second.store) {
+            async let reply = ask(first, turn: "a", more: #","server":"Shop""#)
+            let other = try await shown(first).shownServer
+            #expect(other == "Shop (lsp)")
+            first.approvals.approve()
+            #expect(await reply == Self.done)
+        }
+        #expect(first.store.requests.isEmpty && second.store.requests.count == 1)
+    }
+
+    /// The server is removed while its request is read: the window goes, and nothing is sent.
+    @Test func removedWhileItIsRead() async throws {
+        let mac = try await mac()
+        async let reply = ask(mac)
+        try await shown(mac)
+        try mac.approvals.remove(mac.server.id, andKey: true)
+        #expect(await reply == .unanswered && mac.approvals.stage == nil && mac.store.requests.isEmpty)
+    }
+
     /// The list says what it can do, but only what the person can approve.
     @Test func theListNamesWhatItCanDo() async throws {
         func actions(_ mac: Mac) async throws -> [SignedJSON] {
-            guard case .done(let data) = await mac.looks.reply(Data("{}".utf8)) else { throw PeelError("no list") }
-            return try #require(SignedJSON(data).object?["actions"]?.array)
+            guard case .done(let data) = await mac.approvals.reply(Data("{}".utf8)) else { throw PeelError("no list") }
+            return try #require(SignedJSON(data).object?["servers"]?.array?.first?.object?["actions"]?.array)
         }
         let all = try await actions(mac()), none = try await actions(mac { $0.levels = ["look"] })
         #expect(all.map { $0.object?["name"] } == [.string("open-channel")])

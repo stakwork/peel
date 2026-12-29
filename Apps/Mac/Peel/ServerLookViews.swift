@@ -3,12 +3,13 @@ import PeelCore
 import PeelUI
 import SwiftUI
 
-/// The assistant asks to look closer at the person's server (`ServerLooks`,
+/// The assistant asks to look closer at one of the person's servers (`ServerLooks`,
 /// docs/strut-run.md, "An hour of looking"): what it could see, for how long
 /// and which model reads it. Allow asks for Touch ID, and like Approve has no
 /// key of its own; Escape is no.
 struct LookCard: View {
     @Environment(AppModel.self) private var model
+    let looks: ServerLooks
     let question: ServerLooks.Question
     @State private var height: CGFloat = 0
 
@@ -18,9 +19,9 @@ struct LookCard: View {
         VStack(alignment: .leading, spacing: Theme.Space.lg) {
             Group {
                 if plan.minutes % 60 == 0 {
-                    Text("Let \(assistant) look at \(plan.server) for \(plan.minutes / 60) hours?")
+                    Text("Let \(assistant) look at \(looks.name) for \(plan.minutes / 60) hours?")
                 } else {
-                    Text("Let \(assistant) look at \(plan.server) for \(plan.minutes) minutes?")
+                    Text("Let \(assistant) look at \(looks.name) for \(plan.minutes) minutes?")
                 }
             }
                 .font(Theme.font(16, .semibold))
@@ -30,7 +31,7 @@ struct LookCard: View {
                     row(String(localized: "Can see"), plan.looks.map(\.title).joined(separator: "\n"))
                     row(String(localized: "Can change"), String(localized: "Nothing"))
                     if let reader = question.reader { row(String(localized: "Read by"), reader) }
-                    row(String(localized: "Answers"), String(localized: "Stay on \(plan.server) for 30 days, for everyone let in to see"))
+                    row(String(localized: "Answers"), String(localized: "Stay on \(looks.name) for 30 days, for everyone let in to see"))
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
@@ -42,10 +43,10 @@ struct LookCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: Theme.Space.sm) {
-                Button { model.serverLooks.decline() } label: { Text("Don't allow").frame(maxWidth: .infinity) }
+                Button { looks.decline() } label: { Text("Don't allow").frame(maxWidth: .infinity) }
                     .buttonStyle(.peel(.outline))
                     .keyboardShortcut(.cancelAction)
-                Button { model.serverLooks.allow() } label: {
+                Button { looks.allow() } label: {
                     Text("Allow").buttonProgress(question.approving).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.peel(.primary))
@@ -76,18 +77,19 @@ struct LookCard: View {
     }
 }
 
-/// While the hour lasts, on every page: how long is left, and Stop.
+/// While a server's hour lasts, on every page: how long is left, and Stop.
 struct LookHourBar: View {
     @Environment(AppModel.self) private var model
+    let looks: ServerLooks
     let hour: LookHour
 
     var body: some View {
         HStack(spacing: Theme.Space.md) {
             // The timeline's own date is the minute's start, up to a minute ago.
             TimelineView(.periodic(from: hour.until, by: 60)) { now in
-                Text("\(assistant) can look at \(hour.server) · \(Self.left(until: hour.until, at: max(now.date, Date())))")
+                Text("\(assistant) can look at \(looks.name) · \(Self.left(until: hour.until, at: max(now.date, Date())))")
             }
-            Button("Stop") { model.serverLooks.stop() }
+            Button("Stop") { looks.stop() }
                 .buttonStyle(.peel(.outline))
         }
         .font(Theme.font(12))

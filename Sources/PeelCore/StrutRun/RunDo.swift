@@ -39,6 +39,8 @@ extension LookProblem {
 public struct DoAsk: Sendable {
     private let action: String
     private let input: SignedJSON
+    /// The server it is for, by its name on this Mac; nil when none was named.
+    public let server: String?
     /// The turn that asks, so that a no holds for all of it.
     public let turn: String
     /// The turn is strut's own, a job having ended: the person said nothing.
@@ -47,12 +49,12 @@ public struct DoAsk: Sendable {
     /// Nil for anything else.
     public init?(_ data: Data) {
         guard var fields = try? SignedFields(SignedJSON(data)), let action = try? fields.string("action") else { return nil }
-        let (input, turn, wake) = (fields.optional("input"), fields.optional("turn"), fields.optional("wake"))
+        let (input, server, turn, wake) = (fields.optional("input"), fields.optional("server"), fields.optional("turn"), fields.optional("wake"))
         // Which model reads the answer: of use for a look, which shows it.
         for name in ["agent", "model"] { _ = fields.optional(name) }
-        guard (try? fields.done()) != nil, turn == nil || turn?.string != nil else { return nil }
+        guard (try? fields.done()) != nil, [server, turn].allSatisfy({ $0 == nil || $0?.string != nil }) else { return nil }
         (self.action, self.input) = (action, input ?? .object([:]))
-        (self.turn, isWake) = (turn?.string ?? "", wake == .bool(true))
+        (self.server, self.turn, isWake) = (server?.string, turn?.string ?? "", wake == .bool(true))
     }
 
     /// A request nobody signed, good until `until`, left on `store`'s server for

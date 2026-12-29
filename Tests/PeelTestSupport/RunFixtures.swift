@@ -24,6 +24,12 @@ struct RunFixture {
     static let mine = key(3)
 
     var date = Self.now
+    /// Who runs the server, and its name.
+    var org = "stakwork", server = "lsp"
+    /// Who signs for it, any one enough.
+    var people = [Self.alice, Self.bob]
+    /// Every server the permission names; nil for that one.
+    var servers: [String]?
     var levels = ["look", "fix"]
     var workflows: [String]?
     var limits: [String: Int64] = [:]
@@ -41,15 +47,16 @@ struct RunFixture {
     }
 
     /// The organization's record: Alice or Bob signs for it.
-    static let trust: SignedJSON = {
-        let people = SignedJSON.object(["need": .int(1), "of": .array([pub(alice), pub(bob)])])
-        return .object(["v": .int(1), "org": .string("stakwork"), "seq": .int(1), "prev": .string(""),
+    static let trust = trust("stakwork")
+    static func trust(_ org: String, _ people: [Curve25519.Signing.PrivateKey] = [alice, bob]) -> SignedJSON {
+        let people = SignedJSON.object(["need": .int(1), "of": .array(people.map(pub))])
+        return .object(["v": .int(1), "org": .string(org), "seq": .int(1), "prev": .string(""),
                         "grants": people, "changes": people])
-    }()
+    }
 
     /// What a server's code says this Mac may approve.
     var approval: String {
-        String(decoding: SignedJSON.object(["trust": Self.trust, "permission": Self.json(permission)]).canonical, as: UTF8.self)
+        String(decoding: SignedJSON.object(["trust": Self.trust(org, people), "permission": Self.json(permission)]).canonical, as: UTF8.self)
     }
 
     static func seconds(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970) }
@@ -77,14 +84,14 @@ struct RunFixture {
             "proof": .string(proof), "pass": .int(pass), "terms": .object(terms),
         ]
         layer["sigs"] = Self.sigs("layer", .object([
-            "v": .int(1), "org": .string("stakwork"), "app": .string("strut-run"), "prev": .string(""), "layer": .object(layer),
+            "v": .int(1), "org": .string(org), "app": .string("strut-run"), "prev": .string(""), "layer": .object(layer),
         ]), [signer])
-        return .object(["v": .int(1), "org": .string("stakwork"), "app": .string("strut-run"), "layers": .array([.object(layer)])])
+        return .object(["v": .int(1), "org": .string(org), "app": .string("strut-run"), "layers": .array([.object(layer)])])
     }
 
     /// The permission given to this Peel.
     var permission: String {
-        String(decoding: grant(levels: levels, servers: ["lsp"], signer: grantSigner, holder: holder, lasts: grantLasts,
+        String(decoding: grant(levels: levels, servers: servers ?? [server], signer: grantSigner, holder: holder, lasts: grantLasts,
                                limits: limits, workflows: workflows, proof: proof, pass: pass).canonical, as: UTF8.self)
     }
 
@@ -126,8 +133,8 @@ struct RunFixture {
     /// What the store holds for one proposal of `action`.
     func objects(_ action: SignedJSON = openChannel, _ input: String = openInput) -> [String: Data] {
         let name = try! RunAction(action).name
-        return ["servers/lsp/proposals/\(Self.proposal).json": draft(action, input),
-                "servers/lsp/workflows/\(name).json": signed(action)]
+        return ["servers/\(server)/proposals/\(Self.proposal).json": draft(action, input),
+                "servers/\(server)/workflows/\(name).json": signed(action, server: server, signer: people[0], servers: [server])]
     }
 
     static func link(store: String = "private-server", server: String = "lsp", proposal: String = proposal) -> URL {

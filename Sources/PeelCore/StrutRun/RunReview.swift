@@ -21,7 +21,15 @@ public struct RunReview: Sendable, Equatable, Identifiable {
     public static let margin: TimeInterval = 30
 
     public let link: RunApprovalLink
+    /// The server's own name, which is in what is signed.
     public var server: String { link.server }
+    /// What it is called on this Mac.
+    public var name: String?
+    /// The server as the person knows it, with the name that is signed when that is another.
+    public var shownServer: String {
+        guard let name, name != server else { return server }
+        return "\(name) (\(server))"
+    }
     public let title: String
     public let values: [Value]
     /// What the action does, in its author's words (`RunAction.effects`).
@@ -110,7 +118,7 @@ public struct RunReview: Sendable, Equatable, Identifiable {
     public func sign(with keeper: any ApprovalKeeper, now: @escaping @Sendable () -> Date = { Date() }) async throws -> SignedRequest {
         guard canApprove(at: now()) else { throw RunProblem.ranOut }
         let signature = try await keeper.sign(
-            Baklava.message("action", content), reason: String(localized: "approve “\(title)” on \(server)", table: "Shared")
+            Baklava.message("action", content), reason: String(localized: "approve “\(title)” on \(shownServer)", table: "Shared")
         ) { [self] key in
             // The key its permission names, and still in time, after the prompt.
             guard key == self.key else { throw RunProblem.permissionForOtherKey }

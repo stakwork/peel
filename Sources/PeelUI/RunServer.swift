@@ -64,11 +64,11 @@ public final class RunServer: Identifiable {
     }
 
     /// Whether what this Mac signs for one of the two would be taken by the
-    /// other: they go by one name, and one organization runs both.
+    /// other: they go by one name, and the same people's signatures count at both.
     public func isMistakable(for server: String, _ approval: String?) -> Bool {
         guard let approval, let key = try? approvalKey.publicKey(), let mine = own?.store ?? store, mine.covers(server: server),
               let other = try? RunStore(approval, server: server, key: key) else { return false }
-        return mine.organization == other.organization
+        return mine.isMistakable(for: other)
     }
 
     func noteApproved(_ review: RunReview) {

@@ -307,19 +307,37 @@ struct BaklavaTrust: Sendable, Equatable {
     let changes: BaklavaSigner
     /// What a runner says it obeys, by this name of it.
     let id: String
+    /// Counts an organization's records, and the id of the one before; "" in the first.
+    private let seq: Int64
+    private let prev: String
 
     init(_ json: SignedJSON) throws {
         var fields = try SignedFields(json)
         organization = try fields.string("org")
-        let version = try fields.int("v"), seq = try fields.int("seq")
+        let version = try fields.int("v")
+        seq = try fields.int("seq")
         // The first record has none before it, every other the id of one.
         let first = json.object?["prev"] == .string("")
-        if first { _ = try fields.value("prev") } else { _ = try fields.hex("prev", bytes: 32) }
+        prev = first ? "" : try fields.hex("prev", bytes: 32)
+        if first { _ = try fields.value("prev") }
         grants = try BaklavaSigner(fields.value("grants"))
         changes = try BaklavaSigner(fields.value("changes"))
         id = Baklava.id(Baklava.message("root", json))
         try fields.done()
         guard version == 1, Baklava.isName(organization), seq >= 1, (seq == 1) == first else { throw SignedJSON.Unreadable() }
+    }
+
+    /// Whether what one organization's people grant could count under both
+    /// records. Its name alone says little: anyone may pick the same one.
+    /// Says yes where it can't be told.
+    func isMistakable(for other: BaklavaTrust) -> Bool {
+        guard organization == other.organization else { return false }
+        let both = Set(grants.keys.map(\.hex)).intersection(other.grants.keys.map(\.hex))
+        if grants.isSatisfied(by: both), other.grants.isSatisfied(by: both) { return true }
+        // One organization before and after it changed its keys: whoever has the
+        // old record here may obey the new one by now. Each names only the one before.
+        let (old, new) = seq < other.seq ? (self, other) : (other, self)
+        return new.seq == old.seq + 1 ? new.prev == old.id : new.seq > old.seq
     }
 }
 

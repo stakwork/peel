@@ -108,8 +108,11 @@ public struct RunStore: Codable, Sendable, Equatable {
 
     public func covers(server: String) -> Bool { runPermission?.covers(server: server) ?? false }
 
-    /// Who runs the server: whose signature counts there.
-    public var organization: String? { trust?.organization }
+    /// Whether what is signed for one of the two could be taken by the other.
+    public func isMistakable(for other: RunStore) -> Bool {
+        guard let trust, let other = other.trust else { return false }
+        return trust.isMistakable(for: other)
+    }
 
     func check(_ permission: RunPermission, key: Data, now: Date) throws(RunProblem) {
         guard let trust else { throw .permissionNotTrusted }

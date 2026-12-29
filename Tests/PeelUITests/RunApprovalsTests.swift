@@ -384,13 +384,14 @@ struct RunApprovalsTests {
         #expect(next.shownServer == "shop")
     }
 
-    /// Two that go by one name, run by two organizations: the link names no
-    /// more than that, so the one that has the request is found, and what is
-    /// signed for it holds only there.
-    @Test func ofTwoServersByOneNameTheOneThatAskedIsFound() async throws {
+    /// Two that go by one name, run by two organizations, which may share a
+    /// name too: the link names no more than that, so the one that has the
+    /// request is found, and what is signed for it holds only there.
+    @Test(arguments: [F(org: "garden"), F(people: [F.stranger], grantSigner: F.stranger)])
+    func ofTwoServersByOneNameTheOneThatAskedIsFound(_ theirs: F) async throws {
         let approvals = RunApprovals()
         approvals.open(keeper: keeper)
-        let one = F(date: Date()), other = F(date: Date(), org: "garden")
+        let one = F(date: Date()), other = F(date: Date(), org: theirs.org, people: theirs.people, grantSigner: theirs.grantSigner)
         let (mine, first) = try await join(approvals, "lsp", one), (_, second) = try await join(approvals, "Theirs", other)
         approvals.take(F.link())
         #expect(try await settled(approvals) == .refused(RunProblem.noRequest.description))
@@ -407,6 +408,26 @@ struct RunApprovalsTests {
         // Which is why one more by that name, of an organization that is here, is none Peel adds.
         #expect(mine.isMistakable(for: "lsp", one.approval) && !mine.isMistakable(for: "lsp", other.approval))
         #expect(!mine.isMistakable(for: "shop", F(date: Date(), server: "shop").approval))
+    }
+
+    /// One organization stays one when its keys changed since the first code,
+    /// though neither permission counts under the other's record, and when what
+    /// this Mac may approve there ended.
+    @Test func aServerOfAnOrganizationThatIsHereIsKnownLater() throws {
+        let key = F.mine.publicKey.rawRepresentation, before = F(date: Date())
+        let first = try BaklavaTrust(F.trust(before.org))
+        let after = F(date: Date(), people: [F.stranger], seq: 2, prev: first.id, grantSigner: F.stranger)
+        let (old, new) = (try RunStore(before.approval, server: "lsp", key: key), try RunStore(after.approval, server: "lsp", key: key))
+        #expect(throws: BaklavaRefusal.badSignature) { try #require(old.runPermission).check(#require(new.trust), now: Date()) }
+        #expect(throws: BaklavaRefusal.badSignature) { try #require(new.runPermission).check(#require(old.trust), now: Date()) }
+        #expect(old.isMistakable(for: new) && new.isMistakable(for: old))
+
+        // Its permission is over: made two days ago, for one.
+        let long = Date(timeIntervalSinceNow: -2 * 86_400), item = F.Item()
+        try RunStore.write(RunStore(F(date: long).approval, server: "lsp", key: key, now: long), to: item)
+        let (_, server) = one(kept: item)
+        #expect(try #require(server.store?.permission).expires < Date())
+        #expect(server.isMistakable(for: "lsp", before.approval) && server.isMistakable(for: "lsp", after.approval))
     }
 
     /// A permission may name more servers than the one it came with: what is

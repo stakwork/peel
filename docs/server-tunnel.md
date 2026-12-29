@@ -41,6 +41,8 @@ and with the last one this Mac's keys. The next Connect private server then make
 - **An approval is for one server.** What is signed names the server and carries the
   permission its own people gave, so another refuses it: they trust someone else, or it is not their
   name. Two servers with one name and one organization could not tell, so Peel does not take the second.
+  One organization means the same keys, or one's trust record following the other's after a change of
+  keys. Its name alone proves nothing: two that only share a name are two, and the second gets a name on this Mac.
 - **The one server of a Peel before this** stays where it was in the Keychain, and needs no
   new code. The app that was there is its app.
 

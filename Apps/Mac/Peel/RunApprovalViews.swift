@@ -55,6 +55,8 @@ struct RunApprovalCard: View {
         .accessibilityElement(children: .contain)
         // Never taller than the window: a request scrolls inside it.
         .padding(.vertical, 24)
+        // The assistant asked for it, and Peel may be behind another app.
+        .onAppear { if model.runApprovals.isAssistants, !Offscreen.isOn { NSApp.requestUserAttention(.informationalRequest) } }
     }
 
     private var problem: String? { if case .asking(_, let problem) = stage { problem } else { nil } }
@@ -136,6 +138,7 @@ private struct RunApprovalRequest: View {
     /// What Peel itself says of the request.
     private var facts: some View {
         FactList(labelWidth: 110) {
+            if model.runApprovals.isAssistants, let name = model.agent?.name { row(String(localized: "Asked by"), name) }
             row(String(localized: "Server"), review.server)
             if !review.effects.isEmpty { row(String(localized: "What it does"), review.effects.joined(separator: "\n")) }
             if let payment = review.payment {

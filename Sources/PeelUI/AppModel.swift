@@ -478,6 +478,7 @@ public final class AppModel {
     public let runApprovals: RunApprovals
     /// The assistant looking closer at that server, for as long as the person allowed.
     public let serverLooks: ServerLooks
+    public let serverDoes: ServerDoes
     /// The proposals shown as cards: in the agent chat, Peel's own strut's
     /// and the person's on each linked box; in a tribe, under Jamie's
     /// post; as last read (`ProposalWatch`).
@@ -629,6 +630,7 @@ public final class AppModel {
         self.platform = platform
         runApprovals = RunApprovals()
         serverLooks = ServerLooks(runApprovals)
+        serverDoes = ServerDoes(runApprovals, serverLooks)
         notifier = Notifier(presence: platform.presence)
         calls = CallStore(provider: platform.calls)
         talk = TalkStore(provider: platform.calls)
@@ -1943,6 +1945,7 @@ public final class AppModel {
         boxes.sign = nil
         boxes.accountPhotoURL = nil
         serverLooks.close()
+        serverDoes.close()
         runApprovals.close()
         stadeumSignIn.close()
         stadeumSignIn.sign = nil

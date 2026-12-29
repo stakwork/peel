@@ -54,7 +54,7 @@ public struct RunReview: Sendable, Equatable, Identifiable {
         try store.check(permission, key: key, now: now())
         guard permission.covers(server: link.server) else { throw .permissionForOtherServer }
 
-        guard let draft = try await fetch("servers/\(link.server)/proposals/\(link.proposal).json") else { throw .noRequest }
+        guard let draft = try await fetch(link.key) else { throw .noRequest }
         guard let proposal = try? Proposal(draft), proposal.id == link.proposal else { throw .unreadable }
         do { try proposal.times.check(at: now()) } catch { throw error == .expired ? .ranOut : .unreadable }
 

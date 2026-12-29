@@ -10,7 +10,7 @@ enum ServerPage {
     static let title = "Your Own Server"
     static let package = "peel/your-own-server"
     /// Only read by people: strut goes by the digest.
-    static let version = "1.1.1"
+    static let version = "1.2.0"
 
     static let zip = PackageZip.make([
         "strut.yaml": Data("package: \(package)\nversion: \(version)\ndescription: How a person connects a server of their own to Peel.\n".utf8),
@@ -27,7 +27,8 @@ enum ServerPage {
     static let asking = """
         When the question is what happened or failed on the user's own server, or how something there stands, search for the page on its \
         kind of server, and ask the server itself with server/questions and server/ask before you answer. Its app and that app's steps show \
-        only part of it, so finding nothing there is no answer. Say what the server's answers don't show.
+        only part of it, so finding nothing there is no answer. Say what the server's answers don't show. To change something there, \
+        use server/do, also where that page has you give the user a link to approve: Peel asks them itself.
         """
 
     static let page = """
@@ -124,7 +125,9 @@ enum ServerPage {
           and you may then look for an hour. It changes nothing on the server. Peel shows the
           time left at the bottom, with **Stop**. Everyone let in to the server can read the
           answers there for 30 days. A job you start can look too.
-        - **Requests.** When something on the server waits for a yes, its link opens in
+        - **You changing something.** With server/do, Peel shows them exactly what would be
+          done, and it is done once they approve it with Touch ID. Every one is asked for.
+        - **Requests.** When something in the server's app waits for a yes, its button opens
           Peel, which shows it and asks for Touch ID. If Peel says one ran out and may have been
           done, look on the server's app first: asked for again, it could be done twice.
         - **Remove** beside the server forgets it on this Mac. It doesn't stop the server, and

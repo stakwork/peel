@@ -261,9 +261,9 @@ extension AppModel {
         let client = AutomationsClient(server: strut)
         if !server.given {
             try await client.setServer(code, port: port)
-            let looks = serverLooks
+            let (looks, does) = (serverLooks, serverDoes)
             looks.reader = { [weak self] in self?.reader(of: $0) }
-            let door = try await LookDoor { [weak looks] in await looks?.answer($0) ?? Data() }
+            let door = try await LookDoor(does: { [weak does] in await does?.answer($0) ?? Data() }) { [weak looks] in await looks?.answer($0) ?? Data() }
             try await client.useLookDoor(door)
             server.lookDoor = door
             // Another tunnel meanwhile: it tells strut of its own port.

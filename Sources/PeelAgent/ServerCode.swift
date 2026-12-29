@@ -129,6 +129,27 @@ public struct KeptServer: Codable, Equatable, Sendable {
         try item.read().map { try JSONDecoder().decode(KeptServer.self, from: $0) }
     }
 
+    /// What there is to connect to.
+    public enum Found {
+        case nothing
+        case server(KeptServer, ServerCode)
+        /// Something is kept, but no code: only a new one helps.
+        case noCode
+        /// It can't be read now, as while the Mac is locked. It may well be there: look again.
+        case unread
+    }
+
+    public static func find(in item: any SecretItem) -> Found {
+        do {
+            guard let kept = try existing(in: item), let text = kept.code else { return .nothing }
+            return ServerCode(text).map { .server(kept, $0) } ?? .noCode
+        } catch is DecodingError {
+            return .noCode
+        } catch {
+            return .unread
+        }
+    }
+
     public func with(code: String) -> KeptServer {
         var kept = self
         kept.code = code

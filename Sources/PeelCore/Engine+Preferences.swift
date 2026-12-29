@@ -55,6 +55,20 @@ extension Engine {
         preferencesWork.capabilities = capabilities
     }
 
+    /// The tribes whose members' links show their pages' titles and icons
+    /// (`Preference.linkPreviews`), as set here or on another device.
+    public func tribesShowingLinks() throws -> Set<String> {
+        try storage.tribesShowingLinks()
+    }
+
+    /// Lets the members' links in the tribe `chat` show their pages' titles
+    /// and icons, or stops them. A tribe this account knows only: a direct
+    /// message has its own rule (`ChatRow.loadsLinkPreviews`).
+    public func setLinkPreviews(_ on: Bool, in chat: String) throws {
+        guard chat.isPubkey, knownTribe(chat) != nil else { throw Failure.notAChat }
+        try set(.linkPreviews, on, for: chat)
+    }
+
     /// Every colour another device gave, by colour key, as `#rrggbb`
     /// (`chat_color`, import-only).
     public func syncedColours() throws -> [String: String] {

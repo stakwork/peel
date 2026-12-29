@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import os
 import Testing
 @testable import PeelAgent
 @testable import PeelCore
@@ -18,7 +19,10 @@ struct SendToolTests {
         try await withEngine { engine, storage in try await body(SphinxTools(storage: storage).send(through: engine), engine, storage) }
     }
 
-    private func withEngine(_ body: (Engine, Storage) async throws -> Void) async throws {
+    private func withEngine(
+        publishing: @escaping @Sendable (String, Data) async throws -> Void = { _, _ in },
+        _ body: (Engine, Storage) async throws -> Void
+    ) async throws {
         var setup = Storage.Commit()
         setup.settings[.balanceMsat] = "1000000"
         let storage = try registeredStorage(profile, contact: keyG, setup)
@@ -36,7 +40,7 @@ struct SendToolTests {
         ]
         _ = try storage.apply(joined)
         try storage.upsertContact(pubkey: key3G, alias: "Kate Moss")
-        try await withTestEngine(storage, on: Transport(publishing: { _, _ in })) { engine in
+        try await withTestEngine(storage, on: Transport(publishing: publishing)) { engine in
             try await body(engine, storage)
         }
     }
@@ -103,6 +107,46 @@ struct SendToolTests {
             #expect(again.cost == "Costs 5 sats. Paid from your balance.")
             #expect(try await send().text.hasPrefix("Sent to"))
             #expect(try rows(profile, "SELECT id FROM message WHERE fromMe = 1").count == 1)
+        }
+    }
+
+    /// The core sends a longer message in parts, each at the tribe's price
+    /// (the end of its topic, in msat): the card says what they come to, a
+    /// cap is held to that, and so is the send if the price rises meanwhile;
+    /// and it goes only with a balance that covers them all.
+    @Test func aLongTribeSendCostsAllItsParts() async throws {
+        let paid = OSAllocatedUnfairLock(initialState: [Int]())
+        try await withEngine(publishing: { topic, _ in
+            let parts = topic.split(separator: "/")
+            if parts.contains("send") { paid.withLock { $0.append(parts.last.flatMap { Int($0) } ?? 0) } }
+        }) { engine, storage in
+            let tools = SphinxTools(storage: storage)
+            let long: AgentKit.JSONValue = ["chat": "bitcoin devs", "text": .string(String(repeating: "word ", count: 250))]
+            let (intent, run) = try action(try await plan(tools.send(through: engine), long))
+            _ = try await run()
+            let parts = paid.withLock { $0 }
+            #expect(parts.count > 1 && Set(parts) == [3_000])
+            let cost = "\(parts.count * 3) sats, 3 sats for each of its \(parts.count) parts"
+            #expect(intent.cost == "Costs \(cost). Paid from your balance.")
+            _ = try action(try await plan(tools.send(through: engine, maxPriceSats: parts.count * 3), long))
+            let over = answer(try await plan(tools.send(through: engine, maxPriceSats: parts.count * 3 - 1), long))
+            #expect(over?.contains("it costs \(cost), over the most allowed") == true)
+
+            let (_, waiting) = try action(try await plan(tools.send(through: engine), long))
+            let raised = try #require(JSON.decode(
+                TribeInfo.self, from: #"{"pubkey":"\#(key2G)","name":"Bitcoin Devs","price_per_message":3001}"#))
+            await engine.saveRecords([raised], asked: .now)
+            await #expect(throws: (any Error).self) { try await waiting() }
+            #expect(paid.withLock { $0 } == parts)
+
+            // A balance short of all its parts pays for none of them.
+            let (text, all) = (String(repeating: "word ", count: 250), parts.count * 3_001)
+            try storage.set(String(all - 1), for: .balanceMsat)
+            await #expect(throws: Engine.Failure.insufficientBalance) { try await engine.sendText(text, to: key2G) }
+            #expect(paid.withLock { $0 } == parts)
+            try storage.set(String(all), for: .balanceMsat)
+            _ = try await engine.sendText(text, to: key2G)
+            #expect(paid.withLock { $0.dropFirst(parts.count) }.allSatisfy { $0 == 3_001 } && paid.withLock { $0.count } == parts.count * 2)
         }
     }
 
@@ -242,13 +286,16 @@ struct DeviceActionsTests {
 
     @Test func aSendShowsTodaysCardAndGoesOnceWithItsMessageRecorded() async throws {
         try await withActions { actions, cards, storage in
-            let ask = try request("s1", .object(["chat": "Kate", "text": "Running late"]), in: storage)
+            let text = "Running late: https://example.com"
+            let ask = try request("s1", .object(["chat": "Kate", "text": .string(text)]), in: storage)
             let answer = try #require(await actions.answer(ask))
             #expect(answer.status == .done && answer.text?.hasPrefix("Sent to 'Kate'") == true)
-            #expect(cards.asked.map(\.action) == ["Send to Kate"] && cards.asked.first?.content == "Running late")
-            #expect(try sent(storage) == ["Running late"])
+            #expect(cards.asked.map(\.action) == ["Send to Kate"] && cards.asked.first?.content == text)
+            #expect(try sent(storage) == [text])
             let row = try #require(try storage.deviceRequest("s1", of: "02a"))
-            #expect(row.state == .sending && row.sentUUID != nil)
+            #expect(row.state == .sending)
+            // Its links are not read by themselves, on your other devices or Kate's.
+            #expect(try storage.message(uuid: try #require(row.sentUUID), in: keyG)?.keepsLinksUnread == true)
             // The same request again (the engine never does this) cannot send.
             let again = try #require(await actions.answer(ask))
             let count = try sent(storage).count
@@ -290,6 +337,9 @@ struct DeviceActionsTests {
             _ = try await answer(actions, "a2", .object(["chat": "Kate", "text": "two"]), in: storage)
             let both = try sent(storage)
             #expect(cards.asked.count == 1 && both == ["one", "two"])
+            // No link, no mark: a longer message may pay a tribe's price twice.
+            let marked = try rows(profile, "SELECT id FROM message WHERE body LIKE '%previews%'")
+            #expect(marked.isEmpty)
 
             let tribe = try await answer(actions, "t1", .object(["chat": "Bitcoin Devs", "text": "gm", "max_price_sats": 2]), in: storage)
             #expect(tribe?.status == .failed && tribe?.error?.contains("over the most allowed (2 sats)") == true)
@@ -380,9 +430,11 @@ struct DeviceActionsTests {
         }
     }
 
-    /// A grant asked with no cap is worth what its chats cost now, so its
-    /// card says the price (the dearer tribe's; a contact costs nothing).
-    /// One whose automation strut no longer holds goes, unless just made.
+    /// A grant asked with no cap is worth what a message of 4,000 letters to
+    /// its chats costs now, all its parts, so its card says the most one may
+    /// pay (the dearer tribe's; a contact costs nothing), and that one goes.
+    /// A tribe that charges more for a message since needs a new yes. A
+    /// grant whose automation strut no longer holds goes, unless just made.
     @Test func aGrantWithNoCapTakesItsChatsPriceAndGoesWithItsAutomation() async throws {
         try await withActions { actions, cards, storage async throws in
             func approve(_ id: String, _ chats: [AgentKit.JSONValue], automation: String) async throws -> DeviceAnswer? {
@@ -392,7 +444,19 @@ struct DeviceActionsTests {
                 ]), kind: "approve", in: storage)
             }
             #expect(try await approve("p1", ["Kate", "Bitcoin Devs"], automation: "g-1")?.status == .done)
-            #expect(cards.asked.last?.cost == "Up to 3 sats a message, paid from your balance.")
+            let cap = try #require(try SendGrants(beside: actions.rules).grant(for: "g-1")?.maxPriceSats)
+            #expect(cap > 3 && cards.asked.last?.cost == "Up to \(cap) sats a message: 3 sats for a short one, more for a longer one. Paid from your balance.")
+            let longest = String(repeating: "x", count: SphinxTools.maxMessage - Message.agentPrefix.count)
+            let long: AgentKit.JSONValue = .object([
+                "chat": "Bitcoin Devs", "text": .string(longest), "automation": "g-1", "max_price_sats": .number(Double(DeviceActions.maxPriceSats)),
+            ])
+            #expect(try await answer(actions, "run-8/1", long, in: storage, for: 600)?.status == .done)
+            let raised = try #require(JSON.decode(
+                TribeInfo.self, from: #"{"pubkey":"\#(key2G)","name":"Bitcoin Devs","price_per_message":3001}"#))
+            await actions.engine.saveRecords([raised], asked: .now)
+            let short: AgentKit.JSONValue = .object(["chat": "Bitcoin Devs", "text": "gm", "automation": "g-1", "max_price_sats": 100])
+            let dearer = try await answer(actions, "run-8/2", short, in: storage, for: 600)
+            #expect(dearer?.status == .failed && dearer?.error?.contains("now charges 3.001 sats a message, and 3 sats when") == true)
             #expect(try await approve("p2", ["Kate"], automation: "g-2")?.status == .done)
             #expect(cards.asked.last?.cost == "No sats: only chats that cost nothing to post in.")
 
@@ -418,7 +482,7 @@ struct DeviceActionsTests {
             // A delete card names what goes with it, and once allowed the grant is revoked.
             let delete: AgentKit.JSONValue = .object(["intent": .object(["action": "Delete \u{201C}It\u{201D}"]), "grant": .object(["automation": "g-1"])])
             #expect(try await answer(actions, "p4", delete, kind: "approve", in: storage)?.status == .done)
-            #expect(cards.asked.last?.details.first == "It may no longer post as you to Kate and Bitcoin Devs, up to 3 sats a message.")
+            #expect(cards.asked.last?.details.first == "It may no longer post as you to Kate and Bitcoin Devs, up to \(cap) sats a message.")
             #expect(try SendGrants(beside: actions.rules).grant(for: "g-1") == nil)
             // An automation with no grant on file gets a plain card.
             let plain: AgentKit.JSONValue = .object(["intent": .object(["action": "Run it now"]), "grant": .object(["automation": "a-none"])])

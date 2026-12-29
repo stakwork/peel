@@ -116,6 +116,27 @@ it.
 A refusal is the home's own `{ error }`, after what the status means
 (`TalkRefusal`). 402 (step 3) says the balance and the minimum.
 
+## Conversations kept
+
+Since 2026-11-07 a call's words are kept as it ends, one JSON file each
+(`TalkHistoryStore`). The iPhone lists a home's in Apps, from History on a long
+press of its row, newest first; a swipe resumes or deletes one. The Mac keeps
+its calls' too, and has no screen for them yet.
+
+Since 2026-12-30 they are in the account's own folder (`Profile.talkHistory`,
+`talk/` beside its database), so Forget removes them with the rest. Builds
+before kept them in one folder for every account (`Profile.sharedTalkHistory`),
+which Forget removes too. The account opened next takes in what was said since
+it began (`Storage.began`: its oldest message but for what others wrote in a
+tribe, which sends a new member its last ones, or its folder where that is
+older); older ones, said on an account forgotten since, are removed.
+
+The files name no account, so that date is all there is to go by: an older
+account restored after another was forgotten takes in the other's as well, and
+lists those of a box both were linked to. The Mac download's "Use TestFlight
+data" and "Sign up or restore" keep that folder with the backup they make
+(`SandboxedData.backupOutside`).
+
 ## A box's home (2026-11-30)
 
 A self-hosted Stadeum box Peel is linked to ([box-link.md](box-link.md)) is a

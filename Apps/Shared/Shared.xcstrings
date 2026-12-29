@@ -36620,6 +36620,111 @@
         }
       }
     },
+    "Live location stopped: this tribe now charges more per message. Others see your last place until the time runs out." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live-Standort beendet: Dieser Tribe verlangt jetzt mehr pro Nachricht. Andere sehen deinen letzten Standort, bis die Zeit abläuft."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live location stopped: this tribe now charges more per message. Others see your last place until the time runs out."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ubicación en vivo detenida: esta tribu ahora cobra más por mensaje. Los demás verán tu última ubicación hasta que se acabe el tiempo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时位置共享已停止：此部落现已提高每条消息费用。在时间结束前，其他人仍会看到你最后的位置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即時位置分享已停止：此部落現已提高每則訊息費用。在時間結束前，其他人仍會看到你最後的位置。"
+          }
+        }
+      }
+    },
+    "%@ for each of its %lld parts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ für jeden seiner %2$lld Teile"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ for each of its %2$lld parts"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ por cada una de sus %2$lld partes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分 %2$lld 段发送，每段 %1$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分 %2$lld 段傳送，每段 %1$@"
+          }
+        }
+      }
+    },
+    "Up to %lld sats a message: %@ for a short one, more for a longer one. Paid from your balance." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis zu %1$lld sats pro Nachricht: %2$@ für eine kurze, mehr für eine längere. Bezahlt von deinem Guthaben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to %1$lld sats a message: %2$@ for a short one, more for a longer one. Paid from your balance."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta %1$lld sats por mensaje: %2$@ por uno corto, más por uno más largo. Pagado de tu saldo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每条消息最多 %1$lld sats：短消息 %2$@，越长越多。从你的余额中支付。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每則訊息最多 %1$lld sats：短訊息 %2$@，越長越多。從你的餘額中支付。"
+          }
+        }
+      }
+    },
     "Link only if you just asked for this." : {
       "extractionState" : "manual",
       "localizations" : {

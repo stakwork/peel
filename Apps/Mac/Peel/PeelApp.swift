@@ -35,6 +35,8 @@ struct PeelApp: App {
         // Then crash recording starts before anything that could crash, and
         // before the model, which reads how the last run ended.
         CrashRecorder.install()
+        // Earlier builds asked for model lists through the shared session; its cache goes.
+        Task.detached(priority: .utility) { URLCache.shared.removeAllCachedResponses() }
         _model = State(initialValue: AppModel(platform: .mac()))
         // At info and below LiveKit logs the server it connects to.
         LiveKitSDK.setLogLevel(.warning)

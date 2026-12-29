@@ -254,7 +254,7 @@ struct PaymentRow: View {
                         .padding(.vertical, 2)
                 }
                 if !message.deleted, let note = message.content?.trimmed.nilIfEmpty {
-                    MessageText(text: note, chat: message.chat)
+                    MessageText(text: note, chat: message.chat, loadsPreviews: row.loadsLinkPreviews)
                 }
                 if message.fromMe, !message.deleted {
                     switch message.delivery {

@@ -217,6 +217,19 @@ struct AuditSecretsTests {
 
     // MARK: Profiles
 
+    /// Forget on a profile in a folder of its own removes that folder and
+    /// nothing beside it: a `talk_history` two folders up is someone else's.
+    @Test func forgetNeverReachesOutsideAProfileInAFolderOfItsOwn() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "forget-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appending(path: "a/me")
+        let beside = root.appending(path: "talk_history")
+        for folder in [directory, beside] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try Profile(developmentAt: directory).delete()
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+        #expect(FileManager.default.fileExists(atPath: beside.path))
+    }
+
     /// The app's account and the harness's never share a folder or a store,
     /// and no app profile can be named after the harness's folder.
     @Test func developmentProfilesLiveApartFromTheApps() throws {
@@ -224,6 +237,12 @@ struct AuditSecretsTests {
         let development = try Profile(name: "default", kind: .development)
         #expect(app.directory != development.directory)
         #expect(development.directory.path.hasSuffix("/Peel/dev/default"))
+        // What earlier builds of the app kept beside `Peel`, and Forget removes: never the app's from here.
+        #expect(app.sharedTalkHistory == .applicationSupportDirectory.appending(path: "talk_history"))
+        #expect(development.sharedTalkHistory?.path.hasSuffix("/Peel/talk_history") == true)
+        // A profile in a folder of its own, as the tests make: none, so Forget never reaches outside it.
+        #expect(Profile(developmentAt: URL(filePath: "/tmp/a/b/me")).sharedTalkHistory == nil)
+        #expect(Profile(developmentAt: URL(filePath: "/tmp/a/Peel/me")).sharedTalkHistory?.path == "/tmp/a/talk_history")
         #expect(app.requiresPIN)
         #expect(!development.requiresPIN)
         #expect(development.secrets is FileSecretStore)

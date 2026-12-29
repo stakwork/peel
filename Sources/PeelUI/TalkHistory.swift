@@ -1,4 +1,5 @@
 import Foundation
+import PeelCore
 
 /// A Talk session saved to disk after a call ends.
 public struct TalkSavedSession: Identifiable, Codable, Sendable {
@@ -12,40 +13,27 @@ public struct TalkSavedSession: Identifiable, Codable, Sendable {
     public var preview: String? { lines.first?.text }
 }
 
-/// Reads and writes saved Talk sessions to
-/// `<Application Support>/talk_history/<homeId>_<ISO8601>.json`.
-public enum TalkHistoryStore {
+/// Reads and writes saved Talk sessions, one JSON file each
+/// (`<homeId>_<ISO8601>.json`) in the account's own folder
+/// (`Profile.talkHistory`), so they go with the account.
+public struct TalkHistoryStore: Sendable {
+    private let folder: URL
 
-    // MARK: - Directory
-
-    static func directory() -> URL? {
-        guard let support = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-        else { return nil }
-        let dir = support.appendingPathComponent("talk_history", isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        } catch {
-            return nil
-        }
-        return dir
+    init(folder: URL) {
+        self.folder = folder
     }
 
     // MARK: - Writing
 
-    /// Saves `transcript` for `homeId` to a timestamped JSON file.
-    /// Called from a background task; never throws.
-    public static func save(transcript: TalkTranscript, homeId: String, homeName: String) {
-        guard let dir = directory(), !transcript.lines.isEmpty else { return }
+    /// Saves `transcript` for `homeId` to a timestamped JSON file. Never throws.
+    func save(transcript: TalkTranscript, homeId: String, homeName: String) {
+        guard !transcript.lines.isEmpty else { return }
         let date = Date()
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        // Sanitise homeId: replace characters that are not safe in a filename.
-        let safeId = homeId.replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: ":", with: "_")
         let timestamp = formatter.string(from: date)
             .replacingOccurrences(of: ":", with: "-")
-        let filename = "\(safeId)_\(timestamp).json"
+        let filename = "\(Self.safeName(homeId))_\(timestamp).json"
         let session = TalkSavedSession(
             id: UUID().uuidString,
             homeId: homeId,
@@ -56,35 +44,69 @@ public enum TalkHistoryStore {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         guard let data = try? encoder.encode(session) else { return }
-        let url = dir.appendingPathComponent(filename)
-        try? data.write(to: url, options: .atomic)
+        makeFolder()
+        try? data.write(to: folder.appendingPathComponent(filename), options: .atomic)
+    }
+
+    /// Removes one session for good.
+    public func delete(_ session: TalkSavedSession) {
+        for saved in saved(for: session.homeId) where saved.session.id == session.id {
+            try? FileManager.default.removeItem(at: saved.file)
+        }
+    }
+
+    /// Brings in what builds before 2026-12-30 kept in one folder for every
+    /// account (`Profile.sharedTalkHistory`), and removes that folder. Sessions
+    /// from before the account `began` were said on one forgotten since: they go
+    /// too. A file that cannot be read or moved now stays for the next time.
+    func take(from shared: URL, since began: () throws -> Date?) {
+        guard let files = try? Self.files(in: shared), let began = try? began() else { return }
+        makeFolder()
+        for file in files {
+            guard let data = try? Data(contentsOf: file) else { continue }
+            if let session = Self.session(data), session.date >= began {
+                try? FileManager.default.moveItem(at: file, to: folder.appendingPathComponent(file.lastPathComponent))
+            } else {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
+        if (try? Self.files(in: shared))?.isEmpty == true { try? FileManager.default.removeItem(at: shared) }
+    }
+
+    /// Never the folders above: an account being removed must not come back as a transcript.
+    private func makeFolder() {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     }
 
     // MARK: - Reading
 
     /// All saved sessions for `homeId`, newest first.
-    public static func sessions(for homeId: String) -> [TalkSavedSession] {
-        guard let dir = directory() else { return [] }
-        let files: [URL]
-        do {
-            files = try FileManager.default.contentsOfDirectory(
-                at: dir, includingPropertiesForKeys: nil)
-        } catch {
-            return []
-        }
-        let safeId = homeId.replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: ":", with: "_")
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return files
-            .filter { $0.lastPathComponent.hasPrefix("\(safeId)_") && $0.pathExtension == "json" }
-            .compactMap { url -> TalkSavedSession? in
-                guard let data = try? Data(contentsOf: url) else { return nil }
-                return try? decoder.decode(TalkSavedSession.self, from: data)
-            }
+    public func sessions(for homeId: String) -> [TalkSavedSession] {
+        saved(for: homeId).map(\.session).sorted { $0.date > $1.date }
+    }
+
+    private func saved(for homeId: String) -> [(file: URL, session: TalkSavedSession)] {
+        ((try? Self.files(in: folder)) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix("\(Self.safeName(homeId))_") && $0.pathExtension == "json" }
+            .compactMap { file in (try? Data(contentsOf: file)).flatMap(Self.session).map { (file, $0) } }
             // A file name is the id made safe, so two ids may share a prefix
             // (`box:https://a.example` and `box:https://a.example/lab`).
-            .filter { $0.homeId == homeId }
-            .sorted { $0.date > $1.date }
+            .filter { $0.session.homeId == homeId }
+    }
+
+    private static func files(in folder: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+    }
+
+    private static func session(_ data: Data) -> TalkSavedSession? {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(TalkSavedSession.self, from: data)
+    }
+
+    /// `homeId` with the characters that are not safe in a filename replaced.
+    private static func safeName(_ homeId: String) -> String {
+        homeId.replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: ":", with: "_")
     }
 }

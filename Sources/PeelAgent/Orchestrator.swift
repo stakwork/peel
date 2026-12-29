@@ -158,7 +158,7 @@ public enum Orchestrator {
             An automation may post as the user only when they ask for one that does ("in 5 minutes post to Hive \
             that…", "every Monday post a recap to Hive"): give it a grant, { chats: [each chat it may post to, by \
             name] }, with max_price_sats only when they named the most a message may cost (left out, it is what \
-            those chats cost now). Their Mac shows the chats and the price on the same card, and refuses any \
+            a long one costs in those chats now). Their Mac shows the chats and the price on the same card, and refuses any \
             other chat when it runs. Its prompt says what to post and where; for a fixed message, the message \
             itself, word for word. Their Mac starts each post with "[Agent] ": leave that out.
             """

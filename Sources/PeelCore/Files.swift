@@ -20,6 +20,28 @@ public enum ImageDecoding {
         source(file).flatMap { thumbnail($0, maxPixels: maxPixels) }
     }
 
+    /// The formats sites have icons in: the only ones decoded for `icon`.
+    private static let iconTypes: [UTType] = [.png, .ico, .jpeg, .gif, .webP]
+    /// The longest side an icon's picture may have; no site's needs more.
+    static let iconSide = 2048
+
+    /// A web page's icon, at most `maxPixels` on its long side: of the sizes
+    /// an .ico holds, the smallest that covers it, else the largest. Nil when
+    /// it is no such picture, or a larger one than `iconSide`.
+    static func icon(_ data: Data, maxPixels: Int) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }), iconTypes.contains(type) else { return nil }
+        let sizes = (0..<min(CGImageSourceGetCount(source), 32)).compactMap { index -> (index: Int, side: Int)? in
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
+            guard let width = properties?[kCGImagePropertyPixelWidth] as? Int,
+                  let height = properties?[kCGImagePropertyPixelHeight] as? Int,
+                  max(width, height) <= iconSide else { return nil }
+            return (index, max(width, height))
+        }
+        let best = sizes.filter { $0.side >= maxPixels }.min { $0.side < $1.side } ?? sizes.max { $0.side < $1.side }
+        return best.flatMap { CGImageSourceCreateThumbnailAtIndex(source, $0.index, options(maxPixels)) }
+    }
+
     /// The most source pixels decoded for a still in a format ImageIO
     /// scales while it decodes (JPEG, HEIC): a 200 MP phone photo or a
     /// long panorama costs about what its smaller decode does.

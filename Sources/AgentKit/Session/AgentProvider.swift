@@ -249,24 +249,29 @@ public enum ProviderModels {
         }
     }
 
-    /// The request for `provider`'s model list.
+    /// The request for `provider`'s model list. Its key goes in a header, never
+    /// in the address, which logs and error messages keep.
     public static func request(for provider: AgentProvider) -> URLRequest? {
         let base = (provider.baseURL?.isEmpty == false ? provider.baseURL! : provider.style.defaultBaseURL)
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard var components = URLComponents(string: base + "/models") else { return nil }
-        var headers = provider.headers
+        var headers: [String: String] = [:]
+        let key = provider.apiKey.isEmpty ? nil : provider.apiKey
         switch provider.style {
         case .anthropic:
-            headers["x-api-key"] = provider.apiKey
+            headers["x-api-key"] = key
             headers["anthropic-version"] = "2023-06-01"
         case .google:
-            components.queryItems = [URLQueryItem(name: "key", value: provider.apiKey), URLQueryItem(name: "pageSize", value: "200")]
+            headers["x-goog-api-key"] = key
+            components.queryItems = [URLQueryItem(name: "pageSize", value: "200")]
         case .openai, .openrouter:
-            if !provider.apiKey.isEmpty { headers["Authorization"] = "Bearer \(provider.apiKey)" }
+            headers["Authorization"] = key.map { "Bearer \($0)" }
         }
         guard let url = components.url else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 15)
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        // Then the person's own, which win, as in strut, however their names are cased.
+        for (name, value) in provider.headers { request.setValue(value, forHTTPHeaderField: name) }
         return request
     }
 
@@ -290,8 +295,27 @@ public enum ProviderModels {
         return Array(Set(ids)).sorted()
     }
 
+    /// No cache and no cookies: a request carries the person's key, which
+    /// belongs in the Keychain alone. And no redirects, which would take the
+    /// key's header to whatever host they name.
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+    }()
+
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
+    }
+
     /// Asks the service. Throws when it refuses (a wrong key, a service with no list).
-    public static func fetch(for provider: AgentProvider, session: URLSession = .shared) async throws -> [String] {
+    public static func fetch(for provider: AgentProvider) async throws -> [String] {
         guard let request = request(for: provider) else { throw Failure.unreadable }
         let (data, response) = try await session.data(for: request)
         if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) { throw Failure.refused(status) }

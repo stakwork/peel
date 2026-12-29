@@ -37,6 +37,18 @@ struct SandboxedDataTests {
                 .write(to: prefs.appending(path: "\(bundleID).plist"))
         }
 
+        /// What another build's Talk kept, beside its folder.
+        var talk: URL { url.appending(path: "Library/Application Support/talk_history") }
+
+        /// Another build's account outside, and a conversation of it.
+        func holdOtherData() throws {
+            for folder in [outside.appending(path: "default"), talk] {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            }
+            try Data("other-db".utf8).write(to: outside.appending(path: "default/peel.sqlite"))
+            try Data("said".utf8).write(to: talk.appending(path: "one.json"))
+        }
+
         func bringOut(othersRunning: Bool = false, hasAccount: Bool = false) throws -> Bool {
             try SandboxedData.bringOut(
                 home: url, bundleID: bundleID, defaults: defaults,
@@ -234,18 +246,20 @@ struct SandboxedDataTests {
     }
 
     /// "Use TestFlight data" backs up the conflicting outside folder to a
-    /// timestamped sibling, migrates TestFlight's data cleanly, and marks done.
+    /// timestamped sibling, with the conversations its Talk kept beside it,
+    /// migrates TestFlight's data cleanly, and marks done.
     @Test func useTestFlightDataBacksUpOutsideAndMigrates() throws {
         let home = try Home()
         defer { home.remove() }
-        try FileManager.default.createDirectory(at: home.outside.appending(path: "default"), withIntermediateDirectories: true)
-        try Data("other-db".utf8).write(to: home.outside.appending(path: "default/peel.sqlite"))
+        try home.holdOtherData()
 
         let backup = try SandboxedData.useTestFlightData(
             home: home.url, bundleID: home.bundleID, defaults: home.defaults, othersRunning: false
         )
         #expect(backup.lastPathComponent.hasPrefix("Peel.backup-"))
         #expect(FileManager.default.contents(atPath: backup.appending(path: "default/peel.sqlite").path) == Data("other-db".utf8))
+        #expect(FileManager.default.contents(atPath: backup.appending(path: "talk_history/one.json").path) == Data("said".utf8))
+        #expect(!FileManager.default.fileExists(atPath: home.talk.path))
         #expect(FileManager.default.contents(atPath: home.outside.appending(path: "default/peel.sqlite").path) == Data("db".utf8))
         #expect(FileManager.default.fileExists(atPath: home.outside.appending(path: SandboxedData.markerFile).path))
         #expect(home.defaults.bool(forKey: SandboxedData.doneKey))
@@ -257,13 +271,14 @@ struct SandboxedDataTests {
     @Test func startFreshBacksUpOutsideClearsKeychainAndMarksDone() throws {
         let home = try Home()
         defer { home.remove() }
-        try FileManager.default.createDirectory(at: home.outside.appending(path: "default"), withIntermediateDirectories: true)
-        try Data("other-db".utf8).write(to: home.outside.appending(path: "default/peel.sqlite"))
+        try home.holdOtherData()
         let wiper = Wiper()
 
         let backup = try SandboxedData.startFresh(home: home.url, defaults: home.defaults, wiper: wiper)
         #expect(backup.lastPathComponent.hasPrefix("Peel.backup-"))
         #expect(FileManager.default.contents(atPath: backup.appending(path: "default/peel.sqlite").path) == Data("other-db".utf8))
+        #expect(FileManager.default.contents(atPath: backup.appending(path: "talk_history/one.json").path) == Data("said".utf8))
+        #expect(!FileManager.default.fileExists(atPath: home.talk.path))
         #expect(wiper.wipes == 1)
         #expect(FileManager.default.fileExists(atPath: home.outside.appending(path: SandboxedData.markerFile).path))
         #expect(!FileManager.default.fileExists(atPath: home.outside.appending(path: "default/peel.sqlite").path))

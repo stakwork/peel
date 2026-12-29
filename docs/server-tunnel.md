@@ -31,12 +31,13 @@ and with the last one this Mac's keys. The next Connect private server then make
 
 - **A name.** A server goes by its own name. When another here has that one already, Peel
   asks what to call it on this Mac. That name is what every screen, the approval, Touch ID
-  and the assistant say; what is signed has the server's own.
+  and the assistant say; what is signed has the server's own, which the approval and Touch ID show beside it.
 - **The same server twice** is refused, by the key it signs with.
 - **An app reaches one server at a time**: the one it was added at (`ServerList`). Another
   server that has the same app says which one it works with now, and **Use here** moves it.
   The panel of Add app… says what it stops working with. After its server is removed an
-  app reaches none, until the person adds it at another.
+  app reaches none, until the person adds it at another. An app that is replaced at another server,
+  or may still be going in, is not given back to its first one.
 - **An approval is for one server.** What is signed names the server and carries the
   permission its own people gave, so another refuses it: they trust someone else, or it is not their
   name. Two servers with one name and one organization could not tell, so Peel does not take the second.
@@ -66,7 +67,8 @@ app page > strut > 127.0.0.1:port > peel-tunnel == WireGuard ==> the server's do
   key, tunnel: { address, peer, endpoint }, approval?, app? }`; `approval` is
   docs/strut-run.md's, and `app` the digest of the server's app, 64 hex. strut gets it as the secret
   `RUNNER_CONNECTION`, with `url` at the tunnel's port and none of the last three, for the one app that
-  reaches that server (strut's `PUT /packages/<app>/secrets/<name>`): no other app can read it. The port
+  reaches that server (strut's `PUT /packages/<app>/secrets/<name>`): strut gives it to no other app. That keeps
+  apart apps that play by its rules. An app's code runs in strut itself, so one that means harm could get at more: Add app says to trust who made it. The port
   is new each time, so the secret is written on each start, and taken out while
   there is no tunnel, also when this start can't open one: another program could
   have the old port by then. Once each time strut starts, Peel takes out all it had

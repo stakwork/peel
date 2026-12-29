@@ -102,7 +102,7 @@ private struct ServerRows: View {
                     } else if [.refused, .silent].contains(server.status) {
                         Button("Show the line") { model.showServerLine(server) }.buttonStyle(.peel(.outline))
                     }
-                    AddAppButton(place: .server(server.id), server: server)
+                    AddAppButton(server: server)
                 }
                 InlineConfirm(trigger: String(localized: "Remove"), prompt: String(localized: "Remove \(server.name)?"),
                               explanation: ServerWords.removing(server.owner?.setup, listed: true),

@@ -151,17 +151,16 @@ struct ServerTests {
     /// The person sends one key, whichever server it is for: the next one's place starts with it.
     @Test func everyServerKnowsThisMacByOneKey() throws {
         let (first, second, locked) = (MemoryItem(), MemoryItem(), MemoryItem())
-        #expect(try KeptServer.macKey(in: []) == nil)
-        let made = try #require(try KeptServer.macKey(in: [first]))
+        let made = try KeptServer.macKey(in: first)
         try made.with(code: "a code").keep(in: first)
-        let next = try #require(try KeptServer.macKey(in: [second, first]))
+        let next = try KeptServer.macKey(in: second, [first])
         #expect(try next.publicKey() == made.publicKey() && next.code == nil)
         #expect(second.value == nil)
         // One that holds no key is passed over; one that can't be read now may hold it.
         try second.write(Data("?".utf8))
-        #expect(try KeptServer.macKey(in: [second, first])?.publicKey() == made.publicKey())
+        #expect(try KeptServer.macKey(in: second, [first]).publicKey() == made.publicKey())
         locked.locked = true
-        #expect(throws: (any Error).self) { try KeptServer.macKey(in: [locked, first]) }
+        #expect(throws: (any Error).self) { try KeptServer.macKey(in: locked, [first]) }
     }
 
     /// strut gets a server's code for the one app that reaches it, never for
@@ -170,7 +169,7 @@ struct ServerTests {
         let calls = OSAllocatedUnfairLock(initialState: [(line: String, value: String?)]())
         let strut = try await HTTPStub { _, request in
             let parts = request.components(separatedBy: "\r\n\r\n"), line = parts[0].split(separator: " ").prefix(2).joined(separator: " ")
-            if line == "GET /packages" {
+            if line == "GET /packages?light=1" {
                 return (200, #"{"packages":[{"package":"acme/node","version":"1","digest":"sha256:01","secrets":["RUNNER_CONNECTION"]},{"package":"acme/notes","secrets":[]}]}"#)
             }
             let body = try? JSONSerialization.jsonObject(with: Data(parts[1].utf8)) as? [String: String]

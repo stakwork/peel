@@ -23,6 +23,8 @@ final class ServersState {
     @ObservationIgnored var isClear = false
     /// Where strut's steps ask for a closer look at any of them.
     @ObservationIgnored var lookDoor: LookDoor?
+    /// The apps for a server strut has, as last read.
+    @ObservationIgnored var installed: [ServerApp] = []
     /// Apps going from one server to another: they reach none meanwhile.
     @ObservationIgnored var moving: Set<String> = []
     @ObservationIgnored var again: Task<Void, Never>?
@@ -41,6 +43,11 @@ final class ServersState {
         try await mine.value
     }
 
+    /// The server `package` reaches, while it is here.
+    func reached(by package: String) -> ServerState? {
+        kept?.server(of: package).flatMap { one in all.first { $0.id == one.id } }
+    }
+
     func close() {
         all.forEach { $0.close() }
         all = []
@@ -49,6 +56,7 @@ final class ServersState {
         kept = nil
         isClear = false
         lookDoor = nil
+        installed = []
         moving = []
         publicKey = nil
         adding = false
@@ -62,14 +70,14 @@ final class ServerState: Identifiable {
     enum Status { case connecting, connected, refused, silent }
 
     /// Where its items are kept (`ServerList`).
-    let id: String
+    var id: String { run.id }
     /// Approving there, and the assistant looking closer.
     let run: RunServer
     var code: ServerCode?
     var status = Status.connecting
     /// The app that reaches it.
     var app: ServerApp?
-    /// Its app is here and reaches another server, `name` when that one is still here.
+    /// Its app is here and reaches another server, `name`, or none.
     var elsewhere: (app: ServerApp, name: String?)?
     /// The code just pasted names an app: offered once, where the server shows, when it answers.
     var offersApp = false
@@ -91,7 +99,7 @@ final class ServerState: Identifiable {
     /// The connecting under way, and which one it is: an older one's end changes nothing.
     @ObservationIgnored var opening: Task<Void, Never>?
 
-    init(_ id: String, _ run: RunServer) { (self.id, self.run) = (id, run) }
+    init(_ run: RunServer) { self.run = run }
 
     /// What the person knows it by: its name, and before it has one, where it is.
     var name: String { run.name ?? owner?.setup?.place ?? String(localized: "Private server") }
@@ -118,7 +126,8 @@ extension AppModel {
     /// This Mac's keys for its servers, kept from the first time they show.
     func prepareServer() {
         do {
-            guard let key = try macKey()?.publicKey() else { return }
+            guard let profile else { return }
+            let key = try macKey(in: profile).publicKey()
             // Without the second it can still look.
             servers.publicKey = key
             servers.publicKey = try "\(key):\(runApprovals.makeKey().hex)"
@@ -128,9 +137,9 @@ extension AppModel {
     }
 
     /// This Mac's key for the tunnels. Before there is a server it is where the first one's code will be.
-    private func macKey() throws -> KeptServer? {
-        guard let profile else { return nil }
-        return try KeptServer.macKey(in: (servers.all.isEmpty ? [""] : servers.all.map(\.id)).map(profile.server))
+    private func macKey(in profile: Profile) throws -> KeptServer {
+        let ids = servers.all.map(\.id)
+        return try KeptServer.macKey(in: profile.server(ids.first ?? ""), ids.dropFirst().map(profile.server))
     }
 
     /// Kept first, held after: what an app reaches now is what the next launch reads.
@@ -149,24 +158,15 @@ extension AppModel {
         servers.isClear = false
         if servers.kept == nil {
             do {
-                var kept = try ServerList.read(profile.servers)
+                let kept = try ServerList.read(profile.servers)
+                servers.kept = kept
                 for id in kept.servers.map(\.id) {
-                    let owner = ServerOwner(profile, id)
-                    // One that was being added or removed when Peel quit: nothing is left of it.
-                    if case .nothing = KeptServer.find(in: profile.server(id)), owner.setup == nil, owner.problem == nil {
-                        kept.remove(id)
-                        // The first one's place keeps this Mac's key, which may have been given out already.
-                        if !id.isEmpty {
-                            try? runApprovals.remove(id, andKey: false)
-                            try? profile.server(id).delete()
-                        }
-                        continue
-                    }
-                    let server = ServerState(id, runApprovals.server(id, in: profile))
+                    let server = ServerState(runApprovals.server(id, in: profile)), owner = ServerOwner(profile, id)
                     server.owner = owner
                     servers.all.append(server)
+                    // One that was being added or removed when Peel quit: nothing is left of it.
+                    if case .nothing = KeptServer.find(in: profile.server(id)), owner.setup == nil, owner.problem == nil { drop(server) }
                 }
-                servers.kept = kept
                 servers.problem = nil
             } catch {
                 // As a Mac that wakes locked: strut forgets them all, and it is tried again until it isn't.
@@ -324,7 +324,7 @@ extension AppModel {
     }
 
     /// What became of a code the person pasted.
-    enum CodeTaken: Equatable {
+    enum CodeTaken {
         case kept
         /// Another server here goes by its name: the person says what to call this one.
         case nameTaken
@@ -343,7 +343,7 @@ extension AppModel {
     /// Keeps the code a server gave: one more server, or with `server` its next code.
     func addServer(_ text: String, name: String? = nil, for server: ServerState? = nil) -> CodeTaken {
         guard let code = ServerCode(text) else { return .refused(String(localized: "That is not a whole code. Copy it again.")) }
-        guard let profile, let kept = servers.kept, server != nil || takesAnother else {
+        guard let profile, servers.kept != nil, server != nil || takesAnother else {
             return .refused(String(localized: "Peel is still starting. Try again in a moment."))
         }
         // One set up here takes no code this way, not even while it can't be read.
@@ -353,28 +353,47 @@ extension AppModel {
                 return .refused(owner.problem ?? String(localized: "Remove your server first."))
             }
         }
-        if let problem = clash(code, with: server) { return .refused(problem) }
-        let given = name ?? server.flatMap { kept[$0.id]?.name }
-        guard let called = freeName(given ?? code.server, for: server) else { return .nameTaken }
-        var new: ServerState?
-        do {
-            if server == nil { new = try newServer() }
-            guard let server = server ?? new else { return .refused(String(localized: "Peel is still starting. Try again in a moment.")) }
-            try server.run.set(code.approval, server: code.server)
-            try keepServers { $0.rename(server.id, called == code.server ? nil : called) }
-            try KeptServer.read(in: profile.server(server.id)).with(code: text).keep(in: profile.server(server.id))
+        return take(code, name: name, for: server) { [self] server in
+            let item = profile.server(server.id)
+            var before: String?
+            if case .server(_, let old) = KeptServer.find(in: item) { before = old.server }
+            try server.run.set(code.approval, server: code.server, before: before)
+            try KeptServer.read(in: item).with(code: text).keep(in: item)
             servers.adding = false
             server.renewing = false
             server.offersApp = code.app != nil
             // What the code before it offered.
             if addingApp.place == .server(server.id), !addingApp.working { addingApp.close() }
+        }
+    }
+
+    /// The code the line of a server set up here ended with.
+    func takeServerCode(_ text: String, name: String? = nil, for server: ServerState) -> CodeTaken {
+        guard let code = ServerCode(text) else { return .refused(String(localized: "That is not a whole code. Copy it again.")) }
+        return take(code, name: name, for: server) { try $0.owner?.take(code: text) }
+    }
+
+    /// `code` for `server`, or for one more: refused or kept by `keep`, then connected.
+    private func take(_ code: ServerCode, name: String?, for server: ServerState?, keep: (ServerState) throws -> Void) -> CodeTaken {
+        if let problem = clash(code, with: server) { return .refused(problem) }
+        let given = name ?? server.flatMap { servers.kept?[$0.id]?.name }
+        guard let called = freeName(given ?? code.server, for: server) else { return .nameTaken }
+        do {
+            let taking = try server ?? newServer()
+            do {
+                try keep(taking)
+                try keepServers { $0.rename(taking.id, called == code.server ? nil : called) }
+            } catch {
+                if server == nil { drop(taking) }
+                throw error
+            }
             // An hour, and a question, were for the one before.
-            server.run.looks.change()
-            connectServer(server)
+            taking.run.looks.change()
+            connectServer(taking)
             return .kept
         } catch {
-            if let new { drop(new) }
-            if let problem = error as? RunProblem { return .refused(problem.description) }
+            // What is wrong with the code, in its own words.
+            if error is RunProblem || error is ServerProblem { return .refused(PeelError.noted(error)) }
             return .refused(PeelError.noted(error, couldNot: String(localized: "keep the code")))
         }
     }
@@ -387,7 +406,8 @@ extension AppModel {
     private func clash(_ code: ServerCode, with server: ServerState?) -> String? {
         for other in servers.all where other !== server {
             if other.code?.signKey == code.signKey { return String(localized: "You already have this server: \(other.name).") }
-            if other.run.isMistakable(for: code.server, code.approval) {
+            // One permission may name several servers: what is signed counts only on the one it is for.
+            if other.code.map({ $0.server == code.server }) ?? true, other.run.isMistakable(for: code.server, code.approval) {
                 return String(localized: "You already have a server named \(code.server) from the same organization.")
             }
         }
@@ -403,11 +423,12 @@ extension AppModel {
 
     /// A place for one more, with this Mac's key in it. Listed before anything
     /// is kept there: what is nowhere on the list would never be removed.
-    private func newServer() throws -> ServerState? {
-        guard let profile, servers.kept != nil, let key = try macKey() else { return nil }
+    private func newServer() throws -> ServerState {
+        guard let profile, servers.kept != nil else { throw PeelError(String(localized: "Peel is still starting. Try again in a moment.")) }
+        let key = try macKey(in: profile)
         var id = ""
         try keepServers { id = $0.add() }
-        let server = ServerState(id, runApprovals.server(id, in: profile))
+        let server = ServerState(runApprovals.server(id, in: profile))
         servers.all.append(server)
         do { try key.keep(in: profile.server(id)) } catch {
             drop(server)
@@ -445,6 +466,31 @@ extension AppModel {
 
     // MARK: One set up from here
 
+    /// Set up a server: makes the line from the app that was picked. Nil when done; else why not.
+    func startServer(at typed: String) -> String? {
+        guard let app = addingApp.app, let file = addingApp.sets else { return ServerProblem.noFile.description }
+        guard let place = ServerPlace(typed) else { return ServerProblem.badAddress.description }
+        guard takesAnother else { return String(localized: "Peel is still starting. Try again in a moment.") }
+        do {
+            let server = try newServer()
+            do {
+                try server.owner?.start(app, addingApp.file, sets: file, at: place)
+                // Picked for this server: its own, unless it reaches another already.
+                let isFree = servers.reached(by: app.package) == nil
+                try keepServers { if isFree { $0.use(app.package, on: server.id) } else { $0.note(app.package, for: server.id) } }
+            } catch {
+                drop(server)
+                throw error
+            }
+            addingApp.close()
+            // No code yet: strut forgets what it had of the last time, so that there can be another.
+            connectServer(server)
+            return nil
+        } catch {
+            return PeelError.noted(error, couldNot: String(localized: "make the line"))
+        }
+    }
+
     /// Reads what is kept of `server`, if it was set up here; again while there is none.
     func readServerOwner(_ server: ServerState) {
         guard let profile, server.owner?.setup == nil else { return }
@@ -465,17 +511,13 @@ extension AppModel {
         // Another tunnel meanwhile: it tells strut of its own port.
         guard server.owner === owner, server.tunnel?.port == port else { return }
         offerApprovals(server, code, port: port)
-        if owner.setup?.stage == .app {
+        // An app that is here and reaches another server stays there, until the person says otherwise (`useApp`).
+        if let setup = owner.setup, setup.stage == .app, !isElsewhere(setup.package, than: server) {
             // The server is fine without it: the tunnel stays, and it is tried again with the next look.
             do {
                 let file = try owner.waitingApp()
                 let app = try await client.readApp(file)
-                if let user = servers.kept?.server(of: app.package), user.id != server.id {
-                    // It reaches another server, until the person says otherwise.
-                    try keepServers { $0.note(app.package, for: server.id) }
-                } else {
-                    try await moveApp(app.package, to: server, on: client) { if !app.isHere { try await client.addApp(file, app) } }
-                }
+                try await moveApp(app.package, to: server, on: client) { if !app.isHere { try await client.addApp(file, app) } }
                 guard server.owner === owner else { return }
                 try owner.addedApp(file)
                 try await readServerApps(client)
@@ -498,10 +540,19 @@ extension AppModel {
         }
     }
 
+    /// Its requests are approved through the tunnel: with the key it obeys, when it was set up here.
+    private func offerApprovals(_ server: ServerState, _ code: ServerCode, port: Int) {
+        server.run.door = code.door(port: port)
+        server.run.own = server.owner.flatMap { owner in
+            owner.setup.map { RunServer.Own(store: $0.store(through: nil), keeper: owner.approvalKeeper) { [weak owner] in owner?.noteApproved($0) } }
+        }
+    }
+
     /// strut's steps can ask about any server, through one door.
     private func openLookDoor(_ client: AutomationsClient) async throws {
-        try await servers.inTurn { [servers, runApprovals, serverDoes] in
+        try await servers.inTurn { [weak self, servers, runApprovals, serverDoes] in
             guard servers.lookDoor == nil, servers.all.contains(where: { $0.tunnel?.port != nil }) else { return }
+            runApprovals.reader = { [weak self] in self?.reader(of: $0) }
             let door = try await LookDoor(does: { [weak serverDoes] in await serverDoes?.answer($0) ?? Data() }) { [weak runApprovals] in
                 await runApprovals?.answer($0) ?? Data()
             }
@@ -526,35 +577,43 @@ extension AppModel {
         }
     }
 
-    /// Looks up which app each server has. One nobody added for a server goes
-    /// to the only one there is; with more of them, the person says which.
+    /// The app `server`'s code names. Not for one set up from here: its code is the server's own word.
+    func named(by server: ServerState) -> String? { server.owner?.setup == nil ? server.code?.app : nil }
+
+    /// `package` is here and reaches another server than `server`.
+    private func isElsewhere(_ package: String, than server: ServerState) -> Bool {
+        guard let user = servers.reached(by: package), user !== server else { return false }
+        return servers.installed.contains { $0.package == package }
+    }
+
+    /// Looks up which app each server has.
     func readServerApps(_ client: AutomationsClient) async throws {
         let installed = try await client.serverApps()
-        if servers.all.count == 1, let only = servers.all.first {
-            try keepServers { kept in
-                for app in installed where !kept.knows(app.package) { kept.use(app.package, on: only.id) }
-            }
-        }
+        servers.installed = installed
+        try keepServers { $0.adopt(installed.map(\.package)) }
         guard let kept = servers.kept else { return }
         for server in servers.all {
-            let mine = installed.filter { kept.server(of: $0.package)?.id == server.id }
+            let mine = installed.filter { kept.server(of: $0.package)?.id == server.id }, named = named(by: server)
             // Of several, the one its code names.
-            server.app = mine.first { $0.digest == server.code?.app } ?? mine.first
-            let other = server.app != nil ? nil : installed.first { $0.digest == server.code?.app }
-                ?? installed.first { kept[server.id]?.apps.contains($0.package) == true }
-            server.elsewhere = other.map { app in
-                (app, servers.all.first { $0.id == kept.server(of: app.package)?.id }?.name)
+            server.app = mine.first { $0.digest == named } ?? mine.first
+            // With a code that names one, only that very one: another by its name may be anyone's.
+            let other = server.app != nil ? nil : installed.first {
+                named == nil ? kept[server.id]?.apps.contains($0.package) == true : $0.digest == named
             }
+            server.elsewhere = other.map { ($0, servers.reached(by: $0.package)?.name) }
         }
     }
 
     /// `package` reaches `server` once `change` is done, and none until then:
-    /// the server it reached is taken from it first. If that fails, it gets it back.
+    /// the server it reached is taken from it first. If that fails, it gets it
+    /// back only while it is what it was: what goes in later may be another's.
     func moveApp(_ package: String, to server: ServerState, on client: AutomationsClient, _ change: () async throws -> Void) async throws {
-        let before = servers.all.first { $0 !== server && $0.id == servers.kept?.server(of: package)?.id }
         guard servers.moving.insert(package).inserted else { throw PeelError(String(localized: "Its app is being added. Try again in a moment.")) }
+        let before = servers.reached(by: package).flatMap { $0 === server ? nil : $0 }
+        var was: String?
         do {
             if let before {
+                was = try await client.serverApps().first { $0.package == package }?.digest
                 try await servers.inTurn {
                     before.given.remove(package)
                     try await client.removeServer(from: [package])
@@ -566,15 +625,25 @@ extension AppModel {
             try keepServers { $0.use(package, on: server.id) }
             servers.moving.remove(package)
         } catch {
+            if let before {
+                let now = error is AutomationsClient.Unsure ? nil : try? await client.serverApps().first { $0.package == package }?.digest
+                if let now, now == was {
+                    servers.moving.remove(package)
+                    try? await giveServer(before)
+                } else { try? keepServers { $0.leave(package) } }
+            }
             servers.moving.remove(package)
-            if let before { try? await giveServer(before) }
             throw error
         }
     }
 
     /// Use here: the app that is here already reaches `server` from now on.
+    /// When it was set up with another version, that one shows first, to replace it.
     func useApp(on server: ServerState) async {
         guard let app = server.elsewhere?.app, let strut = memoryServer else { return }
+        if let owner = server.owner, owner.setup?.stage == .app {
+            return await readApp(from: .server(server.id), couldNot: String(localized: "add the app")) { try owner.waitingApp() }
+        }
         let client = AutomationsClient(server: strut)
         do {
             try await moveApp(app.package, to: server, on: client) {}
@@ -586,53 +655,7 @@ extension AppModel {
         }
     }
 
-    /// Its requests are approved through the tunnel: with the key it obeys, when it was set up here.
-    private func offerApprovals(_ server: ServerState, _ code: ServerCode, port: Int) {
-        if server.run.looks.reader == nil { server.run.looks.reader = { [weak self] in self?.reader(of: $0) } }
-        server.run.door = code.door(port: port)
-        server.run.own = server.owner.flatMap { owner in
-            owner.setup.map { RunServer.Own(store: $0.store(through: nil), keeper: owner.approvalKeeper) { [weak owner] in owner?.noteApproved($0) } }
-        }
-    }
-
-    // MARK: One set up from here
-
-    /// Set up a server: makes the line from the app that was picked. Nil when done; else why not.
-    func startServer(at typed: String) -> String? {
-        guard let app = addingApp.app, let file = addingApp.sets else { return ServerProblem.noFile.description }
-        guard let place = ServerPlace(typed) else { return ServerProblem.badAddress.description }
-        guard takesAnother else { return String(localized: "Peel is still starting. Try again in a moment.") }
-        do {
-            guard let server = try newServer(), let owner = server.owner else { return ServerProblem.noFile.description }
-            do { try owner.start(app, addingApp.file, sets: file, at: place) } catch {
-                drop(server)
-                throw error
-            }
-        } catch {
-            return PeelError.noted(error, couldNot: String(localized: "make the line"))
-        }
-        addingApp.close()
-        return nil
-    }
-
-    /// The code the line ended with.
-    func takeServerCode(_ text: String, name: String? = nil, for server: ServerState) -> CodeTaken {
-        do {
-            if let code = ServerCode(text) {
-                if let problem = clash(code, with: server) { return .refused(problem) }
-                guard let called = freeName(name ?? servers.kept?[server.id]?.name ?? code.server, for: server) else { return .nameTaken }
-                try server.owner?.take(code: text)
-                try keepServers { $0.rename(server.id, called == code.server ? nil : called) }
-            } else {
-                // It says what is wrong with it.
-                try server.owner?.take(code: text)
-            }
-        } catch { return .refused(PeelError.noted(error)) }
-        // It may be set up anew under the same name: no hour, and no question, goes on with it.
-        server.run.looks.change()
-        connectServer(server)
-        return .kept
-    }
+    // MARK: What the person does with one
 
     /// What the owner does with Touch ID, and what follows from it.
     func asServerOwner(_ server: ServerState, _ body: @MainActor (ServerOwner) async -> Bool) async -> Bool {

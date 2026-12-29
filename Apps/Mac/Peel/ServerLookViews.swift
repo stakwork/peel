@@ -19,9 +19,9 @@ struct LookCard: View {
         VStack(alignment: .leading, spacing: Theme.Space.lg) {
             Group {
                 if plan.minutes % 60 == 0 {
-                    Text("Let \(assistant) look at \(question.server) for \(plan.minutes / 60) hours?")
+                    Text("Let \(assistant) look at \(looks.name) for \(plan.minutes / 60) hours?")
                 } else {
-                    Text("Let \(assistant) look at \(question.server) for \(plan.minutes) minutes?")
+                    Text("Let \(assistant) look at \(looks.name) for \(plan.minutes) minutes?")
                 }
             }
                 .font(Theme.font(16, .semibold))
@@ -31,7 +31,7 @@ struct LookCard: View {
                     row(String(localized: "Can see"), plan.looks.map(\.title).joined(separator: "\n"))
                     row(String(localized: "Can change"), String(localized: "Nothing"))
                     if let reader = question.reader { row(String(localized: "Read by"), reader) }
-                    row(String(localized: "Answers"), String(localized: "Stay on \(question.server) for 30 days, for everyone let in to see"))
+                    row(String(localized: "Answers"), String(localized: "Stay on \(looks.name) for 30 days, for everyone let in to see"))
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }

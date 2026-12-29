@@ -31,7 +31,7 @@ struct ServerLooksTests {
         change(&fixture)
         try server.set(fixture.approval, server: "lsp")
         let looks = server.looks
-        looks.reader = { $0.agent ?? "The connected model" }
+        approvals.reader = { $0.agent ?? "The connected model" }
         looks.retries = [.milliseconds(50)]
         return (looks, server, store)
     }
@@ -542,7 +542,6 @@ struct ServerLooksTests {
             while node.question == nil || shop.question == nil { try await Task.sleep(for: .milliseconds(5)) }
             // The one asked first stays on screen until it has its answer.
             let shown = try #require(approvals.look), next = shown === node ? shop : node
-            #expect(shown.question?.server == shown.name)
             shown.decline()
             #expect(approvals.look === next)
             next.decline()

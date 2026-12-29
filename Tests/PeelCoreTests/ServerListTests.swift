@@ -7,7 +7,19 @@ import Testing
 struct ServerListTests {
     @Test func aPeelThatKnewOneServerHasThatOne() throws {
         let item = MemoryItem()
-        #expect(try ServerList.read(item).servers.map(\.id) == [""])
+        var list = try ServerList.read(item)
+        #expect(list.servers.map(\.id) == [""])
+        // The apps that are there are its own, that once.
+        list.adopt(["acme/node"])
+        list.adopt(["acme/later"])
+        #expect(list.apps(of: "") == ["acme/node"])
+        try list.write(to: item)
+        #expect(try ServerList.read(item) == list)
+        // Nor is what it left behind the next one's.
+        list.remove("")
+        let next = list.add()
+        list.adopt(["acme/node"])
+        #expect(next == "" && list.apps(of: next) == [])
         try item.write(Data("?".utf8))
         #expect(throws: DecodingError.self) { try ServerList.read(item) }
     }
@@ -22,16 +34,18 @@ struct ServerListTests {
         list.use("acme/node", on: first)
         list.note("acme/node", for: second)
         #expect(list.apps(of: first) == ["acme/node"] && list.apps(of: second) == [])
+        list.leave("acme/node")
+        #expect(list.server(of: "acme/node") == nil && list[first]?.apps == ["acme/node"])
         list.use("acme/node", on: second)
         #expect(list.apps(of: first) == [] && list.server(of: "acme/node")?.id == second)
         try list.write(to: item)
         #expect(try ServerList.read(item) == list)
 
         list.remove(second)
-        #expect(list.server(of: "acme/node") == nil && list.knows("acme/node") && list.apps(of: first) == [])
+        #expect(list.server(of: "acme/node") == nil && list.apps(of: first) == [])
         // With none left it is as before the first.
         list.remove(first)
-        #expect(!list.knows("acme/node") && list.add() == "")
+        #expect(list.add() == "" && list.apps(of: "") == [])
         list.remove("")
         try list.write(to: item)
         #expect(item.value == nil)

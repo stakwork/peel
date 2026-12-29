@@ -57,7 +57,6 @@ public final class RunApprovals {
     public init() {}
 
     func open(_ profile: Profile) {
-        keeper = profile.approvalKey
         do {
             for server in try ServerList.read(profile.servers).servers {
                 let one = self.server(server.id, in: profile)
@@ -333,14 +332,17 @@ public final class RunApprovals {
         servers.map(\.looks).filter { $0.question != nil }.min { $0.question!.shown < $1.question!.shown }
     }
 
+    /// Names what would read the answer to an ask: the app knows the models.
+    @ObservationIgnored public var reader: ((LookAsk) -> String?)?
+
     /// Answers what strut's step asked, of the server it names (`LookDoor`).
     public func answer(_ asked: Data) async -> Data { await reply(asked).data }
 
     func reply(_ asked: Data) async -> LookReply {
         guard let ask = LookAsk(asked) else { return .failed("bad_input: look is a name, input an object, hours a whole number") }
         do throws(LookProblem) {
-            if ask.isList { return await .questions(of: try meant(by: ask.server).map { ($0.name ?? "", $0.reaching?.store) }) }
-            return try await theOne(meantBy: ask.server).looks.reply(ask)
+            if ask.isList { return await .questions(of: try meant(by: ask.server).map { ($0.name ?? "", $0.reaching) }) }
+            return try await theOne(meantBy: ask.server).looks.reply(ask, reader: reader?(ask))
         } catch { return .failed(error.description) }
     }
 

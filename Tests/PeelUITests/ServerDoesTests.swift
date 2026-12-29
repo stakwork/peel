@@ -132,7 +132,7 @@ struct ServerDoesTests {
         try await running(second.store) {
             async let reply = ask(first, turn: "a", more: #","server":"Shop""#)
             let other = try await shown(first).shownServer
-            #expect(other == "Shop")
+            #expect(other == "Shop (lsp)")
             first.approvals.approve()
             #expect(await reply == Self.done)
         }

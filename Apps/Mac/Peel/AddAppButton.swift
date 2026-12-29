@@ -10,18 +10,17 @@ import UniformTypeIdentifiers
 /// without a click after the code is pasted.
 struct AddAppButton: View {
     @Environment(AppModel.self) private var model
-    let place: AddAppState.Place
-    /// The server whose app it is, where it shows with one.
+    /// The server whose app it is; nil in All apps.
     var server: ServerState?
-    var small = false
 
+    private var place: AddAppState.Place { server.map { .server($0.id) } ?? .apps }
     private var title: String { server?.app == nil ? String(localized: "Add app…") : String(localized: "Update app…") }
 
     var body: some View {
         let adding = model.addingApp
         let here = adding.place == place
         Button(action: choose) { Text(title).buttonProgress(here && adding.working && adding.app == nil) }
-            .buttonStyle(.peel(.outline, size: small ? .sm : .md))
+            .buttonStyle(.peel(.outline, size: server == nil ? .sm : .md))
             .disabled(!model.takesApps || adding.working)
             .peelPopover(isPresented: Binding(get: { here && (adding.app != nil || adding.problem != nil) },
                                               set: { if !$0, !adding.working { adding.close() } }), edge: .trailing) {

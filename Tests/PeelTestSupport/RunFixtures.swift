@@ -26,6 +26,8 @@ struct RunFixture {
     var date = Self.now
     /// Who runs the server, and its name.
     var org = "stakwork", server = "lsp"
+    /// Every server the permission names; nil for that one.
+    var servers: [String]?
     var levels = ["look", "fix"]
     var workflows: [String]?
     var limits: [String: Int64] = [:]
@@ -87,7 +89,7 @@ struct RunFixture {
 
     /// The permission given to this Peel.
     var permission: String {
-        String(decoding: grant(levels: levels, servers: [server], signer: grantSigner, holder: holder, lasts: grantLasts,
+        String(decoding: grant(levels: levels, servers: servers ?? [server], signer: grantSigner, holder: holder, lasts: grantLasts,
                                limits: limits, workflows: workflows, proof: proof, pass: pass).canonical, as: UTF8.self)
     }
 

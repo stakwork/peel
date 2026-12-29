@@ -23,10 +23,13 @@ public struct RunReview: Sendable, Equatable, Identifiable {
     public let link: RunApprovalLink
     /// The server's own name, which is in what is signed.
     public var server: String { link.server }
-    /// What the person calls it on this Mac, when that is something else.
+    /// What it is called on this Mac.
     public var name: String?
-    /// The server as the person knows it.
-    public var shownServer: String { name ?? server }
+    /// The server as the person knows it, with the name that is signed when that is another.
+    public var shownServer: String {
+        guard let name, name != server else { return server }
+        return "\(name) (\(server))"
+    }
     public let title: String
     public let values: [Value]
     /// What the action does, in its author's words (`RunAction.effects`).

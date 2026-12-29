@@ -154,15 +154,12 @@ extension AutomationsClient {
     /// Gives `package`, and no other app, the server's code at the tunnel's
     /// port on this Mac.
     public func setServer(_ code: ServerCode, port: Int, for package: String) async throws {
-        _ = try await call("PUT", Self.serverSecret(package), ["value": .string(try code.forStrut(port: port))], what: "the server")
+        _ = try await call("PUT", "packages/\(package)/secrets/\(ServerCode.secret)", ["value": .string(try code.forStrut(port: port))], what: "the server")
     }
 
     /// Takes the server they were given from each of `packages`.
     public func removeServer(from packages: [String]) async throws {
-        for package in packages {
-            let (status, data) = try await request("DELETE", Self.serverSecret(package), nil, what: "the server")
-            if status != 404 { _ = try Self.read(status, data) }
-        }
+        for package in packages { try await deleteSecrets([ServerCode.secret], of: package, what: "the server") }
     }
 
     /// strut knows no server any more: what it kept of the last time, at ports
@@ -173,11 +170,9 @@ extension AutomationsClient {
         try await removeServer(from: Set(packages + serverApps().map(\.package)).sorted())
     }
 
-    private static func serverSecret(_ package: String) -> String { "packages/\(package)/secrets/\(ServerCode.secret)" }
-
     /// The apps installed that ask for a server.
     public func serverApps() async throws -> [ServerApp] {
-        let packages = try await call("GET", "packages", what: "the apps")["packages"]?.array ?? []
+        let packages = try await call("GET", "packages?light=1", what: "the apps")["packages"]?.array ?? []
         return packages.filter { $0["secrets"]?.array?.contains(.string(ServerCode.secret)) == true }.compactMap { one in
             one["package"]?.string.map { ServerApp(package: $0, version: one["version"]?.string, digest: one["digest"]?.string) }
         }

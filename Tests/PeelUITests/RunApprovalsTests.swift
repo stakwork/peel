@@ -250,13 +250,15 @@ struct RunApprovalsTests {
         _ = try await settled(approvals)
         var fixture = F(date: Date())
         fixture.workflows = ["open-channel", "pay-invoice"]
+        // A permission for both is given for the one whose code it came with.
+        fixture.servers = ["lsp", "other"]
         try server.set(fixture.approval, server: "lsp")
         #expect(server.store?.permission?.workflows == ["open-channel", "pay-invoice"])
         // Still never the same request twice.
         #expect(server.store?.approved == ["lsp/\(F.proposal)"])
-        try server.set(nil, server: "lsp")
+        try server.set(nil, server: "lsp", before: "lsp")
         #expect(server.store?.permission?.approves == true)
-        try server.set(nil, server: "other")
+        try server.set(nil, server: "other", before: "lsp")
         #expect(server.store == nil && kept.data == nil)
     }
 
@@ -365,10 +367,10 @@ struct RunApprovalsTests {
 
         approvals.take(F.link())
         guard case .asking(let review, nil) = try await settled(approvals) else { Issue.record("\(String(describing: approvals.stage))"); return }
-        #expect(review.shownServer == "Node" && review.server == "lsp")
+        #expect(review.shownServer == "Node (lsp)" && review.server == "lsp")
         approvals.approve()
         #expect(try await settled(approvals) == .sent(review))
-        #expect(presence.reasons == ["approve “\(review.title)” on Node"])
+        #expect(presence.reasons == ["approve “\(review.title)” on Node (lsp)"])
         #expect(first.requests.count == 1 && second.requests.isEmpty)
         #expect(lsp.store?.approved == ["lsp/\(F.proposal)"] && shop.store?.approved == [])
 
@@ -395,7 +397,7 @@ struct RunApprovalsTests {
         second.objects.withLock { $0 = other.objects() }
         approvals.take(F.link())
         guard case .asking(let review, nil) = try await settled(approvals) else { Issue.record("\(String(describing: approvals.stage))"); return }
-        #expect(review.shownServer == "Theirs")
+        #expect(review.shownServer == "Theirs (lsp)")
         approvals.approve()
         #expect(try await settled(approvals) == .sent(review))
         #expect(first.requests.isEmpty && second.requests.count == 1)

@@ -48,7 +48,7 @@ by a quit is finished at the next start, or as soon as the Keychain can be read.
 
 There can be several (server-tunnel.md, "Several servers"): each has a line, a key and an
 approval of its own. When its app already works with another server it stays there, and
-**Use here** moves it.
+**Use here** moves it. With another version of it, that one shows first, to replace the one that is there.
 
 Only the Mac that set the server up can do any of this. A lost Mac: set it up again
 from the new one, with a new line on the same server. Any new code, even from the same

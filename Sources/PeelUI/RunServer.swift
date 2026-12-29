@@ -53,11 +53,8 @@ public final class RunServer: Identifiable {
     /// The key this Mac signs for it with.
     var keeper: any ApprovalKeeper { own?.keeper ?? approvalKey }
 
-    /// The server while its tunnel is there, and the key this Mac signs for it with.
-    var reaching: (store: RunStore, keeper: any ApprovalKeeper)? {
-        guard door != nil, let store = reached else { return nil }
-        return (store, keeper)
-    }
+    /// The same, only while the tunnel is there.
+    var reaching: RunStore? { door == nil ? nil : reached }
 
     /// Whether a request for `server` can be this one's. Its own name counts,
     /// not every name its permission has: what is signed for a server goes
@@ -86,10 +83,11 @@ public final class RunServer: Identifiable {
     }
 
     /// Keeps what its code says may be approved there. A code that says
-    /// nothing leaves what the same server gave before, and only that.
-    public func set(_ permission: String?, server: String) throws {
+    /// nothing leaves what the same server gave before, and only that: a
+    /// permission may name several, and `before` is the one it was for.
+    public func set(_ permission: String?, server: String, before: String? = nil) throws {
         guard let permission else {
-            if let store, !store.covers(server: server) { try keep(nil) }
+            if store != nil, before != server { try keep(nil) }
             return
         }
         guard let key = try approvalKey.publicKey() else { throw RunProblem.noKey }

@@ -60,32 +60,32 @@ extension AppModel {
         }
     }
 
-    /// The server's code names an app that is not here. Not for one
-    /// set up from here: its code is the server's own word.
+    /// The server's code names an app that is not here.
     func namesApp(_ server: ServerState) -> Bool {
-        guard server.owner?.setup == nil, let named = server.code?.app else { return false }
+        guard let named = named(by: server) else { return false }
         return named != server.app?.digest && named != server.elsewhere?.app.digest
     }
 
     /// The server `app` in the panel is for: the one it was picked at, else
-    /// the one it reaches, else the only one. Nil for an app that asks for none.
+    /// the one it reaches, else the one whose code names it, else the only one.
+    /// Nil for an app that asks for none.
     func serverFor(_ app: AppPackage) -> ServerState? {
         guard app.secrets.contains(ServerCode.secret) else { return nil }
         if case .server(let id) = addingApp.place { return servers.all.first { $0.id == id } }
-        let user = servers.kept?.server(of: app.package)?.id
-        return servers.all.first { $0.id == user } ?? (servers.all.count == 1 ? servers.all.first : nil)
+        return servers.reached(by: app.package) ?? servers.all.first { named(by: $0) == app.digest }
+            ?? (servers.all.count == 1 ? servers.all.first : nil)
     }
 
     /// The other server `app` reaches now, which it leaves for the one it is added for.
     func serverLeft(by app: AppPackage) -> ServerState? {
-        guard let target = serverFor(app), let user = servers.kept?.server(of: app.package)?.id else { return nil }
-        return servers.all.first { $0.id == user && $0 !== target }
+        guard let target = serverFor(app), let now = servers.reached(by: app.package), now !== target else { return nil }
+        return now
     }
 
     /// The very version is here, and only has to reach the server it was picked at.
     func onlyMoves(_ app: AppPackage) -> Bool {
         guard app.isHere, let target = serverFor(app) else { return false }
-        return servers.kept?.server(of: app.package)?.id != target.id
+        return servers.reached(by: app.package) !== target
     }
 
     /// Gets the app the server's code names from that server, for the
@@ -112,7 +112,7 @@ extension AppModel {
     }
 
     /// Reads the app in the bytes `get` has. `named`: the one it must be.
-    private func readApp(from place: AddAppState.Place, named: String? = nil, couldNot: String, _ get: () async throws -> Data) async {
+    func readApp(from place: AddAppState.Place, named: String? = nil, couldNot: String, _ get: () async throws -> Data) async {
         guard takesApps, let strut = memoryServer, !addingApp.working else { return }
         let adding = addingApp
         adding.close()

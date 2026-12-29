@@ -17,11 +17,15 @@ public struct ServerList: Codable, Equatable, Sendable {
     /// The one server each app reaches, by package. An app keeps the id of a
     /// server that was removed, so that no other gets it without the person.
     private var reaches: [String: String] = [:]
+    /// The Peel before this knew one server, and every app had it: those there are its own (`adopt`).
+    private var adopts = false
+
+    private enum CodingKeys: CodingKey { case servers, reaches }
 
     /// A Peel that knew one server kept no list.
-    static let one = ServerList(servers: [Server(id: "")])
+    static let one = ServerList(servers: [Server(id: "")], adopts: true)
 
-    private init(servers: [Server]) { self.servers = servers }
+    private init(servers: [Server], adopts: Bool) { (self.servers, self.adopts) = (servers, adopts) }
     public init() { servers = [] }
 
     public static func read(_ item: any SecretItem) throws -> ServerList {
@@ -37,7 +41,7 @@ public struct ServerList: Codable, Equatable, Sendable {
 
     /// A place for one more. An id is never used again while there are others.
     public mutating func add() -> String {
-        let id = servers.isEmpty ? "" : Data((0..<8).map { _ in UInt8.random(in: .min ... .max) }).hex
+        let id = servers.isEmpty ? "" : MediaCrypto.randomBytes(8).hex
         servers.append(Server(id: id))
         return id
     }
@@ -49,7 +53,8 @@ public struct ServerList: Codable, Equatable, Sendable {
 
     public mutating func remove(_ id: String) {
         servers.removeAll { $0.id == id }
-        if servers.isEmpty { reaches = [:] }
+        // The next one may be anyone's, under the first one's id.
+        if servers.isEmpty { (reaches, adopts) = ([:], false) }
     }
 
     // MARK: Apps
@@ -60,8 +65,16 @@ public struct ServerList: Codable, Equatable, Sendable {
     /// The server `package` reaches, if it is still here.
     public func server(of package: String) -> Server? { reaches[package].flatMap { self[$0] } }
 
-    /// Whether `package` was ever added for a server, one since removed included.
-    public func knows(_ package: String) -> Bool { reaches[package] != nil }
+    /// The apps that were there with the one server of an earlier Peel are its
+    /// own. Once: any other app gets a server from the person alone.
+    public mutating func adopt(_ packages: [String]) {
+        guard adopts, let only = servers.first else { return }
+        packages.forEach { use($0, on: only.id) }
+        adopts = false
+    }
+
+    /// `package` reaches none, until the person says which.
+    public mutating func leave(_ package: String) { reaches[package] = nil }
 
     /// `package` is `id`'s app, and no other's from now on.
     public mutating func use(_ package: String, on id: String) {

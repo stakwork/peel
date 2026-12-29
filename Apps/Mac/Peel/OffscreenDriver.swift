@@ -423,11 +423,8 @@ final class OffscreenDriver {
             return one
         }
         func took(_ taken: AppModel.CodeTaken) -> String? {
-            switch taken {
-            case .kept: nil
-            case .nameTaken: "the name is taken"
-            case .refused(let problem): problem
-            }
+            let asked = taken.asked
+            return asked.problem ?? (asked.naming ? "the name is taken" : nil)
         }
         let file = step.url.map { URL(filePath: $0) }
         switch what {

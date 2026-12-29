@@ -27,7 +27,7 @@ public final class ServerDoes {
         guard let ask = DoAsk(asked) else { return .failed("bad_input: action is a name, input an object") }
         do {
             let server = try approvals.theOne(meantBy: ask.server)
-            guard let store = server.reaching?.store, let door = server.door else { throw LookProblem.away }
+            guard let store = server.reaching, let door = server.door else { throw LookProblem.away }
             guard !isRefused(ask, on: server) else { return .denied }
             let last = ContinuousClock.now + patience
             // It can be approved until `last`, so it is good for a little longer.

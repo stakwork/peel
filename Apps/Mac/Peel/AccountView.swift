@@ -905,7 +905,7 @@ private struct AutoDownloadMediaRow: View {
                     selection: model.autoDownloadsMedia,
                     options: [(true, String(localized: "On")), (false, String(localized: "Off"))]
                 ) { try await model.setAutoDownloadsMedia($0) }
-                Text("Off: images, videos, voice messages and files wait for a tap.")
+                Text("Off: images, videos, voice messages and files wait for a tap, and links from contacts show only their address.")
                     .muted()
             }
         }

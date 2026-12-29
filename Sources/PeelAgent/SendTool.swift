@@ -25,8 +25,11 @@ extension SphinxTools {
 
     /// The send tool over `engine`, the account the read tools read. For
     /// the agent's device request (`DeviceActions`): `request`, which the
-    /// send answers at most once, and `maxPriceSats`, the most it may pay.
-    public func send(through engine: Engine, for request: DeviceRequest? = nil, maxPriceSats: Int? = nil) -> Tool {
+    /// send answers at most once, `maxPriceSats`, the most it may pay, and
+    /// `pricesMsat`, the most a tribe may charge for each part, by chat.
+    public func send(
+        through engine: Engine, for request: DeviceRequest? = nil, maxPriceSats: Int? = nil, pricesMsat: [String: UInt64] = [:]
+    ) -> Tool {
         Tool(
             name: "send_sphinx_message",
             description: """
@@ -49,7 +52,7 @@ extension SphinxTools {
             effect: .send
         ) { input in
             do {
-                return try await plan(input, engine: engine, for: request, maxPriceSats: maxPriceSats)
+                return try await plan(input, engine: engine, for: request, maxPriceSats: maxPriceSats, pricesMsat: pricesMsat)
             } catch let notFound as NotFound {
                 return .result(.text(notFound.text))
             }
@@ -58,7 +61,7 @@ extension SphinxTools {
 
     /// What the send will be, checked and worded, or why there is none.
     private func plan(
-        _ input: AgentKit.JSONValue, engine: Engine, for request: DeviceRequest?, maxPriceSats: Int?
+        _ input: AgentKit.JSONValue, engine: Engine, for request: DeviceRequest?, maxPriceSats: Int?, pricesMsat: [String: UInt64]
     ) async throws -> Tool.Plan {
         let query = try Self.required("chat", in: input)
         guard let text = input["text"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
@@ -96,7 +99,7 @@ extension SphinxTools {
         // A tribe that takes no messages from this account says so now, not on the card.
         let price: TribePrice?
         do {
-            price = try await engine.messagePrice(to: chat.chat)
+            price = try await engine.messagePrice(of: text, to: chat.chat, replyTo: replyTo, inThread: thread)
         } catch {
             return .result(.text("Cannot send to \(ChatData.quoted(chat)): \(PeelError.readable(error))."))
         }
@@ -104,8 +107,14 @@ extension SphinxTools {
         if chat.isTribe, price == nil {
             return .result(.text("Cannot send to \(ChatData.quoted(chat)) yet: its price is not known on this Mac."))
         }
+        if let price, let agreed = pricesMsat[chat.chat], price.eachMsat > agreed {
+            return .result(.text("Not sent to \(ChatData.quoted(chat)): it now charges \(Sats.exact(msat: price.eachMsat)) a message, "
+                + "and \(Sats.exact(msat: agreed)) when the user allowed this. Ask the user to allow it again."))
+        }
         if let maxPriceSats, let price, price.msat > UInt64(max(maxPriceSats, 0)) * 1000 {
-            return .result(.text("Not sent to \(ChatData.quoted(chat)): it costs \(price.described), over the most allowed (\(maxPriceSats) sats)."))
+            let shorter = price.msat > price.eachMsat ? "Make it shorter, or ask" : "Ask"
+            return .result(.text("Not sent to \(ChatData.quoted(chat)): it costs \(price.described), over the most allowed (\(maxPriceSats) sats). "
+                + "\(shorter) the user to allow more."))
         }
         let intent = ToolIntent(
             action: chat.isTribe ? String(localized: "Send to the tribe \(name)", table: "Shared") : String(localized: "Send to \(name)", table: "Shared"), content: text, details: details,

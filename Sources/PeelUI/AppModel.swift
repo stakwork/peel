@@ -344,8 +344,11 @@ public final class AppModel {
     /// never sends one twice.
     @ObservationIgnored public var moneyInFlight: Set<String> = []
     /// Whether images and videos download as they show (Profile › Auto
-    /// download media); on until the account says otherwise.
-    public var autoDownloadsMedia = true
+    /// download media), and a contact's links show their pages' titles; on
+    /// until the account says otherwise.
+    public var autoDownloadsMedia = true {
+        didSet { if autoDownloadsMedia != oldValue { rebuildRows() } }
+    }
     /// What the one-tap Boost tips (the engine's boost amount).
     public var boostAmountMsat = Engine.defaultBoostAmountMsat
     /// A one-tap boost amount from another device the last Boost asked to
@@ -523,6 +526,10 @@ public final class AppModel {
         didSet { if agentContact != oldValue { followAgentChat() } }
     }
 
+    /// The key of this account's agent, from its words: known on every device
+    /// before a chat is drawn, when `agentContact` may not be yet.
+    @ObservationIgnored private var agentKey: String?
+
     /// The agent's DM, once its contact is a chat here: the agent's one row,
     /// never a direct message beside it, and where `.agent` opens.
     public private(set) var agentChat: String?
@@ -593,11 +600,11 @@ public final class AppModel {
     /// click or scroll in its windows (`noteActivity`). The PIN timeout
     /// counts from here; on the iPhone the PIN is kept until it runs out
     /// (`RememberedPIN`).
-    @ObservationIgnored private var lastActiveAt: Date?
+    @ObservationIgnored var lastActiveAt: Date?
     /// When Peel last went to the background (not merely inactive), until it is back.
     @ObservationIgnored var leftForegroundAt: Date?
     /// The lock screen is Face ID's check (`BiometricUnlock`), not the PIN's: within
-    /// the timeout, a face opens Peel with the kept PIN; typing the PIN still does.
+    /// the timeout, a face (or the device passcode) opens Peel with the kept PIN.
     public internal(set) var lockOffersBiometrics = false
 
     /// When the iPhone asks for the PIN (`PINTimeout`): 0 every time Peel
@@ -942,10 +949,9 @@ public final class AppModel {
         profile?.rememberedPIN?.keep(pin, activeAt: .now, timeoutHours: pinTimeoutHours)
     }
 
-    /// Face ID is on here, and the device can still ask for a face.
-    var biometricCheckIsOn: Bool {
-        biometryName != nil && profile?.biometrics?.isOn == true
-    }
+    /// Face ID is on here. Not whether a face can be asked for now: while it
+    /// can't, the check is the device passcode's (`BiometricUnlock`).
+    var biometricCheckIsOn: Bool { profile?.biometrics?.isOn == true }
 
     /// Removes the account's words and data from this Mac, for when the PIN is
     /// lost. The account itself lives on and can be restored from its words.
@@ -984,6 +990,32 @@ public final class AppModel {
         try await signedIn().setPhotoURL("")
     }
 
+    /// Whether a contact's links in `chat` may load once you have written
+    /// there (`ChatRow.loadsLinkPreviews`): a direct message, known to be one
+    /// and not the agent's, while Auto download media is on.
+    private func loadsContactLinks(in chat: String) -> Bool {
+        guard autoDownloadsMedia, let agentKey, chat != agentKey else { return false }
+        return conversations.first { $0.chat == chat }?.isTribe == false
+    }
+
+    /// Whether every member's links in the tribe `chat` may load: you turned
+    /// its link previews on (`showsLinkPreviews(in:)`), while Auto download
+    /// media is on. What an agent wrote still never loads (`ChatRow`).
+    private func loadsTribeLinks(in chat: String) -> Bool {
+        autoDownloadsMedia && isTribe(chat) && tribesShowingLinks.contains(chat)
+    }
+
+    /// Whether the tribe `chat`'s link previews are on (tribe details): off unless turned on.
+    public func showsLinkPreviews(in chat: String) -> Bool {
+        tribesShowingLinks.contains(chat)
+    }
+
+    /// Turns the tribe `chat`'s link previews on or off, on every device of the account.
+    public func setLinkPreviews(_ on: Bool, in chat: String) async throws {
+        try await signedIn().setLinkPreviews(on, in: chat)
+        if on { tribesShowingLinks.insert(chat) } else { tribesShowingLinks.remove(chat) }
+    }
+
     /// Works the rows out again when who they name changed (your profile,
     /// the contact), not only when the messages did.
     public func rebuildRows() {
@@ -1004,7 +1036,7 @@ public final class AppModel {
             requests: timeline.requests, purchases: timeline.purchases, liveLocations: timeline.liveLocations,
             inTribe: isTribe(chat), people: people(in: chat),
             callServer: calls.server, newAfter: newMessagesAfter(in: chat), approvals: waitingCards[chat] ?? [:],
-            agentDM: chat == agentChat
+            agentDM: chat == agentChat, contactLinks: loadsContactLinks(in: chat), tribeLinks: loadsTribeLinks(in: chat)
         ), in: chat)
         agentUnanswered = chat == agentChat && timelineReachesNewest ? AgentDM.unanswered(in: timeline.messages) : nil
         // Setting the same rows still redraws the list and diffs every row.
@@ -1021,7 +1053,8 @@ public final class AppModel {
             liveLocations: thread.liveLocations,
             inTribe: isTribe(open.chat), people: people(in: open.chat), callServer: calls.server,
             threadRoot: open.uuid, original: thread.original,
-            newAfter: newMessagesAfter(in: open.chat)
+            newAfter: newMessagesAfter(in: open.chat), contactLinks: loadsContactLinks(in: open.chat),
+            tribeLinks: loadsTribeLinks(in: open.chat)
         ), in: open.chat)
         if rows != threadRows { threadRows = rows }
     }
@@ -1210,8 +1243,8 @@ public final class AppModel {
 
     /// Back from the background (the iPhone): "When Peel opens" asks for the PIN
     /// every time; within the timeout, Face ID asks for a face every time when it
-    /// is on. Only a real trip to the background counts: Face ID's own sheet makes
-    /// Peel inactive, never backgrounded, so it cannot ask again for itself.
+    /// is on. Only a real trip to the background counts: Face ID's own sheet, and the
+    /// passcode's, make Peel inactive, never backgrounded, so it cannot ask again for itself.
     private func lockOnReturn() {
         guard leftForegroundAt != nil, phase == .ready, profile?.requiresPIN == true,
               !platform.locksOnlyAtLaunch else { return }
@@ -1223,10 +1256,10 @@ public final class AppModel {
     }
 
     /// Peel has gone unused for the PIN timeout, though it may not have
-    /// locked yet; notifications already say nothing. Never on the Mac, which
-    /// asks at launch only.
+    /// locked yet, or waits behind Face ID's check; notifications already say
+    /// nothing. Never on the Mac, which asks at launch only.
     public var isLockDue: Bool {
-        guard phase == .ready, profile?.requiresPIN == true, !platform.locksOnlyAtLaunch,
+        guard phase == .ready || lockOffersBiometrics, profile?.requiresPIN == true, !platform.locksOnlyAtLaunch,
               pinTimeoutHours != PINTimeout.never, pinTimeoutHours > 0, let lastActiveAt else { return false }
         return Date.now.timeIntervalSince(lastActiveAt) > Double(pinTimeoutHours) * 3600
     }
@@ -1327,7 +1360,8 @@ public final class AppModel {
         notifier.showsText = shows
     }
 
-    /// Off: images and videos wait for a button; on, they download as they show.
+    /// Off: images and videos wait for a button, and a contact's links show
+    /// only their address; on, they download as they show.
     public func setAutoDownloadsMedia(_ on: Bool) async throws {
         try await signedIn().setAutoDownloadsMedia(on)
         autoDownloadsMedia = on
@@ -1822,6 +1856,12 @@ public final class AppModel {
     /// The colours other devices gave people and chats, by colour key, as
     /// `#rrggbb` (`Engine.syncedColours`).
     public private(set) var syncedColours: [String: String] = [:]
+
+    /// The tribes whose members' links show their pages' titles and icons,
+    /// as you chose here or on another device (`Engine.tribesShowingLinks`).
+    public private(set) var tribesShowingLinks: Set<String> = [] {
+        didSet { if tribesShowingLinks != oldValue { rebuildRows() } }
+    }
     /// The file says Face ID is on on another device and it is off here:
     /// You offers to turn it on, with a face (`turnOnBiometrics`).
     public internal(set) var biometricsOffered = false
@@ -1873,10 +1913,12 @@ public final class AppModel {
     /// Read when an account opens and on every `.preferencesChanged`.
     private func refreshSyncedPreferences(_ engine: Engine) async {
         let colours = (try? await engine.syncedColours()) ?? [:]
+        let showingLinks = (try? await engine.tribesShowingLinks()) ?? []
         let wish = try? await engine.biometricWish()
         let adoptable = await engine.agentCredentialAdoptable
         guard self.engine === engine else { return }
         if colours != syncedColours { syncedColours = colours }
+        tribesShowingLinks = showingLinks
         agentKeyAvailable = adoptable
         await refreshAuthenticatorIfUnlocked(engine)
         guard self.engine === engine else { return }
@@ -1888,7 +1930,7 @@ public final class AppModel {
         guard self.engine === engine else { return }
         if wish {
             // Never turned on from the file: Face ID needs a face here.
-            biometricsOffered = !on && BiometricUnlock.available != nil
+            biometricsOffered = !on && biometrics.available != nil
         } else {
             biometricsOffered = false
             // Turning it off is the safe direction; and it writes nothing back.
@@ -1958,6 +2000,7 @@ public final class AppModel {
         platform.playback.stop()
         conversations = []
         agentContact = nil
+        agentKey = nil
         tribes = [:]
         linkedTribes = [:]
         knownMembers = [:]
@@ -2016,6 +2059,7 @@ public final class AppModel {
         myServer = nil
         calls.reset()
         talk.hangUp()
+        talk.history = nil
         money.reset()
         balanceMsat = nil
         wordsConfirmed = true
@@ -2030,6 +2074,7 @@ public final class AppModel {
         senderZoneCache = [:]
         agentNameFollow.reset()
         syncedColours = [:]
+        tribesShowingLinks = []
         biometricsOffered = false
         agentKeyAvailable = false
         lockAuthenticator()
@@ -2049,6 +2094,7 @@ public final class AppModel {
         syncedNotice = nil
         self.engine = engine
         let storage = engine.storage
+        if let agent = try? await engine.agentPubkey(), self.engine === engine { agentKey = agent }
         let settings = await engine.settings()
         myAlias = settings.alias.nilIfEmpty
         myPhotoURL = settings.photoURL
@@ -2097,16 +2143,21 @@ public final class AppModel {
             }
         }
         try? await engine.forgetPinnedAppRecords()
+        let history = profile.map { TalkHistoryStore(folder: $0.talkHistory) }
+        if let shared = profile?.sharedTalkHistory, let history {
+            await Task.detached { history.take(from: shared) { try storage.began() } }.value
+        }
         activeLease.isForeground = platform.presence.isFrontmost
         connection = settings.connection
         updateActiveLease()
         restoreProgress.restoring = settings.restoring
         // Forgotten while loading.
         guard self.engine === engine else { return }
+        talk.history = history
         if let profile { agentHost?.open(profile, engine: engine, in: self) }
         // With no agent here (the phone), the agent's DM is still the agent
         // chat: the agent is this account's own, from the same words.
-        if agentHost == nil, let agent = try? await engine.agentPubkey(), self.engine === engine { agentContact = agent }
+        if agentHost == nil { agentContact = agentKey }
         // The proposals' watch before the device requests, whose cards it keeps.
         await proposals.open(storage)
         proposals.isTribe = { [weak self] chat in self?.tribes[chat] != nil }

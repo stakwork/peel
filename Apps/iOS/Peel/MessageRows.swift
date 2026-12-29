@@ -281,10 +281,10 @@ struct MessageBodyView: View {
                     }
                 } else if let preview = row.longPreview {
                     // Too long for a list row: its start, and the rest in the reader.
-                    MessageText(text: preview.text, chat: message.chat, size: PhoneFont.message.size)
+                    MessageText(text: preview.text, chat: message.chat, loadsPreviews: row.loadsLinkPreviews, size: PhoneFont.message.size)
                     ShowMoreButton(preview: preview) { model.openReader(row) }
                 } else if !text.isEmpty {
-                    MessageText(text: text, chat: message.chat, size: PhoneFont.message.size)
+                    MessageText(text: text, chat: message.chat, loadsPreviews: row.loadsLinkPreviews, size: PhoneFont.message.size)
                 }
                 if let link = tribeCard?.link {
                     TribeLinkCard(link: link)
@@ -438,7 +438,7 @@ struct PaymentRowView: View {
         } content: {
             RunHeaderLine(row: row, headline: headline)
             if !message.deleted, let note = message.content?.trimmed.nilIfEmpty {
-                MessageText(text: note, chat: message.chat, size: PhoneFont.message.size)
+                MessageText(text: note, chat: message.chat, loadsPreviews: row.loadsLinkPreviews, size: PhoneFont.message.size)
             }
             if message.fromMe, !message.deleted {
                 switch message.delivery {

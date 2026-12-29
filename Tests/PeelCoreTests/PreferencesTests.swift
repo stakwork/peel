@@ -25,7 +25,7 @@ struct PreferencesTests {
         #expect(Preferences.registry["pin_timeout"]?.optIn == true)
         #expect(!Preferences.synced.contains("pin_timeout"))
         #expect(Preferences.syncedKeys(enabling: ["pin_timeout"]).contains("pin_timeout"))
-        #expect(Preferences.synced == ["tip_amount", "timezone", "chat_color", "peel.payment_confirmation_msat", "peel.auto_download_media", "peel.chats_recent_view", "peel.time_zone", "peel.public_app"])
+        #expect(Preferences.synced == ["tip_amount", "timezone", "chat_color", "peel.payment_confirmation_msat", "peel.auto_download_media", "peel.chats_recent_view", "peel.link_previews", "peel.time_zone", "peel.public_app"])
         #expect(Preferences.syncedKeys(enabling: ["biometric_enabled"]).contains("biometric_enabled"))
         #expect(!Preferences.syncedKeys(enabling: ["biometric_enabled"]).contains("ai_agent_config"))
         #expect(Preferences.syncedKeys(enabling: ["ai_agent_config"]).contains("ai_agent_config"))
@@ -123,6 +123,22 @@ struct PreferencesTests {
         #expect(try storage.preference(.chatsRecentView) == nil)
         try storage.setPreference(.chatsRecentView, true)
         #expect(try storage.preference(.chatsRecentView) == true)
+    }
+
+    /// A tribe's link previews sync as Peel's `peel.link_previews`, one item
+    /// per tribe: off until turned on, and only those on are listed.
+    @Test func linkPreviewsAreASyncedPeelFlagPerTribe() throws {
+        let preference = Preference<Bool>.linkPreviews
+        #expect(preference.key == "peel.link_previews")
+        #expect(preference.scope == .account)
+        #expect(try preference.write(true) == .string("true"))
+        let storage = try profile.storage()
+        #expect(try storage.tribesShowingLinks().isEmpty)
+        try storage.setPreference(.linkPreviews, true, for: key2G)
+        try storage.setPreference(.linkPreviews, false, for: key3G)
+        #expect(try storage.tribesShowingLinks() == [key2G])
+        try storage.setPreference(.linkPreviews, false, for: key2G)
+        #expect(try storage.tribesShowingLinks().isEmpty)
     }
 
     /// Notification type and sound stay on this device; unset reads as the old behaviour.

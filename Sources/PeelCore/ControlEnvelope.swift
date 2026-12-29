@@ -20,6 +20,11 @@ enum MessageMetadata {
     /// the text read from it goes to the model.
     static let vision = #"{"peel":{"v":1,"vision":true}}"#
 
+    /// What a send an agent asked for carries when it may hold a link
+    /// (`Engine.sendText(for:)`): no Peel reads its pages by itself, yours or
+    /// the reader's (`Message.keepsLinksUnread`).
+    static let noPreviews = #"{"peel":{"v":1,"previews":false}}"#
+
     /// The metadata string in `body`, if it has one no longer than `maxLength`.
     static func string(in body: String?) -> String? {
         guard let metadata = JSON.decode(Field.self, from: body)?.metadata,
@@ -226,6 +231,15 @@ extension Message {
         guard type == MessageType.text, !deleted, let body, body.contains("strut") || body.contains(#"\u"#),
               let metadata = MessageMetadata.string(in: body), case .object(let fields)? = JSONValue(text: metadata) else { return nil }
         return StrutEntries(strut: fields["strut"])
+    }
+
+    /// Whether an agent chose these words, though a person sent them: their
+    /// links' pages are never read by themselves. Marked so by
+    /// `MessageMetadata.noPreviews`; an automation's post from an older Peel
+    /// says it only in its first word.
+    public var keepsLinksUnread: Bool {
+        // By bytes: as characters, a mark after the space would hide it.
+        content?.utf8.starts(with: Self.agentPrefix.utf8) == true || talkExtra("previews") == .bool(false)
     }
 
     /// `key` in a talk message's extras: `metadata.peel` with no `op`.

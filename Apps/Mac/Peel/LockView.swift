@@ -38,6 +38,8 @@ struct LockView: View {
                     trigger: String(localized: "Forgot your PIN? Forget this account on this Mac"),
                     explanation: AppModel.forgetWarning(holdsSats: holdsSats)
                 )
+                // Not while an unlock is opening the account.
+                .disabled(working)
                 .frame(maxWidth: 360)
             }
         }

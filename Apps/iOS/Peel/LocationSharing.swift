@@ -207,7 +207,16 @@ struct LocationConfirmSheet: View {
     @State private var shareMode: ShareMode = .current
     @State private var duration: LiveLocationDuration = .hour1
     @State private var sending = false
-    @State private var pendingTribeLiveFix: LocationFix?
+    /// Why the last try did not go: the chat's notice, which this sheet covers.
+    @State private var problem: String?
+    @State private var pendingTribeShare: PendingTribeShare?
+
+    /// A live share waiting for the person's yes to what it costs: at the
+    /// price they are shown, whatever the tribe charges by the time they answer.
+    private struct PendingTribeShare {
+        let fix: LocationFix
+        let priceMsat: UInt64
+    }
 
     private var tribe: Tribe? {
         composer.chat.flatMap { model.tribes[$0] }
@@ -351,6 +360,8 @@ struct LocationConfirmSheet: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .disabled(sending || model.myAlias?.nilIfEmpty == nil)
+
+                            if let problem { ProblemText(problem) }
                         }
                         .padding(Theme.Space.md)
                         .background(Theme.panel)
@@ -361,10 +372,13 @@ struct LocationConfirmSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
+                    // Not once it is going: closed now, a live share would start all the same.
                     Button("Cancel") { dismiss() }
+                        .disabled(sending)
                 }
             }
         }
+        .interactiveDismissDisabled(sending)
         .task {
             await fetcher.fetch()
         }
@@ -383,26 +397,24 @@ struct LocationConfirmSheet: View {
         .alert(
             "Share live location in this tribe?",
             isPresented: Binding(
-                get: { pendingTribeLiveFix != nil },
-                set: { if !$0 { pendingTribeLiveFix = nil } }
+                get: { pendingTribeShare != nil },
+                set: { if !$0 { pendingTribeShare = nil } }
             ),
-            presenting: pendingTribeLiveFix
-        ) { fix in
+            presenting: pendingTribeShare
+        ) { share in
             Button("Cancel", role: .cancel) {
-                pendingTribeLiveFix = nil
+                pendingTribeShare = nil
             }
             Button("Share Live Location") {
-                pendingTribeLiveFix = nil
-                startLive(fix)
+                pendingTribeShare = nil
+                startLive(share.fix, tribePriceMsat: share.priceMsat)
             }
-        } message: { _ in
-            if let tribe {
-                let cost = TribeLiveLocationCost(
-                    durationMinutes: duration.rawValue,
-                    messageAmountMsat: tribe.messageAmountMsat
-                )
-                Text("Messages in this tribe cost \(cost.pricePerMessageSats) sats each. Peel sends an update every 60 seconds while you move (at least 25 meters) and every 3 minutes while you stay still. It also sends one message when sharing starts and one when it stops.\n\nFor \(duration.label), this will cost about \(cost.minSats) to \(cost.maxSats) sats (\(cost.minMessages) to \(cost.maxMessages) messages). You can stop sharing at any time.")
-            }
+        } message: { share in
+            let cost = TribeLiveLocationCost(
+                durationMinutes: duration.rawValue,
+                messageAmountMsat: share.priceMsat
+            )
+            Text("Messages in this tribe cost \(cost.pricePerMessageSats) sats each. Peel sends an update every 60 seconds while you move (at least 25 meters) and every 3 minutes while you stay still. It also sends one message when sharing starts and one when it stops.\n\nFor \(duration.label), this will cost about \(cost.minSats) to \(cost.maxSats) sats (\(cost.minMessages) to \(cost.maxMessages) messages). You can stop sharing at any time.")
         }
     }
 
@@ -439,33 +451,35 @@ struct LocationConfirmSheet: View {
         switch shareMode {
         case .current:
             sending = true
-            Task {
-                let ok = await model.sendLocation(fix.payload, from: composer)
-                sending = false
-                if ok { dismiss() }
-            }
+            Task { ended(await model.sendLocation(fix.payload, from: composer)) }
         case .live:
             if let tribe, tribe.messageAmountMsat > 0 {
-                pendingTribeLiveFix = fix
+                pendingTribeShare = PendingTribeShare(fix: fix, priceMsat: tribe.messageAmountMsat)
             } else {
-                startLive(fix)
+                // A free tribe (or one this account owns) asks nothing, but its share still
+                // holds to that price, 0: once the tribe charges, the share ends.
+                startLive(fix, tribePriceMsat: tribe.map(\.messageAmountMsat))
             }
         }
     }
 
-    private func startLive(_ fix: LocationFix) {
+    private func startLive(_ fix: LocationFix, tribePriceMsat: UInt64?) {
         guard !sending else { return }
         sending = true
         Task {
-            let ok = await LiveLocationManager.shared.start(
+            ended(await LiveLocationManager.shared.start(
                 fix: fix,
                 duration: duration,
                 composer: composer,
-                isTribe: tribe != nil
-            )
-            sending = false
-            if ok { dismiss() }
+                tribePriceMsat: tribePriceMsat
+            ))
         }
+    }
+
+    private func ended(_ went: Bool) {
+        sending = false
+        problem = went ? nil : composer.chat.flatMap { model.conversationNotices[$0] }
+        if went { dismiss() }
     }
 }
 

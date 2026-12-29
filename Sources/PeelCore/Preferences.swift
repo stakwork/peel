@@ -174,6 +174,15 @@ extension Preference where Value == Bool {
         Self(key: "peel.chats_recent_view", scope: .account, read: \.flag, write: { .string($0 ? "true" : "false") })
     }
 
+    /// Whether a tribe's members' links show their pages' titles and icons,
+    /// one item per tribe (identifier: its pubkey). Off unless turned on
+    /// (`ChatRow.loadsLinkPreviews`): reading a page tells its site this
+    /// device's address and when the message was read. Peel only (`peel.`:
+    /// the official apps keep and ignore it).
+    public static var linkPreviews: Self {
+        Self(key: Preferences.linkPreviewsKey, scope: .account, read: \.flag, write: { .string($0 ? "true" : "false") })
+    }
+
     /// Whether the person turned Face ID on: the official `biometric_enabled`
     /// (iOS writes it and applies it; the Mac app ignores it). Synced only
     /// by a device that has Face ID to offer (`PreferenceCapabilities`); a
@@ -315,6 +324,8 @@ public enum Preferences {
     static let agentConfigKey = "ai_agent_config"
     /// Peel-only key for opened public apps (one item per `(seller, app)`).
     static let publicAppKey = "peel.public_app"
+    /// Peel-only key for the tribes whose members' links show their pages (one item per tribe).
+    static let linkPreviewsKey = "peel.link_previews"
 
     /// A registered key: where it goes, and its apply policy
     /// (`Preference.takes`, false for a value that is not one of its) over
@@ -346,6 +357,7 @@ public enum Preferences {
         Preference<Bool>.biometricEnabled.entry,
         Preference<Bool>.autoDownloadMedia.entry,
         Preference<Bool>.chatsRecentView.entry,
+        Preference<Bool>.linkPreviews.entry,
         Preference<AgentConfig>.agentConfig.entry,
         Preference<TimeZoneSharing>.timeZoneSharing.entry,
         Preference<SyncedPublicApp>.publicApp.entry,
@@ -701,6 +713,14 @@ extension Storage {
         try pool.write { db in
             try PreferenceRow(key: key, identifier: identifier, value: Self.secretPlaceholder, updatedAt: date).upsert(db)
         }
+    }
+
+    /// The tribes whose members' links show their pages' titles
+    /// (`linkPreviews`, here or from another device).
+    func tribesShowingLinks() throws -> Set<String> {
+        Set(try preferenceRows().filter { row in
+            row.key == Preferences.linkPreviewsKey && JSONValue(text: row.value)?.flag == true
+        }.map(\.identifier))
     }
 
     /// Every colour another device gave, by colour key (`<pubkey>-color`,

@@ -25835,37 +25835,37 @@
         }
       }
     },
-    "Off: images, videos, voice messages and files wait for a tap." : {
+    "Off: images, videos, voice messages and files wait for a tap, and links from contacts show only their address." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aus: Bilder, Videos, Sprachnachrichten und Dateien warten auf einen Klick."
+            "value" : "Aus: Bilder, Videos, Sprachnachrichten und Dateien warten auf einen Klick, und Links von Kontakten zeigen nur ihre Adresse."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Off: images, videos, voice messages and files wait for a tap."
+            "value" : "Off: images, videos, voice messages and files wait for a tap, and links from contacts show only their address."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desactivado: las imágenes, videos, mensajes de voz y archivos esperan un clic."
+            "value" : "Desactivado: las imágenes, videos, mensajes de voz y archivos esperan un clic, y los enlaces de tus contactos muestran solo su dirección."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭：图片、视频、语音消息和文件需点击后才会下载。"
+            "value" : "关闭：图片、视频、语音消息和文件需点击后才会下载，联系人发来的链接只显示网址。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "關閉：圖片、影片、語音訊息與檔案需點擊後才會下載。"
+            "value" : "關閉：圖片、影片、語音訊息與檔案需點擊後才會下載，聯絡人傳來的連結只顯示網址。"
           }
         }
       }
@@ -54195,6 +54195,181 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在新增它的 App。請稍後重試。"
+          }
+        }
+      }
+    },
+    "Link previews" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linkvorschauen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link previews"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vistas previas de enlaces"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "链接预览"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連結預覽"
+          }
+        }
+      }
+    },
+    "Show link previews" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linkvorschauen anzeigen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show link previews"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar vistas previas de enlaces"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示链接预览"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示連結預覽"
+          }
+        }
+      }
+    },
+    "Peel opens each link to show its page's title. The site sees your IP address and when you read the message. Links an agent wrote never open." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel öffnet jeden Link, um den Titel der Seite zu zeigen. Die Website sieht deine IP-Adresse und wann du die Nachricht liest. Links, die ein Agent geschrieben hat, werden nie geöffnet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel opens each link to show its page's title. The site sees your IP address and when you read the message. Links an agent wrote never open."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel abre cada enlace para mostrar el título de su página. El sitio ve tu dirección IP y cuándo lees el mensaje. Los enlaces que escribió un agente nunca se abren."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel 会打开每个链接以显示其页面标题。该网站会看到你的 IP 地址以及你阅读消息的时间。智能体写的链接永远不会被打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peel 會開啟每個連結以顯示其頁面標題。該網站會看到你的 IP 位址以及你閱讀訊息的時間。代理寫的連結永遠不會被開啟。"
+          }
+        }
+      }
+    },
+    "Auto download media is off, so links show only their address." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Medien automatisch laden“ ist aus, daher zeigen Links nur ihre Adresse."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto download media is off, so links show only their address."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Descarga automática de archivos» está desactivado, así que los enlaces muestran solo su dirección."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“自动下载媒体”已关闭，因此链接只显示其地址。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「自動下載媒體」已關閉，因此連結只顯示其位址。"
+          }
+        }
+      }
+    },
+    "change link previews" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "die Linkvorschauen ändern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "change link previews"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cambiar las vistas previas de enlaces"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改链接预览"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改連結預覽"
           }
         }
       }

@@ -159,6 +159,7 @@ private struct TribeDetailsView: View {
                     TribeIdentity(tribe: tribe)
                 }
                 TimeZoneSwitch(conversation: conversation, tribe: tribe)
+                TribeLinkPreviews(tribe: tribe)
                 actions
             }
             .padding(.horizontal, Theme.phoneGutter)
@@ -799,5 +800,36 @@ private struct MemberRow<Actions: View>: View {
         }
         .padding(.vertical, 7)
         .frame(minHeight: Theme.touchTarget)
+    }
+}
+
+/// Whether this tribe's members' links show their pages' titles and icons
+/// (`AppModel.showsLinkPreviews(in:)`), under a "Link previews" heading:
+/// off unless turned on, since reading a page tells its site this phone's
+/// address and when the message was read. Never what an agent wrote.
+private struct TribeLinkPreviews: View {
+    @Environment(AppModel.self) private var model
+    let tribe: Tribe
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.md) {
+            PhoneSectionHeader(String(localized: "Link previews"))
+            SwitchRow(
+                label: String(localized: "Show link previews"),
+                detail: model.autoDownloadsMedia
+                    ? String(localized: "Peel opens each link to show its page's title. The site sees your IP address and when you read the message. Links an agent wrote never open.")
+                    : String(localized: "Auto download media is off, so links show only their address."),
+                isOn: Binding { model.showsLinkPreviews(in: tribe.pubkey) } set: { on in
+                    problem = nil
+                    Task {
+                        do { try await model.setLinkPreviews(on, in: tribe.pubkey) } catch {
+                            problem = PeelError.problem(error, couldNot: String(localized: "change link previews"))
+                        }
+                    }
+                }
+            )
+            if let problem { ProblemText(problem) }
+        }
     }
 }

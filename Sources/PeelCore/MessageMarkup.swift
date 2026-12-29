@@ -271,14 +271,24 @@ public enum MessageMarkup {
     /// What marks emphasis: **bold**, __bold__, *italic*, _italic_, ~~struck~~.
     private static let emphasisMarks: Set<Character> = ["*", "_", "~"]
 
+    /// Whether `text` could hold a web link, or more than `count` of them: each names its `https`.
+    public static func mayLink(_ text: String, moreThan count: Int = 0) -> Bool {
+        var found = 0, rest = text.startIndex..<text.endIndex
+        while let next = text.range(of: "https", options: .caseInsensitive, range: rest) {
+            found += 1
+            if found > count { return true }
+            rest = next.upperBound..<text.endIndex
+        }
+        return false
+    }
+
     /// Inline code, https links (anything else stays text), `[text](https://…)`
     /// links and mentions, in order and never overlapping. A backtick inside
     /// a link is part of the link; a link or mention inside code is code.
     public static func spans(in text: String) -> [Span] {
         let whole = NSRange(text.startIndex..., in: text)
         // The detector is the costly part; only https links are kept.
-        let mayLink = text.range(of: "https", options: .caseInsensitive) != nil
-        var links = (mayLink ? detector?.matches(in: text, range: whole) ?? [] : []).compactMap { link($0, in: text) }
+        var links = (mayLink(text) ? detector?.matches(in: text, range: whole) ?? [] : []).compactMap { link($0, in: text) }
         // Tribe links (either form) and public-app links (`peel://open?url=…`) are Peel's own to open: found
         // here, as the detector reads only https. They win over an https address inside them.
         let own = (tribeLinks(in: text) + publicAppLinks(in: text) + serverScreenLinks(in: text)).sorted(by: inOrder)

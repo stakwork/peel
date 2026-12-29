@@ -5,7 +5,8 @@ import SwiftUI
 /// Past Talk sessions for one home, newest first. Reachable from the
 /// TalkRow context menu in AppsScreen. Each row shows date/time and a
 /// preview of the first line; tapping opens the full saved transcript.
-/// A toolbar button starts a new conversation; each row also offers Resume.
+/// A toolbar button starts a new conversation; each row also offers Resume
+/// and Delete.
 struct TalkHistoryScreen: View {
     let home: TalkHome
     @Environment(AppModel.self) private var model
@@ -17,11 +18,16 @@ struct TalkHistoryScreen: View {
                 NavigationLink(destination: TalkHistorySessionScreen(session: session, home: home)) {
                     HistoryRow(session: session)
                 }
-                .swipeActions(edge: .trailing) {
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     Button("Resume", systemImage: "mic") {
                         model.talk.talk(to: home)
                     }
                     .tint(Theme.accent)
+                    Button("Delete", systemImage: "trash", role: .destructive) {
+                        model.talk.history?.delete(session)
+                        sessions.removeAll { $0.id == session.id }
+                    }
+                    .tint(Theme.destructive)
                 }
             }
         }
@@ -44,7 +50,13 @@ struct TalkHistoryScreen: View {
                 }
             }
         }
-        .onAppear { sessions = TalkHistoryStore.sessions(for: home.id) }
+        .onAppear(perform: load)
+        // A call just ended: its words are kept by now.
+        .onChange(of: model.talk.home == nil) { load() }
+    }
+
+    private func load() {
+        sessions = model.talk.history?.sessions(for: home.id) ?? []
     }
 }
 

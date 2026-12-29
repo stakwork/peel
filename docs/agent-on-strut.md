@@ -441,6 +441,10 @@ list, the sats cap, the `[Agent]` prefix), enforced on the Mac. The
 fourth, "each send is in the run's history", holds twice: in strut's run
 and in the DM's result message.
 
+Each such send with a link also carries `metadata.peel.previews: false`
+(`MessageMetadata.noPreviews`): no Peel reads its links' pages by itself
+(phases/03-chat.md, "Link previews").
+
 Send grants live in `agent.sqlite` beside `ApprovalRules`, as records. A
 grant is only made from your own click on the Mac. Account › Agent lists
 them with Revoke.
@@ -1075,8 +1079,9 @@ account is cheap to replace (open question 2).
   `grants: true`. strut mints the new automation's id before the card and
   hands the grant to `sphinx/approve` with that id and the name; it keeps
   nothing about grants. The Mac words the grant on the create card (its
-  chats; with no cap asked, what they cost now, the dearer tribe's) and
-  keeps it under the id. A fire's run carries `ctx.automation` ({ id }),
+  chats; with no cap asked, what a very long message to them costs now, the
+  dearer tribe's, and for one message no more than each tribe charges now)
+  and keeps it under the id. A fire's run carries `ctx.automation` ({ id }),
   which strut's scheduler stamps and no request body sets: the run's
   `sphinx/post` names the automation from there, never from the input or
   the model, and asks the Mac to send; the Mac checks the grant under that
@@ -2366,8 +2371,9 @@ preview on. Decided while building:
   answers `expired`; a click after it does nothing (the engine checks the
   time again as it marks the send).
 - **Price.** `max_price_sats` (0 when left out) is the most a message may
-  pay; a tribe over it is refused before any card. The send pays no more
-  than the card showed, as today.
+  pay, all its parts together (a long one goes in several, each at the
+  tribe's price: `Engine.messagePrice`); a tribe over it is refused before
+  any card. The send pays no more than the card showed.
 - **Grants.** Made only by an `approve` card that carries `grant`
   (`automation`, `name?`, `chats`, `max_price_sats`). The card adds the
   Mac's own words for it (the chats as this Mac names them, the cap as a

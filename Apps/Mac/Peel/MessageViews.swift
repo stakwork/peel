@@ -634,11 +634,13 @@ struct MessageContent: View {
                     .rowMenu(row.id, menu)
                 } else if let preview = row.longPreview {
                     // Too long for a list row: its start, and the rest in the reader.
-                    MessageText(text: preview.text, chat: message.chat, agentLinks: inAgentDM && !message.fromMe)
+                    MessageText(text: preview.text, chat: message.chat, agentLinks: inAgentDM && !message.fromMe,
+                                loadsPreviews: row.loadsLinkPreviews)
                         .rowMenu(row.id, menu)
                     ShowMoreButton(preview: preview) { model.openReader(row) }
                 } else if !text.isEmpty {
-                    MessageText(text: text, chat: message.chat, agentLinks: inAgentDM && !message.fromMe)
+                    MessageText(text: text, chat: message.chat, agentLinks: inAgentDM && !message.fromMe,
+                                loadsPreviews: row.loadsLinkPreviews)
                         .rowMenu(row.id, menu)
                 }
                 // The card's menu copies the link it took from the text.

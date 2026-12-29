@@ -40,6 +40,9 @@ final class LiveLocationManager: NSObject, CLLocationManagerDelegate {
         let chat: String
         let thread: String?
         let isTribe: Bool
+        /// The most a message of this share may pay (msat): the tribe's price
+        /// as the person agreed to it; nothing in a direct message.
+        let priceAtMost: UInt64
         let startedAt: Date
         let expiresAt: Date
         var seq: Int
@@ -75,12 +78,14 @@ final class LiveLocationManager: NSObject, CLLocationManagerDelegate {
     /// Starts a live-location sharing session from the foreground after obtaining an initial fix.
     /// Sends the initial `kind: "live"` (`seq: 0`) message via `composer`, then begins
     /// continuous background location updates until `expires_at` or manual `stop(chat:)`.
+    /// `tribePriceMsat` is a tribe's price per message as the person was shown it, which no
+    /// message of the share may exceed; nil in a direct message.
     @discardableResult
     func start(
         fix: LocationFix,
         duration: LiveLocationDuration,
         composer: ComposerID,
-        isTribe: Bool
+        tribePriceMsat: UInt64?
     ) async -> Bool {
         guard let model, let chat = composer.chat else { return false }
 
@@ -88,11 +93,6 @@ final class LiveLocationManager: NSObject, CLLocationManagerDelegate {
         guard manager.authorizationStatus == .authorizedWhenInUse
                 || manager.authorizationStatus == .authorizedAlways else {
             return false
-        }
-
-        // If already sharing in this chat, stop the previous session cleanly first.
-        if sessions[chat] != nil {
-            stop(chat: chat)
         }
 
         let now = Date.now
@@ -108,14 +108,20 @@ final class LiveLocationManager: NSObject, CLLocationManagerDelegate {
             seq: 0
         )
 
-        let sent = await model.sendLocation(startPayload, from: composer)
+        let priceAtMost = tribePriceMsat ?? 0
+        let sent = await model.sendLocation(startPayload, from: composer, priceAtMost: priceAtMost)
         guard sent else { return false }
 
+        // The share this one takes the place of ends only now: a start that was refused ends nothing,
+        // and what the old one said of its price is not said of this one.
+        stop(chat: chat)
+        model.conversationNotices[chat] = nil
         sessions[chat] = ActiveSession(
             id: sessionID,
             chat: chat,
             thread: composer.thread,
-            isTribe: isTribe,
+            isTribe: tribePriceMsat != nil,
+            priceAtMost: priceAtMost,
             startedAt: now,
             expiresAt: expiresAt,
             seq: 0,
@@ -131,20 +137,26 @@ final class LiveLocationManager: NSObject, CLLocationManagerDelegate {
     /// Stops live-location sharing in `chat`, sends `live_stop`, and stops GPS updates
     /// if no other sessions remain active.
     func stop(chat: String) {
-        guard let session = sessions.removeValue(forKey: chat) else { return }
-        inFlightChats.remove(chat)
-        stopUpdatingIfIdle()
-        scheduleExpiryTimer()
-
+        guard let session = end(chat: chat) else { return }
         let stopPayload = LocationPayload.liveStop(
             id: session.id,
             ts: Date.now.millisecondsSince1970,
             seq: session.seq + 1
         )
         publishInBackgroundTask(name: "Peel.LiveLocation.Stop") { [weak self] in
-            guard let model = self?.model else { return }
-            _ = await model.sendLiveLocationEvent(stopPayload, to: session.chat, inThread: session.thread)
+            await self?.send(stopPayload, of: session) { true }
         }
+    }
+
+    /// Ends the session in `chat` on this device, telling nobody, and stops GPS updates
+    /// if no other sessions remain active.
+    @discardableResult
+    private func end(chat: String) -> ActiveSession? {
+        guard let session = sessions.removeValue(forKey: chat) else { return nil }
+        inFlightChats.remove(chat)
+        stopUpdatingIfIdle()
+        scheduleExpiryTimer()
+        return session
     }
 
     /// Stops all active sessions (e.g. when signing out or forgetting the account).
@@ -243,6 +255,11 @@ final class LiveLocationManager: NSObject, CLLocationManagerDelegate {
         for chat in expiredChats {
             stop(chat: chat)
         }
+        // A tribe left or closed to this account, or a contact removed, ends its share:
+        // back in the chat, sharing there again needs a new yes.
+        for chat in Array(sessions.keys) where model?.takesMessages(in: chat) == false {
+            end(chat: chat)
+        }
         guard !sessions.isEmpty else { return }
 
         let currentLocation = CLLocation(latitude: lat, longitude: lng)
@@ -273,15 +290,29 @@ final class LiveLocationManager: NSObject, CLLocationManagerDelegate {
             sessions[chat] = session
             inFlightChats.insert(chat)
 
-            let sessionID = session.id
-            let thread = session.thread
-            publishInBackgroundTask(name: "Peel.LiveLocation.Update") { [weak self] in
+            publishInBackgroundTask(name: "Peel.LiveLocation.Update") { [weak self, session] in
                 defer { self?.inFlightChats.remove(chat) }
-                guard let self, let model = self.model,
-                      self.sessions[chat]?.id == sessionID else { return }
-                _ = await model.sendLiveLocationEvent(updatePayload, to: chat, inThread: thread)
+                await self?.send(updatePayload, of: session) { self?.sessions[chat]?.id == session.id }
             }
         }
+    }
+
+    /// Sends one of `session`'s events, if it is still wanted once connected.
+    /// One refused for the tribe's price ends the share and says so, unless its
+    /// time ran out or another share took its place. After any other failure
+    /// the next update may go.
+    private func send(_ event: LocationPayload, of session: ActiveSession, if isWanted: () -> Bool) async {
+        guard let model else { return }
+        do {
+            try await model.sendLiveLocationEvent(
+                event, to: session.chat, inThread: session.thread, priceAtMost: session.priceAtMost, if: isWanted
+            )
+        } catch Engine.Failure.tribePriceRose {
+            let current = sessions[session.chat]
+            guard current == nil || current?.id == session.id, Date.now < session.expiresAt else { return }
+            end(chat: session.chat)
+            model.liveLocationCostsMore(in: session.chat)
+        } catch {}
     }
 
     private func publishInBackgroundTask(name: String, _ work: @escaping @MainActor () async -> Void) {

@@ -282,6 +282,8 @@ public struct TribePrice: Sendable, Equatable {
         case escrow(UInt64)
         /// No price, only the escrow.
         case allEscrow
+        /// So long that it goes in `count` parts, each paying `each` msat.
+        case parts(Int, each: UInt64)
     }
 
     /// The price plus the escrow (0 when both are 0).
@@ -295,19 +297,33 @@ public struct TribePrice: Sendable, Equatable {
         return TribePrice(msat: msat, reason: reason)
     }
 
+    /// This price for a message that goes in `count` parts, each paying it.
+    func paid(times count: Int) -> TribePrice {
+        guard count > 1 else { return self }
+        let (total, overflow) = msat.multipliedReportingOverflow(by: UInt64(count))
+        return TribePrice(msat: overflow ? .max : total, reason: .parts(count, each: msat))
+    }
+
     /// The price to join (0 when there is none).
     static func join(priceToJoin: Int64) -> TribePrice {
         TribePrice(msat: UInt64(max(priceToJoin, 0)), reason: nil)
     }
 
+    /// What one part pays, in msat: the price of a message that goes in one.
+    public var eachMsat: UInt64 {
+        if case .parts(_, let each) = reason { each } else { msat }
+    }
+
     /// "3 sats", "3.5 sats", "0 sats": exact, as sent.
     public var text: String { Sats.exact(msat: msat) }
 
-    /// "including 5 sats escrow", "all of it escrow"; nil for the owner's price.
+    /// "including 5 sats escrow", "all of it escrow", "3 sats for each of
+    /// its 2 parts"; nil for the owner's price.
     public var note: String? {
         switch reason {
         case .escrow(let msat): String(localized: "including \(Sats.exact(msat: msat)) escrow", table: "Shared")
         case .allEscrow: String(localized: "all of it escrow", table: "Shared")
+        case .parts(let count, let each): String(localized: "\(Sats.exact(msat: each)) for each of its \(count) parts", table: "Shared")
         case nil: nil
         }
     }

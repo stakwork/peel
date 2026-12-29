@@ -1025,10 +1025,11 @@ extension Engine {
         }
     }
 
-    /// After a send that carried the offset to a tribe: queues its record
-    /// for the background refresh when the last one read this session is
-    /// older than `tribeRecheck`, so a tribe made public soon stops getting
-    /// it (design README, "Time zones"). The send never waits. True when queued.
+    /// After a send that carried the offset to a tribe, or was held to a price
+    /// (`priceAtMost`): queues its record for the background refresh when the
+    /// last one read this session is older than `tribeRecheck`, so a tribe made
+    /// public soon stops getting it (design README, "Time zones"), and a new
+    /// price is soon known. The send never waits. True when queued.
     @discardableResult
     func recheckIfStale(_ pubkey: String, now: ContinuousClock.Instant = .now) -> Bool {
         guard tribeWork.readAt[pubkey].map({ now - $0 > Self.tribeRecheck }) ?? true,

@@ -2,11 +2,6 @@ import AgentKit
 import SwiftUI
 import PeelCore
 import PeelUI
-#if os(macOS)
-import AppKit
-#else
-import UIKit
-#endif
 
 // Message text, for the Mac and the iPhone: the iPhone app compiles this
 // file too (docs/design/iphone.md, "Components"). Plain SwiftUI over
@@ -24,6 +19,9 @@ struct MessageText: View {
     let chat: String?
     /// The agent's reply: its links to messages open them (`LinkText`).
     let agentLinks: Bool
+    /// Its links' pages are read for their titles and icons
+    /// (`ChatRow.loadsLinkPreviews`); off, a link shows its host and path.
+    let loadsPreviews: Bool
     /// The body's size: 14 on the Mac, 15 on the iPhone, where it scales
     /// with Dynamic Type. Code, list numbers and headings are sized from it.
     #if os(iOS)
@@ -32,10 +30,11 @@ struct MessageText: View {
     private let size: CGFloat
     #endif
 
-    init(text: String, chat: String?, agentLinks: Bool = false, size: CGFloat = 14) {
+    init(text: String, chat: String?, agentLinks: Bool = false, loadsPreviews: Bool = false, size: CGFloat = 14) {
         self.text = text
         self.chat = chat
         self.agentLinks = agentLinks
+        self.loadsPreviews = loadsPreviews
         #if os(iOS)
         _size = ScaledMetric(wrappedValue: size, relativeTo: .body)
         #else
@@ -130,7 +129,7 @@ struct MessageText: View {
                     case .links(let items):
                         LinkFlowLayout(spacing: 6) {
                             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                                LinkObjectBlock(url: item.url, customLabel: item.label)
+                                LinkObjectBlock(url: item.url, customLabel: item.label, loadsPreview: loadsPreviews)
                             }
                         }
                     }
@@ -246,6 +245,7 @@ private struct LinkObjectBlock: View {
     @Environment(\.openURL) private var openURL
     let url: URL
     let customLabel: String?
+    let loadsPreview: Bool
 
     @State private var hovering = false
     @State private var copiedAt: Date?
@@ -253,18 +253,18 @@ private struct LinkObjectBlock: View {
     private var cache: LinkPreviewCache { LinkPreviewCache.shared }
 
     var body: some View {
-        let entry = cache.entry(for: url)
+        let preview = cache.preview(of: url)
         let host = LinkMetadata.displayHost(for: url)
-        let rawTitle = customLabel ?? entry?.title ?? LinkMetadata.fallbackPath(for: url)
+        let rawTitle = customLabel ?? preview?.title ?? LinkMetadata.fallbackPath(for: url)
         let shownTitle = rawTitle.map { LinkMetadata.shortenedTitle($0, limit: 44) }
-        let isFallbackPath = customLabel == nil && entry?.title == nil && shownTitle != nil
+        let isFallbackPath = customLabel == nil && preview?.title == nil && shownTitle != nil
 
         HStack(spacing: 0) {
             Button {
                 openURL(url)
             } label: {
                 HStack(spacing: 6) {
-                    faviconView(data: entry?.faviconData)
+                    favicon(preview?.icon)
                     Text(host)
                         .font(Theme.font(13, .semibold))
                         .foregroundStyle(Theme.link)
@@ -353,16 +353,15 @@ private struct LinkObjectBlock: View {
         .onHover { hovering = $0 }
         #endif
         .onChange(of: url) { copiedAt = nil }
-        .task(id: url) {
-            cache.load(url)
+        .task(id: loadsPreview ? url : nil) {
+            if loadsPreview { cache.load(url) }
         }
     }
 
     @ViewBuilder
-    private func faviconView(data: Data?) -> some View {
-        #if os(macOS)
-        if let data, let image = NSImage(data: data) {
-            Image(nsImage: image)
+    private func favicon(_ icon: CGImage?) -> some View {
+        if let icon {
+            Image(decorative: icon, scale: 1)
                 .resizable()
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)
@@ -371,18 +370,6 @@ private struct LinkObjectBlock: View {
         } else {
             globeFallback
         }
-        #else
-        if let data, let image = UIImage(data: data) {
-            Image(uiImage: image)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 14, height: 14)
-                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-        } else {
-            globeFallback
-        }
-        #endif
     }
 
     private var globeFallback: some View {

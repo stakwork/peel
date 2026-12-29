@@ -224,6 +224,9 @@ struct AuditSecretsTests {
         let development = try Profile(name: "default", kind: .development)
         #expect(app.directory != development.directory)
         #expect(development.directory.path.hasSuffix("/Peel/dev/default"))
+        // What earlier builds of the app kept beside `Peel`, and Forget removes: never the app's from here.
+        #expect(app.sharedTalkHistory == .applicationSupportDirectory.appending(path: "talk_history"))
+        #expect(development.sharedTalkHistory.path.hasSuffix("/Peel/talk_history"))
         #expect(app.requiresPIN)
         #expect(!development.requiresPIN)
         #expect(development.secrets is FileSecretStore)

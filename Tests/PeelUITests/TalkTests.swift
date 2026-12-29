@@ -269,14 +269,6 @@ struct TalkStoreTests {
         return (stub, try #require(TalkHome.development(url: "http://127.0.0.1:\(stub.port)", token: "t")))
     }
 
-    private func settled(_ talk: TalkStore) async throws {
-        for _ in 0..<200 {
-            if case .starting = talk.state {} else { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        Issue.record("timed out")
-    }
-
     @Test func joinsTheRoomTheHomeNamesAndLeavesItOnHangingUp() async throws {
         let (stub, home) = try await home()
         defer { stub.stop() }
@@ -284,7 +276,7 @@ struct TalkStoreTests {
         let talk = TalkStore(provider: rooms)
         talk.talk(to: home)
         #expect(talk.home == home)
-        try await settled(talk)
+        await talk.settled()
         let joined = try #require(rooms.joined.first)
         #expect(joined.ticket.room == talkRoom && joined.ticket.agent == "a-1")
         guard case .on(let media) = talk.state else {
@@ -304,7 +296,7 @@ struct TalkStoreTests {
         let rooms = Rooms()
         let talk = TalkStore(provider: rooms)
         talk.talk(to: home)
-        try await settled(talk)
+        await talk.settled()
         guard case .failed(let words) = talk.state else {
             Issue.record("not failed: \(talk.state)")
             return
@@ -324,7 +316,7 @@ struct TalkStoreTests {
         let rooms = Rooms()
         let talk = TalkStore(provider: rooms, defaults: defaults)
         talk.talk(to: home)
-        try await settled(talk)
+        await talk.settled()
         let body = try #require(stub.requests.first.flatMap(HTTPStub.jsonBody(of:)))
         #expect(body["voice"] == "am_michael" && Data(base64Encoded: body["key"] ?? "")?.count == 32)
         let joined = try #require(rooms.joined.first)
@@ -345,7 +337,7 @@ struct TalkStoreTests {
         let talk = TalkStore(provider: rooms, defaults: defaults)
         talk.talk(to: home)
         talk.toggleVoice()
-        try await settled(talk)
+        await talk.settled()
         let body = try #require(stub.requests.first.flatMap(HTTPStub.jsonBody(of:)))
         #expect(body["voice"] == "af_heart" && Data(base64Encoded: body["key"] ?? "")?.count == 32)
         #expect(talk.voice == .male && rooms.joined.first?.voices == [.male])
@@ -369,11 +361,152 @@ struct TalkStoreTests {
     }
 }
 
+/// A Talk call's words, kept as it ends in the account's own folder.
+@MainActor
+struct TalkHistoryTests {
+    private let support = TempProfile()
+    /// Laid out as the app's: `Peel/<profile>`, and beside `Peel` what earlier builds kept.
+    private var profile: Profile { Profile(developmentAt: support.url.appending(path: "Peel/me")) }
+    private var shared: URL { support.url.appending(path: "talk_history") }
+    private let rooms = Rooms()
+
+    /// One call to `home` in which the member says `words`, still on.
+    private func call(_ talk: TalkStore, to home: TalkHome, saying words: String) async throws {
+        talk.talk(to: home)
+        await talk.settled()
+        rooms.joined.last?.transcript.receive(words, stream: "s", sender: "m-1", attributes: [:], you: "m-1", yourTracks: [])
+    }
+
+    private func home() async throws -> (HTTPStub, TalkHome) {
+        let stub = try await HTTPStub { _ in talkAnswer() }
+        return (stub, try #require(TalkHome.development(url: "http://127.0.0.1:\(stub.port)", token: "t")))
+    }
+
+    /// A session as builds before 2026-12-30 wrote it.
+    @discardableResult
+    private func keepAsEarlierBuildsDid(_ words: String, on day: String) throws -> URL {
+        try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
+        let session = #"{"id":"\#(words)","homeId":"box:https://a.example","homeName":"a.example","date":"\#(day)T10:00:00Z","lines":[{"id":"you/1","speaker":"you","text":"\#(words)","isFinal":true}]}"#
+        let file = shared.appending(path: "box_https___a.example_\(day)T10-00-00.000Z.json")
+        try Data(session.utf8).write(to: file)
+        return file
+    }
+
+    private func allow(_ permissions: Int, on url: URL) throws {
+        try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: url.path)
+    }
+
+    @Test func aCallIsKeptAsItEndsAndDeletedAlone() async throws {
+        let (stub, home) = try await home()
+        defer { stub.stop() }
+        _ = try Storage(directory: profile.directory)
+        let history = TalkHistoryStore(folder: profile.talkHistory)
+        let talk = TalkStore(provider: rooms)
+        talk.history = history
+        for words in ["first", "second"] {
+            try await call(talk, to: home, saying: words)
+            talk.hangUp()
+        }
+        let kept = history.sessions(for: home.id)
+        #expect(Set(kept.map(\.preview)) == ["first", "second"])
+        history.delete(try #require(kept.first { $0.preview == "first" }))
+        #expect(history.sessions(for: home.id).map(\.preview) == ["second"])
+    }
+
+    /// Also one still on, and what an earlier build kept outside the account's folder.
+    @Test func forgettingTheAccountTakesItsConversations() async throws {
+        let (stub, home) = try await home()
+        defer { stub.stop() }
+        var platform = Platform.stub()
+        platform.calls = rooms
+        let model = AppModel(platform: platform, profile: profile)
+        await model.attach(try testEngine(try Storage(directory: profile.directory)))
+        try await call(model.talk, to: home, saying: "ended")
+        model.talk.hangUp()
+        #expect(model.talk.history?.sessions(for: home.id).count == 1)
+        try await call(model.talk, to: home, saying: "still on")
+        try keepAsEarlierBuildsDid("earlier", on: "2026-12-01")
+        try await model.forgetAccount()
+        let left = try FileManager.default.subpathsOfDirectory(atPath: support.url.path)
+        #expect(left == ["Peel"])
+    }
+
+    /// A folder that cannot be removed is reported, and keeps no other.
+    @Test func whatForgetCannotRemoveKeepsNothingElse() throws {
+        _ = try Storage(directory: profile.directory)
+        try keepAsEarlierBuildsDid("earlier", on: "2026-12-01")
+        try allow(0o500, on: shared)
+        defer { try? allow(0o700, on: shared) }
+        #expect(throws: (any Error).self) { try profile.delete() }
+        #expect(!FileManager.default.fileExists(atPath: profile.directory.path))
+    }
+
+    /// Of what earlier builds kept, a file that is no session goes, and one
+    /// that cannot be read now waits for the next time the account opens.
+    @Test func whatCannotBeReadNowWaits() throws {
+        _ = try Storage(directory: profile.directory)
+        let history = TalkHistoryStore(folder: profile.talkHistory)
+        let unreadable = try keepAsEarlierBuildsDid("mine", on: "2026-12-01")
+        try Data("{".utf8).write(to: shared.appending(path: "damaged.json"))
+        try allow(0, on: unreadable)
+        history.take(from: shared) { .distantPast }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: shared.path) == [unreadable.lastPathComponent])
+        try allow(0o600, on: unreadable)
+        history.take(from: shared) { .distantPast }
+        #expect(history.sessions(for: "box:https://a.example").map(\.preview) == ["mine"])
+        #expect(!FileManager.default.fileExists(atPath: shared.path))
+    }
+
+    /// What earlier builds kept for every account comes into this one's, but
+    /// for what was said before it: on an account forgotten since. The account
+    /// is as old as its oldest message (`oldest`), or as its folder where that
+    /// is older, and not as old as what a tribe it joined sent it from before.
+    @Test(arguments: [
+        .fixture(chat: "02friend", timestamp: 1_794_700_800_000), // 2026-11-15
+        .fixture(chat: "02tribe", fromMe: true, timestamp: 1_794_700_800_000),
+        nil,
+    ] as [Message?])
+    func whatEarlierBuildsKeptComesIn(oldest: Message?) async throws {
+        let storage = try Storage(directory: profile.directory)
+        try storage.save([Tribe(pubkey: "02tribe")])
+        var commit = Storage.Commit()
+        commit.messages = [(.fixture(uuid: "before", chat: "02tribe", timestamp: 1_793_500_000_000), false, nil)]
+        if let oldest {
+            commit.messages.append((oldest, false, nil))
+        } else {
+            var made = URLResourceValues()
+            made.creationDate = Date(millisecondsSince1970: 1_794_700_800_000)
+            var folder = profile.directory
+            try folder.setResourceValues(made)
+        }
+        try storage.apply(commit)
+        try keepAsEarlierBuildsDid("another account's", on: "2026-11-08")
+        try keepAsEarlierBuildsDid("mine", on: "2026-12-01")
+        let model = AppModel(platform: .stub(), profile: profile)
+        let engine = try testEngine(storage)
+        await model.attach(engine)
+        #expect(model.talk.history?.sessions(for: "box:https://a.example").map(\.preview) == ["mine"])
+        #expect(!FileManager.default.fileExists(atPath: shared.path))
+        await engine.close()
+    }
+}
+
+extension TalkStore {
+    /// Waits until a call is on, or could not start.
+    fileprivate func settled() async {
+        for _ in 0..<200 {
+            if case .starting = state {} else { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("timed out")
+    }
+}
+
 /// Talk calls joined as the app would, recorded.
 @MainActor
 private final class Rooms: CallProvider {
     final class Room: TalkMedia {
-        var transcript: TalkTranscript { TalkTranscript() }
+        var transcript = TalkTranscript()
         let ticket: TalkTicket
         var left = false
         var voices: [TalkVoice] = []

@@ -532,6 +532,18 @@ extension Storage {
         }
     }
 
+    /// A time nothing of this account is older than: its oldest message, or
+    /// when its folder was made, whichever came first. What others wrote in a
+    /// tribe says nothing of it: a tribe sends a new member its last messages,
+    /// with their own dates.
+    public func began() throws -> Date? {
+        let message = try pool.read { db in
+            try Int64.fetchOne(db, sql: "SELECT MIN(timestamp) FROM message WHERE fromMe = 1 OR chat NOT IN (\(Self.tribeChats))")
+        }
+        let folder = try directory.resourceValues(forKeys: [.creationDateKey]).creationDate
+        return [message.map(Date.init(millisecondsSince1970:)), folder].compactMap { $0 }.min()
+    }
+
     func chat(forTag tag: String) throws -> String? {
         try pool.read { db in
             try String.fetchOne(

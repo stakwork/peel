@@ -259,6 +259,15 @@ public struct Profile: Sendable {
     /// Where the agent's database lives, beside the account's.
     public var agentDatabase: URL { directory.appendingPathComponent("agent.sqlite") }
 
+    /// Talk's saved conversations (PeelUI's `TalkHistoryStore`).
+    public var talkHistory: URL { directory.appendingPathComponent("talk") }
+
+    /// Where builds before 2026-12-30 kept them, for every account together:
+    /// beside the `Peel` folder an app profile is in. A development profile has none.
+    public var sharedTalkHistory: URL {
+        directory.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("talk_history")
+    }
+
     public var hasAccount: Bool { secrets.hasMnemonic }
 
     public var requiresPIN: Bool { secrets.requiresPIN }
@@ -297,7 +306,8 @@ public struct Profile: Sendable {
     /// Removes the words and everything stored with them, the agent's key,
     /// strut's key, where Peel Home is, the boxes' links, an earlier build's
     /// Hive pairing and (for an app profile) the push key first. A failure to
-    /// remove any is reported, and the database is then kept with them.
+    /// remove any is reported, and the database is then kept with them. Of the
+    /// folders, last, each is tried.
     public func delete() throws {
         try agentCredential.delete()
         // The memory server #219 kept (an old strut key), if this Mac has it still.
@@ -323,8 +333,10 @@ public struct Profile: Sendable {
         try secrets.deleteMnemonic()
         // After the words: while they are kept, a sandboxed Peel must still stop.
         try heldOutsideSandbox.delete()
-        if FileManager.default.fileExists(atPath: directory.path) {
-            try FileManager.default.removeItem(at: directory)
+        var failure: (any Error)?
+        for folder in [sharedTalkHistory, directory] where FileManager.default.fileExists(atPath: folder.path) {
+            do { try FileManager.default.removeItem(at: folder) } catch { failure = failure ?? error }
         }
+        if let failure { throw failure }
     }
 }

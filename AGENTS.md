@@ -567,8 +567,9 @@ is a short plan. Update the status and the journal when you finish something.
     `strutKey` (its strut's `STRUT_SECRET_KEY`: Keychain `dev.peel.strut`,
     or `strut-key` on a development profile; gone with the profile),
     `brain` (where Peel Home is, `Brain`: Keychain
-    `dev.peel.brain`, or `brain` on a development profile) and
-    `agentDatabase` (`agent.sqlite`). `Profile.delete` (Forget) removes
+    `dev.peel.brain`, or `brain` on a development profile),
+    `agentDatabase` (`agent.sqlite`) and `talkHistory` (Talk's saved
+    conversations, `talk/`). `Profile.delete` (Forget) removes
     all of it: the words, the PIN, the boxes' links (`boxes`, Keychain
     `dev.peel.boxes`) and the push key (`peel-push`). An earlier build's
     Hive pairing is removed on sight: `Profile.deleteLegacyHive` (Keychain
@@ -742,7 +743,8 @@ is a short plan. Update the status and the journal when you finish something.
   `AppModel.talkHomes`, the development home then the boxes'; `TalkPhase`, what the screen says from the room and
   `lk.agent.state`; `TalkTranscript`, the live text folded from
   `lk.transcription`; `TalkCardAnchor`, where Jamie's cards go in it;
-  docs/talk.md);
+  `TalkHistoryStore` (`TalkStore.history`), each call's words kept as it ends,
+  in the account's own folder; docs/talk.md);
   `Platform` (what the app supplies at init: `AppPresence` (in front,
   activate, the badge, notification settings), `MenuHosting` (for
   `takesCommands`), `FilePicking`, `Pasteboard`, `Playback`,
@@ -1558,7 +1560,8 @@ is a short plan. Update the status and the journal when you finish something.
   an edit to dictated text is done) and `TalkTests` (the live text, where
   Jamie's cards go in it, and the phase from what LiveKit Agents publish;
   a Talk call started on a stand-in home, its refusal, and no group call
-  left unasked), `InvoiceBlockerTests` (the insufficient-balance notice's
+  left unasked; a call's words kept with the account, deleted alone and
+  gone with it, and what earlier builds kept), `InvoiceBlockerTests` (the insufficient-balance notice's
   four cases: full-balance sweep, over-balance, waiting sats and under the
   minimum fee reserve), `ThreadNavigationTests` (pausing and reopening an
   open thread across section switches, and clearing it on chat switches or

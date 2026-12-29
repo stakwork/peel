@@ -174,10 +174,7 @@ public enum SandboxedData {
             log.info("useTestFlightData: backed up outside folder and migrated TestFlight data")
             return backup
         } catch {
-            let outside = home.appending(path: "Library/Application Support/Peel", directoryHint: .isDirectory)
-            if (try? fileType(at: outside)) == nil {
-                try? FileManager.default.moveItem(at: backup, to: outside)
-            }
+            putBack(backup, home: home)
             throw error
         }
     }
@@ -205,15 +202,16 @@ public enum SandboxedData {
             log.info("startFresh: backed up outside folder, cleared Keychain, and marked fresh start")
             return backup
         } catch {
-            if (try? fileType(at: outside)) == nil {
-                try? FileManager.default.moveItem(at: backup, to: outside)
-            }
+            putBack(backup, home: home)
             throw error
         }
     }
 
     /// Moves `~/Library/Application Support/Peel` to a unique timestamped
-    /// sibling (`Peel.backup-<timestamp>`) so no existing data is deleted.
+    /// sibling (`Peel.backup-<timestamp>`) so no existing data is deleted, and
+    /// into it the conversations its Talk kept beside it
+    /// (`Profile.sharedTalkHistory`): the account opened next takes in or
+    /// removes any it finds there.
     static func backupOutside(home: URL, now: Date = Date()) throws -> URL {
         let fm = FileManager.default
         let support = home.appending(path: "Library/Application Support", directoryHint: .isDirectory)
@@ -228,7 +226,20 @@ public enum SandboxedData {
             backup = support.appending(path: "Peel.backup-\(stamp)-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
         }
         try fm.moveItem(at: outside, to: backup)
+        try? fm.moveItem(at: support.appending(path: talkFolder), to: backup.appending(path: talkFolder))
         return backup
+    }
+
+    private static let talkFolder = "talk_history"
+
+    /// Undoes `backupOutside`, unless something took the folder's place.
+    private static func putBack(_ backup: URL, home: URL) {
+        let fm = FileManager.default
+        let support = home.appending(path: "Library/Application Support", directoryHint: .isDirectory)
+        let outside = support.appending(path: "Peel", directoryHint: .isDirectory)
+        guard (try? fileType(at: outside)) == nil else { return }
+        try? fm.moveItem(at: backup.appending(path: talkFolder), to: support.appending(path: talkFolder))
+        try? fm.moveItem(at: backup, to: outside)
     }
 
     /// The file's bytes, nil only when it is not there.

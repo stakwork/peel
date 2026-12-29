@@ -452,7 +452,7 @@ extension AppModel {
     /// picked for the turn, or the connected model.
     private func reader(of ask: LookAsk) -> String? {
         if let agent = ask.agent {
-            let known = ["claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "goose": "Goose", "opencode": "OpenCode"]
+            let known = ["claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "antigravity": "Google Antigravity", "goose": "Goose", "opencode": "OpenCode"]
             return TextLine.clean([known[agent] ?? agent, ask.model.map { "(\($0))" }].compactMap { $0 }.joined(separator: " "), max: 100)
         }
         let connection = self.agent?.connection

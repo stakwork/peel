@@ -70,7 +70,7 @@ let package = Package(
         // The device side of the agent in strut: the Sphinx tools over the
         // engine's storage, the device requests, strut and the bridge Peel
         // ships; no AppKit or UIKit.
-        .target(name: "PeelAgent", dependencies: ["AgentKit", "PeelCore", "PeelDiagnostics"]),
+        .target(name: "PeelAgent", dependencies: ["AgentKit", "PeelCore", "PeelDiagnostics", "PeelPush"]),
         .executableTarget(name: "peel", dependencies: ["PeelCore", "PeelAgent"]),
         // The app's model, shared by the Mac and the iPhone: `AppModel` and
         // what it holds, with the platform's services behind protocols
@@ -80,7 +80,7 @@ let package = Package(
         // package reference is the project's, not this package's).
         .target(
             name: "PeelUI",
-            dependencies: ["PeelCore", "AgentKit", "PeelDiagnostics", .product(name: "LucideSwift", package: "lucide-swift")]
+            dependencies: ["PeelCore", "PeelPush", "AgentKit", "PeelDiagnostics", .product(name: "LucideSwift", package: "lucide-swift")]
         ),
         // The storage and engine fixtures the test targets below share; a
         // test target cannot depend on another, so they live in a library.
@@ -103,7 +103,7 @@ let package = Package(
             ]
         ),
         // The app's model, on a real engine and profile; no window, no server.
-        .testTarget(name: "PeelUITests", dependencies: ["PeelUI", "PeelCore", "AgentKit", "PeelTestSupport"]),
+        .testTarget(name: "PeelUITests", dependencies: ["PeelUI", "PeelCore", "PeelPush", "AgentKit", "PeelTestSupport"]),
         // Pure logic: runs on Linux too (`swift test --filter PeelPushTests`).
         .testTarget(name: "PeelPushTests", dependencies: ["PeelPush"]),
         // Pure logic: runs on Linux too (`swift test --filter PeelDiagnosticsTests`).
@@ -111,7 +111,7 @@ let package = Package(
         // PeelAgent is Mac-only, and so are its tests.
         .testTarget(
             name: "PeelAgentTests",
-            dependencies: ["PeelAgent", "AgentKit", "PeelCore", "PeelTestSupport"],
+            dependencies: ["PeelAgent", "AgentKit", "PeelCore", "PeelPush", "PeelTestSupport"],
             // An old memory database, as a Peel from before the graph left it.
             resources: [.copy("Fixtures")]
         ),

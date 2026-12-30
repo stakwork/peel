@@ -107,7 +107,7 @@ public final class AppModel {
 
     /// Account's categories, listed where the sidebar was while it is open.
     public enum AccountPage: Hashable, Sendable, CaseIterable {
-        case profile, payments, assistant, brain, connections, dictation, notifications, security
+        case profile, payments, assistant, brain, connections, dictation, notifications, alerts, security
     }
 
     public var phase: Phase = .loading {
@@ -476,6 +476,7 @@ public final class AppModel {
     public let localApps = LocalApps()
     /// The strut boxes this account is linked to (`Boxes`).
     public let boxes = Boxes()
+    public let alerts = AlertsStore()
     public let stadeumSignIn = StadeumSignInController()
     /// The person's private servers: their requests waiting for approval, and
     /// the assistant looking closer (docs/strut-run.md).
@@ -1386,6 +1387,8 @@ public final class AppModel {
             destination = .payments
         } else if chat == Notifier.agentThread {
             destination = .agent
+        } else if chat == Notifier.alertsThread {
+            openAccount(.alerts)
         } else if let message = messageID.flatMap({ try? engine?.storage.message(id: $0) }), message.chat == chat {
             focus(on: message)
         } else {
@@ -1983,6 +1986,7 @@ public final class AppModel {
         localApps.close()
         closeWallet()
         boxes.close()
+        alerts.close()
         boxes.sign = nil
         boxes.accountPhotoURL = nil
         serverDoes.close()
@@ -2120,6 +2124,7 @@ public final class AppModel {
         stadeumSignIn.ask = { [weak self] in self?.boxes.take($0) }
         if let profile {
             boxes.open(profile)
+            alerts.open(profile)
             runApprovals.open(profile)
         }
         pinTimeoutHours = settings.pinTimeoutHours ?? UserDefaults.standard.object(forKey: "pinTimeoutHours") as? Int

@@ -11,6 +11,8 @@ is a short plan. Update the status and the journal when you finish something.
 
 ## Project layout
 
+- `Modules/IMessageBridge/` — optional iMessage bridge (its own Swift
+  package; nothing in this package depends on it; see its README)
 - `Sources/PeelCore/` — the client engine, no UI
   - `Engine.swift` — the actor that drives one account: its stored state and
     init, the connection and reconnect loop (with the keep-alive's pings

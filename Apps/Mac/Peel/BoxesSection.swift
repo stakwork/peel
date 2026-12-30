@@ -6,7 +6,7 @@ import SwiftUI
 
 /// A box's link waiting for the person's yes (`Boxes.asking`), centered over
 /// the main window: "Do you want to link your Peel account to \"<host>\"?",
-/// Link or Cancel. Nothing is signed without the click.
+/// as whom, Link or Cancel. Nothing is signed without the click.
 struct BoxLinkConfirm: View {
     @Environment(AppModel.self) private var model
     let offer: BoxLinkOffer
@@ -24,6 +24,7 @@ struct BoxLinkConfirm: View {
                     .padding(.top, -4)
                     .padding(.trailing, -6)
             }
+            LinkDetail(person: offer.challenge.person, caution: BoxWords.caution, size: 13)
             Toggle(BoxWords.syncPhotoLabel, isOn: $syncPhoto)
                 .toggleStyle(.checkbox)
                 .font(Theme.font(13))
@@ -32,7 +33,7 @@ struct BoxLinkConfirm: View {
                     model.boxes.accept(syncPhoto: syncPhoto)
                     model.openAccount(.connections)
                 } label: {
-                    Text("Link").frame(maxWidth: .infinity)
+                    Text("Link", tableName: "Shared").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.peel(.primary))
                 Button {

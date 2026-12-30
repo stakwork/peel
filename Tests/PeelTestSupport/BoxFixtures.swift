@@ -21,12 +21,13 @@ enum BoxFixture {
         return text(BoxChallenge.prefix, claims, hmac: "Xk2bYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo")
     }
 
-    /// A Stadeum server's sign-in challenge, which links Peel to `name` when it has one.
+    /// A Stadeum server's sign-in challenge, which links Peel to someone when it has their `name` or their id, `keepFor`.
     static func signInChallenge(host: String, visitorKey: String = "root", nonce: String = "n-1234", exp: Int64,
-                                name: String? = nil) -> String {
+                                name: String? = nil, keepFor: String? = nil) -> String {
         var claims: [String: JSONValue] = ["host": .string(host), "visitorKey": .string(visitorKey), "nonce": .string(nonce),
                                            "exp": .int(exp)]
         if let name { claims["name"] = .string(name) }
+        if let keepFor { claims["keepFor"] = .string(keepFor) }
         return text(VisitorChallenge.prefix, claims, hmac: "dGVzdGhtYWM")
     }
 

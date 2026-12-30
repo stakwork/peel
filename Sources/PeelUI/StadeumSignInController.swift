@@ -74,7 +74,7 @@ public final class StadeumSignInController {
 
     /// Why `offer`'s sign-in or link didn't happen.
     private func fail(_ offer: StadeumSignInOffer, _ message: String) {
-        result = .failed(host: offer.host, message: message, linking: offer.person != nil)
+        result = .failed(host: offer.host, message: message, linking: offer.links)
     }
 
     /// Cancels the pending confirmation without signing anything.
@@ -114,7 +114,7 @@ public final class StadeumSignInController {
     public func accept() -> Task<Void, Never>? {
         guard let offer = asking else { return nil }
         asking = nil
-        let linking = offer.person != nil
+        let linking = offer.links
         if let busy = signing {
             fail(offer, String(localized: "Peel is still signing in to \(busy.host). Try again once it finishes.", table: "Shared"))
             return nil
@@ -169,24 +169,26 @@ public final class StadeumSignInController {
 /// in or, naming a person, links Peel to them.
 extension StadeumSignInOffer {
     public var question: String {
-        guard let person else { return String(localized: "Sign in to \(host)?", table: "Shared") }
-        return String(localized: "Link Peel to \(host) as \(person)?", table: "Shared")
+        links
+            ? String(localized: "Link Peel to \(host)?", table: "Shared")
+            : String(localized: "Sign in to \(host)?", table: "Shared")
     }
 
-    public var detail: String {
-        person == nil
-            ? String(localized: "Approve signing in to \(host) with your Peel account.", table: "Shared")
-            : String(localized: "Link only if you just asked for this there.", table: "Shared")
+    /// Under it, after who a link makes them there (`LinkDetail`).
+    public var caution: String {
+        links
+            ? BoxWords.caution
+            : String(localized: "The browser that asked will be signed in as you. Sign in only if you just asked for this.", table: "Shared")
     }
 
     public var yes: String {
-        person == nil ? String(localized: "Sign in", table: "Shared") : String(localized: "Link", table: "Shared")
+        links ? String(localized: "Link", table: "Shared") : String(localized: "Sign in", table: "Shared")
     }
 
     public var progress: String {
-        person == nil
-            ? String(localized: "Signing in to \(host)…", table: "Shared")
-            : String(localized: "Linking to \(host)…", table: "Shared")
+        links
+            ? String(localized: "Linking to \(host)…", table: "Shared")
+            : String(localized: "Signing in to \(host)…", table: "Shared")
     }
 }
 

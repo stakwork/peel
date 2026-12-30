@@ -106,11 +106,11 @@ public struct BoxLinkOffer: Sendable, Equatable, Identifiable {
     }
 
     /// Why Peel will not sign it at `now`, in words; nil when it may ask.
-    /// It must link someone, be for this box's own host, not have run out,
+    /// It must link someone, by a name that shows, be for this box's own host, not have run out,
     /// and be at an address Peel sends a token to (`BoxLink.reachable`).
     public func problem(at now: Date = Date(), allowsLoopback: Bool) -> String? {
         let host = host
-        guard challenge.actor != nil else {
+        guard challenge.actor != nil, challenge.person != nil else {
             return String(localized: "This link doesn't name anyone to link Peel to. Choose Link Peel in Connect on \(host) again.", table: "Shared")
         }
         guard challenge.host == host else {
@@ -228,9 +228,10 @@ public struct BoxLink: Codable, Sendable, Equatable, Identifiable, CustomStringC
     /// Who Peel is linked as there: their name, else their actor.
     public var person: String { Self.person(name: name, actor: actor) ?? "" }
 
-    /// A member as the person reads them: their name, else their actor, cleaned.
+    /// A member as the person reads them: their name, else (none, or one
+    /// that shows nothing) their actor, cleaned. Nil when neither shows.
     static func person(name: String?, actor: String?) -> String? {
-        [name, actor].lazy.compactMap { $0.map { TextLine.clean($0, max: TextLine.maxName) }?.nilIfEmpty }.first
+        [name, actor].compactMap { $0.map { TextLine.clean($0, max: TextLine.maxName) } }.first { !TextLine.isBlank($0) }
     }
 
     public var description: String { "box link to \(host)" }

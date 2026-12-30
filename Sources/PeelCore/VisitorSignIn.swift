@@ -30,9 +30,11 @@ public struct VisitorChallenge: Sendable, Equatable {
     public let host: String
     /// Which key the app takes.
     public let visitorKey: SignInKey
-    /// Who the server links the key to, as the person reads it: a Stadeum
-    /// server's own challenge to one of its people (`StadeumSignInOffer`).
-    /// Nil for any other, which signs its visitor in.
+    /// Whether signing it links the key to someone there, a Stadeum server's
+    /// own challenge to one of its people (`StadeumSignInOffer`): it has
+    /// their `name` and their id, `keepFor`. Any other signs its visitor in.
+    public let links: Bool
+    /// Who that is, as the person reads it; nil when nothing of the name shows.
     public let person: String?
     public let nonce: String
     /// When it ends, unix MILLISECONDS.
@@ -47,6 +49,7 @@ public struct VisitorChallenge: Sendable, Equatable {
         self.text = text
         self.host = host
         self.visitorKey = key
+        self.links = c["name"] != nil || c["keepFor"] != nil
         self.person = BoxLink.person(name: c["name"]?.string, actor: nil)
         self.nonce = nonce
         self.expiresAtMs = exp
@@ -91,9 +94,10 @@ public enum Seller {
     }
 
     /// The host name a challenge names for `url`: lower case, no port, no
-    /// IPv6 brackets (strut's `sellerHost`). Nil for no URL.
+    /// IPv6 brackets (strut's `sellerHost`), an international name in its
+    /// `xn--` form, so a look-alike never reads as the real one. Nil for no URL.
     public static func host(of url: URL) -> String? {
-        guard let host = URLComponents(url: url, resolvingAgainstBaseURL: false)?.host, !host.isEmpty else { return nil }
+        guard let host = URLComponents(url: url, resolvingAgainstBaseURL: false)?.encodedHost, !host.isEmpty else { return nil }
         return host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
     }
 

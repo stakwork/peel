@@ -50,7 +50,7 @@ struct StadeumSignInControllerTests {
         let (signIn, boxes) = try models()
         defer { boxes.close() }
         signIn.take(try offer(stub, name: "Ada"))
-        #expect(signIn.asking?.question == "Link Peel to 127.0.0.1 as Ada?" && stub.requests.isEmpty)
+        #expect(signIn.asking?.question == "Link Peel to 127.0.0.1?" && signIn.asking?.person == "Ada" && stub.requests.isEmpty)
         await signIn.accept()?.value
         #expect(signIn.result == .linked(host: "127.0.0.1"))
         #expect(boxes.links.map(\.actor) == ["ada-3f9a"] && boxes.asking == nil)

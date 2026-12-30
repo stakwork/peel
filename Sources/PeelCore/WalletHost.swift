@@ -759,7 +759,7 @@ public actor WalletHost {
             throw WalletError(.badRequest, "Peel does not sign that: \(problems.first ?? "it is not a sign-in").")
         }
         // One that names a person links Peel to them, which is asked in those words (`StadeumSignInController`), never by a page.
-        guard challenge.person == nil else {
+        guard !challenge.links else {
             throw WalletError(.badRequest, "Peel does not sign that: it links Peel to someone, and is not a sign-in.")
         }
         // The Mac: the page is Peel's own strut UI, and names the seller Peel opened.

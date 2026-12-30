@@ -28,6 +28,9 @@ struct BoxLinkTests {
         ("https://box.example.com", "https://box.example.com", "box.example.com"),
         ("https://box.example.com/lab", "https://box.example.com/lab", "box.example.com"),
         ("https://Box.Example.com:8443/", "https://box.example.com:8443", "box.example.com"),
+        // An international name as its challenge has it; the second is a look-alike, its first letter Cyrillic.
+        ("https://m\u{FC}ller.example.com", "https://xn--mller-kva.example.com", "xn--mller-kva.example.com"),
+        ("https://\u{430}cme.example.com", "https://xn--cme-5cd.example.com", "xn--cme-5cd.example.com"),
     ])
     func aBoxsLinkReadsAsStrutWritesIt(base: String, box: String, host: String) throws {
         let offer = try #require(BoxLinkOffer(peelLink: Self.link(base, Self.challenge(host: host))))
@@ -37,6 +40,16 @@ struct BoxLinkTests {
         #expect(offer.challenge.expiresAtMs == Self.nowMs + 600_000)
         #expect(offer.challenge.person == "Ada Lovelace")
         #expect(offer.problem(at: Self.now, allowsLoopback: false) == nil)
+    }
+
+    /// Whom it links is always shown: a name that shows nothing gives way to
+    /// the actor. What only joins letters or picture parts is no such name.
+    @Test(arguments: [
+        ("\u{3164}", "ada-3f9a"), ("\u{2800} \u{2800}", "ada-3f9a"), (" ", "ada-3f9a"), ("\u{FFFC}\u{F85F}\u{E00}", "ada-3f9a"),
+        ("می\u{200C}نا", "می\u{200C}نا"), ("👩\u{200D}🚀", "👩\u{200D}🚀"),
+    ])
+    func aNameThatShowsNothingGivesWayToTheActor(name: String, person: String) throws {
+        #expect(BoxChallenge(Self.challenge(host: "box.example.com", name: name))?.person == person)
     }
 
     /// Only `peel://strut/link?url=…&challenge=…` is a box's link, and only
@@ -62,8 +75,8 @@ struct BoxLinkTests {
     }
 
     /// What Peel will not sign, though it reads: another host's challenge, one
-    /// run out, a renewal's (naming nobody), and this machine's address
-    /// outside a development profile.
+    /// run out, one naming nobody (a renewal's) or nobody who shows, and this
+    /// machine's address outside a development profile.
     @Test func whatPeelWillNotSign() throws {
         func offer(_ base: String, _ challenge: String) throws -> BoxLinkOffer {
             try #require(BoxLinkOffer(box: base, challenge: challenge))
@@ -72,8 +85,10 @@ struct BoxLinkTests {
         #expect(other.problem(at: Self.now, allowsLoopback: true)?.contains("not box.example.com") == true)
         let ended = try offer("https://box.example.com", Self.challenge(host: "box.example.com", exp: Self.nowMs - 1))
         #expect(ended.problem(at: Self.now, allowsLoopback: true)?.contains("ran out") == true)
-        let nobody = try offer("https://box.example.com", Self.challenge(host: "box.example.com", actor: nil, name: nil))
-        #expect(nobody.problem(at: Self.now, allowsLoopback: true)?.contains("doesn't name anyone") == true)
+        for (actor, name) in [(nil, nil), ("\u{2800}", "\u{3164}")] as [(String?, String?)] {
+            let nobody = try offer("https://box.example.com", Self.challenge(host: "box.example.com", actor: actor, name: name))
+            #expect(nobody.problem(at: Self.now, allowsLoopback: true)?.contains("doesn't name anyone") == true)
+        }
         for local in ["http://127.0.0.1:3400", "https://localhost:3400", "http://[::1]:3400"] {
             let host = try #require(Seller.host(of: URL(string: local)!))
             let offer = try offer(local, Self.challenge(host: host))

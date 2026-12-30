@@ -5,41 +5,27 @@ import SwiftUI
 
 /// Publish, on one of the person's own apps (docs/box-apps.md): to a linked
 /// Stadeum server, for everyone there. On one that is there already, Publish
-/// changes, while there are any.
+/// changes, while there are any (`AppModel.readPublished`, read by its page).
 struct PublishAppButton: View {
     @Environment(AppModel.self) private var model
     let app: WorkspaceApp
-    /// How often its page was made again: read again with it.
-    let loads: Int
-    /// What publishing would do, for an app that may be there already.
-    @State private var known: AppPublishPlan?
-
-    private struct ReadID: Hashable {
-        let app: WorkspaceApp
-        let loads: Int
-        let servers: [URL]
-    }
 
     var body: some View {
-        let servers = model.publishServers(app)
         let publishing = model.publishing
+        let known = publishing.known[app.id]
+        let servers = model.publishServers(app).filter { known == nil || $0.url == known?.server }
         let shown = publishing.app?.id == app.id
-        Group {
-            if let first = servers.first, app.package == nil || known?.state == .new || known?.state == .changed || shown {
-                Button { Task { await model.readPublish(app, to: first) } } label: {
-                    Text(known?.state == .changed ? String(localized: "Publish changes") : String(localized: "Publish"))
-                }
-                .buttonStyle(.peel(.outline, size: .sm))
-                .disabled(publishing.working)
-                .peelPopover(isPresented: Binding(get: { shown }, set: { if !$0, !publishing.working { publishing.close() } }), edge: .trailing) {
-                    PublishAppPanel(app: app, servers: servers)
-                }
-            } else if known?.state == .waiting {
-                Text("Waiting for an admin").muted()
+        if let first = servers.first, app.package == nil || known?.state == .new || known?.state == .changed || shown {
+            Button { Task { await model.readPublish(app, to: first) } } label: {
+                Text(known?.state == .changed ? String(localized: "Publish changes") : String(localized: "Publish"))
             }
-        }
-        .task(id: ReadID(app: app, loads: loads, servers: servers.map(\.url))) {
-            known = app.package == nil ? nil : await model.publishPlan(app)
+            .buttonStyle(.peel(.outline, size: .sm))
+            .disabled(publishing.working)
+            .peelPopover(isPresented: Binding(get: { shown }, set: { if !$0, !publishing.working { publishing.close() } }), edge: .trailing) {
+                PublishAppPanel(app: app, servers: servers)
+            }
+        } else if known?.state == .waiting {
+            Text("Waiting for an admin").muted()
         }
     }
 }

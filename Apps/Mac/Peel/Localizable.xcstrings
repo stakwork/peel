@@ -1191,41 +1191,6 @@
         }
       }
     },
-    "It starts empty here." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hier beginnt sie leer."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "It starts empty here."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aquí empieza vacía."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在这里从空白开始。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在這裡從空白開始。"
-          }
-        }
-      }
-    },
     "Join a tribe…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -54125,6 +54090,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你儲存的內容會留在 %@ 上"
+          }
+        }
+      }
+    },
+    "It runs code on this Mac. Updates install by themselves and may use more. It starts empty, and what you save stays here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie führt Code auf diesem Mac aus. Updates werden von selbst installiert und können mehr verwenden. Sie beginnt leer, und was du speicherst, bleibt hier."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It runs code on this Mac. Updates install by themselves and may use more. It starts empty, and what you save stays here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ejecuta código en este Mac. Las actualizaciones se instalan solas y pueden usar más. Empieza vacía, y lo que guardes se queda aquí."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它会在此 Mac 上运行代码。更新会自动安装，并可能使用更多内容。它从空白开始，你保存的内容会留在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它會在此 Mac 上執行程式碼。更新會自動安裝，並可能使用更多內容。它從空白開始，你儲存的內容會留在這裡。"
           }
         }
       }

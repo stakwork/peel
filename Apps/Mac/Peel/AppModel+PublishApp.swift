@@ -14,6 +14,15 @@ final class PublishAppState {
     var plan: AppPublishPlan?
     var working = false
     var problem: String?
+    /// What is left to publish of an app that is on a server already, or
+    /// waits there, by its id, as last read: whether its button shows, and
+    /// what it says.
+    fileprivate(set) var known: [String: Known] = [:]
+
+    struct Known {
+        let server: URL
+        let state: AppPublishPlan.State
+    }
 
     func close() {
         (app, link, plan, problem) = (nil, nil, nil, nil)
@@ -33,14 +42,16 @@ extension AppModel {
         return app.isInstalled ? [] : servers
     }
 
-    /// What publishing `app` would do on the first of its servers that knows
-    /// it; nil when none does, or none answers.
-    func publishPlan(_ app: WorkspaceApp) async -> AppPublishPlan? {
-        guard let strut = memoryServer else { return nil }
-        for link in publishServers(app) {
-            if let plan = try? await AutomationsClient(server: strut).publishPlan(of: app.name, to: link.peerID) { return plan }
+    /// Reads what is left to publish of `app`, on the first of its servers
+    /// that knows it. Only an app with a server's name can be on one.
+    func readPublished(_ app: WorkspaceApp) async {
+        guard app.package != nil, let strut = memoryServer else { return }
+        var known: PublishAppState.Known?
+        for link in publishServers(app) where known == nil {
+            known = try? await .init(server: link.url, state: AutomationsClient(server: strut).publishPlan(of: app.name, to: link.peerID).state)
         }
-        return nil
+        guard !Task.isCancelled else { return }
+        publishing.known[app.id] = known
     }
 
     /// Opens `app`'s panel, and reads what publishing it to `link` would do.
@@ -75,12 +86,14 @@ extension AppModel {
             publishing.problem = PeelError.noted(error, couldNot: String(localized: "publish \(app.title)"))
             return
         }
+        publishing.known[app.id] = nil
         await refreshApps(force: true)?.value
         if done.name != app.name, let new = self.app(peer: nil, name: done.name) {
             revokeWalletConnection(WalletScope.app(peer: nil, name: app.name).key)
             appPlaces[new.id] = appPlaces.removeValue(forKey: app.id)
             move(app, to: new)
         }
+        if let now = self.app(peer: nil, name: done.name) { await readPublished(now) }
         publishing.close()
         let said = switch done.outcome {
         case .live: String(localized: "\(app.title) is on \(link.title)")

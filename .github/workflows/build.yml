@@ -5,11 +5,99 @@ on:
   push:
     branches: [main]
 
+# Cancel superseded runs on the same PR when new commits are pushed;
+# never cancel pushes to main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 jobs:
+  # Inspect changed files on PRs so unaffected macOS Xcode jobs skip on
+  # Tunnel-only or docs/script-only PRs. Always runs everything on push to
+  # main or when the PR carries the `run-full-ci` label.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.route.outputs.app }}
+      tunnel: ${{ steps.route.outputs.tunnel }}
+    steps:
+      - uses: actions/checkout@v4
+        if: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'run-full-ci') }}
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Classify changed paths
+        id: route
+        env:
+          EVENT: ${{ github.event_name }}
+          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'run-full-ci') }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          run_app=false
+          run_tunnel=false
+          reason=""
+
+          if [[ "$EVENT" != "pull_request" ]]; then
+            run_app=true
+            run_tunnel=true
+            reason="non-PR event ($EVENT): running full suite"
+          elif [[ "$FULL_LABEL" == "true" ]]; then
+            run_app=true
+            run_tunnel=true
+            reason="PR has run-full-ci label: running full suite"
+          elif [[ -z "$BASE_SHA" || -z "$HEAD_SHA" ]] \
+            || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null \
+            || ! git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null \
+            || ! git merge-base "$BASE_SHA" "$HEAD_SHA" >/dev/null 2>&1; then
+            run_app=true
+            run_tunnel=true
+            reason="could not diff base..head: falling back to full suite"
+          else
+            changed=$(git -c core.quotepath=false diff --name-only "${BASE_SHA}...${HEAD_SHA}")
+            while IFS= read -r file; do
+              [[ -z "$file" ]] && continue
+              case "$file" in
+                .github/workflows/build.yml)
+                  run_app=true
+                  run_tunnel=true
+                  ;;
+                Tunnel/*)
+                  run_tunnel=true
+                  ;;
+                scripts/build-ffi.sh|scripts/stage-tunnel.sh)
+                  run_app=true
+                  ;;
+                docs/*|scripts/*|home/*|.claude/*|.github/*|*.md|.gitignore)
+                  ;;
+                *)
+                  run_app=true
+                  ;;
+              esac
+            done <<< "$changed"
+            reason="path routing on PR diff"
+          fi
+
+          echo "app=$run_app" >> "$GITHUB_OUTPUT"
+          echo "tunnel=$run_tunnel" >> "$GITHUB_OUTPUT"
+          echo "Routing ($reason): app=$run_app tunnel=$run_tunnel"
+          {
+            echo "### Path routing"
+            echo "- Reason: $reason"
+            echo "- \`build\` & \`release-xcode\`: \`$run_app\`"
+            echo "- \`tunnel\`: \`$run_tunnel\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   build:
+    needs: changes
+    if: ${{ needs.changes.outputs.app == 'true' }}
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -52,6 +140,8 @@ jobs:
   # The same app with the Xcode releases are made with (mac-download.yml): it
   # gives up on expressions a newer one takes.
   release-xcode:
+    needs: changes
+    if: ${{ needs.changes.outputs.app == 'true' }}
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -73,6 +163,8 @@ jobs:
 
   # The tunnel to a person's own server (Tunnel/), a program of its own.
   tunnel:
+    needs: changes
+    if: ${{ needs.changes.outputs.tunnel == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -83,3 +175,46 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - run: cargo test --release --locked --manifest-path Tunnel/Cargo.toml
+
+  # Single stable status check for branch protection so skipped PR jobs never
+  # stall merges.
+  ci:
+    name: CI
+    needs: [changes, build, release-xcode, tunnel]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check job results
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          RELEASE_XCODE_RESULT: ${{ needs.release-xcode.result }}
+          TUNNEL_RESULT: ${{ needs.tunnel.result }}
+          APP_REQUIRED: ${{ needs.changes.outputs.app }}
+          TUNNEL_REQUIRED: ${{ needs.changes.outputs.tunnel }}
+        run: |
+          set -euo pipefail
+          echo "changes=$CHANGES_RESULT build=$BUILD_RESULT release-xcode=$RELEASE_XCODE_RESULT tunnel=$TUNNEL_RESULT"
+
+          if [[ "$CHANGES_RESULT" != "success" ]]; then
+            echo "::error::changes job did not succeed ($CHANGES_RESULT)"
+            exit 1
+          fi
+
+          check_job() {
+            local name="$1" result="$2" required="$3"
+            if [[ "$required" == "true" && "$result" != "success" ]]; then
+              echo "::error::required job '$name' did not succeed ($result)"
+              exit 1
+            fi
+            if [[ "$result" != "success" && "$result" != "skipped" ]]; then
+              echo "::error::job '$name' ended with unexpected status ($result)"
+              exit 1
+            fi
+          }
+
+          check_job "build" "$BUILD_RESULT" "$APP_REQUIRED"
+          check_job "release-xcode" "$RELEASE_XCODE_RESULT" "$APP_REQUIRED"
+          check_job "tunnel" "$TUNNEL_RESULT" "$TUNNEL_REQUIRED"
+          echo "All required checks passed."

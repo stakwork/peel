@@ -41,6 +41,7 @@ struct WorkspaceAppView: View {
                     AppVersionsControl(title: app.title, versions: versions, previewing: previewingBinding, busy: changing,
                                        change: change)
                 }
+                PublishAppButton(app: app, loads: place.loads)
                 FavoriteButton(app: app)
                 IconButton("arrow.up.forward.app", help: String(localized: "Open in new window")) { openInNewWindow() }
                     .disabled(model.memoryServer == nil)

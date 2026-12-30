@@ -61,14 +61,15 @@ stakwork/peel-android#158.
 
 ## Run on this Mac
 
-Built 2026-12-24. A linked server's app that keeps its data there can run on
-the Mac instead: with the person's own coding agents and files, and the same
-data as everyone else.
+Built 2026-12-24. A linked server's app can run on the Mac instead: with the
+person's own coding agents and files, to change it and publish the change
+(below), and, for one that keeps its data there, with the same data as
+everyone else.
 
-- **Which apps.** One whose `app.yaml` says `data: { shared: true }`, which the
-  server's `GET /apps` marks `shared: true` (strut#1491; from an older strut
-  none is offered). Nobody marks an app "download this". Any other app has no
-  button: a copy of it would start empty and look broken.
+- **Which apps.** Any published on that server (since 2026-12-30), so one in a
+  package. One whose `app.yaml` says `data: { shared: true }`, which the
+  server's `GET /apps` marks `shared: true` (strut#1491), keeps its data there.
+  Any other starts empty here, and the panel says so.
 - **The button** is in the app's header on the Mac, while Peel's own strut runs
   and has that server as a peer (`offersToRunHere`). Its panel shows the
   version, the server, the package and what the app can use; Add adds it and
@@ -88,14 +89,15 @@ data as everyone else.
   `STRUT_SHARED_DATA=home` (`BundledStrut.environment`, and Peel Home's
   `docker-compose.yml`), and makes the app's reads and writes there with the
   link's token, as the member (strut's `docs/apps.md`, "Shared data").
-- **One row.** Apps lists the Mac's copy and not the server's (`AppModel.apps`,
-  `copy(of:)`); its star and its place in Recent go with it (`moveToCopies`,
+- **One row** for one that shares its data (any other is two, the server's with
+  its tag, each with its own data). Apps lists the Mac's copy and not the
+  server's (`AppModel.apps`, `copy(of:)`); its star and its place in Recent go with it (`moveToCopies`,
   after each read, so also when the agent added it). While Peel's strut is not
   up, the server's is listed, with the same data.
 - **Remove from this Mac**, in the copy's ••• menu, puts the server's back.
-  Nothing saved is lost. It takes the whole package: another app in it that
+  Nothing saved is lost, except in one that keeps its data here: it says so. It takes the whole package: another app in it that
   keeps its data here is named. Refused while the app was changed here.
-- **Unlinking the server** takes such an app off this Mac: it reaches nothing
+- **Unlinking the server** takes an app that shares its data off this Mac: it reaches nothing
   without the link, and another server linked later could come to have its id
   (`syncPeers`). Links Peel can't read are not unlinked servers.
 - **The wallet** names the server on its connect sheet, not "Yours", and what
@@ -109,6 +111,36 @@ strut on this Mac: the panel, the copy opened, a row its page saved was in the
 server's database under the member's name, one row in Apps, no button on an
 ordinary app, an app not published, Remove, the row still there
 (`ServerAppsTests`, `BoxesTests`; strut's `src/apps/shared-data.test.ts`).
+
+## Publish
+
+Built 2026-12-30, the reverse of Run on this Mac. An app made on this Mac goes
+to a linked server, for everyone there, in one act. strut does it
+(`GET` and `POST /apps/:name/publish`, strut's `docs/packages.md`, "An app
+published to a linked server"); Peel has the button.
+
+- **The button** is in the header of the person's own app, while Peel's strut
+  has a linked server (`publishServers`). Not on one strut ships, nor one
+  installed from a store or a file. Its panel names the app and the server
+  (a choice when there are several), and says whether everyone there has it at
+  once (the person is an admin there) or once an admin accepts it. A server
+  that takes none says why, and there is no Publish.
+- **The person's copy becomes the server's copy.** One app on this Mac, with
+  its versions, chats, runs and what it saved, under the server's name for it.
+  Peel moves its star, its place in Recent and its open page (`publishApp`,
+  `move(_:to:)`); what it could spend is asked again. Links to its old name
+  still open it: strut finds it.
+- **Publish changes** shows in the button's place while the app here differs
+  from the one there (read when the app opens, on a new version and on
+  Reload), whoever made it first: a teammate who runs it on their Mac
+  publishes the same way. Everyone else's copy takes it within ten minutes.
+  Waiting for an admin shows while one there has not accepted it.
+- **Two people changing it at once** are not merged: the first wins, the
+  other's change stays in the app's versions.
+- **What was saved in it** stays on this Mac, unless the app shares its data:
+  then it is the server's from now on, and starts empty.
+- **Jamie** can publish too, on a card (`package/commit { app, to }`).
+- The server needs a strut with this too. An older one says it needs an update.
 
 ## Why
 

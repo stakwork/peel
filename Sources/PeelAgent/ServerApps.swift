@@ -24,6 +24,30 @@ extension AutomationsClient {
         }
     }
 
+    /// What publishing the app `name` to the linked server `peer` would do.
+    /// Throws for an app that is not the person's to publish there.
+    public func publishPlan(of name: String, to peer: String) async throws -> AppPublishPlan {
+        let answer = try await call("GET", "apps/\(Self.escaped(path: name))/publish?to=\(Self.escaped(path: peer))", what: "the app")
+        guard let plan = AppPublishPlan(reply: Data(answer.jsonString.utf8)) else { throw PeelError("strut's reply was unreadable.") }
+        return plan
+    }
+
+    /// Publishes the app `name` to the linked server `peer`. Its first time
+    /// gives it the server's name for it, here too, with all it has.
+    public func publish(_ name: String, to peer: String) async throws -> AppPublished {
+        // It is built here, and opens there, before strut answers.
+        let answer = try await call("POST", "apps/\(Self.escaped(path: name))/publish", .object(["to": .string(peer)]), what: "the app", slow: true)
+        guard let now = answer["app"]?.string, AgentArtifact.Handle.isAppName(now) else { throw PeelError("strut's reply was unreadable.") }
+        let there = answer["there"]
+        let outcome: AppPublished.Outcome = switch there?["status"]?.string {
+        case _ where answer["state"]?.string == "waiting": .waiting
+        case "waiting", "ask": .needsAdmin
+        case "error": .failed(TextLine.clean(there?["error"]?.string ?? "", max: 300))
+        default: .live
+        }
+        return AppPublished(name: now, outcome: outcome)
+    }
+
     /// Takes `package`, added from a linked server, off this Mac. What it
     /// keeps on the server stays there. Refused while it was changed here.
     public func removeApp(_ package: String) async throws {

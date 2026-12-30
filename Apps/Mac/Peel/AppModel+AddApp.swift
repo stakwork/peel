@@ -138,9 +138,10 @@ extension AppModel {
     }
 
     /// Whether `app`, which `link` lists, can run on this Mac and does not
-    /// yet: it keeps its data there, and Peel's strut reaches that server.
+    /// yet: it was published there, and Peel's strut reaches that server.
     func offersToRunHere(_ app: WorkspaceApp, on link: BoxLink) -> Bool {
-        takesApps && app.shared && copy(of: app) == nil && macAgent.peerHost.syncedServers.contains { $0.url == link.url }
+        takesApps && (app.shared || app.package != nil) && here(app) == nil
+            && macAgent.peerHost.syncedServers.contains { $0.url == link.url }
     }
 
     /// Reads what `app` is on `link` now, for the panel. Nothing is installed.
@@ -185,18 +186,21 @@ extension AppModel {
             return false
         }
         await refreshApps(force: true)?.value
+        // One that keeps its data here is another app than the server's: shown now.
+        if let page = adding.page, destination == .showing(page), let mine = here(page) { destination = .showing(mine) }
         adding.close()
         return true
     }
 
-    /// What an app here that keeps its data on a linked server has in its
-    /// ••• menu; nil for any other, which has none.
+    /// What an app here that came from a linked server, or was published to
+    /// it, has in its ••• menu; nil for any other, which has none.
     func moreMenu(_ app: WorkspaceApp) -> [MenuEntry]? {
-        guard let home = app.home, app.shared else { return nil }
+        guard let home = app.home else { return nil }
         // Its package goes whole: another app in it may keep its data here.
-        let others = localApps.apps.filter { $0.package == app.package && !$0.shared }.map(\.title)
-        let subtitle = others.isEmpty ? String(localized: "What you saved stays on \(home)")
-            : String(localized: "Also removes \(others.formatted()) and what you saved in it")
+        let others = localApps.apps.filter { $0.package == app.package && $0.name != app.name && !$0.shared }.map(\.title)
+        let subtitle = !others.isEmpty ? String(localized: "Also removes \(others.formatted()) and what you saved in it")
+            : app.shared ? String(localized: "What you saved stays on \(home)")
+            : String(localized: "Deletes what you saved in it on this Mac")
         return [.destructive(String(localized: "Remove from this Mac"), subtitle: subtitle,
                              confirm: String(localized: "Remove")) { Task { await self.removeApp(app) } }]
     }

@@ -15,7 +15,7 @@ import WebKit
 /// The script is JSON lines, one step each (blank and `//` lines skipped):
 /// `{"select": "a chat's name"}` (or its chat id, or an app's id,
 /// `WorkspaceApp.id`; sets the destination a click on its chat list row or rail button sets), `{"open": "send-sats"}` (what a button with no
-/// shortcut opens; `"app-run-here"`, `"app-run-here-add"`, `"app-more"` and `"app-remove-here"` for the app selected before), `{"page": "keys"}` (what follows is typed in the web page on screen), `{"key": "f", "mods": ["cmd"]}`, `{"type": "text"}`, `{"wait": 0.5}`,
+/// shortcut opens; `"app-run-here"`, `"app-run-here-add"`, `"app-more"`, `"app-remove-here"`, `"app-publish"`, `"app-publish-next"` and `"app-publish-go"` for the app selected before), `{"page": "keys"}` (what follows is typed in the web page on screen), `{"key": "f", "mods": ["cmd"]}`, `{"type": "text"}`, `{"wait": 0.5}`,
 /// `{"snapshot": "name"}`, `{"notification": "a chat's name"}` (a click on
 /// the notification for its newest message from someone else).
 ///
@@ -665,6 +665,20 @@ final class OffscreenDriver {
                 default: return Offscreen.log("drive: no app open for \(name)")
                 }
                 Offscreen.log("drive: \(name) \(adding.app?.package ?? "none here") \(adding.problem ?? "no problem"), showing \(model.destination.map { "\($0)" } ?? "nothing"), listed \(model.apps.map(\.id))")
+            }
+        case "app-publish", "app-publish-next", "app-publish-go":
+            // The open app's Publish (yours), its panel's next server, then Publish in it. Each logs how it ended.
+            guard case .app(nil, let appName) = model.destination, let app = model.app(peer: nil, name: appName) else { throw Failure(description: "none of your apps open") }
+            let publishing = model.publishing, servers = model.publishServers(app)
+            Task {
+                let at = servers.firstIndex { $0 == publishing.link } ?? -1
+                if name == "app-publish-go" {
+                    await model.publishApp()
+                } else {
+                    guard let link = name == "app-publish" ? servers.first : servers.dropFirst(at + 1).first else { return Offscreen.log("drive: no server to publish to") }
+                    await model.readPublish(app, to: link)
+                }
+                Offscreen.log("drive: \(name) \(publishing.link?.title ?? "done") \(publishing.plan.map { "\($0)" } ?? "no plan") \(publishing.problem ?? "no problem"), showing \(model.destination.map { "\($0)" } ?? "nothing"), listed \(model.apps.map(\.id))")
             }
         case "favorite":
             // The open app's star, in its header: yours, a peer's or a linked Stadeum server's.

@@ -14,11 +14,13 @@ struct ServerAppsTests {
     }
 
     /// strut's answers: `followed` its subscriptions, `sync` a read of one,
-    /// `packages` what is installed, `peers` the servers it has.
-    private func strut(followed: String = "", sync: String = #"{"status":"applied"}"#, packages: String = "[]", peers: String = "") async throws -> (AutomationsClient, HTTPStub) {
+    /// `packages` what is installed, `peers` the servers it has, `publish`
+    /// what publishing an app would do, or did.
+    private func strut(followed: String = "", sync: String = #"{"status":"applied"}"#, packages: String = "[]", peers: String = "", publish: String = "{}") async throws -> (AutomationsClient, HTTPStub) {
         let stub = try await HTTPStub { _, request in
             let line = request.components(separatedBy: "\r\n").first ?? ""
             if line.hasPrefix("POST"), line.contains("/sync ") { return (200, sync) }
+            if line.contains("/publish") { return (200, publish) }
             if line.hasPrefix("GET /packages/subscriptions ") { return (200, "{\"subscriptions\":[\(followed)]}") }
             if line.hasPrefix("GET /packages ") || line.hasPrefix("GET /packages?light=1 ") { return (200, "{\"packages\":\(packages)}") }
             if line.hasPrefix("GET /peers ") { return (200, "{\"peers\":[\(peers)]}") }
@@ -108,6 +110,46 @@ struct ServerAppsTests {
         defer { stub.stop() }
         let apps = try await client.ownApps()
         #expect(apps.map(\.home) == ["films", "shops", nil] && apps.map(\.shared) == [true, false, false])
+        #expect(apps.map(\.isInstalled) == [true, true, false])
+        // From a store: installed, and no server's.
+        let (other, second) = try await strut(packages: #"[{"package":"acme/shop"}]"#)
+        defer { second.stop() }
+        let shop = try await other.ownApps().first { $0.package == "acme/shop" }
+        #expect(shop?.isInstalled == true && shop?.home == nil)
+    }
+
+    /// What publishing would do is read as strut says it, a refusal in the server's words.
+    @Test func whatPublishingWouldDo() async throws {
+        func plan(_ answer: String) async throws -> AppPublishPlan {
+            let (client, stub) = try await strut(publish: answer)
+            defer { stub.stop() }
+            let plan = try await client.publishPlan(of: "acme/film/creator", to: "films")
+            #expect(stub.requests.first?.hasPrefix("GET /apps/acme%2Ffilm%2Fcreator/publish?to=films ") == true)
+            return plan
+        }
+        let new = try await plan(#"{"state":"new","lands":"live","another":true,"startsEmpty":true}"#)
+        #expect(new.state == .new && new.isLive && new.isAnother && new.startsEmpty && new.refusal == nil)
+        let changed = try await plan(#"{"state":"changed","lands":"review","changes":[],"refused":{"code":"release_push_off","message":"films takes no apps"}}"#)
+        #expect(changed.state == .changed && !changed.isLive && !changed.isAnother && changed.refusal == "films takes no apps")
+        // One Peel does not know is no plan, never one to go ahead on.
+        await #expect(throws: PeelError.self) { try await plan(#"{"state":"later","lands":"live"}"#) }
+    }
+
+    /// Published, an app has the name strut answers, and says how it went there.
+    @Test(arguments: [
+        (#""state":"main","there":{"status":"running"}"#, AppPublished.Outcome.live),
+        (#""state":"main""#, .live),
+        (#""state":"waiting""#, .waiting),
+        (#""state":"main","there":{"status":"waiting","secrets":["K"]}"#, .needsAdmin),
+        (#""state":"main","there":{"status":"ask"}"#, .needsAdmin),
+        (#""state":"main","there":{"status":"error","error":"no such step"}"#, .failed("no such step")),
+    ])
+    func howPublishingWent(_ answer: String, _ outcome: AppPublished.Outcome) async throws {
+        let (client, stub) = try await strut(publish: #"{"app":"acme/notes/notes",\#(answer)}"#)
+        defer { stub.stop() }
+        #expect(try await client.publish("notes", to: "films") == AppPublished(name: "acme/notes/notes", outcome: outcome))
+        #expect(asked(stub) == ["POST /apps/notes/publish"])
+        #expect(HTTPStub.jsonBody(of: stub.requests[0])?["to"] == "films")
     }
 
     /// A server unlinked, or another come to its id, takes the apps that

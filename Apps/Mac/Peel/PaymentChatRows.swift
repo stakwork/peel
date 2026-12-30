@@ -231,6 +231,9 @@ struct PaymentRow: View {
 
     @State private var hovering = false
 
+    /// The bolt badge's diameter; a single-line payment centres against it.
+    private static let badgeSize: CGFloat = 28
+
     /// The square a payment's picture is drawn in.
     static let templateSide: CGFloat = 140
 
@@ -241,7 +244,7 @@ struct PaymentRow: View {
             Image(systemName: "bolt.fill")
                 .font(.system(size: 13))
                 .foregroundStyle(message.deleted ? Theme.secondaryText : Theme.attention)
-                .frame(width: 28, height: 28)
+                .frame(width: Self.badgeSize, height: Self.badgeSize)
                 .background(Theme.attention.opacity(message.deleted ? 0.06 : 0.14), in: Circle())
                 .frame(width: MessageRow.avatarSize)
             VStack(alignment: .leading, spacing: 3) {
@@ -270,7 +273,7 @@ struct PaymentRow: View {
                         .help("The message came, but the sats did not.")
                 }
             }
-            .frame(maxWidth: MessageRow.textWidth, alignment: .leading)
+            .frame(maxWidth: MessageRow.textWidth, minHeight: Self.badgeSize, alignment: .leading)
             .opacity(message.isSending() ? 0.6 : 1)
             Spacer(minLength: 0)
         }

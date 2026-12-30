@@ -151,6 +151,7 @@ struct MessageRowView: View {
 struct RowFrame<Leading: View, Content: View>: View {
     let row: ChatRow
     var flashed = false
+    var minContentHeight: CGFloat? = nil
     @ViewBuilder let leading: Leading
     @ViewBuilder let content: Content
 
@@ -163,7 +164,7 @@ struct RowFrame<Leading: View, Content: View>: View {
             }
             .frame(width: RowMetrics.avatar)
             VStack(alignment: .leading, spacing: 3) { content }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: minContentHeight, alignment: .leading)
         }
         .padding(.horizontal, Theme.phoneGutter)
         .padding(.top, row.startsRun ? 8 : 3)
@@ -426,14 +427,17 @@ struct PaymentRowView: View {
     let composer: ComposerID
     var flashed = false
 
+    /// The bolt badge's diameter; a single-line payment centres against it.
+    private static let badgeSize: CGFloat = 28
+
     private var message: Message { row.message }
 
     var body: some View {
-        RowFrame(row: row, flashed: flashed) {
+        RowFrame(row: row, flashed: flashed, minContentHeight: Self.badgeSize) {
             Image(systemName: "bolt.fill")
                 .font(.system(size: 13))
                 .foregroundStyle(message.deleted ? Theme.secondaryText : Theme.attention)
-                .frame(width: 28, height: 28)
+                .frame(width: Self.badgeSize, height: Self.badgeSize)
                 .background(Theme.attention.opacity(message.deleted ? 0.06 : 0.14), in: Circle())
         } content: {
             RunHeaderLine(row: row, headline: headline)

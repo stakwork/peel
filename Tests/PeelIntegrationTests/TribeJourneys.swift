@@ -6,10 +6,10 @@ import PeelUI
 extension Journeys {
     @Suite struct Tribes {
         /// Alice creates a free tribe and a paid one. Bob joins the free one
-        /// (1 sat, as the official apps pay), Carol and Bob the paid one at
-        /// its price. Carol posts there and pays the price per message, once
-        /// for a text and once for a file, whose row the tribe's copy finds;
-        /// Bob boosts her post, paying the tip plus the price, all of it to her.
+        /// (0 sats), Carol and Bob the paid one at its price. Carol posts
+        /// there and pays the price per message, once for a text and once for
+        /// a file, whose row the tribe's copy finds; Bob boosts her post,
+        /// paying the tip plus the price, all of it to her.
         @Test func createJoinFreeAndPaidPostAndBoost() async throws {
             let alice = try await Person.create("alice")
             let bob = try await Person.create("bob")
@@ -31,15 +31,15 @@ extension Journeys {
             let c0 = try #require(try await carol.settledBalance())
             try await bob.engine.joinTribe(link: freeLink)
             try await Self.waitUntilIn(free.pubkey, bob)
-            let seen1 = try await bob.balance(settlingAt: b0 - 1)
-            #expect(seen1 == b0 - 1)
+            let seen1 = try await bob.settledBalance()
+            #expect(seen1 == b0)
 
             try await bob.engine.joinTribe(link: paidLink, agreedJoinMsat: 50_000)
             try await carol.engine.joinTribe(link: paidLink, agreedJoinMsat: 50_000)
             try await Self.waitUntilIn(paid.pubkey, bob)
             try await Self.waitUntilIn(paid.pubkey, carol)
-            let seen2 = try await bob.balance(settlingAt: b0 - 51)
-            #expect(seen2 == b0 - 51)
+            let seen2 = try await bob.balance(settlingAt: b0 - 50)
+            #expect(seen2 == b0 - 50)
             let seen3 = try await carol.balance(settlingAt: c0 - 50)
             #expect(seen3 == c0 - 50)
 

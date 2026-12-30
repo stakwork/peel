@@ -1,2 +1,2 @@
-# stakwork/strut main at #1523 (ea92af6), 2026-12-29: after #1511, 18 merged PRs, among them #1523 (a secret's value for one package alone, which several private servers need), #1508 (Ladybug's prepared statements no longer grow memory) and #1514 (the working card in a Jamie chat).
-ea92af62b05109a4841b51f7e06973ca94d58e00
+# stakwork/strut main at #1546 (b626227), 2026-12-30: after #1523, 26 merged PRs, among them #1530 (Jamie adds a model provider), #1526 (the Knowledge page opens fast on a large graph), #1524 (an open artifact refreshes in place), #1533 (a third fewer tokens in the tools a job sends) and #1546 (archived run logs stay off the disk).
+b6262274b3feb02d22cfc9998aed03d87d15d4d0

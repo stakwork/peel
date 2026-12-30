@@ -27,9 +27,19 @@ public enum Orchestrator {
     static let commitmentsTrigger: AgentKit.JSONValue = ["every": "interval", "minutes": 120]
     static let commitmentsCooldownHours = 24
     static let commitmentsChatsPage = "Tracked Commitment Chats"
+    /// Built-in system automation that pulls alerts from linked Stadeums,
+    /// triages them against the user's private interests, notification
+    /// preferences, and status in LadybugDB, posts structured verdicts to
+    /// `stadeum/alerts/respond`, and surfaces relevant alerts to the user.
+    public static let alertTriageWorkflow = "peel-alert-triage"
+    public static let alertTriageAutomationName = "Alert triage"
+    static let alertTriageDescription =
+        "Pulls alerts from linked Stadeum servers, triages them against your private alert interests, preferences, and status, responds to Stadeum, and notifies you when appropriate."
+    static let alertTriageTrigger: AgentKit.JSONValue = ["every": "interval", "minutes": 1]
+
     /// Built-in system workflows whose non-empty output is delivered to the
     /// user's Peel agent DM through the bridge's run-end callback.
-    static let dmSystemWorkflows = [commitmentsWorkflow]
+    static let dmSystemWorkflows = [commitmentsWorkflow, alertTriageWorkflow]
 
     /// strut's `automation/*` steps, which act on `automationWorkflow` only.
     static let automationTools = ["list", "preview", "create", "update", "delete", "run-now"].map { "automation/" + $0 }
@@ -76,11 +86,16 @@ public enum Orchestrator {
     static let commitmentsTools: [String] =
         memoryTools + DeviceStep.reads.filter { $0.kind != DeviceStep.attachment.kind }.map(\.type) + peerTools
 
+    /// What the built-in `peel-alert-triage` system automation is granted:
+    /// workspace graph memory (LadybugDB personal alert schemas) and linked
+    /// Stadeum peer calls (`stadeum/alerts/pull`, `stadeum/alerts/respond`).
+    static let alertTriageTools: [String] = memoryTools + peerTools
+
     /// The workflows that run as the person's assistant (strut's
     /// `graphReaders.assistant`), whose graph reads see `private`: the chat's
-    /// orchestrator, an automation's run, and Peel's built-in commitments
-    /// tracker. A job never does.
-    static let assistantWorkflows = [BundledBridge.workflow, automationWorkflow, commitmentsWorkflow]
+    /// orchestrator, an automation's run, Peel's built-in commitments
+    /// tracker, and Peel's alert triage agent. A job never does.
+    static let assistantWorkflows = [BundledBridge.workflow, automationWorkflow, commitmentsWorkflow, alertTriageWorkflow]
 
     // MARK: The prompt
 
@@ -565,6 +580,108 @@ public enum Orchestrator {
         - If there are NO overdue commitments to remind about AND no one-time watched-chat setup question to ask, return `nothing: true` and `text: "\(nothingToReport)"` so nothing is posted to the DM. \
         - Otherwise, return `nothing: false` with a concise Markdown summary grouped into **You owe** and **Waiting on others** (plus the one-time watched-chat question if needed), noting they can reply "done", "snooze until …", or "drop".
         """
+
+    // MARK: peel-alert-triage (built-in alert triage agent workflow)
+
+    /// Built-in system automation workflow for Work Item 3 of the Alert System plan:
+    /// pulls alerts from linked Stadeum peers (`stadeum/alerts/pull`), evaluates them
+    /// against private LadybugDB `AlertInterest`, `NotificationPreference`, and
+    /// `UserStatus` nodes, records `AlertInboxItem` + `MATCHED_INTEREST` / `FROM_CURSOR`
+    /// edges, posts structured verdicts to `stadeum/alerts/respond`, and surfaces only
+    /// alerts that warrant interrupting the user (staying silent on `NOTHING_TO_REPORT`).
+    static func alertTriageWorkflowYAML() -> String {
+        """
+        name: \(alertTriageWorkflow)
+        description: \(yamlString(alertTriageDescription))
+        category: system
+        sealed: true
+        input:
+          name: { type: string, required: false }
+          now: { type: string, required: false, description: "When this run fired (ISO 8601 UTC)" }
+          stadeum_url: { type: string, required: false, description: "Optional single Stadeum URL to pull (e.g. on push wake)" }
+        steps:
+          - id: dir
+            type: job/dir
+          - id: turn
+            type: agent
+            config:
+              cwd: "{{ dir.path }}"
+              system: "{{ params.system }}"
+              prompt: \(yamlString(alertTriageRunPrompt))
+              toolFilter: [none]
+              agentTools: "{{ params.tools }}"
+              maxSteps: 35
+              schema:
+                type: object
+                required: [text]
+                properties:
+                  text: { type: string, description: "Concise Markdown notification for surfaced alerts only; \(nothingToReport) when no alert needs to interrupt the user." }
+                  nothing: { type: boolean, description: "true when no alert needs to interrupt the user this run." }
+                  triaged_count: { type: integer, description: "Number of alerts pulled and triaged this run." }
+          - id: result
+            type: pack
+            config:
+              text: \(yamlString(alertTriageReportTemplate))
+              artifacts: []
+              cost: "{{ turn.cost }}"
+        params:
+          tools: \(AgentKit.JSONValue.array(alertTriageTools.map(AgentKit.JSONValue.string)).jsonString)
+          system: \(yamlString(alertTriageSystemPrompt))
+
+        """
+    }
+
+    static let alertTriageReportTemplate = {
+        let nothing = "turn.object.nothing === true || turn.object.text === '\(nothingToReport)' || turn.object.text === ''"
+        return "{{ \(nothing) ? '' : '**' + (input.name || '\(alertTriageAutomationName)') + '**' }}\n\n{{ \(nothing) ? '' : turn.object.text }}"
+    }()
+
+    static let alertTriageSystemPrompt =
+        [
+            intro("You are running the built-in Alert triage agent; your non-empty reply notifies the user in their Peel agent DM."),
+            memoryPrompt, unattendedPeersPrompt,
+        ].joined(separator: " ")
+
+    static let alertTriageRunPrompt = """
+        This is the built-in "\(alertTriageAutomationName)" workflow, running at {{ input.now || 'a time not given' }} (UTC). \
+        Optional target Stadeum filter: {{ input.stadeum_url || 'all linked Stadeums' }}. \
+        Follow these steps in order:
+
+        1. Ensure the 5 Peel alert schemas exist in the personal LadybugDB graph (`graph/get-ontology-type`, creating any missing type with `graph/create-schema`, `domain: "alerts"`):
+        - `AlertInterest` (`key_spec: "interest_id"`, `title_key: "name"`): `interest_id`, `name`, `systems` (`list`), `tags` (`list`), `min_severity`, `priority`, `?instructions`, `enabled` (`boolean`).
+        - `NotificationPreference` (`key_spec: "pref_id"`, `title_key: "scope"`): `pref_id`, `scope`, `?quiet_hours_json`, `allow_critical_override` (`boolean`), `auto_ack_low_severity` (`boolean`), `delivery_style`, `?digest_window_min` (`?int`), `pref_updated_at`.
+        - `UserStatus` (`key_spec: "status_id"`, `title_key: "state"`): `status_id`, `state`, `?note`, `?until`, `advertise_to` (`list`), `status_updated_at`.
+        - `StadeumAlertCursor` (`key_spec: "stadeum_url"`, `title_key: "stadeum_url"`): `stadeum_url`, `last_seq` (`int`), `?last_pulled_at`, `?push_registered_at`, `?last_error`.
+        - `AlertInboxItem` (`key_spec: "inbox_id"`, `title_key: "title"`): `inbox_id`, `stadeum_url`, `alert_id`, `seq` (`int`), `system`, `severity`, `title`, `summary`, `received_at`, `triage_verdict`, `triage_reason`, `surfaced_to_user` (`boolean`), `user_state`, `?response_sent_at`.
+
+        2. Read the user's private alert configuration from LadybugDB (`graph/find`):
+        - All `AlertInterest` nodes (keep only `enabled == true`).
+        - All `NotificationPreference` nodes (resolution order: `interest:<id>` > `stadeum:<url>` > `global`).
+        - `UserStatus` with `status_id == "self"` (default `available`; if `until <= now`, treat as `available`).
+        - All `StadeumAlertCursor` nodes.
+
+        3. List linked Stadeum servers with `strut/list-peers`. If `input.stadeum_url` is set, filter to that peer. \
+        For each peer:
+        - Look up its `StadeumAlertCursor` (`last_seq`, defaulting to `0`).
+        - Call `\(DeviceActions.peerTool)` with `{ peer: <id>, workflow: "stadeum/alerts/pull", input: { since: <last_seq>, limit: 50, record_delivery: true } }`. \
+        If the peer does not support `stadeum/alerts/pull` or fails, record `last_error` on its `StadeumAlertCursor` and continue to the next peer.
+        - For each returned alert (in ascending `seq` order):
+          a. Match against enabled `AlertInterest` nodes (system, tags, `severity >= min_severity`, and any custom `instructions`).
+          b. Choose a structured verdict (`handled` | `acknowledged` | `deferred` | `not_relevant` | `escalate`) and whether to surface the alert to the user:
+             - If enabled interests exist and none match: verdict `not_relevant`, do not interrupt user.
+             - If user is `ooo`: verdict `escalate`, do not interrupt user.
+             - If user is `dnd` or inside `quiet_hours_json`: only `critical` alerts with `allow_critical_override == true` surface (`acknowledged`); otherwise `deferred` with `defer_until`.
+             - If user is `focus` or `busy`: surface `high`/`critical` alerts or `critical`-priority interests (`acknowledged`); otherwise `deferred`.
+             - If user is `available`: `info` alerts with `auto_ack_low_severity == true` are `acknowledged` silently; otherwise surface (`acknowledged`) unless `delivery_style == "silent"`.
+          c. Never leak private interest details or personal rules into the reason sent to Stadeum — keep `reason` brief and operational.
+          d. Submit the verdict to Stadeum via `\(DeviceActions.peerTool)` with `{ peer: <id>, workflow: "stadeum/alerts/respond", input: { alert_id, verdict, reason, defer_until?, by: "agent" } }`.
+          e. Upsert `AlertInboxItem` (`inbox_id: "<stadeum_url>:<alert_id>"`) in LadybugDB and link `(AlertInboxItem)-[:FROM_CURSOR]->(StadeumAlertCursor)` and `(AlertInboxItem)-[:MATCHED_INTEREST]->(AlertInterest)` via `graph/create-triplet` (`create_schema_if_missing: true`).
+        - Update `StadeumAlertCursor` with `last_seq = max(last_seq, pull.cursor)`, `last_pulled_at = now`, and clear `last_error`.
+
+        4. Output:
+        - If NO alerts were surfaced to the user this run, return `nothing: true` and `text: "\(nothingToReport)"`.
+        - Otherwise, return `nothing: false` with a concise Markdown summary of each surfaced alert (severity, system, title, summary, and verdict).
+        """
 }
 
 /// A device request as a strut step (docs/agent-on-strut.md, "Request
@@ -820,6 +937,16 @@ extension AutomationsClient {
             input: [
                 "name": .string(Orchestrator.commitmentsAutomationName),
                 "since": "{{ last.finishedAt }}",
+                "now": "{{ now }}",
+            ])
+        try await publish(Orchestrator.alertTriageWorkflow, yaml: Orchestrator.alertTriageWorkflowYAML(),
+                          description: Orchestrator.alertTriageDescription, category: "system")
+        try await ensureSystemAutomation(
+            workflow: Orchestrator.alertTriageWorkflow,
+            name: Orchestrator.alertTriageAutomationName,
+            trigger: Orchestrator.alertTriageTrigger,
+            input: [
+                "name": .string(Orchestrator.alertTriageAutomationName),
                 "now": "{{ now }}",
             ])
     }

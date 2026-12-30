@@ -68,6 +68,8 @@ public final class Notifier {
     /// The thread an automation's result was notified under before strut
     /// was the agent; a click on one still in Notification Center opens the agent chat.
     public static let agentThread = "agent"
+    /// The thread of Stadeum alert notifications triaged by Peel.
+    public static let alertsThread = "alerts"
 
     public init(presence: any AppPresence) {
         self.presence = presence
@@ -330,6 +332,31 @@ public final class Notifier {
         info["message"] = message
         content.userInfo = info
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+    }
+
+    /// Posts a local notification for a Stadeum alert surfaced by Peel's triage engine,
+    /// honoring `deliveryStyle` (mapped onto `NotificationPolicy.Style`) and lock state.
+    public func alertReceived(_ item: AlertInboxItem, deliveryStyle: AlertDeliveryStyle) {
+        guard let center else { return }
+        let locked = model?.phase == .locked
+        let delivery = NotificationPolicy.delivery(style: deliveryStyle.policyStyle, sound: sound)
+        let content = UNMutableNotificationContent()
+        switch delivery {
+        case .silent:
+            return
+        case .soundOnly(let name):
+            presence.playSound(named: name)
+            return
+        case .banner(let name):
+            content.sound = name.map { $0.isEmpty ? .default : UNNotificationSound(named: UNNotificationSoundName($0)) }
+        }
+        content.title = locked ? "Peel" : "[\(item.severity.displayName)] \(item.title)"
+        if !locked { content.subtitle = item.system }
+        content.body = locked || !showsText ? "New Stadeum alert" : String(item.summary.prefix(400))
+        content.threadIdentifier = Self.alertsThread
+        content.categoryIdentifier = Self.category
+        content.userInfo = ["chat": Self.alertsThread, "alertId": item.alertId]
+        center.add(UNNotificationRequest(identifier: "alert-\(item.inboxId)", content: content, trigger: nil))
     }
 
     // MARK: Read state

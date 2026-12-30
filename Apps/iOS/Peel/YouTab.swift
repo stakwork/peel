@@ -70,9 +70,6 @@ struct YouTab: View {
                     NavigationLink(value: YouRoute.voice) {
                         LabeledContent("Voice", value: voiceModeOn ? String(localized: "Voice Mode on") : "")
                     }
-                    NavigationLink(value: YouRoute.alerts) {
-                        LabeledContent("Alerts", value: model.alerts.userStatus.state.displayName)
-                    }
                 } header: {
                     PhoneSectionHeader(String(localized: "Agent"))
                 }
@@ -167,7 +164,6 @@ struct YouTab: View {
                 switch route {
                 case .authenticator: AuthenticatorScreen()
                 case .voice: VoiceScreen()
-                case .alerts: AlertsScreen()
                 case .words:
                     WordsScreen {
                         // Back on You, which says so once.

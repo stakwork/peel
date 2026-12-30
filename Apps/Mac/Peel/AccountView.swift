@@ -111,8 +111,6 @@ struct AccountView: View {
                 NotificationStyleRow()
                 NotificationSoundRow()
             }
-        case .alerts:
-            AlertsSettingsView()
         case .security:
             SettingsSection {
                 // The PIN at launch, never again while Peel runs (`Platform.locksOnlyAtLaunch`): no timeout to set.
@@ -143,7 +141,6 @@ extension AccountPage {
         case .connections: String(localized: "Connections")
         case .dictation: String(localized: "Dictation")
         case .notifications: String(localized: "Notifications")
-        case .alerts: String(localized: "Alerts")
         case .security: String(localized: "Privacy and security")
         }
     }
@@ -157,7 +154,6 @@ extension AccountPage {
         case .connections: "powerplug"
         case .dictation: "mic"
         case .notifications: "bell"
-        case .alerts: "bell.badge"
         case .security: "lock"
         }
     }
@@ -181,8 +177,7 @@ extension AccountPage {
         case .brain: ["Peel Home", "brain", "home server", "this Mac", "move", "turn off", "restore", "sync"]
         case .connections: ["services", "MCP server", "Stadeum", "servers", "private server", "approve", "permission"]
         case .dictation: ["key", "speech", "history", "microphone", "input monitoring", "accessibility", "voice"]
-        case .notifications: ["message text", "sound", "banner"]
-        case .alerts: ["alerts", "status", "interests", "quiet hours", "inbox", "dnd", "ooo", "triage"]
+        case .notifications: ["message text", "alerts"]
         case .security: ["PIN", "lock", "twelve words", "recovery", "website data", "forget account", "sign out"]
         }
     }

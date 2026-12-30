@@ -333,7 +333,7 @@ struct LocationConfirmSheet: View {
                                     }
                                     .pickerStyle(.segmented)
 
-                                    if let tribe {
+                                    if let tribe, tribe.messageAmountMsat > 0 {
                                         tribeCostNotice(for: tribe)
                                     } else {
                                         Text("Updates your location in the background until the timer ends or you tap Stop.")
@@ -453,10 +453,12 @@ struct LocationConfirmSheet: View {
             sending = true
             Task { ended(await model.sendLocation(fix.payload, from: composer)) }
         case .live:
-            if let tribe {
+            if let tribe, tribe.messageAmountMsat > 0 {
                 pendingTribeShare = PendingTribeShare(fix: fix, priceMsat: tribe.messageAmountMsat)
             } else {
-                startLive(fix, tribePriceMsat: nil)
+                // A free tribe (or one this account owns) asks nothing, but its share still
+                // holds to that price, 0: once the tribe charges, the share ends.
+                startLive(fix, tribePriceMsat: tribe.map(\.messageAmountMsat))
             }
         }
     }

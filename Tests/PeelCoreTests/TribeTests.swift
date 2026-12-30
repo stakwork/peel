@@ -308,17 +308,6 @@ struct TribeTests {
         }
     }
 
-    @Test func pinAmountMsatCoversPricePerMessageForMembersOnly() {
-        // Owner is exempt from price_per_message and pays the 1-sat onion floor.
-        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 0, escrowMsat: 0, isOwner: true).pinAmountMsat == 1_000)
-        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 5_000, escrowMsat: 10_000, isOwner: true).pinAmountMsat == 1_000)
-
-        // Non-owner covers price_per_message with a 1-sat floor, without escrow.
-        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 0, escrowMsat: 10_000, isOwner: false).pinAmountMsat == 1_000)
-        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 500, escrowMsat: 10_000, isOwner: false).pinAmountMsat == 1_000)
-        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 5_000, escrowMsat: 10_000, isOwner: false).pinAmountMsat == 5_000)
-    }
-
     @Test func allowAnyonePinDecodesUpdatesAndPersists() throws {
         let profile = TempProfile()
         let storage = try profile.storage()
@@ -371,20 +360,33 @@ struct TribeTests {
         await engine.close()
     }
 
-    /// What a member is shown is what the engine sends: the 3-sat and 1-sat
-    /// floors, the escrow on top, and the owner's price kept apart.
+    /// A message costs exactly the tribe's price plus escrow: no client floor,
+    /// 0 in a free tribe, and 0 for the tribe owner even in a paid tribe.
+    @Test func messageAmountIsExactlyWhatTheTribeRequires() {
+        #expect(Tribe(pubkey: "02ab").messageAmountMsat == 0)
+        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 500).messageAmountMsat == 500)
+        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 1_000).messageAmountMsat == 1_000)
+        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 10_000, escrowMsat: 5_000).messageAmountMsat == 15_000)
+        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 0, escrowMsat: 2_000).messageAmountMsat == 2_000)
+        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 10_000, isOwner: true).messageAmountMsat == 0)
+        #expect(Tribe(pubkey: "02ab", pricePerMessageMsat: 10_000, escrowMsat: 5_000, isOwner: true).messageAmountMsat == 0)
+    }
+
+    /// What a member is shown is what the engine sends: 0 in a free tribe,
+    /// the escrow on top, and the owner's price kept apart.
     @Test func pricesShownAreWhatMembersPay() throws {
         func info(_ fields: String) throws -> TribeInfo {
             try JSONDecoder().decode(TribeInfo.self, from: Data(#"{"pubkey":"02ab","name":"Club"\#(fields)}"#.utf8))
         }
         let free = try info("")
-        #expect(free.joinPrice == TribePrice(msat: 1_000, reason: .minimum))
-        #expect(free.joinPrice.described == "1 sat, the minimum")
-        #expect(free.messagePrice.described == "3 sats, the minimum")
+        #expect(free.joinPrice == TribePrice(msat: 0, reason: nil))
+        #expect(free.joinPrice.described == "0 sats")
+        #expect(free.messagePrice == TribePrice(msat: 0, reason: nil))
+        #expect(free.messagePrice.described == "0 sats")
 
         let priced = try info(#","price_to_join":10000,"price_per_message":2000"#)
         #expect(priced.joinPrice.described == "10 sats")
-        #expect(priced.messagePrice.described == "3 sats, the minimum")
+        #expect(priced.messagePrice.described == "2 sats")
         #expect(priced.pricePerMessage == 2000)
 
         let escrow = try info(#","price_to_join":500,"price_per_message":20000,"escrow_amount":5000"#)

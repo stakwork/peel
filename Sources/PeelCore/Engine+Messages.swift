@@ -74,15 +74,17 @@ extension Engine {
     }
 
     /// What `text` pays now if an agent sends it to `pubkey` (`sendText(for:)`),
-    /// all its parts together, its mark too (`textBody(byAgent:)`); nil for a
-    /// contact. Throws as the send would, for links it refuses or a tribe that
-    /// takes no messages from this account.
+    /// all its parts together, its mark too (`textBody(byAgent:)`): 0 in a
+    /// tribe this account owns; nil for a contact. Throws as the send would,
+    /// for links it refuses or a tribe that takes no messages from this account.
     public func messagePrice(
         of text: String, to pubkey: String, replyTo: String? = nil, inThread: String? = nil
     ) throws -> TribePrice? {
         guard let tribe = try openTribe(pubkey) else { return nil }
         let body = try textBody(text, to: pubkey, replyTo: replyTo, inThread: inThread, byAgent: true)
-        return try tribe.messagePrice.paid(times: make(body, to: pubkey, in: tribe).parts)
+        // Its owner sends for nothing (`Tribe.messageAmountMsat`), however many parts.
+        let each = tribe.isOwner ? TribePrice(msat: 0, reason: nil) : tribe.messagePrice
+        return try each.paid(times: make(body, to: pubkey, in: tribe).parts)
     }
 
     /// Sends a location message to a contact or a tribe as a standard text

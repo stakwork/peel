@@ -105,7 +105,7 @@ struct InvoiceTests {
         let storage = try profile.storage()
         let tribe = "02tribe"
         var commit = Storage.Commit(contacts: [(dm, true)])
-        commit.tribes = [Tribe(pubkey: tribe, name: "hive")]
+        commit.tribes = [Tribe(pubkey: tribe, name: "hive", pricePerMessageMsat: 3000)]
         commit.messages = [
             // Posted here: the fee's hash is kept.
             (.fixture(uuid: uuid(1), chat: tribe, fromMe: true, content: "gm", msat: 3000, timestamp: 1000,

@@ -179,16 +179,14 @@ extension AppModel {
     }
 
     /// Stop in the agent's DM: a `cancel` for the turn in flight, which the
-    /// bridge passes to strut, and the cards that turn put up (requests
-    /// since your message) come down as Deny; an automation's stay.
+    /// bridge passes to strut, and the cards that turn put up
+    /// (`AgentDM.requests`) come down as Deny; an automation's stay.
     /// "writing…" goes now, so a bridge that never answers leaves nothing
     /// running here.
     func stopAgentTurn() {
         guard let engine, let agentChat, let answering = agentAnswering, let uuid = answering.uuid else { return }
         agentBridge.stopped.insert(uuid)
-        let asked = Set(timeline.messages.lazy.filter { !$0.fromMe && $0.date >= answering.date }.compactMap { message in
-            if case .envelope(let request)? = message.control, request.op == .request { request.id } else { nil }
-        })
+        let asked = AgentDM.requests(since: answering, in: timeline.messages)
         for id in (waitingCards[agentChat] ?? [:]).keys where asked.contains(id) { macAgent.deviceCards.answer(id, .deny) }
         Task {
             do {

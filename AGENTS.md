@@ -438,7 +438,8 @@ is a short plan. Update the status and the journal when you finish something.
     `BoxLink.peers` and `WorkspaceApp` use too), `Message.strutArtifacts` (strut's
     entries in `metadata.strut`: Jamie's deliverables in a tribe, on the
     box its post names, `Handle.box`; docs/jamie-tribes.md) and `AgentDM` (your
-    message the agent is still answering in its DM); `StrutEntries`,
+    message the agent is still answering in its DM, and the requests Stop
+    takes down); `StrutEntries`,
     strut's own entries in a message's metadata read once
     (`Message.strutEntries`: the deliverables, `strutArtifacts`, and the
     proposals, `strutProposals`)
@@ -1270,7 +1271,8 @@ is a short plan. Update the status and the journal when you finish something.
   - `DeviceActions.swift` — the device requests that act as you: `send`
     (the send tool's plan on its card through `ApprovalGate` and its
     rules, or an automation's send grant with `[Agent] ` first) and
-    `approve` (the card alone, which may keep a send grant; a
+    `approve` (the card alone, which may keep a send grant; neither ever
+    for the agent's own chat; a
     `proposal:` request's record read from strut through `ProposalReader`,
     tried again while strut does not answer, and kept: a hand-off to a
     linked server's Jamie gets its own card and its "Always allow" (`peerCall`), every
@@ -1415,6 +1417,10 @@ is a short plan. Update the status and the journal when you finish something.
     `pointRunEnds` points their run ends at the running bridge.
     Tested in `OrchestratorTests` (a staged strut with the automation steps, when there is
     one) and the journey `Journeys/Orchestrator`
+  - `JobStep.swift` — `sphinx/job`, which starts a job for an automation's run:
+    strut's own `job/start`, once the person allows it on their Mac when the run has read messages
+    (`docs/agent-on-strut.md`, "Built: a run that has read messages asks before it starts a job").
+    Tested in `JobStepTests`
   - `StrutSpeech.swift` — dictation's speech-to-text calls to a strut
     (`/audio/models`, the model's download, `/audio/transcribe` with the
     recording's WAV), on the slow strut session; its `Failure`s are the
@@ -1603,7 +1609,9 @@ is a short plan. Update the status and the journal when you finish something.
   model handed to strut), `BundledStrutTests` (with a staged strut, a real
   start and stop, and no secret kept on disk as it is), `OrchestratorTests`
   (the host delta and prompt section; with a staged strut, the device
-  steps and the move off `peel-automation`), `ConnectionsTests` (an MCP
+  steps and the move off `peel-automation`), `JobStepTests` (on a staged
+  strut: which runs ask before they start a job, the card, a no),
+  `ConnectionsTests` (an MCP
   server added, tested, granted and removed on a staged strut against a
   stand-in server, `MCPStub`, its key held by name only), `StrutSpeechTests` (dictation's
   WAV and key sent, refusals, the model list and download), `ProviderModelsTests`

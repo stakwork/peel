@@ -551,6 +551,17 @@ public enum AgentDM {
         messages.contains { answer($0) == uuid }
     }
 
+    /// The ids of the requests the turn answering your message `asked` has
+    /// made: what Stop takes down. An automation's run asks for itself
+    /// (`unattended`, docs/agent-on-strut.md), so its card stays.
+    public static func requests(since asked: Message, in messages: [Message]) -> Set<String> {
+        Set(messages.lazy.filter { !$0.fromMe && $0.date >= asked.date }.compactMap { message in
+            guard case .envelope(let request)? = message.control, request.op == .request else { return nil }
+            if case .object(let args)? = request.args, args["unattended"] == .bool(true) { return nil }
+            return request.id
+        })
+    }
+
     /// The message an agent's text answers, by uuid; nil for anything else.
     private static func answer(_ message: Message) -> String? {
         message.type == MessageType.text && !message.deleted && !message.fromMe ? message.replyUUID : nil

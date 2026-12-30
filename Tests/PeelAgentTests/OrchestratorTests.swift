@@ -30,8 +30,9 @@ struct OrchestratorTests {
         // The builder works with no card and no reach limit; no other strut may launch it.
         #expect(config["builder"] == ["peer": false])
         // An automation's run reads, remembers, calls linked peers behind the Mac card, and posts within its grant;
-        // it never sends on a card or schedules.
-        #expect(!Orchestrator.automationRunTools.contains { $0.hasPrefix("automation/") || $0 == "sphinx/send" })
+        // it never sends on a card or schedules, and starts a job only through Peel's step, which may ask first.
+        #expect(!Orchestrator.automationRunTools.contains { $0.hasPrefix("automation/") || $0.hasPrefix("job/") || $0 == "sphinx/send" })
+        #expect(Orchestrator.automationRunTools.contains(JobStep.type) && !tools.contains(JobStep.type))
         #expect(Orchestrator.automationRunTools.contains("sphinx/post") && !tools.contains("sphinx/post"))
         #expect(Orchestrator.automationRunTools.contains("strut/list-peers"))
         #expect(Orchestrator.automationRunTools.contains(DeviceActions.peerTool))
@@ -128,7 +129,7 @@ struct OrchestratorTests {
         // Bound to its fire: no later than its window after `input.now`, which the Mac's own window holds.
         #expect(DeviceStep.post.source.contains("fired + \(DeviceStep.postWindow + 300)"))
         #expect(DeviceStep.postWindow + 300 <= Int(DeviceActions.automationWindow))
-        #expect(DeviceStep.all.allSatisfy { $0.wait <= 300 }, "the bridge waits 300 s at most")
+        #expect(DeviceStep.all.allSatisfy { $0.wait + 10 < 300 }, "strut's http gives up at 300 s, the bridge's 10 s for the Mac's ack included")
     }
 
     /// `peel-automation-run` grants `strut/list-peers` and `strut/run-workflow`
@@ -200,12 +201,12 @@ struct OrchestratorTests {
         #expect(Orchestrator.commitmentsTrigger == ["every": "interval", "minutes": 120])
         #expect(Orchestrator.commitmentsCooldownHours == 24)
 
-        // Least privilege: graph + Sphinx chat reads + peer reads; never send, post, attachment, diagnostics, or job/start.
+        // Least privilege: graph + Sphinx chat reads + peer reads; never send, post, attachment, diagnostics, or a job.
         let tools = Orchestrator.commitmentsTools
         #expect(Set(Orchestrator.memoryTools).isSubset(of: tools))
         #expect(Set(["sphinx/chats", "sphinx/read", "sphinx/threads", "sphinx/unseen", "sphinx/search"]).isSubset(of: tools))
         #expect(Set(["strut/list-peers", DeviceActions.peerTool]).isSubset(of: tools))
-        for forbidden in ["sphinx/post", "sphinx/send", "sphinx/attachment", "sphinx/diagnostics", "job/start", "automation/create"] {
+        for forbidden in ["sphinx/post", "sphinx/send", "sphinx/attachment", "sphinx/diagnostics", "job/start", JobStep.type, "automation/create"] {
             #expect(!tools.contains(forbidden), "\(forbidden)")
         }
 

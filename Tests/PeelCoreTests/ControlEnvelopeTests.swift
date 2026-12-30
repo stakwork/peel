@@ -226,6 +226,18 @@ struct DeviceRequestRuleTests {
         #expect(AgentDM.unanswered(in: []) == nil)
     }
 
+    /// Stop takes down what the turn has asked since your message, never a
+    /// card from before it or an automation's own.
+    @Test func stopTakesDownOnlyTheTurnsRequests() {
+        func request(_ id: String, args: String = "{}", at time: Int64) -> Message {
+            .fixture(uuid: id, body: body(metadata: #"{"peel":{"v":1,"op":"request","id":"\#(id)","device":"d","kind":"approve","args":\#(args),"not_after":9}}"#),
+                     timestamp: time)
+        }
+        let asked = Message.fixture(uuid: "m1", fromMe: true, content: "Write to Kate", timestamp: 2)
+        let messages = [request("before", at: 1), asked, request("turn", at: 3), request("automation", args: #"{"unattended":true}"#, at: 4)]
+        #expect(AgentDM.requests(since: asked, in: messages) == ["turn"])
+    }
+
     /// A job's message names its job and what it points to, read only from
     /// talk; a link is kept only when it is https, and nothing malformed
     /// drops the message's other extras.

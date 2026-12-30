@@ -739,9 +739,10 @@ account is cheap to replace (open question 2).
   `<run>/<hash of its path, kind and args>`: a resumed call asks the same
   question and gets the stored answer, and a stored answer (an "allow"
   above all) never stands for other args. Reads wait 30 s and live 12
-  hours, a send or an approval waits 300 s (the bridge's most) and lives
+  hours, a send or an approval waits 240 s (300 until 2026-12-29) and lives
   an hour. `pending` comes back wrapped in `withStop()`. `sphinx/approve`
-  is never a tool: only the automation steps call it. `sphinx/send`
+  is never a tool: only the automation steps and, since 2026-12-29,
+  `sphinx/job` call it. `sphinx/send`
   passes the Mac's own most (1,000,000 sats) as `max_price_sats` unless
   the person named one: in conversation the card is the decision, and it
   shows the price.
@@ -804,7 +805,7 @@ account is cheap to replace (open question 2).
   treats anything but success, error and cancelled as in flight, so after
   relaunch the bridge waits on it for good and the DM's later messages
   queue behind it. Runner should end a `stale` run (sphinx).
-- **Left for later.** A card answered after the step gave up (300 s)
+- **Left for later.** A card answered after the step gave up (240 s)
   comes back as a new turn, and the model asks again rather than acting
   on the late "allow": a second card. Runner ignores a `run.end` for a
   run it did not launch, so a job's result (6b) and an automation's (7)
@@ -1669,12 +1670,13 @@ From Tom's user model (`docs/connectors-and-authoring.md`, section 7):
 an automation is a prompt on a schedule, and a workflow is a tool.
 
 - **Runs start jobs.** `peel-automation-run`'s agent gets `job/start`
-  beside memory, the reads and `sphinx/post`. Work its tools cannot do
+  (since 2026-12-29 through `sphinx/job`, below) beside memory, the reads
+  and `sphinx/post`. Work its tools cannot do
   (the web, a page, a workflow by name) is a job's; the run then says
   `NOTHING_TO_REPORT` and the job's result reaches the DM by itself: the
   bridge sends the end of a job no DM started (`turns.rs`, `unasked`).
-  The run's prompt forbids a builder job. Only `job/start` is granted, not
-  the other `job/*`: a run is one shot.
+  The run's prompt forbids a builder job. None of the other `job/*` is
+  granted: a run is one shot.
 - **The orchestrator never declines a schedule for want of a tool.** Its
   automations paragraph says a run can do what a turn can, a built
   workflow is scheduled as an automation whose prompt runs it, and
@@ -1682,14 +1684,13 @@ an automation is a prompt on a schedule, and a workflow is a tool.
 - **The builder no longer schedules.** `meta/set-automation` leaves
   `builder.approve`, so strut refuses it (it runs only as an accepted
   proposal): every schedule is an automation, on one card and in one list.
-- **Next PR (security review):** a run reads other people's messages
-  and can now start a job with the web and a shell, so text injected in a
-  tribe could reach a job with nobody watching. The same path exists in
-  the person's own turns, so the fix sits between the agent and its jobs:
-  once a turn or run has read other people's messages, starting a job
-  needs the person's card (a Peel step in front of `job/start`, asking
-  the Mac, which knows which runs it answered reads for), and a run's
-  `job/start` is pinned to `workflow: job` in code, not only the prompt.
+- **From the security review:** a run reads other people's messages and
+  can start a job with the web and a shell, with nobody watching. So once
+  it has read any, starting a job needs the person's card, and its job is
+  strut's `job` in code, not only the prompt: built on 2026-12-29 ("a run
+  that has read messages asks before it starts a job", below). The person's
+  own turns start jobs with strut's `job/start`: asking there is strut's to
+  build.
 - **Not changed:** automations still run on `peel-automation-run`, not on
   strut's `orchestrator`. Firing the orchestrator directly would lose the
   run's name, `since` and the post grant, and need strut and runner work;
@@ -2053,6 +2054,65 @@ built or run on a Mac). Scope: the agent's own DM, nowhere else.
   other keys, `tz` among them); off, no `vision` key.
 - The device read is the Mac's: Android answers no `attachments.read`.
   `engine/AgentChat.kt` titles the read "Read an attachment".
+
+### Built: a run that has read messages asks before it starts a job (2026-12-29)
+
+A job has the web, a shell and files, and an automation's run has nobody
+watching. A run that has read what others wrote asks before it starts one;
+any other starts it as before.
+
+- **The step.** `sphinx/job` (`JobStep`) starts a job for a run, in place
+  of strut's `job/start`, which it runs inside the run, so the job is the
+  run's and its result reaches the DM by itself. It takes a title, a
+  prompt, repositories (http or https addresses) and a budget, and always
+  starts strut's `job` on this server: never the builder, a workflow or a
+  linked server's.
+- **When it asks.** strut keeps each tool call of a run before running it
+  (`ctx.records`). The job starts at once when every one so far is memory,
+  `sphinx/post`, `strut/list-peers` or another job. Any other tool, a new
+  one too, counts as reading: a linked server's workflow, or a page read
+  from its graph (`peer`). The plan was to ask the Mac which runs it had
+  answered reads for; strut's own record needs no Mac, so an automation
+  that only wants the web still runs while the Mac sleeps.
+- **The card** is `sphinx/approve`'s: the job's title and whole prompt, the
+  automation it is for, the repositories it checks out, its budget. No
+  "Always allow": each is another task. Runs of empty lines in the prompt
+  become one, for the card and the job alike, and the Mac puts a card's
+  action and each of its details on one line (`DeviceActions.intent`), so a
+  name or an address adds no line of its own. A run asks for five jobs at
+  most (`mostPerRun`), and none whose prompt is longer than a card holds.
+- **The wait** is up to an hour from when the bridge has the question, as
+  the card's is, asked again with the same id. An ask that fails is no
+  answer yet, so a Mac that wakes within the hour, or a Peel opened again,
+  still answers; when none gets through for an hour, the run is told why.
+  Each ask waits 240 s (`personWait`), and so now do a send's and an
+  automation's cards: strut's http gives up at 300 s, the wait for the Mac's
+  ack included, and the call failed there. Stopping the run ends the wait,
+  and a yes after that starts nothing. Stop in the chat ends the turn there
+  and leaves this card up (`unattended`).
+- **Not allowed,** nothing starts and the run is told why: after a no it
+  says nothing, with no answer it says in the DM what the job was for.
+- **The agent's own chat.** What is written there is your word to the
+  agent, so the agent no longer writes there as you: the Mac refuses a send
+  to it, and a grant that names it (`DeviceActions.ownChat`). Its replies and
+  an automation's result get there by themselves.
+- **Known limits.** Memory does not count as reading, though it can hold
+  what others said. The card brings no notification. An automation does not
+  fire again while its run waits, so a run answered late is told to read
+  what came in meanwhile. An answer that lands between two asks, as a Mac
+  wakes, also reaches the agent's chat as the bridge's late answer; so does
+  "expired", from a Mac opened after the hour with Peel Home on a server. A
+  run that quitting Peel cuts off, waiting here or not, goes on once Peel is
+  open again, but its reply and its job's go to the old bridge's port, where
+  nobody hears them, as before. A home server keeps the steps it was moved
+  with until the next move.
+- **Checked.** `JobStepTests`, on a staged strut with a stand-in model and
+  Mac: at once before any read and after memory alone, asked after a read
+  or a linked server's page or workflow, the same question again until it is
+  answered and after an ask that failed, a no, the most a run may ask, a
+  task too long for a card, a stop with the card up. The journey
+  `anAutomationStartsAJobWhoseResultReachesTheDM`, on a real account: both
+  kinds of run, a yes to the request, each result in the DM.
 
 ## 5. Automations, jobs and connectors
 

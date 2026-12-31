@@ -54,12 +54,15 @@ public struct WorkspaceApp: Sendable, Hashable, Identifiable {
     /// On Peel's own strut, the linked server it was added from and is kept
     /// up to date by, as that strut names it (`BoxLink.peerID`).
     public private(set) var home: String?
+    /// On Peel's own strut, from a package installed there rather than made
+    /// there: only one from a linked server (`home`) can be published back.
+    public private(set) var isInstalled = false
 
     /// This app, added from the linked server `home`, its data kept there
-    /// when it is `shared`.
-    public func added(from home: String?, shared: Bool) -> WorkspaceApp {
+    /// when it is `shared`; with no `home`, `installed` from anywhere else.
+    public func added(from home: String?, shared: Bool, installed: Bool = false) -> WorkspaceApp {
         var app = self
-        (app.home, app.shared) = (home, shared)
+        (app.home, app.shared, app.isInstalled) = (home, shared, installed || home != nil)
         return app
     }
 

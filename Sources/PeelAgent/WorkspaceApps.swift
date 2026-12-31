@@ -23,12 +23,13 @@ extension AutomationsClient {
         let homes = Dictionary(packages.compactMap { package in
             package["package"]?.string.flatMap { name in package["home"]?["peer"]?.string.map { (name, $0) } }
         }, uniquingKeysWith: { first, _ in first })
+        let installed = Set(packages.compactMap { $0["package"]?.string })
         var own: [WorkspaceApp] = []
         for app in apps {
             let home = app.package.flatMap { homes[$0] }
             // A strut from before #1491 says so on the app's own record alone.
             let shares = home == nil || app.shared ? app.shared : await sharesData(app.name)
-            own.append(app.added(from: home, shared: shares))
+            own.append(app.added(from: home, shared: shares, installed: app.package.map(installed.contains) == true))
         }
         return own
     }

@@ -45,7 +45,7 @@ struct AddAppButton: View {
     }
 }
 
-/// Run on this Mac, on a linked server's app that keeps its data there
+/// Run on this Mac, on a linked server's app published there
 /// (docs/box-apps.md): shows what is in it, to add or leave.
 struct RunHereButton: View {
     @Environment(AppModel.self) private var model
@@ -91,8 +91,14 @@ struct AddAppPanel: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if let from = adding.from?.title {
-                        Text("It runs code on this Mac. Updates install by themselves and may use more. What you save in it stays on \(from).")
-                            .fixedSize(horizontal: false, vertical: true)
+                        Group {
+                            if adding.page?.shared == false {
+                                Text("It runs code on this Mac. Updates install by themselves and may use more. It starts empty, and what you save stays here.")
+                            } else {
+                                Text("It runs code on this Mac. Updates install by themselves and may use more. What you save in it stays on \(from).")
+                            }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
                     } else if app.isHere {
                         Text("You already have this version.")
                         leaves(app)

@@ -1377,7 +1377,9 @@ is a short plan. Update the status and the journal when you finish something.
     added to Peel's strut; `PagesUnder.swift`, whether a person's own pages keep it from being replaced (the Mac's `AppModel+AddApp`, `AddAppButton`)
   - `ServerApps.swift` — a linked server's app on this Mac (docs/box-apps.md,
     "Run on this Mac"): followed from that server (`addApp(_:from:)`) and
-    removed (`removeApp`)
+    removed (`removeApp`); and one of the person's own published to it
+    ("Publish"; `publishPlan`, `publish`, PeelCore's `AppPublishPlan`; the
+    Mac's `AppModel+PublishApp`, `PublishAppButton`)
   - `BundledBridge.swift` — the agent's bridge Peel ships in `Contents/Bridge`
     (every build, in Release inside the app's sandbox; sphinx/runner,
     `docs/agent-on-strut.md` "Built: PR 4" and "Built: PR 10"):

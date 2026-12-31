@@ -65,6 +65,7 @@ final class MacAgent: AgentHost {
     /// The person's own servers and the tunnels to them (`AppModel+Server`).
     let servers = ServersState()
     let addingApp = AddAppState()
+    let publishing = PublishAppState()
     /// The Mac's side of linked Stadeum servers put on Peel's strut as peers (`AppModel+Peers`).
     let peerHost = MacPeerHost()
 
@@ -100,6 +101,7 @@ final class MacAgent: AgentHost {
         agentBridge.stop()
         servers.close()
         addingApp.close()
+        publishing.close()
         strut?.stop(quietly: true)
         homeSyncTriggers = nil
         homeClient?.stop(quietly: true)
@@ -428,6 +430,7 @@ extension AppModel {
         connections.reset()
         servers.close()
         addingApp.close()
+        publishing.close()
         closePeers()
         agent = nil
         closeMemory()

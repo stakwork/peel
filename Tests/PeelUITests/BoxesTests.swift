@@ -237,6 +237,8 @@ struct BoxesTests {
         let mine = try here(there.name, from: box.peerID, shared: true)
         model.localApps.apps = [mine, try here("acme/shop/till", from: box.peerID)]
         #expect(model.copy(of: there) == mine && model.server(of: mine) == box)
+        let till = try #require(model.boxes.app(on: box.url, name: "acme/shop/till"))
+        #expect(model.copy(of: till) == nil && model.here(till)?.name == till.name)
         let listed: [String] = model.apps.map(\.id).sorted()
         #expect(listed == ["acme/film/creator", "acme/shop/till", WorkspaceApp.id(box: box.url, name: "acme/shop/till")])
 

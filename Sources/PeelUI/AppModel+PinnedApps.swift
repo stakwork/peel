@@ -36,9 +36,15 @@ extension AppModel {
         WorkspaceApp.ownFirst(localApps.apps + boxes.listedApps.filter { copy(of: $0) == nil })
     }
 
-    /// The copy on this Mac of `app`, a linked server's that shares its data.
+    /// The copy on this Mac of `app`, a linked server's that shares its data:
+    /// one app, listed once. One that doesn't is two, each with its own.
     public func copy(of app: WorkspaceApp) -> WorkspaceApp? {
-        guard app.shared, let box = app.box else { return nil }
+        app.shared ? here(app) : nil
+    }
+
+    /// A linked server's `app` as it runs on this Mac, whatever it shares.
+    public func here(_ app: WorkspaceApp) -> WorkspaceApp? {
+        guard let box = app.box else { return nil }
         return localApps.apps.first { $0.name == app.name && server(of: $0)?.url == box }
     }
 

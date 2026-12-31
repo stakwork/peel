@@ -41,6 +41,7 @@ struct WorkspaceAppView: View {
                     AppVersionsControl(title: app.title, versions: versions, previewing: previewingBinding, busy: changing,
                                        change: change)
                 }
+                PublishAppButton(app: app)
                 FavoriteButton(app: app)
                 IconButton("arrow.up.forward.app", help: String(localized: "Open in new window")) { openInNewWindow() }
                     .disabled(model.memoryServer == nil)
@@ -75,6 +76,10 @@ struct WorkspaceAppView: View {
         .task(id: VersionsID(app: app.id, live: app.version, newest: app.newest, release: app.release,
                              server: model.memoryServer, loads: place.loads)) {
             await readVersions()
+        }
+        // Here, not on the button, which is no view at all while there is nothing to publish.
+        .task(id: PublishedID(app: app, servers: model.publishServers(app).map(\.url), loads: place.loads)) {
+            await model.readPublished(app)
         }
     }
 
@@ -117,6 +122,12 @@ struct WorkspaceAppView: View {
             }
             changing = false
         }
+    }
+
+    private struct PublishedID: Hashable {
+        let app: WorkspaceApp
+        let servers: [URL]
+        let loads: Int
     }
 
     private struct VersionsID: Hashable {

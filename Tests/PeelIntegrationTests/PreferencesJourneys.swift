@@ -293,7 +293,9 @@ extension Journeys {
         @Test func notFoundAfterTheFileWasSeenWritesNothing() async throws {
             let alice = try await Person.create("alice")
             try await alice.engine.setBoostAmount(msat: 21_000)
-            #expect(try await alice.engine.syncPreferences().uploaded)
+            // The sync on connect may have taken it up first, so what counts is what the file holds.
+            _ = try await alice.engine.syncPreferences()
+            #expect(try await Self.value("tip_amount", of: alice) == .string("21"))
             let path = try await Stack.shared.preferencesFile(of: try alice.pubkey)
             try FileManager.default.removeItem(at: path)
             try await alice.engine.setBoostAmount(msat: 42_000)
@@ -354,7 +356,9 @@ extension Journeys {
             try alice.storage.rememberPublicApp(link, at: 1_700_000_100)
             try alice.storage.setPublicAppTitle(seller: link.seller.absoluteString, app: "strut/tasks", title: "Tasks")
             try alice.storage.setPublicAppIcon(seller: link.seller.absoluteString, app: "strut/tasks", icon: "list-checks")
-            #expect(try await alice.engine.syncPreferences().uploaded)
+            // As above: the sync on connect may have taken it up first.
+            _ = try await alice.engine.syncPreferences()
+            #expect(try await Self.value(PeelCore.Preferences.publicAppKey, of: alice) != nil)
 
             let restored = try await Person.restore("alice", mnemonic: alice.mnemonic)
             try await eventually("the restore to finish", timeout: .seconds(60)) { await !restored.engine.isSyncingHistory }

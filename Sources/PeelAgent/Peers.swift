@@ -4,7 +4,8 @@ import PeelCore
 
 // Linked Stadeum servers put on Peel's local Mac strut as peers
 // (`BoxLink.strutRecord`, docs/box-agent-peer.md). The server's Jamie is
-// then one `strut/run-workflow` away, behind a card on the Mac (`PeerRequest`).
+// then one `strut/run-workflow` away, with no card; any other call there waits
+// on a card on the Mac (`PeerRequest`).
 
 /// A call to a linked server's assistant waiting on the person: a
 /// `strut/run-workflow` proposal, read from strut's own record.

@@ -1273,7 +1273,7 @@ is a short plan. Update the status and the journal when you finish something.
     `approve` (the card alone, which may keep a send grant; a
     `proposal:` request's record read from strut through `ProposalReader`,
     tried again while strut does not answer, and kept: a hand-off to a
-    linked server's Jamie gets its own card and its "Always allow" (`peerCall`), every
+    linked server gets its own card (`peerCall`; asking its Jamie makes none), every
     other step the record's card by its title); a card past
     the request's time is `expired`; every other kind goes to `DeviceReads`;
     and the calls a workflow run on Peel's strut waits on, which the bridge

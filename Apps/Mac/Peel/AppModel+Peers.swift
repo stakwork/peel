@@ -49,12 +49,6 @@ extension AppModel {
         return serverPeers.filter { link in synced.contains { $0.url == link.url && $0.actor == link.actor } }
     }
 
-    /// The "Always allow" kept for a linked server's Jamie, by its target
-    /// (`DeviceActions.serverRuleTarget`); nil while each request asks first.
-    func peerRule(_ target: String) -> ApprovalRule? {
-        agent?.approvalRules.first { $0.tool == DeviceActions.peerTool && $0.target?.id == target }
-    }
-
     /// Silently revokes any legacy Hive workspace "Always allow" rules kept
     /// by earlier builds; never touches a linked server's rules.
     func revokeLegacyWorkspaceRules() throws {

@@ -66,6 +66,17 @@ enum BestEffort {
             group.cancelAll()
         }
     }
+
+    /// Waits for `task` until the wait is cancelled, which `task.value` ignores:
+    /// `run` would wait for it past its limit.
+    static func finished(_ task: Task<Void, Never>) async {
+        let (done, over) = AsyncStream.makeStream(of: Void.self)
+        Task {
+            await task.value
+            over.finish()
+        }
+        for await _ in done {}
+    }
 }
 
 extension AppModel {
@@ -129,14 +140,14 @@ extension AppModel {
     /// before the engine closes. Never throws or waits longer.
     func releaseWithServer() async {
         activeLease.stop()
-        let told = boxes.stopNotifications(from: boxes.links)
-        guard let engine else { return }
+        let told = boxes.stopAllNotifications(of: profile)
+        let engine = engine
         let appID = platform.pushAppID()
         let leased = platform.sendsActiveLease
         await BestEffort.run(within: ActiveLease.cap) {
-            if leased { try? await engine.setDeviceActive(false) }
-            if let appID { _ = try? await engine.unregisterPush(appID: appID) }
-            await told.value
+            if leased { try? await engine?.setDeviceActive(false) }
+            if let appID { _ = try? await engine?.unregisterPush(appID: appID) }
+            await BestEffort.finished(told)
         }
     }
 

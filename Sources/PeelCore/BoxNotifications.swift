@@ -1,7 +1,7 @@
 import Foundation
 
 /// This phone as Apple knows it: what a server needs to show a notification on it.
-public struct BoxPhone: Equatable, Sendable {
+public struct BoxPhone: Codable, Equatable, Sendable {
     public let token: String
     /// The app's bundle ID, which a push is addressed to.
     public let appID: String
@@ -23,6 +23,12 @@ extension BoxClient {
     public static let alertsApp = "stadeum/notifications/alerts"
     static let phoneWorkflow = "stadeum/notifications/phone"
 
+    /// The box said no: it has changed nothing. After any other failure it may
+    /// have the phone all the same.
+    public struct NotificationsRefused: Error {
+        public let why: PeelError
+    }
+
     /// Turns the box's notifications to `person` on or off for `phone`, and
     /// waits until the box has it: a switch that says on is on.
     public func setNotifications(
@@ -33,8 +39,13 @@ extension BoxClient {
         // One component, so the slashes in the name are escaped.
         let workflow = box.appending(path: "workflows").appending(component: Self.phoneWorkflow)
         let (status, data) = try await asPerson("POST", workflow.appending(path: "run"), person, JSONEncoder.strut.encode(["input": input]))
-        if status == 404 { throw PeelError(String(localized: "\(title) doesn't send notifications.", table: "Shared")) }
-        if status == 429 { throw busy }
+        if status == 404 {
+            // Without the package it notifies nobody.
+            guard on else { return }
+            throw NotificationsRefused(why: PeelError(String(localized: "\(title) doesn't send notifications.", table: "Shared")))
+        }
+        if status == 429 { throw NotificationsRefused(why: busy) }
+        if (400..<500).contains(status) { throw NotificationsRefused(why: notificationsFailure(Self.said(data) ?? "HTTP \(status)")) }
         guard (200..<300).contains(status), let run = Self.fields(data)["runId"]?.string, run.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }), !run.isEmpty else {
             throw notificationsFailure(Self.said(data) ?? "HTTP \(status)")
         }
@@ -46,7 +57,7 @@ extension BoxClient {
             guard status == 200 else { continue }
             switch Self.fields(data)["status"]?.string {
             case "success": return
-            case "error", "cancelled": throw notificationsFailure(nil)
+            case "error", "cancelled": throw NotificationsRefused(why: notificationsFailure(nil))
             default: continue
             }
         }

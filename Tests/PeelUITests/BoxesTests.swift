@@ -829,6 +829,107 @@ struct BoxesTests {
         #expect(boxes.links.isEmpty && posted().last?.contains(#""on":false"#) == true)
     }
 
+    /// Notifications turned off while the link is being renewed stay off.
+    @Test func aRenewalKeepsTheSwitchAsItIsNow() async throws {
+        let stub = try await Self.strut(
+            token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) },
+            phone: { $0.hasPrefix("POST") ? (202, #"{"runId":"1"}"#) : (200, #"{"status":"success"}"#) }
+        )
+        defer { stub.stop() }
+        let profile = try profile()
+        var box = BoxFixture.box("http://127.0.0.1:\(stub.port)", renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+        box.phone = BoxPhone(token: "aa11", appID: "com.example.peel", sandbox: true)
+        try BoxLink.write([box], to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+        boxes.phone = { _ in BoxPhone(token: "aa11", appID: "com.example.peel", sandbox: true) }
+        let off = box
+        boxes.sign = { _ in
+            await boxes.setNotify(false, for: off)?.value
+            return VisitorSignature(key: "02ab", sig: "1f")
+        }
+        try await boxes.renew(box)
+        #expect(boxes.links[0].token == "strut-person.renewed" && !boxes.links[0].notify)
+        #expect(try BoxLink.read(from: profile.boxes).map(\.notify) == [false])
+    }
+
+    /// Forgetting the account waits for a server no longer than its limit: this one never answers.
+    @Test(.timeLimit(.minutes(1))) func theLimitHoldsForATaskThatGoesOn() async {
+        let slow = Task { _ = try? await Task.sleep(for: .seconds(3600)) }
+        defer { slow.cancel() }
+        await BestEffort.run(within: .milliseconds(100)) { await BestEffort.finished(slow) }
+        // One that ends is waited for.
+        let ended = OSAllocatedUnfairLock(initialState: false)
+        let quick = Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            ended.withLock { $0 = true }
+        }
+        await BestEffort.finished(quick)
+        #expect(ended.withLock { $0 })
+    }
+
+    /// What a server may have of this phone is never lost: an answer that didn't come leaves the
+    /// switch on, Forget takes off one being turned on, with a new token if the kept one is refused,
+    /// a locked Peel's boxes are told too, and one without the package can be turned off.
+    @Test func aServerThatMayHaveThePhoneIsToldToForgetIt() async throws {
+        let mode = OSAllocatedUnfairLock(initialState: "lost")
+        let stub = try await Self.strut(
+            token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) },
+            phone: { request in
+                let mode = mode.withLock { $0 }
+                if mode == "gone" { return (404, #"{"error":"not found"}"#) }
+                if mode == "refused", !request.contains("Bearer strut-person.renewed") { return (401, #"{"error":"unauthorized"}"#) }
+                if request.hasPrefix("POST") { return mode == "lost" ? (502, "") : (202, #"{"runId":"1"}"#) }
+                return (200, #"{"status":"success"}"#)
+            }
+        )
+        defer { stub.stop() }
+        let offs = { stub.requests.filter { $0.hasPrefix("POST /workflows/") && $0.contains(#""on":false"#) } }
+        let profile = try profile()
+        let box = BoxFixture.box("http://127.0.0.1:\(stub.port)", renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+        try BoxLink.write([box], to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+        var phone: BoxPhone? = BoxPhone(token: "aa11", appID: "com.example.peel", sandbox: true)
+        boxes.phone = { _ in phone }
+
+        await boxes.setNotify(true, for: box)?.value
+        #expect(boxes.links[0].notify && boxes.problem != nil, "it may have it")
+
+        // Off without Apple's token: the one kept is used.
+        phone = nil
+        mode.withLock { $0 = "" }
+        await boxes.setNotify(false, for: box)?.value
+        #expect(!boxes.links[0].notify && offs().count == 1 && offs()[0].contains("aa11"))
+
+        phone = BoxPhone(token: "aa11", appID: "com.example.peel", sandbox: true)
+        await boxes.setNotify(true, for: box)?.value
+        mode.withLock { $0 = "gone" }
+        await boxes.setNotify(false, for: box)?.value
+        #expect(!boxes.links[0].notify && boxes.problem == nil)
+
+        // Locked: nothing is open here, but the profile has them.
+        mode.withLock { $0 = "" }
+        await boxes.setNotify(true, for: box)?.value
+        boxes.close()
+        var before = offs().count
+        await boxes.stopAllNotifications(of: profile).value
+        #expect(offs().count == before + 1)
+
+        // Forgotten while it is being turned on, with a token the server no longer takes.
+        var plain = box
+        plain.phone = nil
+        try BoxLink.write([plain], to: profile.boxes)
+        boxes.open(profile)
+        mode.withLock { $0 = "refused" }
+        before = offs().count
+        let turning = boxes.setNotify(true, for: box)
+        boxes.forget(boxes.links[0])
+        await turning?.value
+        await until { offs().contains { $0.contains("strut-person.renewed") } }
+        #expect(boxes.links.isEmpty && offs().count > before)
+    }
+
     /// A stand-in strut: a renewal's challenge for 127.0.0.1, a link's
     /// answer to `POST /people/link`, `token`'s answer to `POST
     /// /people/token`, `apps`' to `GET /apps`, `places`' to

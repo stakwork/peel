@@ -17,12 +17,15 @@ shown only for a server that has the Alerts app.
 - **PeelCore.** `BoxClient.setNotifications(_:for:as:)` runs `phone` as the member
   with the link's token and waits for its end. `BoxPhone` is the APNs token, the
   bundle ID and which of Apple's gateways the token is for: a push for another
-  app's ID, or through the other gateway, never arrives. `BoxLink.notify` is kept
-  with the link.
-- **PeelUI.** `Boxes.setNotify` turns them on or off, and keeps that only once the
-  server has it. `registerPhone` tells every server that notifies this phone about
-  it again when the account opens, and when Apple gives another token. Forget, and
-  forgetting the account, take the phone off, as far as the server answers.
+  app's ID, or through the other gateway, never arrives. `BoxLink.phone`, what the
+  server was told, is kept with the link, so it can be taken off again without Apple.
+- **PeelUI.** `Boxes.setNotify` turns them on or off. On goes back only when the
+  server says no: after a lost answer it may have the phone, so the switch stays on
+  and the server is told again. Off is kept once the server has it, or has no such
+  package. `registerPhone` tells every server that notifies this phone about it again
+  when the account opens, and when Apple gives another token. Forget, and forgetting
+  the account, also while Peel is locked, take the phone off, as far as the server
+  answers.
   `Boxes.phone` is the platform's: nil on the Mac, so it shows no switch.
 - **iPhone.** `PushCoordinator` answers `Boxes.phone`. Turning a switch on is what
   asks to allow notifications.

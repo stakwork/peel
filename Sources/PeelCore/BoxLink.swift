@@ -150,11 +150,14 @@ public struct BoxLink: Codable, Sendable, Equatable, Identifiable, CustomStringC
     /// The last profile picture URL successfully pushed to the box (nil when
     /// none was pushed or the synced picture was cleared).
     public var syncedPhotoURL: String?
+    /// This phone as the box was told of it, or may have been; nil with its
+    /// notifications off. Kept, so it can be taken off without Apple's answer.
+    public var phone: BoxPhone?
     /// Whether this device shows the box's notifications.
-    public var notify: Bool
+    public var notify: Bool { phone != nil }
 
     public init(url: URL, actor: String, name: String?, token: String, exp: Date, linkedAt: Date, renewedAt: Date,
-                syncPhoto: Bool = false, syncedPhotoURL: String? = nil, notify: Bool = false) {
+                syncPhoto: Bool = false, syncedPhotoURL: String? = nil, phone: BoxPhone? = nil) {
         self.url = url
         self.actor = actor
         self.name = name
@@ -164,11 +167,11 @@ public struct BoxLink: Codable, Sendable, Equatable, Identifiable, CustomStringC
         self.renewedAt = renewedAt
         self.syncPhoto = syncPhoto
         self.syncedPhotoURL = syncedPhotoURL
-        self.notify = notify
+        self.phone = phone
     }
 
     private enum CodingKeys: String, CodingKey {
-        case url, actor, name, token, exp, linkedAt, renewedAt, syncPhoto, syncedPhotoURL, notify
+        case url, actor, name, token, exp, linkedAt, renewedAt, syncPhoto, syncedPhotoURL, phone
     }
 
     public init(from decoder: any Decoder) throws {
@@ -182,7 +185,7 @@ public struct BoxLink: Codable, Sendable, Equatable, Identifiable, CustomStringC
         renewedAt = try c.decode(Date.self, forKey: .renewedAt)
         syncPhoto = try c.decodeIfPresent(Bool.self, forKey: .syncPhoto) ?? false
         syncedPhotoURL = try c.decodeIfPresent(String.self, forKey: .syncedPhotoURL)
-        notify = try c.decodeIfPresent(Bool.self, forKey: .notify) ?? false
+        phone = try c.decodeIfPresent(BoxPhone.self, forKey: .phone)
     }
 
     /// A profile picture URL as strut accepts it: an `https://` URL of at most

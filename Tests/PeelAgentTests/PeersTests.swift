@@ -366,9 +366,10 @@ struct PeersTests {
     /// A linked Stadeum server's Jamie asked from Peel's own strut, the
     /// server a peer under its short name (docs/box-agent-peer.md), on two
     /// staged struts, the second standing in for the server with a person
-    /// token it minted for its member: no card is asked for, the server's
-    /// assistant answers in the same turn, as the member, in the member's
-    /// own thread there, never one under strut's `peer/`.
+    /// token it minted for its member: the call is only a proposal until
+    /// the Mac's card, which names the server and who the person is there;
+    /// once decided, the server's assistant answers as the member, in the
+    /// member's own thread there, never one under strut's `peer/`.
     @Test(.enabled(if: FileManager.default.fileExists(atPath: BundledStrut.staged.appending(path: "build/steps/lib/automation/create.js").path)))
     @MainActor
     func aServersJamieIsAskedAsTheMemberInTheirOwnThread() async throws {
@@ -387,9 +388,7 @@ struct PeersTests {
                 return ModelStub.toolUse("strut_run_workflow", ["peer": peerID.withLock { $0 }, "workflow": "orchestrator",
                                                                 "input": ["prompt": "What's open on the canvas?", "session": thread]])
             }
-            // What the call gave the agent, or what it was told in place of that.
-            return ModelStub.toolUse("final_answer", ["text": body.contains("The canvas has 3 open cards.") ? "3 cards are open." : "No answer yet.",
-                                                      "artifacts": []])
+            return ModelStub.toolUse("final_answer", ["text": "Asked your server; waiting for your yes.", "artifacts": []])
         }
         let root = FileManager.default.temporaryDirectory.appending(path: "peel-server-peer-\(UUID().uuidString)")
         setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:\(model.port)", 1)
@@ -418,17 +417,59 @@ struct PeersTests {
 
         let run = try await call("POST", "workflows/orchestrator/run", ["input": ["prompt": "Ask my server what is open"]], on: local)
         let runId = try #require(run["runId"]?.string)
-        var ended: AgentKit.JSONValue?
-        for _ in 0..<600 where ended == nil {
-            let summary = try await call("GET", "workflows/orchestrator/runs/\(runId)", on: local)
-            if ["success", "error"].contains(summary["status"]?.string ?? "") { ended = summary } else { try await Task.sleep(for: .milliseconds(100)) }
+        var proposal: String?
+        for _ in 0..<600 where proposal == nil {
+            proposal = try await call("GET", "proposals?status=pending&runId=\(runId)", on: local)["proposals"]?.array?.first?["id"]?.string
+            if proposal == nil { try await Task.sleep(for: .milliseconds(100)) }
         }
-        let done = try #require(ended, "the turn never ended")
-        #expect(done["status"] == "success" && done["output"]?["text"] == "3 cards are open.", "\(done)")
-        #expect(try await call("GET", "proposals?runId=\(runId)", on: local)["proposals"]?.array?.isEmpty == true, "asking Jamie makes no card")
+        let id = try #require(proposal, "the call to the server did not wait as a proposal")
+        #expect(try await call("GET", "workflows/orchestrator/runs", on: server).array?.isEmpty == true, "nothing reaches the server before the card")
+
+        // The Mac's card, the call read with the linked servers as the Mac reads it.
+        let (answer, asked) = try await Self.serverCard(id, on: client, server: link, thread: thread)
+        #expect(answer?.status == .done)
+        let card = try #require(asked.first)
+        #expect(card.action == "Send this to \(link.title)?" && card.details == ["To Jamie on \(link.host), as Evan"])
+
+        // Allowed: strut runs the call, as the bridge's decide does, and the server's assistant answers as alice.
+        _ = try await call("POST", "proposals/\(id)/decide", ["action": "accept"], on: local)
+        var applied: AgentKit.JSONValue?
+        for _ in 0..<600 {
+            let record = try await call("GET", "proposals/\(id)", on: local)
+            if ["applied", "failed"].contains(record["status"]?.string ?? "") { applied = record; break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let done = try #require(applied, "the decided call never ended")
+        #expect(done["status"] == "applied" && done["result"]?["output"]?["output"]?["text"] == "The canvas has 3 open cards.", "\(done)")
         let own = try await call("GET", "sessions?id=\(thread)", on: server)
         #expect(own["turnLog"]?.array?.first?["actor"]?.string == "alice", "\(own)")
         await #expect(throws: (any Error).self) { try await call("GET", "sessions?id=peer/\(thread)", on: server) }
+    }
+
+    /// Proposal `id` on the Mac's card, its call read with `link` among the
+    /// servers (as the Mac reads one) and checked to name `thread` and that
+    /// server, answered Allow once: the answer and the cards shown.
+    private static func serverCard(_ id: String, on client: AutomationsClient, server link: BoxLink,
+                                   thread: String) async throws -> (DeviceAnswer?, [ToolIntent]) {
+        let profile = TempProfile()
+        let storage = try registeredStorage(profile, contact: keyG, Storage.Commit())
+        let rules = ApprovalRules(store: try SQLiteAgentStore.inMemory(device: "mac"))
+        let cards = DeviceActionsTests.Cards()
+        cards.reply = .some(.allowOnce)
+        let answer = OSAllocatedUnfairLock<DeviceAnswer?>(initialState: nil)
+        try await withTestEngine(storage, on: Transport(publishing: { _, _ in })) { engine in
+            let reader = ProposalReader(read: { try await client.readProposal($0) }, peer: { record in
+                let asked = try await client.peerRequest(from: record, servers: [link])
+                #expect(asked.session == thread && asked.server == link)
+                return asked
+            }, keep: { _, _ in })
+            let actions = DeviceActions(engine: engine, rules: rules, proposals: reader) { _, approval in await cards.ask(approval) }
+            let answered = await actions.answer(DeviceRequest(agent: "02a", id: "proposal:\(id)", kind: "approve",
+                                                              args: .object(["intent": .object(["action": .string("Run strut/run-workflow")])]),
+                                                              deadline: Date().addingTimeInterval(3600)))
+            answer.withLock { $0 = answered }
+        }
+        return (answer.withLock { $0 }, cards.asked)
     }
 
     /// A scheduled workflow on Peel's own strut calling a linked server's

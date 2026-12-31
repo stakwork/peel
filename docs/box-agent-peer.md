@@ -371,26 +371,36 @@ agent's DM: in a tribe anyone could have named the server.
 
 ## Built: Jamie asks Jamie with no card (2026-12-31)
 
-Evan: Jamie in Peel should not need an approval to ask a linked server's
-Jamie something. This replaces D3 for that one call. The orchestrator, or a
-job it starts, calling `strut/run-workflow` on a linked server with
-`workflow: "orchestrator"`, only `prompt` and `session` in the input, and
-the member's own thread as the session, runs at once: strut lets it past
-the gate (`asksOwnAssistant` in its `strut/run-workflow`, from the member's
-name in the person token), and the answer is the call's result, in the
-same turn, so the agent relays it itself. The Jamie there still asks
+Asking a linked server's Jamie something in the Jamie app needs no
+approval. This replaces D3 for that one call: in the turn of a message the
+person sent from the Jamie app, `strut/run-workflow` on a linked server
+with `workflow: "orchestrator"`, only `prompt` and `session` in the input,
+and the member's own thread as the session, runs at once. strut lets it
+past the gate (`asksOwnAssistant` in its `strut/run-workflow`, from the
+member's name in the person token), and the answer is the call's result, in
+the same turn, so the agent relays it itself. The Jamie there still asks
 before it changes anything.
+
+Everything else still waits on its card:
+
+- A turn with nobody there to have asked: the wake after a job ends, and a
+  job. What a job read on the web would otherwise decide what is sent to
+  the server.
+- The agent's DM. The bridge launches its own wakes there as it does the
+  person's messages, so strut cannot tell them apart.
+- Another workflow there, a call holding `params`, `version`, `job` or more
+  input, a thread not the member's, and a workflow run's own step
+  (`workflowCall`).
+
+So the card's "Always allow" and Ask first on the server's row stay. The
+row says nothing while there is no such rule: "Asks you before each
+request" is no longer true of the Jamie app.
 
 When the Jamie there answers that it started a job, the job's end comes back
 to the chat that asked: in the Jamie app strut waits for it and wakes the
 chat (its `src/peer-jobs.ts`), in the DM the bridge does, from the server's
-room.
-
-Every other call still waits on its card: another workflow there, a call
-holding `params`, `version`, `job` or more input, a thread not the
-member's, and a workflow run's own step (`workflowCall`). The server's row
-in Connections no longer says "Asks you before each request" or offers Ask
-first, and an "Always allow" kept for a server's Jamie does nothing now.
+room. The Jamie there is not woken: the one here reads the job's own reply
+and sums it up.
 
 ## Work items
 
@@ -418,7 +428,7 @@ decided.
   thread per DM conversation, listed among the member's conversations on
   the server, never shared. Or whatever the model sends (an id not the
   member's goes under `peer/…`, shared by name with anyone who sends it).
-- **D3. Consent.** (Replaced for Jamie, 2026-12-31: no card, above.) **The workspace card and its Always allow, per server;
+- **D3. Consent.** (In the Jamie app, no card since 2026-12-31, above.) **The workspace card and its Always allow, per server;
   revoked by Forget, by the server letting Peel go, or by linking as
   another member; Ask first on the server's row.** Or a card every time,
   with no Always for servers.

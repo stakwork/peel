@@ -159,7 +159,8 @@ record is kept. It is framed as chat data (never instructions) within its
 character budget. It is a read, so no card; the record goes to the agent's
 model like a chat read. Asked to tell a workspace, the agent sends a short
 summary (`Orchestrator.diagnosticsPrompt`) through `strut/run-workflow`,
-to the person's own Jamie there, with no card (docs/box-agent-peer.md).
+which the Mac shows on its "Send this to …?" card unless the person always
+allows that workspace.
 
 ## Library choice
 

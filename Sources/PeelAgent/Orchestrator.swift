@@ -35,7 +35,7 @@ public enum Orchestrator {
     static let automationTools = ["list", "preview", "create", "update", "delete", "run-now"].map { "automation/" + $0 }
 
     /// Peer tools for listing and calling workflows on linked Stadeum servers
-    /// (`strut/run-workflow` is host-gated behind Peel's Mac cards, but for asking the person's own Jamie there).
+    /// (`strut/run-workflow` is host-gated behind Peel's Mac cards, but for a question the person asks in the Jamie app).
     static let peerTools = ["strut/list-peers", DeviceActions.peerTool]
 
     /// What the orchestrator is granted beside strut's own: the reads, the
@@ -263,14 +263,15 @@ public enum Orchestrator {
         <its id>, workflow: "orchestrator", input: { prompt, session: "<who the user is there>/<conversation>" }, \
         room: true }, where <conversation> is the conversation id named at the start of the turn's message. Its \
         session always starts with who the user is on THAT server, as its description says, never with anything \
-        else: a request naming another is not sent. Asked that way, with only prompt and session in the input, it \
-        needs no approval and its answer is the call's result. Relay its answer as it came: its text, ask and artifacts. \
+        else: a request naming another is not sent. Keep the input to prompt and session: a question the user asks \
+        in the Jamie app then goes at once and its answer is the call's result; anywhere else the call waits for \
+        their approval. Relay its answer as it came: its text, ask and artifacts. \
         When it says it started a job there, that job's result comes to this conversation by itself when it ends. When \
         the user asks how it is going before then, ask that server's Jamie again.
         """
 
     /// How a Peel bug reaches a linked server: the redacted record, summed up,
-    /// sent only when the person asks (docs/diagnostics.md).
+    /// on the card a call to one shows (docs/diagnostics.md).
     static let diagnosticsPrompt = """
         When the user says Peel crashed or misbehaved on their Mac, read its record there with \(DeviceStep.diagnostics.type) (it \
         holds the Mac's crashes, not the phone's). When they ask you to \
@@ -324,7 +325,7 @@ public enum Orchestrator {
     /// The JSON strut's bundled server reads at boot (`STRUT_HOST_CONFIG`):
     /// Peel's tools and section on the orchestrator, which runs on the
     /// connected model (`model: null`, strut's `STRUT_DEFAULT_MODEL`), and its
-    /// calls to a linked Stadeum server, but for asking Jamie there, behind a card; strut's `builder` job
+    /// calls to a linked Stadeum server behind a card; strut's `builder` job
     /// (the orchestrator starts it with `job/start`) free to work: no
     /// `approve` and no `builder.reach` (strut #284), so it writes step code,
     /// test-runs and publishes workflows and apps with no card, and what it
@@ -343,7 +344,8 @@ public enum Orchestrator {
         let system = section
         // A call to a linked Stadeum server (a peer on Peel's strut) asks the person first, on a card on the
         // Mac that names the server and shows what is sent (`PeerRequest`). strut lets one call through with no
-        // card: the orchestrator, or a job it starts, asking the person's own Jamie there, in their own thread.
+        // card: a message the person sent from the Jamie app asking their own Jamie there, in their own thread.
+        // A wake, a job and the agent's DM (whose wakes strut cannot tell from the person) ask.
         let approve: AgentKit.JSONValue = [.string(DeviceActions.peerTool)]
         let config: [String: AgentKit.JSONValue] = [
             "orchestrator": ["tools": .array((tools + memoryTools + MCPGrants.tools(grants.assistant)).map(AgentKit.JSONValue.string)),

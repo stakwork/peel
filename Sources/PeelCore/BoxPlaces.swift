@@ -104,7 +104,13 @@ extension BoxClient {
     /// One request as `person`, their token the bearer; a 401 is `TokenRefused`.
     func asPerson(_ method: String, _ path: String, _ person: BoxLink, _ body: Data?,
                   timeout: TimeInterval = 30) async throws -> (Int, Data) {
-        let (status, data) = try await Web.requestStrut(method, box.appending(path: path), json: body, bearer: person.token,
+        try await asPerson(method, box.appending(path: path), person, body, timeout: timeout)
+    }
+
+    /// The same, for an address of the box already whole.
+    func asPerson(_ method: String, _ url: URL, _ person: BoxLink, _ body: Data?,
+                  timeout: TimeInterval = 30) async throws -> (Int, Data) {
+        let (status, data) = try await Web.requestStrut(method, url, json: body, bearer: person.token,
                                                         limit: Self.limit, what: title, timeout: timeout)
         if status == 401 { throw TokenRefused() }
         return (status, data)

@@ -764,17 +764,84 @@ struct BoxesTests {
         #expect(boxes.links.isEmpty && boxes.notice?.contains("removed Peel's link") == true)
     }
 
+    /// Notifications: offered where the box has them, on once the box has this
+    /// phone (its token renewed once), told again for another token, off when a
+    /// box is forgotten, and never on when the box or the person says no.
+    @Test func notificationsAreOnOnceTheServerHasThePhone() async throws {
+        let fails = OSAllocatedUnfairLock(initialState: false)
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let stub = try await Self.strut(
+            token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) },
+            apps: { _ in (200, #"{"apps":[{"name":"stadeum/notifications/alerts","title":"Alerts"}]}"#) },
+            phone: { request in
+                guard request.contains("Bearer strut-person.renewed") else { return (401, #"{"error":"unauthorized"}"#) }
+                if request.hasPrefix("POST") { return (202, #"{"runId":"1798747747088"}"#) }
+                // Not there yet, then running, then over.
+                let read = reads.withLock { $0 += 1; return $0 }
+                if read == 1 { return (404, #"{"error":"not found"}"#) }
+                if read == 2 { return (200, #"{"status":"running"}"#) }
+                return (200, fails.withLock { $0 } ? #"{"status":"error"}"# : #"{"status":"success"}"#)
+            }
+        )
+        defer { stub.stop() }
+        let posted = { stub.requests.filter { $0.hasPrefix("POST /workflows/stadeum%2Fnotifications%2Fphone/run ") && $0.contains("renewed") }
+            .map { $0.components(separatedBy: "\r\n\r\n").last ?? "" } }
+        let profile = try profile()
+        let kept = BoxFixture.box("http://127.0.0.1:\(stub.port)", renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+        try BoxLink.write([kept], to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+        await boxes.readApps().value
+        #expect(!boxes.offersNotify(kept), "a Mac shows none")
+
+        var phone = BoxPhone(token: "aa11", appID: "com.example.peel", sandbox: true)
+        var allowed = false
+        boxes.phone = { turningOn in
+            if turningOn, !allowed { throw PeelError("Off in Settings") }
+            return phone
+        }
+        #expect(boxes.offersNotify(kept) && !boxes.notifies(kept))
+        await boxes.setNotify(true, for: kept)?.value
+        #expect(boxes.problem?.contains("Off in Settings") == true && !boxes.notifies(boxes.links[0]) && posted().isEmpty)
+
+        allowed = true
+        let turning = boxes.setNotify(true, for: kept)
+        #expect(boxes.notifies(kept) && boxes.isChangingNotify(kept) && boxes.setNotify(false, for: kept) == nil)
+        await turning?.value
+        #expect(boxes.links[0].notify && !boxes.isChangingNotify(kept) && boxes.problem == nil)
+        #expect(try BoxLink.read(from: profile.boxes).map(\.notify) == [true])
+        let body = try #require(posted().first)
+        for part in [#""token":"aa11""#, #""on":true"#, #""app":"com.example.peel""#, #""sandbox":true"#] { #expect(body.contains(part), "\(part)") }
+
+        await boxes.registerPhone().value
+        #expect(posted().count == 1, "it has this phone")
+        phone = BoxPhone(token: "bb22", appID: "com.example.peel", sandbox: true)
+        await boxes.registerPhone().value
+        #expect(posted().count == 2 && posted()[1].contains("bb22"))
+
+        fails.withLock { $0 = true }
+        await boxes.setNotify(false, for: kept)?.value
+        #expect(boxes.links[0].notify && boxes.problem?.contains("could not change its notifications") == true)
+
+        fails.withLock { $0 = false }
+        boxes.forget(boxes.links[0])
+        await until { posted().count == 4 }
+        #expect(boxes.links.isEmpty && posted().last?.contains(#""on":false"#) == true)
+    }
+
     /// A stand-in strut: a renewal's challenge for 127.0.0.1, a link's
     /// answer to `POST /people/link`, `token`'s answer to `POST
     /// /people/token`, `apps`' to `GET /apps`, `places`' to
-    /// `/people/places`, `photo`'s to `PUT /people/photo`, and `voice`'s to
+    /// `/people/places`, `photo`'s to `PUT /people/photo`, `phone`'s to
+    /// the workflow a phone is told with, and `voice`'s to
     /// `/voice/calls` and its ticket.
     private static func strut(
         token: @escaping @Sendable (String) -> (Int, String),
         apps: @escaping @Sendable (String) -> (Int, String) = { _ in (200, #"{"apps":[]}"#) },
         places: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) },
         voice: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) },
-        photo: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) }
+        photo: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) },
+        phone: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) }
     ) async throws -> HTTPStub {
         try await HTTPStub(respond: { _, request in
             // The request line alone ("\r\n" is one Character, so it is split on as a string).
@@ -787,6 +854,7 @@ struct BoxesTests {
             if line.contains("/people/token") { return token(request) }
             if line.contains("/people/places") { return places(request) }
             if line.contains("/people/photo") { return photo(request) }
+            if line.contains("/workflows/") { return phone(request) }
             if line.contains("/voice/calls") { return voice(request) }
             if line.contains("/apps") { return apps(request) }
             return (404, #"{"error":"not here"}"#)

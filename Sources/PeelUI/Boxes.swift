@@ -70,6 +70,13 @@ public final class Boxes {
     @ObservationIgnored private var renewals: [URL: Task<BoxLink?, any Error>] = [:]
     /// The profile picture sync under way for each box (`pushPhoto`).
     @ObservationIgnored private var photoSyncing: [URL: Task<Void, Never>] = [:]
+    /// The notifications being turned on or off on each box, and to what (`setNotify`).
+    private var notifying: [URL: Bool] = [:]
+    /// What each box has of this phone, as told since the account opened (`registerPhone`).
+    @ObservationIgnored private var notified: [URL: BoxPhone] = [:]
+    /// This phone, for a server's notifications; nil where none show (the Mac). `true` is the
+    /// person turning them on: it may ask them to allow notifications, and throws why there are none.
+    @ObservationIgnored public var phone: (@MainActor (_ turningOn: Bool) async throws -> BoxPhone?)?
     /// Signs a box's challenge with the open account's key
     /// (`Engine.signBoxLink`); nil while no account is open.
     @ObservationIgnored public var sign: (@Sendable (BoxChallenge) async throws -> VisitorSignature)?
@@ -195,11 +202,15 @@ public final class Boxes {
         defer { if generation == self.generation { linking = nil } }
         do {
             let signed = try await sign(offer.challenge)
-            let link = try await BoxClient(box: offer.box).link(
+            var link = try await BoxClient(box: offer.box).link(
                 offer.challenge, signed: signed, name: accountName?(), photoURL: photoURL, syncPhoto: syncPhoto
             )
             guard generation == self.generation else { return nil }
+            // Linked again: this phone goes with it, maybe to another member there.
+            link.notify = self.link(at: link.url)?.notify ?? false
+            notified[link.url] = nil
             try keep(link)
+            registerPhone()
             // Its apps in Apps, as the member it is now linked as.
             readApps(of: link)
             // Whether its Jamie takes calls, read once: its Talk row shows without waiting for a screen to ask.
@@ -292,12 +303,82 @@ public final class Boxes {
         let kept = links.filter { $0.url != box.url }
         do {
             try BoxLink.write(kept, to: profile.boxes)
+            stopNotifications(from: links.filter { $0.url == box.url })
             links = kept
             forgetReads(of: box.url)
             problem = nil
             linksChanged?()
         } catch {
             problem = PeelError.noted(error, couldNot: String(localized: "forget \(box.title)", table: "Shared"))
+        }
+    }
+
+    // MARK: - Notifications
+
+    /// Whether `box` has notifications to turn on here: it sends them, and this device shows them.
+    public func offersNotify(_ box: BoxLink) -> Bool {
+        phone != nil && (box.notify || apps[box.url]?.contains { $0.name == BoxClient.alertsApp } == true)
+    }
+
+    /// Whether `box`'s notifications are on, or being turned on.
+    public func notifies(_ box: BoxLink) -> Bool { notifying[box.url] ?? box.notify }
+
+    /// Whether they are being turned on or off.
+    public func isChangingNotify(_ box: BoxLink) -> Bool { notifying[box.url] != nil }
+
+    /// Turns `box`'s notifications on this phone on or off. It is kept once the box has it.
+    @discardableResult
+    public func setNotify(_ on: Bool, for box: BoxLink) -> Task<Void, Never>? {
+        guard let phone, notifying[box.url] == nil, link(at: box.url) != nil else { return nil }
+        let generation = generation
+        notifying[box.url] = on
+        problem = nil
+        return Task {
+            defer { if generation == self.generation { notifying[box.url] = nil } }
+            do {
+                // With no token there is nothing on the box to turn off.
+                if let phone = try await phone(on) { try await tell(box, on, phone) }
+                guard generation == self.generation, var current = link(at: box.url) else { return }
+                current.notify = on
+                try keep(current, notifyPeers: false)
+            } catch {
+                guard generation == self.generation, link(at: box.url) != nil, !(error is CancellationError) else { return }
+                problem = PeelError.noted(error, couldNot: String(localized: "change notifications from \(box.title)", table: "Shared"))
+            }
+        }
+    }
+
+    /// Tells every box whose notifications are on about this phone, once while the account is open
+    /// and again when Apple gives it another token. One that can't be told now is tried within the hour.
+    @discardableResult
+    public func registerPhone() -> Task<Void, Never> {
+        let generation = generation
+        return Task {
+            guard let known = try? await phone?(false) else { return }
+            for box in links where box.notify && notified[box.url] != known && notifying[box.url] == nil {
+                guard generation == self.generation else { return }
+                do { try await tell(box, true, known) } catch { Diagnostics.note(error: error) }
+            }
+        }
+    }
+
+    private func tell(_ box: BoxLink, _ on: Bool, _ phone: BoxPhone) async throws {
+        let generation = generation
+        try await asMember(box) { try await BoxClient(box: $0.url).setNotifications(on, for: phone, as: $0) }
+        if generation == self.generation { notified[box.url] = on ? phone : nil }
+    }
+
+    /// Asks `boxes` to forget this phone, as they are or the account is forgotten here.
+    /// It uses the token kept, which is gone from here by the time this is answered.
+    @discardableResult
+    func stopNotifications(from boxes: [BoxLink]) -> Task<Void, Never> {
+        let boxes = boxes.filter(\.notify)
+        let phone = phone
+        return Task {
+            guard !boxes.isEmpty, let known = try? await phone?(false) else { return }
+            await withTaskGroup(of: Void.self) { group in
+                for box in boxes { group.addTask { try? await BoxClient(box: box.url).setNotifications(false, for: known, as: box) } }
+            }
         }
     }
 
@@ -528,10 +609,12 @@ public final class Boxes {
     private func forgetReads(of box: URL?) {
         let gone = box.map { [$0] } ?? Array(Set(places.keys).union(placesProblems.keys).union(placesReading.keys).union(added.keys)
             .union(calls.keys).union(callsReading.keys).union(apps.keys).union(appsReading.keys).union(unreadApps)
-            .union(photoSyncing.keys))
+            .union(photoSyncing.keys).union(notifying.keys).union(notified.keys))
         for box in gone {
             photoSyncing[box]?.cancel()
             photoSyncing[box] = nil
+            notifying[box] = nil
+            notified[box] = nil
             appsReading[box]?.cancel()
             apps[box] = nil
             appsReading[box] = nil
@@ -805,6 +888,7 @@ public final class Boxes {
             while !Task.isCancelled, generation == self.generation {
                 await renewDue()
                 if generation == self.generation { await syncPhotosIfNeeded().value }
+                if generation == self.generation { await registerPhone().value }
                 try? await Task.sleep(for: .seconds(3600))
             }
         }
@@ -951,6 +1035,9 @@ public enum BoxWords {
 
     /// The toggle label for syncing the account's profile picture to a box.
     public static var syncPhotoLabel: String { String(localized: "Sync profile picture", table: "Shared") }
+
+    /// The toggle for a box's notifications on this phone.
+    public static var notifyLabel: String { String(localized: "Notifications", table: "Shared") }
 }
 
 /// A call as `Boxes.inCall` keeps it: its room and key, since the same

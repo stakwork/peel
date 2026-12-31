@@ -150,9 +150,11 @@ public struct BoxLink: Codable, Sendable, Equatable, Identifiable, CustomStringC
     /// The last profile picture URL successfully pushed to the box (nil when
     /// none was pushed or the synced picture was cleared).
     public var syncedPhotoURL: String?
+    /// Whether this device shows the box's notifications.
+    public var notify: Bool
 
     public init(url: URL, actor: String, name: String?, token: String, exp: Date, linkedAt: Date, renewedAt: Date,
-                syncPhoto: Bool = false, syncedPhotoURL: String? = nil) {
+                syncPhoto: Bool = false, syncedPhotoURL: String? = nil, notify: Bool = false) {
         self.url = url
         self.actor = actor
         self.name = name
@@ -162,10 +164,11 @@ public struct BoxLink: Codable, Sendable, Equatable, Identifiable, CustomStringC
         self.renewedAt = renewedAt
         self.syncPhoto = syncPhoto
         self.syncedPhotoURL = syncedPhotoURL
+        self.notify = notify
     }
 
     private enum CodingKeys: String, CodingKey {
-        case url, actor, name, token, exp, linkedAt, renewedAt, syncPhoto, syncedPhotoURL
+        case url, actor, name, token, exp, linkedAt, renewedAt, syncPhoto, syncedPhotoURL, notify
     }
 
     public init(from decoder: any Decoder) throws {
@@ -179,6 +182,7 @@ public struct BoxLink: Codable, Sendable, Equatable, Identifiable, CustomStringC
         renewedAt = try c.decode(Date.self, forKey: .renewedAt)
         syncPhoto = try c.decodeIfPresent(Bool.self, forKey: .syncPhoto) ?? false
         syncedPhotoURL = try c.decodeIfPresent(String.self, forKey: .syncedPhotoURL)
+        notify = try c.decodeIfPresent(Bool.self, forKey: .notify) ?? false
     }
 
     /// A profile picture URL as strut accepts it: an `https://` URL of at most

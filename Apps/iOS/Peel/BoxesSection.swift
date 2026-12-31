@@ -38,6 +38,14 @@ struct BoxesSection: View {
                         set: { boxes.setSyncPhoto($0, for: box) }
                     ))
                     .phoneFont(.secondary)
+                    if boxes.offersNotify(box) {
+                        Toggle(BoxWords.notifyLabel, isOn: Binding(
+                            get: { boxes.notifies(box) },
+                            set: { boxes.setNotify($0, for: box) }
+                        ))
+                        .phoneFont(.secondary)
+                        .disabled(boxes.isChangingNotify(box))
+                    }
                 }
                 .swipeActions { Button("Forget", role: .destructive) { boxes.forget(box) } }
                 .contextMenu { Button("Forget", systemImage: "trash", role: .destructive) { boxes.forget(box) } }
@@ -70,6 +78,8 @@ struct BoxesSection: View {
         }
         .phoneRows(.grouped)
         .environment(\.surface, .raised)
+        // Which of them send notifications.
+        .task { boxes.readApps() }
     }
 
     private func open(_ box: BoxLink) {

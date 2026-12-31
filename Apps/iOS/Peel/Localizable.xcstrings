@@ -2289,6 +2289,41 @@
         }
       }
     },
+    "Apple hasn't set up notifications for this iPhone yet. Try again in a minute." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple hat die Mitteilungen für dieses iPhone noch nicht eingerichtet. Versuche es in einer Minute erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple hasn't set up notifications for this iPhone yet. Try again in a minute."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple aún no ha configurado las notificaciones de este iPhone. Inténtalo de nuevo en un minuto."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 尚未为此 iPhone 设置通知。请稍后再试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 尚未為這部 iPhone 設定通知。請稍後再試。"
+          }
+        }
+      }
+    },
     "Approve" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11700,6 +11735,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未支付任何費用。"
+          }
+        }
+      }
+    },
+    "Notifications are off for Peel in the iPhone's Settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mitteilungen für Peel sind in den iPhone-Einstellungen ausgeschaltet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications are off for Peel in the iPhone's Settings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las notificaciones de Peel están desactivadas en los Ajustes del iPhone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 的“设置”中已关闭 Peel 的通知。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 的「設定」中已關閉 Peel 的通知。"
           }
         }
       }

@@ -124,16 +124,19 @@ extension AppModel {
     }
 
     /// Forget: the push token comes off the server under the app ID it was
-    /// registered with, and the lease ends, together within `ActiveLease.cap`,
+    /// registered with, and off the Stadeum servers that notify this phone,
+    /// and the lease ends, together within `ActiveLease.cap`,
     /// before the engine closes. Never throws or waits longer.
     func releaseWithServer() async {
         activeLease.stop()
+        let told = boxes.stopNotifications(from: boxes.links)
         guard let engine else { return }
         let appID = platform.pushAppID()
         let leased = platform.sendsActiveLease
         await BestEffort.run(within: ActiveLease.cap) {
             if leased { try? await engine.setDeviceActive(false) }
             if let appID { _ = try? await engine.unregisterPush(appID: appID) }
+            await told.value
         }
     }
 

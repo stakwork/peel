@@ -136,6 +136,8 @@ final class PushCoordinator {
     /// register if the token is already here.
     func accountOpened(_ model: AppModel) {
         self.model = model
+        model.boxes.phone = { [weak self] in try await self?.phone(turningOn: $0) }
+        model.boxes.registerPhone()
         requestLaunchPermission()
         if PeelPushFlags.registerWithHub() {
             // The system asks once; later calls return the answer.
@@ -265,6 +267,19 @@ final class PushCoordinator {
         print("[Peel push] APNs device token (\(config?.environment.rawValue ?? "unknown"), app \(config?.appID ?? "unknown")): \(hex)")
         #endif
         Task { await registerIfReady() }
+        model?.boxes.registerPhone()
+    }
+
+    /// This phone, for a Stadeum server's notifications (`Boxes.phone`). Turning them on asks for
+    /// notifications the first time, and says why when there can be none.
+    private func phone(turningOn: Bool) async throws -> BoxPhone? {
+        if turningOn {
+            let allowed = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+            guard allowed == true else { throw PeelError(String(localized: "Notifications are off for Peel in the iPhone's Settings.")) }
+            guard token != nil, config != nil else { throw PeelError(String(localized: "Apple hasn't set up notifications for this iPhone yet. Try again in a minute.")) }
+        }
+        guard let config, let token else { return nil }
+        return BoxPhone(token: token, appID: config.appID, sandbox: config.environment == .development)
     }
 
     func failed(_ error: any Error) {

@@ -764,17 +764,185 @@ struct BoxesTests {
         #expect(boxes.links.isEmpty && boxes.notice?.contains("removed Peel's link") == true)
     }
 
+    /// Notifications: offered where the box has them, on once the box has this
+    /// phone (its token renewed once), told again for another token, off when a
+    /// box is forgotten, and never on when the box or the person says no.
+    @Test func notificationsAreOnOnceTheServerHasThePhone() async throws {
+        let fails = OSAllocatedUnfairLock(initialState: false)
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let stub = try await Self.strut(
+            token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) },
+            apps: { _ in (200, #"{"apps":[{"name":"stadeum/notifications/alerts","title":"Alerts"}]}"#) },
+            phone: { request in
+                guard request.contains("Bearer strut-person.renewed") else { return (401, #"{"error":"unauthorized"}"#) }
+                if request.hasPrefix("POST") { return (202, #"{"runId":"1798747747088"}"#) }
+                // Not there yet, then running, then over.
+                let read = reads.withLock { $0 += 1; return $0 }
+                if read == 1 { return (404, #"{"error":"not found"}"#) }
+                if read == 2 { return (200, #"{"status":"running"}"#) }
+                return (200, fails.withLock { $0 } ? #"{"status":"error"}"# : #"{"status":"success"}"#)
+            }
+        )
+        defer { stub.stop() }
+        let posted = { stub.requests.filter { $0.hasPrefix("POST /workflows/stadeum%2Fnotifications%2Fphone/run ") && $0.contains("renewed") }
+            .map { $0.components(separatedBy: "\r\n\r\n").last ?? "" } }
+        let profile = try profile()
+        let kept = BoxFixture.box("http://127.0.0.1:\(stub.port)", renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+        try BoxLink.write([kept], to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+        await boxes.readApps().value
+        #expect(!boxes.offersNotify(kept), "a Mac shows none")
+
+        var phone = BoxPhone(token: "aa11", appID: "com.example.peel", sandbox: true)
+        var allowed = false
+        boxes.phone = { turningOn in
+            if turningOn, !allowed { throw PeelError("Off in Settings") }
+            return phone
+        }
+        #expect(boxes.offersNotify(kept) && !boxes.notifies(kept))
+        await boxes.setNotify(true, for: kept)?.value
+        #expect(boxes.problem?.contains("Off in Settings") == true && !boxes.notifies(boxes.links[0]) && posted().isEmpty)
+
+        allowed = true
+        let turning = boxes.setNotify(true, for: kept)
+        #expect(boxes.notifies(kept) && boxes.isChangingNotify(kept) && boxes.setNotify(false, for: kept) == nil)
+        await turning?.value
+        #expect(boxes.links[0].notify && !boxes.isChangingNotify(kept) && boxes.problem == nil)
+        #expect(try BoxLink.read(from: profile.boxes).map(\.notify) == [true])
+        let body = try #require(posted().first)
+        for part in [#""token":"aa11""#, #""on":true"#, #""app":"com.example.peel""#, #""sandbox":true"#] { #expect(body.contains(part), "\(part)") }
+
+        await boxes.registerPhone().value
+        #expect(posted().count == 1, "it has this phone")
+        phone = BoxPhone(token: "bb22", appID: "com.example.peel", sandbox: true)
+        await boxes.registerPhone().value
+        #expect(posted().count == 2 && posted()[1].contains("bb22"))
+
+        fails.withLock { $0 = true }
+        await boxes.setNotify(false, for: kept)?.value
+        #expect(boxes.links[0].notify && boxes.problem?.contains("could not change its notifications") == true)
+
+        fails.withLock { $0 = false }
+        boxes.forget(boxes.links[0])
+        await until { posted().count == 4 }
+        #expect(boxes.links.isEmpty && posted().last?.contains(#""on":false"#) == true)
+    }
+
+    /// Notifications turned off while the link is being renewed stay off.
+    @Test func aRenewalKeepsTheSwitchAsItIsNow() async throws {
+        let stub = try await Self.strut(
+            token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) },
+            phone: { $0.hasPrefix("POST") ? (202, #"{"runId":"1"}"#) : (200, #"{"status":"success"}"#) }
+        )
+        defer { stub.stop() }
+        let profile = try profile()
+        var box = BoxFixture.box("http://127.0.0.1:\(stub.port)", renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+        box.phone = BoxPhone(token: "aa11", appID: "com.example.peel", sandbox: true)
+        try BoxLink.write([box], to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+        boxes.phone = { _ in BoxPhone(token: "aa11", appID: "com.example.peel", sandbox: true) }
+        let off = box
+        boxes.sign = { _ in
+            await boxes.setNotify(false, for: off)?.value
+            return VisitorSignature(key: "02ab", sig: "1f")
+        }
+        try await boxes.renew(box)
+        #expect(boxes.links[0].token == "strut-person.renewed" && !boxes.links[0].notify)
+        #expect(try BoxLink.read(from: profile.boxes).map(\.notify) == [false])
+    }
+
+    /// Forgetting the account waits for a server no longer than its limit: this one never answers.
+    @Test(.timeLimit(.minutes(1))) func theLimitHoldsForATaskThatGoesOn() async {
+        let slow = Task { _ = try? await Task.sleep(for: .seconds(3600)) }
+        defer { slow.cancel() }
+        await BestEffort.run(within: .milliseconds(100)) { await BestEffort.finished(slow) }
+        // One that ends is waited for.
+        let ended = OSAllocatedUnfairLock(initialState: false)
+        let quick = Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            ended.withLock { $0 = true }
+        }
+        await BestEffort.finished(quick)
+        #expect(ended.withLock { $0 })
+    }
+
+    /// What a server may have of this phone is never lost: an answer that didn't come leaves the
+    /// switch on, Forget takes off one being turned on, with a new token if the kept one is refused,
+    /// a locked Peel's boxes are told too, and one without the package can be turned off.
+    @Test func aServerThatMayHaveThePhoneIsToldToForgetIt() async throws {
+        let mode = OSAllocatedUnfairLock(initialState: "lost")
+        let stub = try await Self.strut(
+            token: { _ in (200, BoxFixture.answer(token: "strut-person.renewed", exp: BoxFixture.later)) },
+            phone: { request in
+                let mode = mode.withLock { $0 }
+                if mode == "gone" { return (404, #"{"error":"not found"}"#) }
+                if mode == "refused", !request.contains("Bearer strut-person.renewed") { return (401, #"{"error":"unauthorized"}"#) }
+                if request.hasPrefix("POST") { return mode == "lost" ? (502, "") : (202, #"{"runId":"1"}"#) }
+                return (200, #"{"status":"success"}"#)
+            }
+        )
+        defer { stub.stop() }
+        let offs = { stub.requests.filter { $0.hasPrefix("POST /workflows/") && $0.contains(#""on":false"#) } }
+        let profile = try profile()
+        let box = BoxFixture.box("http://127.0.0.1:\(stub.port)", renewedAt: Date(), exp: Date().addingTimeInterval(7 * 86_400))
+        try BoxLink.write([box], to: profile.boxes)
+        let boxes = boxes(on: profile, signed: OSAllocatedUnfairLock(initialState: 0))
+        defer { boxes.close() }
+        var phone: BoxPhone? = BoxPhone(token: "aa11", appID: "com.example.peel", sandbox: true)
+        boxes.phone = { _ in phone }
+
+        await boxes.setNotify(true, for: box)?.value
+        #expect(boxes.links[0].notify && boxes.problem != nil, "it may have it")
+
+        // Off without Apple's token: the one kept is used.
+        phone = nil
+        mode.withLock { $0 = "" }
+        await boxes.setNotify(false, for: box)?.value
+        #expect(!boxes.links[0].notify && offs().count == 1 && offs()[0].contains("aa11"))
+
+        phone = BoxPhone(token: "aa11", appID: "com.example.peel", sandbox: true)
+        await boxes.setNotify(true, for: box)?.value
+        mode.withLock { $0 = "gone" }
+        await boxes.setNotify(false, for: box)?.value
+        #expect(!boxes.links[0].notify && boxes.problem == nil)
+
+        // Locked: nothing is open here, but the profile has them.
+        mode.withLock { $0 = "" }
+        await boxes.setNotify(true, for: box)?.value
+        boxes.close()
+        var before = offs().count
+        await boxes.stopAllNotifications(of: profile).value
+        #expect(offs().count == before + 1)
+
+        // Forgotten while it is being turned on, with a token the server no longer takes.
+        var plain = box
+        plain.phone = nil
+        try BoxLink.write([plain], to: profile.boxes)
+        boxes.open(profile)
+        mode.withLock { $0 = "refused" }
+        before = offs().count
+        let turning = boxes.setNotify(true, for: box)
+        boxes.forget(boxes.links[0])
+        await turning?.value
+        await until { offs().contains { $0.contains("strut-person.renewed") } }
+        #expect(boxes.links.isEmpty && offs().count > before)
+    }
+
     /// A stand-in strut: a renewal's challenge for 127.0.0.1, a link's
     /// answer to `POST /people/link`, `token`'s answer to `POST
     /// /people/token`, `apps`' to `GET /apps`, `places`' to
-    /// `/people/places`, `photo`'s to `PUT /people/photo`, and `voice`'s to
+    /// `/people/places`, `photo`'s to `PUT /people/photo`, `phone`'s to
+    /// the workflow a phone is told with, and `voice`'s to
     /// `/voice/calls` and its ticket.
     private static func strut(
         token: @escaping @Sendable (String) -> (Int, String),
         apps: @escaping @Sendable (String) -> (Int, String) = { _ in (200, #"{"apps":[]}"#) },
         places: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) },
         voice: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) },
-        photo: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) }
+        photo: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) },
+        phone: @escaping @Sendable (String) -> (Int, String) = { _ in (404, #"{"error":"not here"}"#) }
     ) async throws -> HTTPStub {
         try await HTTPStub(respond: { _, request in
             // The request line alone ("\r\n" is one Character, so it is split on as a string).
@@ -787,6 +955,7 @@ struct BoxesTests {
             if line.contains("/people/token") { return token(request) }
             if line.contains("/people/places") { return places(request) }
             if line.contains("/people/photo") { return photo(request) }
+            if line.contains("/workflows/") { return phone(request) }
             if line.contains("/voice/calls") { return voice(request) }
             if line.contains("/apps") { return apps(request) }
             return (404, #"{"error":"not here"}"#)

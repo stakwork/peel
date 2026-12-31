@@ -381,6 +381,11 @@ name in the person token), and the answer is the call's result, in the
 same turn, so the agent relays it itself. The Jamie there still asks
 before it changes anything.
 
+When the Jamie there answers that it started a job, the job's end comes back
+to the chat that asked: in the Jamie app strut waits for it and wakes the
+chat (its `src/peer-jobs.ts`), in the DM the bridge does, from the server's
+room.
+
 Every other call still waits on its card: another workflow there, a call
 holding `params`, `version`, `job` or more input, a thread not the
 member's, and a workflow run's own step (`workflowCall`). The server's row

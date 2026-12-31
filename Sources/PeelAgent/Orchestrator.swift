@@ -264,7 +264,9 @@ public enum Orchestrator {
         room: true }, where <conversation> is the conversation id named at the start of the turn's message. Its \
         session always starts with who the user is on THAT server, as its description says, never with anything \
         else: a request naming another is not sent. Asked that way, with only prompt and session in the input, it \
-        needs no approval and its answer is the call's result. Relay its answer as it came: its text, ask and artifacts.
+        needs no approval and its answer is the call's result. Relay its answer as it came: its text, ask and artifacts. \
+        When it says it started a job there, that job's result comes to this conversation by itself when it ends. When \
+        the user asks how it is going before then, ask that server's Jamie again.
         """
 
     /// How a Peel bug reaches a linked server: the redacted record, summed up,

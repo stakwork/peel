@@ -8685,41 +8685,6 @@
         }
       }
     },
-    "Asks you before each request" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fragt dich vor jeder Anfrage"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Asks you before each request"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Te pregunta antes de cada solicitud"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每次请求前都会询问你"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每次請求前都會詢問你"
-          }
-        }
-      }
-    },
     "Assistant" : {
       "extractionState" : "manual",
       "localizations" : {

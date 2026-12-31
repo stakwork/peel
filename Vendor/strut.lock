@@ -1,2 +1,2 @@
-# stakwork/strut main at #1523 (ea92af6), 2026-12-29: after #1511, 18 merged PRs, among them #1523 (a secret's value for one package alone, which several private servers need), #1508 (Ladybug's prepared statements no longer grow memory) and #1514 (the working card in a Jamie chat).
-ea92af62b05109a4841b51f7e06973ca94d58e00
+# stakwork/strut main at #1551 (92d1213), 2026-12-31: after #1523, 46 merged PRs, among them #1551 (publish an app to a linked server), #1550 (an app's page runs only its published SQL), #1530 (Jamie adds a model provider) and #1526 (a faster Knowledge page).
+92d1213eb268b3f231731fc1afc50a29ccfe694a

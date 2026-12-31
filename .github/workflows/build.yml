@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 # Cancel superseded runs on the same PR when new commits are pushed;
 # never cancel pushes to main.
@@ -16,13 +17,15 @@ permissions:
 
 jobs:
   # Inspect changed files on PRs so unaffected macOS Xcode jobs skip on
-  # Tunnel-only or docs/script-only PRs. Always runs everything on push to
-  # main or when the PR carries the `run-full-ci` label.
+  # Tunnel-only or docs/script-only PRs, and the secondary release-xcode
+  # macOS build only runs on push to main, workflow_dispatch, PRs with the
+  # `run-full-ci` label, or PRs modifying Xcode/SPM project files.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       app: ${{ steps.route.outputs.app }}
+      release_xcode: ${{ steps.route.outputs.release_xcode }}
       tunnel: ${{ steps.route.outputs.tunnel }}
     steps:
       - uses: actions/checkout@v4
@@ -42,15 +45,18 @@ jobs:
           set -euo pipefail
 
           run_app=false
+          run_release_xcode=false
           run_tunnel=false
           reason=""
 
           if [[ "$EVENT" != "pull_request" ]]; then
             run_app=true
+            run_release_xcode=true
             run_tunnel=true
             reason="non-PR event ($EVENT): running full suite"
           elif [[ "$FULL_LABEL" == "true" ]]; then
             run_app=true
+            run_release_xcode=true
             run_tunnel=true
             reason="PR has run-full-ci label: running full suite"
           elif [[ -z "$BASE_SHA" || -z "$HEAD_SHA" ]] \
@@ -58,6 +64,7 @@ jobs:
             || ! git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null \
             || ! git merge-base "$BASE_SHA" "$HEAD_SHA" >/dev/null 2>&1; then
             run_app=true
+            run_release_xcode=true
             run_tunnel=true
             reason="could not diff base..head: falling back to full suite"
           else
@@ -67,7 +74,12 @@ jobs:
               case "$file" in
                 .github/workflows/build.yml)
                   run_app=true
+                  run_release_xcode=true
                   run_tunnel=true
+                  ;;
+                Apps/Peel.xcodeproj|Apps/Peel.xcodeproj/*|Package.swift|Package.resolved)
+                  run_app=true
+                  run_release_xcode=true
                   ;;
                 Tunnel/*)
                   run_tunnel=true
@@ -86,12 +98,14 @@ jobs:
           fi
 
           echo "app=$run_app" >> "$GITHUB_OUTPUT"
+          echo "release_xcode=$run_release_xcode" >> "$GITHUB_OUTPUT"
           echo "tunnel=$run_tunnel" >> "$GITHUB_OUTPUT"
-          echo "Routing ($reason): app=$run_app tunnel=$run_tunnel"
+          echo "Routing ($reason): app=$run_app release_xcode=$run_release_xcode tunnel=$run_tunnel"
           {
             echo "### Path routing"
             echo "- Reason: $reason"
-            echo "- \`build\` & \`release-xcode\`: \`$run_app\`"
+            echo "- \`build\`: \`$run_app\`"
+            echo "- \`release-xcode\`: \`$run_release_xcode\`"
             echo "- \`tunnel\`: \`$run_tunnel\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -138,10 +152,12 @@ jobs:
           -derivedDataPath .build/xcode -quiet CODE_SIGNING_ALLOWED=NO build
 
   # The same app with the Xcode releases are made with (mac-download.yml): it
-  # gives up on expressions a newer one takes.
+  # gives up on expressions a newer one takes. Gated on PRs to opt-in
+  # (`run-full-ci`) or Xcode/SPM project changes; always runs on main and
+  # workflow_dispatch.
   release-xcode:
     needs: changes
-    if: ${{ needs.changes.outputs.app == 'true' }}
+    if: ${{ needs.changes.outputs.release_xcode == 'true' }}
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -192,6 +208,7 @@ jobs:
           RELEASE_XCODE_RESULT: ${{ needs.release-xcode.result }}
           TUNNEL_RESULT: ${{ needs.tunnel.result }}
           APP_REQUIRED: ${{ needs.changes.outputs.app }}
+          RELEASE_XCODE_REQUIRED: ${{ needs.changes.outputs.release_xcode }}
           TUNNEL_REQUIRED: ${{ needs.changes.outputs.tunnel }}
         run: |
           set -euo pipefail
@@ -215,6 +232,6 @@ jobs:
           }
 
           check_job "build" "$BUILD_RESULT" "$APP_REQUIRED"
-          check_job "release-xcode" "$RELEASE_XCODE_RESULT" "$APP_REQUIRED"
+          check_job "release-xcode" "$RELEASE_XCODE_RESULT" "$RELEASE_XCODE_REQUIRED"
           check_job "tunnel" "$TUNNEL_RESULT" "$TUNNEL_REQUIRED"
           echo "All required checks passed."

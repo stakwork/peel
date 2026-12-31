@@ -274,6 +274,10 @@ is a short plan. Update the status and the journal when you finish something.
     Jamies (`TribeMembers.otherJamies`) beside those the boxes have there,
     none until every linked box has itself said which tribes it has
     (`BoxPlaces.answered`: false for a 404) and its Jamie's key (tested)
+  - `BoxNotifications.swift` — a box's notifications on this phone
+    (docs/box-notifications.md): `BoxPhone` (the APNs token, the app it is
+    for and Apple's gateway) and `BoxClient.setNotifications`, which runs the
+    box's `stadeum/notifications/phone` as the person and waits for its end
   - `BoxCalls.swift` — a box's own Jamie in a group call
     (docs/jamie-calls.md, "From a box"; stadeum plans/group-calls.md §5,
     §7): `BoxCalls` (`GET /voice/calls`: ready, its LiveKit, and `joins`,
@@ -1105,7 +1109,7 @@ is a short plan. Update the status and the journal when you finish something.
   their words), `BoxesSection`
   (You › Stadeum servers, over `AppModel.boxes`: each box linked and who
   Peel is there, opened in `OrgPageSheet`, forgotten by a swipe or a long
-  press, and how to link one; the
+  press, its Notifications switch (docs/box-notifications.md), and how to link one; the
   question is `MainTabs`' sheet, `BoxLinkConfirmSheet`), `AppsScreen`
   (the Apps tab: Talk to Jamie on each linked box that
   takes calls, its screen a full-screen cover; Recent, the apps opened

@@ -113,9 +113,9 @@ struct BoxesSection: View {
 }
 
 /// One linked box: its name, who Peel is there and, under it, its whole
-/// address (the one place a person reads it); whether the agent asks
-/// before handing it a request (docs/box-agent-peer.md); Talk to Jamie,
-/// Open and Forget.
+/// address (the one place a person reads it); an "Always allow" kept for it
+/// and Ask first, which takes it back (docs/box-agent-peer.md); Talk to
+/// Jamie, Open and Forget.
 private struct BoxRow: View {
     @Environment(AppModel.self) private var model
     let box: BoxLink
@@ -131,7 +131,7 @@ private struct BoxRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("As \(box.person)")
                     Text(verbatim: box.host)
-                    if askable { AskingLine(rule: rule) }
+                    if rule != nil { Text("Sends without asking") }
                 }
                 .muted()
                 Toggle(BoxWords.syncPhotoLabel, isOn: Binding(
@@ -169,16 +169,6 @@ private struct BoxRow: View {
             defer { opening = false }
             if let page = await model.boxes.page(of: box) { model.web.open(box: page) }
         }
-    }
-}
-
-/// Whether the agent asks before handing a linked server's Jamie a request:
-/// "Always allow" on its card, kept as `rule`, makes it send unasked.
-struct AskingLine: View {
-    let rule: ApprovalRule?
-
-    var body: some View {
-        Text(rule == nil ? String(localized: "Asks you before each request") : String(localized: "Sends without asking"))
     }
 }
 

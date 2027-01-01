@@ -52,15 +52,17 @@ final class PeelAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         completionHandler()
     }
 
-    /// A push received (silent, `content-available`): connects and fetches in
-    /// the background window, so the messages are there when the push is
-    /// tapped. The handler is called once, on the main thread.
+    /// A push received (silent, `content-available`): either a minimal Stadeum
+    /// alert wake (`stadeum.alert.wake`) triggering an immediate cursor-deduplicated
+    /// pull, or a Sphinx chat push connecting and fetching in the background window.
+    /// The handler is called once, on the main thread.
     func application(
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
+        let wake = AlertPushWake(userInfo: userInfo)
         Task { @MainActor in
-            let fetched = await PushCoordinator.shared.fetchOnReceive()
+            let fetched = await PushCoordinator.shared.fetchOnReceive(alertWake: wake)
             completionHandler(fetched ? .newData : .noData)
         }
     }
@@ -88,6 +90,9 @@ final class PushCoordinator {
     /// above is only set while an account is open.
     private weak var fetchModel: AppModel?
     private var registered: String?
+    /// Tracks the last `(token, box URLs)` registered with Stadeum alert push-wake
+    /// so we avoid redundant `stadeum/alerts/register-push` calls.
+    private var registeredStadeumKey: String?
     /// The names map being written; the next write waits for it, so the last
     /// one started is the last one kept.
     private var namesTask: Task<Void, Never>?
@@ -110,15 +115,26 @@ final class PushCoordinator {
         fetchModel = model
     }
 
-    /// A push arrived: a bounded connect and fetch (`AppModel.fetchInBackground`)
-    /// inside a background task, ended exactly once, and cancelled if the
-    /// system is about to suspend the app. A tap meanwhile joins the same work.
-    func fetchOnReceive() async -> Bool {
+    /// A push arrived: if `alertWake` is a Stadeum `stadeum.alert.wake` signal,
+    /// triggers an immediate cursor-deduplicated pull on that Stadeum box; otherwise
+    /// runs a bounded Sphinx chat connect and fetch (`AppModel.fetchInBackground`).
+    /// Runs inside a background task ended exactly once, and cancelled if the
+    /// system is about to suspend the app.
+    func fetchOnReceive(alertWake: AlertPushWake? = nil) async -> Bool {
         guard let model = fetchModel ?? model else { return false }
         var taskID = UIBackgroundTaskIdentifier.invalid
-        let work = Task { await model.fetchInBackground() }
+        let work = Task { () -> Bool in
+            if let alertWake {
+                return await model.alerts.handlePushWake(
+                    alertWake,
+                    links: model.boxes.links,
+                    notifier: model.notifier
+                )
+            }
+            return await model.fetchInBackground()
+        }
         let began = Date()
-        taskID = UIApplication.shared.beginBackgroundTask(withName: "peel.push.fetch") {
+        taskID = UIApplication.shared.beginBackgroundTask(withName: alertWake != nil ? "peel.alerts.wake" : "peel.push.fetch") {
             Diagnostics.recordPushFetch(.expired, elapsed: Date().timeIntervalSince(began))
             work.cancel()
         }
@@ -226,6 +242,7 @@ final class PushCoordinator {
     func accountClosed() {
         model = nil
         registered = nil
+        registeredStadeumKey = nil
         // The names go with the account: a push shows the generic line until
         // the next account opens. Pending writes are not waited for, but
         // each checks again that an account is open before it keeps anything.
@@ -292,13 +309,27 @@ final class PushCoordinator {
 
     private func registerIfReady() async {
         guard let config, let token else { return }
+        let registration = PushRegistration(token: token, appID: config.appID, environment: config.environment)
+
+        // Register APNs wake target with linked Stadeum boxes (independent of Sphinx hub flag;
+        // failures fall back cleanly to cursor-based pull).
+        if let model, !model.boxes.links.isEmpty {
+            let links = model.boxes.links
+            let boxKey = "\(token)|\(links.map { $0.url.absoluteString }.sorted().joined(separator: ","))"
+            if registeredStadeumKey != boxKey {
+                await model.alerts.registerPushDevice(registration, platform: "ios", links: links)
+                if model.alerts.pushRegistrationErrors.isEmpty {
+                    registeredStadeumKey = boxKey
+                }
+            }
+        }
+
         // The key exists before anything is registered, so the extension can read it.
         guard let key = PushKey.loadOrCreate(in: KeychainPushKeyStore(accessGroup: config.keychainGroup)) else {
             Self.log.error("the push key could not be kept")
             return
         }
         guard let engine = model?.engine, registered != token else { return }
-        let registration = PushRegistration(token: token, appID: config.appID, environment: config.environment)
         // The flag is checked inside as well; off, this sends nothing.
         if (try? await engine.registerPushToken(registration, pushKey: key)) == true { registered = token }
     }
